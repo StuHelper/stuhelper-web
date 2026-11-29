@@ -580,8 +580,11 @@
       "empty": "아직 답글이 없습니다.",
       "replyingTo": "{name}에게 답글",
       "cancelTarget": "답글 대상 취소",
-      "expand": "펼치기",
-      "viewAll": "답글 {count}개 모두 보기"
+      "answers": "{'@'}{name}님에게 답글",
+      "loadMore": "답글 더 보기",
+      "expandCount": "나머지 답글 {count}개 펼치기",
+      "placeholder": "{name}님에게 답글…",
+      "pinned": "연 평가"
     },
     "editor": {
       "heading": {

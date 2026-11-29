@@ -580,8 +580,11 @@
       "empty": "لا توجد ردود بعد.",
       "replyingTo": "الرد على {name}",
       "cancelTarget": "إلغاء تحديد الرد",
-      "expand": "توسيع",
-      "viewAll": "عرض كل الردود ({count})"
+      "answers": "ردًا على {'@'}{name}",
+      "loadMore": "تحميل مزيد من الردود",
+      "expandCount": "عرض الردود المتبقية ({count})",
+      "placeholder": "الرد على {name}…",
+      "pinned": "التقييم الذي فتحته"
     },
     "editor": {
       "heading": {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import PagedState from '../../shared/ui/PagedState.vue'
@@ -8,7 +8,7 @@ import { listSize, useAcademic, type CatalogObject, type Review } from './api'
 import ReviewCard from './ReviewCard.vue'
 
 // Course reviews of one course or one teacher, or mentor reviews of a teacher.
-const props = withDefaults(defineProps<{ kind: 'course' | 'mentor'; targetId?: string; teacherId?: string; schoolId?: string; filterable?: boolean }>(), { targetId: undefined, teacherId: undefined, schoolId: undefined, filterable: false })
+const props = withDefaults(defineProps<{ kind: 'course' | 'mentor'; targetId?: string; teacherId?: string; schoolId?: string; filterable?: boolean; pinnedId?: string; focusReply?: string }>(), { targetId: undefined, teacherId: undefined, schoolId: undefined, filterable: false, pinnedId: undefined, focusReply: undefined })
 const { t } = useI18n()
 const api = useAcademic()
 const term = ref('')
@@ -34,10 +34,30 @@ const filters = useAsync(async (signal) => {
   return { terms, teachers }
 })
 
+// A link to one review (from a notification, search or "my reviews") lands here with that
+// review pinned above the list and its discussion open at the linked reply.
+const pinned = useAsync(async (signal) => {
+  if (!props.pinnedId) return undefined
+  const review = await api.review(props.pinnedId, signal)
+  const found = await api.lookup([review.target_id, review.term_id, ...(review.teacher_ids ?? [])], signal)
+  names.value = new Map([...names.value, ...found])
+  return review
+})
+watch(() => props.pinnedId, () => void pinned.reload(), { immediate: true })
+// The pinned review comes into view once; a linked reply then takes over from the thread.
+watch(() => pinned.data.value?.id, async (id) => {
+  if (!id || props.focusReply) return
+  await nextTick()
+  document.getElementById(`review-${id}`)?.scrollIntoView({ block: 'start' })
+})
+const listed = computed(() => feed.items.value.filter((row) => row.id !== pinned.data.value?.id))
+
 function update(review: Review) {
+  if (pinned.data.value?.id === review.id) pinned.data.value = review
   feed.items.value = feed.items.value.map((row) => (row.id === review.id ? review : row))
 }
 function remove(id: string) {
+  if (pinned.data.value?.id === id) pinned.data.value = undefined
   feed.items.value = feed.items.value.filter((row) => row.id !== id)
 }
 
@@ -120,7 +140,24 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
     >
       <ul class="list">
         <li
-          v-for="review in feed.items.value"
+          v-if="pinned.data.value"
+          class="pinned"
+        >
+          <p class="pinned-label">
+            {{ t('academic.replies.pinned') }}
+          </p>
+          <ReviewCard
+            compact
+            :hide-target="!!targetId"
+            :review="pinned.data.value"
+            :names="names"
+            :focus-reply="focusReply"
+            @updated="update"
+            @removed="remove"
+          />
+        </li>
+        <li
+          v-for="review in listed"
           :key="review.id"
         >
           <ReviewCard
@@ -139,6 +176,8 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
 
 <style scoped>
 /* 评价一行一条，占满评价区宽度，按时间或赞同顺序从上往下读。 */
+.pinned { display: grid; gap: .375rem; }
+.pinned-label { margin: 0; color: var(--accent); font-size: .8125rem; font-weight: 600; }
 .feed-sort { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .feed-sort .select { min-height: 32px; max-width: 14rem; font-size: .8125rem; }
 .feed-filters { align-items: center; gap: .5rem 1rem; }

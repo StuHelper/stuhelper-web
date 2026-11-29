@@ -580,8 +580,11 @@
       "empty": "Aún no hay respuestas.",
       "replyingTo": "Responder a {name}",
       "cancelTarget": "Cancelar respuesta dirigida",
-      "expand": "Mostrar",
-      "viewAll": "Ver las {count} respuestas"
+      "answers": "en respuesta a {'@'}{name}",
+      "loadMore": "Cargar más respuestas",
+      "expandCount": "Mostrar {count} respuestas más",
+      "placeholder": "Responder a {name}…",
+      "pinned": "La reseña que abriste"
     },
     "editor": {
       "heading": {

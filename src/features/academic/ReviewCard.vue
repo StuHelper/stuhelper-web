@@ -3,7 +3,7 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { Flag, MessageCircle, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -15,9 +15,10 @@ import { subjectPath, useAcademic, type NamedObject, type Review, type ReviewAct
 import { reviewLink, safeAvatar, stateTone, useAuthorName } from './presentation'
 import EnrollmentBadge from './EnrollmentBadge.vue'
 import RatingBands from './RatingBands.vue'
-import ReplyPreview from './ReplyPreview.vue'
+// The thread renders cards for its replies, so it is loaded on use to avoid an import cycle.
+const ReviewThread = defineAsyncComponent(() => import('./ReviewThread.vue'))
 
-const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; standalone?: boolean; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean }>(), { names: () => new Map(), standalone: false, appendable: false, replyEnabled: false, hideTarget: false, compact: false })
+const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; standalone?: boolean; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), standalone: false, appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
 const emit = defineEmits<{ updated: [review: Review]; removed: [id: string]; reply: [review: Review] }>()
 const { t } = useI18n()
 const format = useFormat()
@@ -145,14 +146,19 @@ const score = computed(() => props.review.upvotes - props.review.downvotes)
 // and carries a short warning, so it does not read with the same weight as the others.
 const lowScoreLimit = -10
 const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
-// In a list, a click on the card itself (not on a link, button or selected text) opens the
-// discussion with the reply form ready, the same as choosing "reply" there.
+// In a list, replies are written in the card. A click on the card itself (not on a link,
+// a button, the thread or selected text) opens the reply form under it, as "reply" does.
+const composing = ref(false)
+const threadKey = ref(0)
 function openReply(event: MouseEvent) {
   if (!props.compact || !isRoot.value || !published.value) return
   const element = event.target instanceof Element ? event.target : null
-  if (element?.closest('a, button, input, textarea, select, label, summary, [role="button"], .review-panel')) return
+  if (element?.closest('a, button, input, textarea, select, label, summary, [role="button"], .review-panel, .thread')) return
   if (window.getSelection()?.toString()) return
-  void router.push({ path: reviewLink(props.review), query: { reply: props.review.id } })
+  composing.value = true
+}
+function replied() {
+  emit('updated', { ...props.review, reply_count: (props.review.reply_count ?? 0) + 1 })
 }
 
 const popped = ref(0)
@@ -205,7 +211,7 @@ async function retry() {
   <article
     :id="`review-${review.id}`"
     class="card review"
-    :class="{ reply: !isRoot, clickable: compact && isRoot && published, disputed }"
+    :class="{ reply: !isRoot && !nested, nested, focused, clickable: compact && isRoot && published, disputed }"
     @click="openReply"
   >
     <!-- Author, time, term and teachers share one line and wrap only when they do not fit.
@@ -240,6 +246,10 @@ async function retry() {
         >
           {{ t('academic.review.featured') }}
         </StatusTag>
+        <span
+          v-if="answers"
+          class="review-answers"
+        >{{ t('academic.replies.answers', { name: answers }) }}</span>
         <span class="subtle review-meta">
           <time
             v-if="review.published_at"
@@ -404,11 +414,11 @@ async function retry() {
       />
       <div class="row review-actions">
         <button
-          v-if="replyEnabled && published"
-          class="btn btn-sm btn-ghost"
+          v-if="(replyEnabled || (compact && isRoot)) && published"
+          class="btn btn-sm btn-ghost reply-action"
           type="button"
           :disabled="locked"
-          @click="emit('reply', review)"
+          @click="compact && isRoot ? (composing = true) : emit('reply', review)"
         >
           <MessageCircle aria-hidden="true" />{{ t('academic.review.reply') }}
         </button>
@@ -569,12 +579,17 @@ async function retry() {
       @retry="retry"
     />
 
-    <ReplyPreview
+    <ReviewThread
       v-if="compact && isRoot && published"
-      :root-id="review.id"
-      :to="reviewLink(review)"
+      :key="threadKey"
+      :root="review"
       :preview="review.reply_preview"
       :count="review.reply_count"
+      :composing="composing"
+      :focus-id="focusReply"
+      @compose="composing = true"
+      @close="composing = false"
+      @replied="replied"
     />
     <ConfirmDialog
       :open="confirming !== ''"
@@ -623,8 +638,10 @@ async function retry() {
 .vote svg { width: 16px; height: 16px; }
 .vote:hover:not(:disabled) { background: var(--fill-strong); color: var(--label); }
 .vote:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
-.vote.up[aria-pressed="true"] { color: var(--accent); }
-.vote.down[aria-pressed="true"] { color: var(--danger); }
+/* A chosen vote is filled with its own color and the icon turns solid, so it reads at a glance. */
+.vote.up[aria-pressed="true"] { background: var(--success-soft); color: var(--success); }
+.vote.down[aria-pressed="true"] { background: var(--danger-soft); color: var(--danger); }
+.vote[aria-pressed="true"] svg { fill: currentColor; stroke-width: 1.75; }
 .vote:disabled { opacity: .5; cursor: default; }
 .vote-score { min-width: 2ch; padding-inline: .125rem; color: var(--label); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 .vote-score.zero { color: var(--label-3); }
@@ -635,6 +652,27 @@ async function retry() {
 .review-warning { display: flex; align-items: center; gap: .375rem; margin: 0; color: var(--warning); font-size: .8125rem; font-weight: 550; }
 .review-warning svg { flex: none; width: 14px; height: 14px; }
 @media (max-width: 480px) { .corner-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.review.nested { gap: .375rem; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.review.nested .review-head { gap: .5rem; }
+.review.nested .review-avatar { flex-basis: 24px; width: 24px; height: 24px; font-size: .6875rem; }
+.review.nested .review-byline { min-height: 24px; gap: .125rem .375rem; }
+.review.nested .review-name { font-size: .8125rem; }
+.review.nested .review-meta { font-size: .75rem; }
+.review.nested .review-body { padding-inline-start: 2rem; font-size: .875rem; line-height: 1.6; }
+.review.nested { grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; }
+.review.nested > * { grid-column: 1 / -1; }
+/* A reply keeps its reply button and vote on its name line, so each reply takes two lines. */
+.review.nested > .review-head { grid-column: 1; grid-row: 1; }
+.review.nested > .review-foot { grid-column: 2; grid-row: 1; flex-wrap: nowrap; align-self: start; }
+.review.nested .corner-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.review.nested .review-actions .btn { min-height: 26px; padding-inline: .375rem; font-size: .75rem; }
+.review.nested .vote { width: 28px; height: 26px; }
+.review.nested .vote svg { width: 14px; height: 14px; }
+.review.nested .vote-score { font-size: .75rem; }
+.review.nested .corner-action { min-height: 26px; }
+.review.focused { margin: -.375rem; padding: .375rem; border-radius: calc(var(--radius) - 4px); background: color-mix(in srgb, var(--accent-fill) 10%, transparent); }
+.review-answers { color: var(--label-2); font-size: .75rem; }
+.reply-action svg { width: 14px; height: 14px; }
 .review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }
 </style>

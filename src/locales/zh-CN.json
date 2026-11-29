@@ -580,8 +580,11 @@
       "empty": "暂无回复。",
       "replyingTo": "回复 {name}",
       "cancelTarget": "取消指定回复",
-      "expand": "展开",
-      "viewAll": "查看全部 {count} 条回复"
+      "answers": "回复 {'@'}{name}",
+      "loadMore": "加载更多回复",
+      "expandCount": "展开其余 {count} 条回复",
+      "placeholder": "回复 {name}…",
+      "pinned": "你打开的评价"
     },
     "editor": {
       "heading": {

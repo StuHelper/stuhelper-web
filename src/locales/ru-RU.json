@@ -580,8 +580,11 @@
       "empty": "Ответов пока нет.",
       "replyingTo": "Ответить: {name}",
       "cancelTarget": "Сбросить адресата ответа",
-      "expand": "Развернуть",
-      "viewAll": "Показать все ответы ({count})"
+      "answers": "в ответ {'@'}{name}",
+      "loadMore": "Загрузить ещё ответы",
+      "expandCount": "Показать ещё ответы ({count})",
+      "placeholder": "Ответить {name}…",
+      "pinned": "Открытый вами отзыв"
     },
     "editor": {
       "heading": {

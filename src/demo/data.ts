@@ -111,9 +111,10 @@ export const reviews = rows.map(([id, target_id, term_id, teacher_id, title, bod
 export const replies = [
   { root: 'r1', who: '不周山', body: '同意，图算法那个实验确实要预留足够时间。', days: 2 },
   { root: 'r1', who: '', body: '请问零基础选这个老师的班合适吗？', days: 2 },
-  { root: 'r1', who: '航小北', body: '合适，但前四周多投入一些，助教很耐心。', days: 1 },
+  { root: 'r1', who: '航小北', body: '合适，但前四周多投入一些，助教很耐心。', days: 1, parent: 'reply-1' },
   { root: 'r3', who: '', body: '习题课真的很有用，强烈推荐。', days: 10 },
-].map((r, i) => ({ id: `reply-${i}`, root_id: r.root, parent_id: r.root, kind: 'reply', school_id: SCHOOL, target_id: r.root, title: '', body: r.body, ratings: [0, 0, 0, 0, 0], author: author(r.who), revision: 1, published_at: ago(r.days), upvotes: i, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false }))
+  { root: 'r1', who: '不周山', body: '补充一下，期中前把第三次实验做完会轻松很多。', days: 0.5, parent: 'reply-2' },
+].map((r, i) => ({ id: `reply-${i}`, root_id: r.root, parent_id: r.parent ?? r.root, kind: 'reply', school_id: SCHOOL, target_id: r.root, title: '', body: r.body, ratings: [0, 0, 0, 0, 0], author: author(r.who), revision: 1, published_at: ago(r.days), upvotes: i, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false }))
 export const drafts = [
   { id: 'dr1', revision: 2, input: { kind: 'course', target_id: 'c5', term_id: 't-26s', teacher_ids: ['p5'], title: '控制原理的学习建议', body: '还没写完：想说说根轨迹……', ratings: [4, 4, 0, 0, 0], signed: false }, withdrawn: false, reference_ids: ['c5', 't-26s', 'p5'], reference_state: 'verified' },
 ]

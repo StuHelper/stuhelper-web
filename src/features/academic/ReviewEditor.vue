@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { useNow } from '../../shared/composables/clock'
@@ -26,7 +26,7 @@ import RatingInput from './RatingInput.vue'
  * from the author's own enrollment, which the page highlights. Several teachers may be
  * chosen, or none.
  */
-const props = withDefaults(defineProps<{ kind: ReviewKind; targetId: string; schoolId: string; parentId?: string; draft?: Draft; initialTermId?: string; initialTeacherIds?: readonly string[]; leaveQuery?: readonly string[] }>(), { parentId: undefined, draft: undefined, initialTermId: undefined, initialTeacherIds: undefined, leaveQuery: undefined })
+const props = withDefaults(defineProps<{ kind: ReviewKind; targetId: string; schoolId: string; parentId?: string; draft?: Draft; initialTermId?: string; initialTeacherIds?: readonly string[]; leaveQuery?: readonly string[]; inline?: boolean; placeholder?: string }>(), { parentId: undefined, draft: undefined, initialTermId: undefined, initialTeacherIds: undefined, leaveQuery: undefined, inline: false, placeholder: undefined })
 const emit = defineEmits<{ submitted: [result: Result]; cancel: [] }>()
 const { t } = useI18n()
 const format = useFormat()
@@ -151,6 +151,9 @@ const missing = computed(() => {
 const titleLimit = 200
 const bodyLimit = 16000
 // The counters sit under the fields and are not part of their labels, so each field keeps its plain name.
+const bodyField = ref<HTMLTextAreaElement>()
+// An inline reply opens where the reader clicked, ready to type.
+onMounted(() => { if (props.inline) bodyField.value?.focus({ preventScroll: true }) })
 const titleId = useId()
 const bodyId = useId()
 const counter = (value: string, limit: number) => `${format.value.number([...value].length)} / ${format.value.number(limit)}`
@@ -321,12 +324,18 @@ async function cancel() {
 </script>
 
 <template>
+  <!-- An inline editor sits inside a review card (a reply under it): no card of its own,
+       no heading, the text field first and the actions on one line. -->
   <form
-    class="card editor stack"
+    class="editor stack"
+    :class="inline ? 'inline' : 'card'"
     novalidate
     @submit.prevent="submit(false)"
   >
-    <header class="stack-sm">
+    <header
+      v-if="!inline"
+      class="stack-sm"
+    >
       <h2>{{ t(`academic.editor.heading.${kind}`) }}</h2>
     </header>
 
@@ -531,9 +540,11 @@ async function cancel() {
         <div class="row-control">
           <textarea
             :id="bodyId"
+            ref="bodyField"
             v-model="body"
             class="textarea"
-            :rows="kind === 'reply' ? 4 : 10"
+            :placeholder="placeholder"
+            :rows="kind === 'reply' ? (inline ? 3 : 4) : 10"
             :maxlength="bodyLimit"
             required
           />
@@ -736,7 +747,15 @@ async function cancel() {
 .enrollment-note.is-active { background: var(--success-soft); color: var(--label); }
 .enrollment-icon { flex: none; width: 18px; height: 18px; color: var(--success); }
 .enrollment-note a { font-weight: 550; }
-.editor { container-type: inline-size; box-shadow: var(--shadow-lift); animation: reveal .45s var(--ease-out); }
+.editor { container-type: inline-size; animation: reveal .45s var(--ease-out); }
+.editor.card { box-shadow: var(--shadow-lift); }
+.editor.inline { gap: .5rem; }
+.editor.inline .form-row { grid-template-columns: minmax(0, 1fr); gap: .375rem; padding-block: .375rem; border: 0; }
+.editor.inline .row-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.editor.inline .textarea { min-height: 4.5rem; background: var(--surface); }
+.editor.inline .form-actions { justify-content: flex-end; }
+/* In a card the long hints stay out; the full editor keeps them. */
+.editor.inline .missing, .editor.inline .row-control > .field-hint { display: none; }
 .editor-body { display: grid; gap: 0; min-width: 0; margin: 0; padding: 0; border: 0; }
 .form-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: start; gap: .5rem 1.25rem; padding-block: .875rem; }
 .form-row + .form-row { border-block-start: .5px solid var(--separator); }

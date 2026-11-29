@@ -580,8 +580,11 @@
       "empty": "返信はまだありません。",
       "replyingTo": "{name} に返信",
       "cancelTarget": "返信先を解除",
-      "expand": "展開",
-      "viewAll": "{count} 件の返信をすべて表示"
+      "answers": "{'@'}{name} への返信",
+      "loadMore": "さらに返信を読み込む",
+      "expandCount": "残り {count} 件の返信を表示",
+      "placeholder": "{name} に返信…",
+      "pinned": "開いたレビュー"
     },
     "editor": {
       "heading": {

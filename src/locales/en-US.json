@@ -580,8 +580,11 @@
       "empty": "No replies yet.",
       "replyingTo": "Reply to {name}",
       "cancelTarget": "Cancel targeted reply",
-      "expand": "Expand",
-      "viewAll": "View all {count} replies"
+      "answers": "replying to {'@'}{name}",
+      "loadMore": "Load more replies",
+      "expandCount": "Show {count} more replies",
+      "placeholder": "Reply to {name}…",
+      "pinned": "The review you opened"
     },
     "editor": {
       "heading": {

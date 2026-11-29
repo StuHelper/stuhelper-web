@@ -63,8 +63,8 @@ export function safeAvatar(value: string | undefined) {
 /** Own entries that are not public open in the personal area; others open in the discussion. */
 export function reviewLink(review: Pick<Review, 'id' | 'root_id' | 'mine' | 'state'>) {
   if (review.mine && review.state !== 'published') return `/me/reviews/entries/${encodeURIComponent(review.id)}`
-  const hash = review.id === review.root_id ? '' : `#review-${review.id}`
-  return `/reviews/${encodeURIComponent(review.root_id)}${hash}`
+  // /reviews/<id> resolves to the review's course or teacher page; a reply opens its discussion there.
+  return `/reviews/${encodeURIComponent(review.id)}`
 }
 
 const stateTones: Record<string, 'success' | 'warning' | 'danger'> = { published: 'success', pending: 'warning', withdrawn: 'warning', hidden: 'danger', deleted: 'danger' }

@@ -80,10 +80,15 @@ watch(() => [props.kind, props.id, route.query.write] as const, ([kind, , write]
   void router.replace({ query: rest, hash: route.hash })
 }, { immediate: true })
 
+// A review link lands with `review=<root id>` (and `reply=<id>` for a reply in its
+// discussion); a teacher's mentor comment also carries `tab=mentor`.
+const pinnedReview = computed(() => (typeof route.query.review === 'string' ? route.query.review : undefined))
+const focusReply = computed(() => (typeof route.query.reply === 'string' ? route.query.reply : undefined))
+
 watch(() => [props.kind, props.id], () => {
   if (route.query.write !== '1') composing.value = false
   published.value = ''
-  tab.value = 'reviews'
+  tab.value = route.query.tab === 'mentor' && props.kind === 'teacher' ? 'mentor' : 'reviews'
   void entry.reload()
   void related.reload()
 }, { immediate: true })
@@ -234,6 +239,8 @@ function submitted(result: Result) {
                 v-if="tab === 'reviews'"
                 ref="courseFeed"
                 kind="course"
+                :pinned-id="pinnedReview"
+                :focus-reply="focusReply"
                 :target-id="kind === 'course' ? id : undefined"
                 :teacher-id="kind === 'teacher' ? id : undefined"
                 :school-id="subject.school_id"
@@ -243,6 +250,8 @@ function submitted(result: Result) {
                 v-else-if="tab === 'mentor'"
                 ref="mentorFeed"
                 kind="mentor"
+                :pinned-id="pinnedReview"
+                :focus-reply="focusReply"
                 :target-id="id"
                 :school-id="subject.school_id"
               />

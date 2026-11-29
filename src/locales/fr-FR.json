@@ -580,8 +580,11 @@
       "empty": "Pas encore de réponse.",
       "replyingTo": "Répondre à {name}",
       "cancelTarget": "Annuler le destinataire",
-      "expand": "Afficher",
-      "viewAll": "Voir les {count} réponses"
+      "answers": "en réponse à {'@'}{name}",
+      "loadMore": "Charger plus de réponses",
+      "expandCount": "Afficher les {count} autres réponses",
+      "placeholder": "Répondre à {name}…",
+      "pinned": "L’avis que vous avez ouvert"
     },
     "editor": {
       "heading": {
