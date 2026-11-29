@@ -138,6 +138,7 @@ test('course choices distinguish selection from enrollment in both themes', asyn
     const geometry = await basis.locator('label.choice').evaluateAll(labels => {
       const problems = [];
       const contrast = [];
+      let shortName;
       const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       function luminance(color) {
         canvas.fillStyle = color;
@@ -163,6 +164,8 @@ test('course choices distinguish selection from enrollment in both themes', asyn
         range.selectNodeContents(tag);
         if (range.getClientRects().length !== 1 || getComputedStyle(tag).position !== 'absolute') problems.push('badge wraps or takes up space');
         if (badge.top >= box.top || Math.abs(document.dir === 'rtl' ? badge.right - box.right : badge.left - box.left) > 5) problems.push('wrong corner');
+        if (badge.left < box.left - 0.01 || badge.right > box.right + 0.01) problems.push('badge wider than its choice');
+        if (label.querySelector('input').value === '李明') shortName = { choice: box.width, badge: badge.width };
         const area = label.parentElement.getBoundingClientRect();
         if (badge.top < area.top - 1 || badge.left < Math.max(0, area.left) - 1 || badge.right > Math.min(innerWidth, area.right) + 1) problems.push('badge outside choices');
         for (const name of label.parentElement.querySelectorAll('label > span:not(.mark-tag), .check-icon, .mark-tag')) {
@@ -171,12 +174,13 @@ test('course choices distinguish selection from enrollment in both themes', asyn
           if (Math.min(rect.bottom, badge.bottom) - Math.max(rect.top, badge.top) > 1 && Math.min(rect.right, badge.right) - Math.max(rect.left, badge.left) > 1) problems.push('badge overlaps name, check or another badge');
         }
       }
-      return { problems, minimumContrast: Math.min(...contrast) };
+      return { problems, shortName, minimumContrast: Math.min(...contrast) };
     });
     expect(geometry.problems).toEqual([]);
     expect(geometry.minimumContrast).toBeGreaterThanOrEqual(4.5);
     if (process.env.CHOICE_SCREENSHOTS) {
       fs.mkdirSync(process.env.CHOICE_SCREENSHOTS, { recursive: true });
+      fs.writeFileSync(path.join(process.env.CHOICE_SCREENSHOTS, `${info.project.name}-${scheme}.json`), JSON.stringify(geometry));
       await basis.screenshot({ path: path.join(process.env.CHOICE_SCREENSHOTS, `${info.project.name}-${scheme}.png`), animations: 'disabled' });
     }
   }
