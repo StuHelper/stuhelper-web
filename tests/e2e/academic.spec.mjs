@@ -1215,7 +1215,7 @@ test('the standing review entry lists own courses only with school data authoriz
   });
   await page.route('**/api/v1/catalog/me/references**', route => route.fulfill({ json: { items: [
     { id: 'unmapped', canonical_id: 'unmapped', kind: 'course', name: 'Unmapped course' },
-  ] } }));
+  ], missing_ids: [] } }));
   // The fall course is already reviewed; the spring course, taught by two teachers, is not.
   await page.route('**/api/v1/reviews/me/entries**', (route) => route.fulfill({ json: { items: [{ id: 'own-fall', root_id: 'own-fall', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Mine', body: 'Mine', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'me' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' }], next: '' } }));
   await page.route('**/api/v1/reviews/compose**', async (route) => {
