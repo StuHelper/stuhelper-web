@@ -11,12 +11,12 @@ import { usePageFilters } from '../../shared/pageFilters'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
-import PageHeader from '../../shared/ui/PageHeader.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import SearchField from '../../shared/ui/SearchField.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
+import MeLayout from '../account/MeLayout.vue'
 import { useFavoritesApi, type Favorite, type FavoriteKind, type FavoriteSort, type Folder as FolderRow } from './api'
 import { forgetFolderFavorites, rememberFavorite } from './state'
 
@@ -236,296 +236,295 @@ function replace(row: Favorite, next: Favorite | undefined) {
 </script>
 
 <template>
-  <div class="stack-lg">
-    <PageHeader
-      :title="t('favorites.title')"
-      back="/me"
-      :back-label="t('favorites.mine')"
-      :description="folders.data.value ? t('favorites.summary', { p0: format.number(total), p1: format.number(folderRows.length) }) : ''"
-    />
+  <MeLayout
+    :title="t('favorites.title')"
+    :description="folders.data.value ? t('favorites.summary', { p0: format.number(total), p1: format.number(folderRows.length) }) : ''"
+  >
     <AsyncState
       :status="folders.status.value"
       :error="folders.error.value"
       @retry="folders.reload()"
     >
-      <div class="layout">
-        <aside class="side">
-          <nav
-            ref="folderNav"
-            class="folders"
-            :aria-label="t('favorites.folders')"
-          >
-            <button
-              ref="allButton"
-              class="folder"
-              type="button"
-              :aria-pressed="!folder"
-              @click="folder = ''"
+      <div class="favorites">
+        <div class="layout">
+          <aside class="side">
+            <nav
+              ref="folderNav"
+              class="folders"
+              :aria-label="t('favorites.folders')"
             >
-              <Layers aria-hidden="true" /><span class="truncate">{{ t('favorites.all') }}</span><small>{{ format.number(total) }}</small>
-            </button>
-            <div
-              v-for="x in folderRows"
-              :key="x.id"
-              class="folder-row"
-            >
-              <div
-                v-if="editing === 'rename' && folder === x.id"
-                class="folder folder-editing"
+              <button
+                ref="allButton"
+                class="folder"
+                type="button"
+                :aria-pressed="!folder"
+                @click="folder = ''"
               >
-                <Folder aria-hidden="true" />
-                <input
-                  v-model="name"
-                  class="folder-input"
-                  maxlength="20"
-                  :aria-label="t('favorites.renameFolder', { p0: folderName(x) })"
-                  :aria-invalid="nameTaken || !!nameError"
-                  :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
-                  :disabled="saving"
-                  @keydown="editKeydown"
-                  @blur="editBlur"
+                <Layers aria-hidden="true" /><span class="truncate">{{ t('favorites.all') }}</span><small>{{ format.number(total) }}</small>
+              </button>
+              <div
+                v-for="x in folderRows"
+                :key="x.id"
+                class="folder-row"
+              >
+                <div
+                  v-if="editing === 'rename' && folder === x.id"
+                  class="folder folder-editing"
                 >
+                  <Folder aria-hidden="true" />
+                  <input
+                    v-model="name"
+                    class="folder-input"
+                    maxlength="20"
+                    :aria-label="t('favorites.renameFolder', { p0: folderName(x) })"
+                    :aria-invalid="nameTaken || !!nameError"
+                    :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
+                    :disabled="saving"
+                    @keydown="editKeydown"
+                    @blur="editBlur"
+                  >
+                </div>
+                <button
+                  v-else
+                  class="folder"
+                  type="button"
+                  :aria-pressed="folder === x.id"
+                  @click="folder = x.id"
+                >
+                  <Folder aria-hidden="true" /><span class="truncate">{{ folderName(x) }}</span><small>{{ format.number(x.item_count) }}</small>
+                </button>
+                <DropdownMenuRoot
+                  v-if="folder === x.id && editing !== 'rename'"
+                  :modal="false"
+                >
+                  <DropdownMenuTrigger
+                    class="btn btn-sm btn-icon plain folder-more"
+                    :aria-label="t('favorites.manageFolderItem', { p0: folderName(x) })"
+                    :title="t('favorites.manageFolder')"
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent
+                      class="menu"
+                      align="start"
+                      :side-offset="6"
+                      @close-auto-focus="menuClosed"
+                    >
+                      <DropdownMenuItem
+                        class="menu-item"
+                        @select="startEdit('rename')"
+                      >
+                        <Pencil aria-hidden="true" />{{ t('favorites.rename') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        v-if="!x.is_default"
+                        class="menu-item"
+                        @select="requestRemoveFolder"
+                      >
+                        <Trash2 aria-hidden="true" />{{ t('favorites.deleteFolder') }}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuRoot>
+              </div>
+              <div
+                v-if="editing === 'new'"
+                class="folder-row"
+              >
+                <div class="folder folder-editing">
+                  <FolderPlus aria-hidden="true" />
+                  <input
+                    v-model="name"
+                    class="folder-input"
+                    maxlength="20"
+                    :aria-label="t('favorites.newFolderName')"
+                    :aria-invalid="nameTaken || !!nameError"
+                    :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
+                    :placeholder="t('favorites.folderName')"
+                    :disabled="saving"
+                    @keydown="editKeydown"
+                    @blur="editBlur"
+                  >
+                </div>
               </div>
               <button
                 v-else
-                class="folder"
+                class="folder add"
                 type="button"
-                :aria-pressed="folder === x.id"
-                @click="folder = x.id"
+                @click="startEdit('new')"
               >
-                <Folder aria-hidden="true" /><span class="truncate">{{ folderName(x) }}</span><small>{{ format.number(x.item_count) }}</small>
+                <FolderPlus aria-hidden="true" /><span>{{ t('favorites.newFolder') }}</span>
               </button>
-              <DropdownMenuRoot
-                v-if="folder === x.id && editing !== 'rename'"
-                :modal="false"
+            </nav>
+            <p
+              v-if="editing && (nameTaken || nameError)"
+              id="folder-name-error"
+              class="error small"
+              role="alert"
+            >
+              {{ nameTaken ? t('favorites.folderNameTaken') : nameError }}
+            </p>
+          </aside>
+
+          <section
+            class="main stack"
+            :aria-label="heading"
+          >
+            <div class="row-between">
+              <h2 class="d-title">
+                {{ heading }}
+              </h2>
+              <AppSelect
+                v-model="sort"
+                class="select sort"
+                :aria-label="t('favorites.sort')"
               >
-                <DropdownMenuTrigger
-                  class="btn btn-sm btn-icon plain folder-more"
-                  :aria-label="t('favorites.manageFolderItem', { p0: folderName(x) })"
-                  :title="t('favorites.manageFolder')"
-                >
-                  <MoreHorizontal aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuContent
-                    class="menu"
-                    align="start"
-                    :side-offset="6"
-                    @close-auto-focus="menuClosed"
-                  >
-                    <DropdownMenuItem
-                      class="menu-item"
-                      @select="startEdit('rename')"
-                    >
-                      <Pencil aria-hidden="true" />{{ t('favorites.rename') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      v-if="!x.is_default"
-                      class="menu-item"
-                      @select="requestRemoveFolder"
-                    >
-                      <Trash2 aria-hidden="true" />{{ t('favorites.deleteFolder') }}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenuPortal>
-              </DropdownMenuRoot>
+                <option value="newest">
+                  {{ t('favorites.newest') }}
+                </option>
+                <option value="name">
+                  {{ t('favorites.byName') }}
+                </option>
+              </AppSelect>
             </div>
+            <div class="toolbar">
+              <TabBar
+                v-model="kind"
+                :tabs="tabs"
+                :label="t('favorites.kind')"
+                id-prefix="favorite"
+              />
+              <SearchField
+                v-model="q"
+                maxlength="100"
+                :aria-label="t('favorites.search')"
+                :placeholder="t('favorites.search')"
+              />
+            </div>
+
             <div
-              v-if="editing === 'new'"
-              class="folder-row"
+              id="favorite-panel"
+              role="tabpanel"
+              :aria-labelledby="`favorite-tab-${kind}`"
             >
-              <div class="folder folder-editing">
-                <FolderPlus aria-hidden="true" />
-                <input
-                  v-model="name"
-                  class="folder-input"
-                  maxlength="20"
-                  :aria-label="t('favorites.newFolderName')"
-                  :aria-invalid="nameTaken || !!nameError"
-                  :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
-                  :placeholder="t('favorites.folderName')"
-                  :disabled="saving"
-                  @keydown="editKeydown"
-                  @blur="editBlur"
-                >
-              </div>
-            </div>
-            <button
-              v-else
-              class="folder add"
-              type="button"
-              @click="startEdit('new')"
-            >
-              <FolderPlus aria-hidden="true" /><span>{{ t('favorites.newFolder') }}</span>
-            </button>
-          </nav>
-          <p
-            v-if="editing && (nameTaken || nameError)"
-            id="folder-name-error"
-            class="error small"
-            role="alert"
-          >
-            {{ nameTaken ? t('favorites.folderNameTaken') : nameError }}
-          </p>
-        </aside>
-
-        <section
-          class="main stack"
-          :aria-label="heading"
-        >
-          <div class="row-between">
-            <h2 class="d-title">
-              {{ heading }}
-            </h2>
-            <AppSelect
-              v-model="sort"
-              class="select sort"
-              :aria-label="t('favorites.sort')"
-            >
-              <option value="newest">
-                {{ t('favorites.newest') }}
-              </option>
-              <option value="name">
-                {{ t('favorites.byName') }}
-              </option>
-            </AppSelect>
-          </div>
-          <div class="toolbar">
-            <TabBar
-              v-model="kind"
-              :tabs="tabs"
-              :label="t('favorites.kind')"
-              id-prefix="favorite"
-            />
-            <SearchField
-              v-model="q"
-              maxlength="100"
-              :aria-label="t('favorites.search')"
-              :placeholder="t('favorites.search')"
-            />
-          </div>
-
-          <div
-            id="favorite-panel"
-            role="tabpanel"
-            :aria-labelledby="`favorite-tab-${kind}`"
-          >
-            <PagedState
-              :status="rows.status.value"
-              :error="rows.error.value"
-              :count="rows.items.value.length"
-              :next="rows.next.value"
-              :appending="rows.appending.value"
-              @retry="rows.reload()"
-              @more="rows.loadMore()"
-            >
-              <template #empty>
-                <div class="card empty stack">
-                  <Folder
-                    class="empty-icon"
-                    aria-hidden="true"
-                  />
-                  <template v-if="query">
-                    <p>{{ t('favorites.noMatch', { p0: query }) }}</p>
-                    <button
-                      class="btn btn-sm center"
-                      type="button"
-                      @click="q = ''; query = ''"
-                    >
-                      {{ t('favorites.clearSearch') }}
-                    </button>
-                  </template>
-                  <template v-else>
-                    <p>{{ selected ? t('favorites.folderEmpty', { p0: heading }) : t('favorites.empty') }}</p>
-                    <p class="subtle">
-                      {{ t('favorites.emptyHint') }}
-                    </p>
-                    <RouterLink
-                      class="btn btn-sm btn-primary center"
-                      to="/courses"
-                    >
-                      {{ t('favorites.browseCourses') }}
-                    </RouterLink>
-                  </template>
-                </div>
-              </template>
-              <TransitionGroup
-                tag="ul"
-                name="fav"
-                class="cards"
+              <PagedState
+                :status="rows.status.value"
+                :error="rows.error.value"
+                :count="rows.items.value.length"
+                :next="rows.next.value"
+                :appending="rows.appending.value"
+                @retry="rows.reload()"
+                @more="rows.loadMore()"
               >
-                <li
-                  v-for="f in rows.items.value"
-                  :key="f.id"
-                  class="card fav"
-                >
-                  <div class="head">
-                    <span
-                      class="icon-tile"
-                      :style="{ '--tile': tiles[f.kind] }"
-                    ><component
-                      :is="icons[f.kind]"
+                <template #empty>
+                  <div class="card empty stack">
+                    <Folder
+                      class="empty-icon"
                       aria-hidden="true"
-                    /></span>
-                    <div class="group-body">
+                    />
+                    <template v-if="query">
+                      <p>{{ t('favorites.noMatch', { p0: query }) }}</p>
+                      <button
+                        class="btn btn-sm center"
+                        type="button"
+                        @click="q = ''; query = ''"
+                      >
+                        {{ t('favorites.clearSearch') }}
+                      </button>
+                    </template>
+                    <template v-else>
+                      <p>{{ selected ? t('favorites.folderEmpty', { p0: heading }) : t('favorites.empty') }}</p>
+                      <p class="subtle">
+                        {{ t('favorites.emptyHint') }}
+                      </p>
                       <RouterLink
-                        class="card-title"
+                        class="btn btn-sm btn-primary center"
+                        to="/courses"
+                      >
+                        {{ t('favorites.browseCourses') }}
+                      </RouterLink>
+                    </template>
+                  </div>
+                </template>
+                <TransitionGroup
+                  tag="ul"
+                  name="fav"
+                  class="cards"
+                >
+                  <li
+                    v-for="f in rows.items.value"
+                    :key="f.id"
+                    class="card fav"
+                  >
+                    <div class="head">
+                      <span
+                        class="icon-tile"
+                        :style="{ '--tile': tiles[f.kind] }"
+                      ><component
+                        :is="icons[f.kind]"
+                        aria-hidden="true"
+                      /></span>
+                      <div class="group-body">
+                        <RouterLink
+                          class="card-title"
+                          :to="target(f)"
+                        >
+                          {{ title(f) }}
+                        </RouterLink>
+                        <span class="subtle truncate">{{ kindLabel(f.kind) }}</span>
+                      </div>
+                      <DropdownMenuRoot :modal="false">
+                        <DropdownMenuTrigger
+                          class="btn btn-sm btn-icon plain"
+                          :aria-label="t('favorites.manageItem', { p0: title(f) })"
+                          :disabled="working.has(f.id)"
+                        >
+                          <MoreHorizontal aria-hidden="true" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuContent
+                            class="menu"
+                            align="end"
+                            :side-offset="6"
+                          >
+                            <DropdownMenuLabel class="menu-label">
+                              {{ t('favorites.moveTo') }}
+                            </DropdownMenuLabel>
+                            <DropdownMenuItem
+                              v-for="x in folderRows.filter((y) => y.id !== f.folder_id)"
+                              :key="x.id"
+                              class="menu-item"
+                              @select="move(f, x)"
+                            >
+                              <Folder aria-hidden="true" />{{ folderName(x) }}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator class="menu-sep" />
+                            <DropdownMenuItem
+                              class="menu-item"
+                              @select="remove(f)"
+                            >
+                              <Trash2 aria-hidden="true" />{{ t('favorites.remove') }}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenuRoot>
+                    </div>
+                    <div class="foot">
+                      <span class="subtle truncate"><template v-if="!folder && folderOf(f.folder_id)">{{ folderName(folderOf(f.folder_id)!) }} · </template>{{ t('favorites.savedAt', { p0: format.ago(f.created_at) }) }}</span>
+                      <RouterLink
+                        class="btn btn-sm"
                         :to="target(f)"
                       >
-                        {{ title(f) }}
+                        {{ t('favorites.viewDetails') }}
                       </RouterLink>
-                      <span class="subtle truncate">{{ kindLabel(f.kind) }}</span>
                     </div>
-                    <DropdownMenuRoot :modal="false">
-                      <DropdownMenuTrigger
-                        class="btn btn-sm btn-icon plain"
-                        :aria-label="t('favorites.manageItem', { p0: title(f) })"
-                        :disabled="working.has(f.id)"
-                      >
-                        <MoreHorizontal aria-hidden="true" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuPortal>
-                        <DropdownMenuContent
-                          class="menu"
-                          align="end"
-                          :side-offset="6"
-                        >
-                          <DropdownMenuLabel class="menu-label">
-                            {{ t('favorites.moveTo') }}
-                          </DropdownMenuLabel>
-                          <DropdownMenuItem
-                            v-for="x in folderRows.filter((y) => y.id !== f.folder_id)"
-                            :key="x.id"
-                            class="menu-item"
-                            @select="move(f, x)"
-                          >
-                            <Folder aria-hidden="true" />{{ folderName(x) }}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator class="menu-sep" />
-                          <DropdownMenuItem
-                            class="menu-item"
-                            @select="remove(f)"
-                          >
-                            <Trash2 aria-hidden="true" />{{ t('favorites.remove') }}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenuPortal>
-                    </DropdownMenuRoot>
-                  </div>
-                  <div class="foot">
-                    <span class="subtle truncate"><template v-if="!folder && folderOf(f.folder_id)">{{ folderName(folderOf(f.folder_id)!) }} · </template>{{ t('favorites.savedAt', { p0: format.ago(f.created_at) }) }}</span>
-                    <RouterLink
-                      class="btn btn-sm"
-                      :to="target(f)"
-                    >
-                      {{ t('favorites.viewDetails') }}
-                    </RouterLink>
-                  </div>
-                </li>
-              </TransitionGroup>
-            </PagedState>
-          </div>
-        </section>
+                  </li>
+                </TransitionGroup>
+              </PagedState>
+            </div>
+          </section>
+        </div>
       </div>
     </AsyncState>
     <ConfirmDialog
@@ -538,10 +537,12 @@ function replace(row: Favorite, next: Favorite | undefined) {
       @confirm="void confirmRemoveFolder()"
       @cancel="deletingFolder = undefined"
     />
-  </div>
+  </MeLayout>
 </template>
 
 <style scoped>
+/* 收藏页放在个人中心框架里，文件夹栏按内容区宽度而不是窗口宽度切换成竖排。 */
+.favorites { container-type: inline-size; }
 .layout { display: grid; gap: 1rem; }
 .side { display: grid; gap: .5rem; min-width: 0; align-content: start; }
 .folders { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; }
@@ -583,8 +584,8 @@ function replace(row: Favorite, next: Favorite | undefined) {
 .fav-leave-active { position: absolute; opacity: 0; transition: opacity .15s; }
 .fav-enter-from { opacity: 0; transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .fav-move, .fav-enter-active, .fav-leave-active { transition: none; } }
-@media (min-width: 900px) {
-  .layout { grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; }
+@container (min-width: 44rem) {
+  .layout { grid-template-columns: 12rem minmax(0, 1fr); gap: 1.5rem; }
   .side { position: sticky; inset-block-start: calc(var(--nav-height) + 1rem); align-self: start; }
   .folders { flex-direction: column; overflow: visible; }
   .folder-row { display: flex; width: 100%; }
