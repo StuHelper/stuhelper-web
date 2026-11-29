@@ -4,6 +4,11 @@
  * title and the "label value" block under it are lifted into the page header, chapter headings
  * get anchors for the table of contents, and a paragraph that is entirely bold becomes the
  * key-terms notice. Text and links are never changed.
+ *
+ * Articles keep a stable anchor, `article-8` for the eighth, so other pages can link to one.
+ * Newer versions carry it in their own markup; older published versions do not, so it is
+ * added here from the heading text (第八条, 第 8 条, Article 8) without touching the bytes the
+ * digest covers.
  */
 export interface LegalMeta { label: string; value: string }
 export interface LegalHeading { id: string; text: string }
@@ -16,6 +21,26 @@ export interface LegalLayout {
 }
 
 const metaLine = /^(\S{1,12})\s+(.{1,80})$/
+const digits: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+
+/** 一 to 九十九 as written in article numbers; undefined for anything else. */
+export function chineseNumber(text: string): number | undefined {
+  if (/^\d{1,3}$/.test(text)) return Number(text)
+  const match = /^([一二两三四五六七八九]?)(十?)([一二三四五六七八九]?)$/.exec(text)
+  if (!match || !text) return undefined
+  const [, tens = '', ten = '', ones = ''] = match
+  if (!ten) return tens && !ones ? digits[tens] : undefined
+  return (tens ? digits[tens]! : 1) * 10 + (ones ? digits[ones]! : 0)
+}
+
+/** The article number a heading starts with, in Chinese or English numbering. */
+export function articleNumber(heading: string): number | undefined {
+  const text = heading.trim()
+  const chinese = /^第\s*([一二两三四五六七八九十〇零\d]{1,4})\s*条/.exec(text)
+  if (chinese?.[1]) return chineseNumber(chinese[1])
+  const english = /^Article\s+(\d{1,3})\b/i.exec(text)
+  return english?.[1] ? Number(english[1]) : undefined
+}
 
 export function layoutDocument(html: string, version: string): LegalLayout {
   const page = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html')
@@ -48,10 +73,15 @@ export function layoutDocument(html: string, version: string): LegalLayout {
   }
 
   const headings: LegalHeading[] = []
+  const used = new Set<string>()
   root.querySelectorAll(':scope > h2').forEach((heading, index) => {
-    const id = `section-${index + 1}`
+    const text = heading.textContent?.trim() ?? ''
+    const article = articleNumber(text)
+    let id = heading.id || (article ? `article-${article}` : '')
+    if (!id || used.has(id)) id = `section-${index + 1}`
+    used.add(id)
     heading.id = id
-    headings.push({ id, text: heading.textContent?.trim() ?? '' })
+    headings.push({ id, text })
   })
   for (const table of root.querySelectorAll('table')) {
     const frame = page.createElement('div')

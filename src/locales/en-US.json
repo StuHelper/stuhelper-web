@@ -177,7 +177,11 @@
     "market_provider_paused": "The provider has paused verification or declined this service request.",
     "market_result_unknown": "The provider timed out or returned an inconclusive result. The same details will not be sent or charged again. Check your verification status later.",
     "market_identity_mismatch": "The provider reports that the name and ID number do not match. Check both entries.",
-    "market_identity_no_record": "The provider found no record for this ID. Check the document number."
+    "market_identity_no_record": "The provider found no record for this ID. Check the document number.",
+    "review_faq_confirmation_required": "Before your first course review, please read the course review FAQ.",
+    "automation_request_rejected": "This client cannot read community reviews. Please visit the site in a regular browser.",
+    "reading_suspended": "Your account cannot read community course reviews for now.",
+    "readingSuspendedDetails": "Details and appeal"
   },
   "connection": {
     "label": "Service connection status",
@@ -476,12 +480,17 @@
       "title": "Course ratings",
       "range": "Statistics period",
       "rangeAll": "All time",
+      "rangeTwoYears": "Last 2 years",
       "rangeYear": "Last 365 days",
       "rangeMonth": "Last 30 days",
       "teacherScope": "Summarized from reviews of this teacher’s courses. Mentor comments are not counted.",
       "courseScope": "Based on public reviews from all terms.",
       "period": "{from} to {until}",
-      "byCourse": "Ratings by course"
+      "byCourse": "Ratings by course",
+      "reviews": "{count} reviews",
+      "termsWithData": "{count} terms with reviews",
+      "fewData": "Too few reviews",
+      "byTerm": "Ratings by term"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +558,6 @@
       "upvote": "Agree {count}",
       "downvote": "Disagree {count}",
       "reply": "Reply",
-      "openDiscussion": "View discussion",
       "report": "Report",
       "withdraw": "Withdraw and edit",
       "delete": "Delete",
@@ -571,13 +579,21 @@
       "withdrawConfirm": "Withdrawal hides the discussion. Republishing preserves the original publication time, replies and votes. Expired drafts are deleted.",
       "expand": "Show more",
       "collapse": "Show less",
-      "editWindowRemaining": "Direct edit/delete ends in {time}"
+      "editWindowRemaining": "Direct edit/delete ends in {time}",
+      "votes": "Votes",
+      "lowScoreWarning": "Many readers voted this review down. Read it with caution.",
+      "score": "Net votes: {count}"
     },
     "replies": {
       "title": "Replies",
       "empty": "No replies yet.",
       "replyingTo": "Reply to {name}",
-      "cancelTarget": "Cancel targeted reply"
+      "cancelTarget": "Cancel targeted reply",
+      "answers": "replying to {'@'}{name}",
+      "loadMore": "Load more replies",
+      "expandCount": "Show {count} more replies",
+      "placeholder": "Reply to {name}…",
+      "pinned": "The review you opened"
     },
     "editor": {
       "heading": {
@@ -592,7 +608,6 @@
       "teacher": "Teaching staff",
       "teacherHint": "Choose the teachers you want to review. If the course has several teachers and your review is not about a specific one, you can leave this empty.",
       "moreTerms": "More semesters",
-      "ratingsRequired": "Rate all five items to publish.",
       "title": "Title",
       "body": "Comment",
       "templateHint": "The template topics are optional; edit, remove or replace them freely.",
@@ -757,6 +772,34 @@
       "enable": "Turn on",
       "recent": "Recently viewed",
       "allCourses": "See all my courses"
+    },
+    "faq": {
+      "title": "Read the course review FAQ before publishing",
+      "description": "Before your first course review is published, please read the FAQ below in full. You can confirm after 20 seconds once you reach the end.",
+      "wait": "Keep reading for {seconds} s",
+      "scroll": "Scroll to the end",
+      "confirm": "I have read it, publish",
+      "confirming": "Confirming…",
+      "tooEarly": "Not enough reading time yet. Please confirm again shortly.",
+      "changed": "The FAQ was just updated. Please read the new version. Your review is kept.",
+      "link": "Course review FAQ"
+    },
+    "protect": {
+      "hidden": "Review text is hidden while developer tools are open. Close them to keep reading."
+    },
+    "readingAccess": {
+      "title": "Review reading access",
+      "description": "Whether your account can read community course reviews, when a restriction ends and how to appeal.",
+      "clear": "Your account can read community course reviews.",
+      "temporary": "Your account cannot read community course reviews until {time}.",
+      "permanent": "Your account is restricted from reading community course reviews.",
+      "reason": "Unusual automated access was detected from this account. Signing in, posting reviews and other features are not affected.",
+      "case": "Case: {id}",
+      "appealLabel": "Appeal",
+      "appealPlaceholder": "Describe how you use the site, such as the device and browser you use and what you were doing.",
+      "count": "{count} / {max} characters",
+      "appeal": "Submit appeal",
+      "appealed": "Appeal submitted at {time}. We will review it soon."
     }
   },
   "me": {
@@ -2843,7 +2886,10 @@
     "contents": "Contents",
     "print": "Print",
     "seal": "{version} · Published {time}",
-    "digest": "Fingerprint SHA-256 {value}…"
+    "digest": "Fingerprint SHA-256 {value}…",
+    "authoritative": "This is a translation. If the versions differ, the Simplified Chinese version prevails.",
+    "untranslated": "This document is not yet available in your language. The Simplified Chinese version is shown below.",
+    "eyebrowHelp": "StuHelper Help"
   },
   "consent": {
     "title": "Review the Terms of Service and Privacy Policy",

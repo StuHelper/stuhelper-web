@@ -18,12 +18,33 @@
     "README.md"
   ],
   "scenario_tests": {
+    "REVREAD-06": [
+      "src/features/academic/ReadingAccessView.test.ts#shows the temporary restriction and reloads access after it expires",
+      "src/features/academic/ReadingAccessView.test.ts#displays a permanent restriction and retries the original appeal with the same key",
+      "tests/e2e/review-reading-access.spec.mjs#a temporary reading restriction offers an appeal and community reading returns after expiry",
+      "tests/e2e/review-reading-access.spec.mjs#a script-client rejection shows the browser guidance without offering an account appeal"
+    ],
     "SV-IDV2-02": [
       "tests/e2e/verification-ux.spec.mjs#independent identity requires separate market consent and allows withdrawal after a match",
       "tests/e2e/verification-ux.spec.mjs#independent identity never offers a disabled market check",
       "tests/e2e/verification-ux.spec.mjs#a roster miss offers a fresh unchecked notice and recovers from a failed notice load",
       "tests/e2e/verification-ux.spec.mjs#market identity shows the specific rejection and exact reopening time",
       "tests/e2e/verification-ux.spec.mjs#independent identity keeps the empty school state and offers the outside roster path"
+    ],
+    "REVIEWFAQ-01": [
+      "tests/e2e/review-faq.spec.mjs#first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation",
+      "src/features/academic/ReviewEditor.test.ts#closing the FAQ retains the evaluation text, term and ratings"
+    ],
+    "REVIEWFAQ-03": [
+      "src/features/academic/FaqReadingDialog.test.ts#requires both twenty seconds and the end of the active document",
+      "src/features/academic/FaqReadingDialog.test.ts#starts the clock and scroll check again when the version changes",
+      "src/features/academic/FaqReadingDialog.test.ts#waits again on too early without discarding the end of the same document",
+      "src/features/academic/FaqReadingDialog.test.ts#continues when another session has already confirmed the document",
+      "src/features/academic/FaqReadingDialog.test.ts#does not start an attempt when the status requires no reading",
+      "src/features/academic/FaqReadingDialog.test.ts#does not continue publication when the dialog closes during confirmation"
+    ],
+    "REVIEWFAQ-04": [
+      "src/shared/protection.test.ts#blocks copying review text and preserves copy and paste in the inline editor"
     ],
     "I18N-04": [
       "tests/e2e/legal.spec.mjs#footer links open the current public terms and privacy policy with their calendar date",
@@ -34,7 +55,7 @@
       "tests/e2e/legal.spec.mjs#long published versions fit the history cards at a 375 pixel viewport"
     ],
     "AE-ACCESS-05": [
-      "tests/e2e/page-state-regressions.spec.mjs#own vote receipts open their discussion and a withdrawal removes only the selected vote",
+      "tests/e2e/page-state-regressions.spec.mjs#own vote receipts link to the review and a withdrawal removes only the selected vote",
       "tests/e2e/search.spec.mjs#a member without campus access withdraws a selected review vote on the personal votes page"
     ],
     "PC-02": [
@@ -150,7 +171,7 @@
       "tests/e2e/capabilities.spec.mjs#loading capabilities blocks wallet requests until discovery finishes",
       "tests/e2e/capabilities.spec.mjs#disabled groups preserve card consent and disabled QQ lists its three parts as not open without requests",
       "tests/e2e/capabilities.spec.mjs#disabled favorites and search send no list lookups or personal vote requests",
-      "tests/e2e/capabilities.spec.mjs#disabled academic modules block direct course and discussion requests"
+      "tests/e2e/capabilities.spec.mjs#disabled academic modules block direct course and review link requests"
     ],
     "SESSION-AVAILABILITY-01": [
       "src/shared/session.test.ts#coalesces 25 failures, waits with bounded backoff and preserves the signed-in snapshot"
@@ -217,7 +238,7 @@
       "tests/e2e/academic.spec.mjs#returning to an old course address through site search resolves it again",
       "tests/e2e/academic.spec.mjs#a course and its teacher can share the same five-digit address",
       "tests/e2e/academic.spec.mjs#course and teacher pages use short addresses and older addresses move to them",
-      "tests/e2e/academic.spec.mjs#invisible course and discussion show the standard not-found state",
+      "tests/e2e/academic.spec.mjs#invisible courses and review links show the standard not-found state",
       "tests/e2e/search.spec.mjs#two teachers added from their pages are compared over one time range",
       "tests/e2e/search.spec.mjs#a course outside the visible catalog can be removed from comparison while the visible course remains"
     ],
@@ -256,7 +277,7 @@
       "tests/e2e/academic.spec.mjs#the quick view names the course at once, gives a verdict in words and retries a failed overview"
     ],
     "REVIEW-EDITOR-01": [
-      "tests/e2e/academic.spec.mjs#course review sections stack in reading order and additional teachers expand in place",
+      "tests/e2e/academic.spec.mjs#course review fields follow reading order and additional teachers expand in place",
       "src/features/academic/ReviewEditor.test.ts#keeps the teacher field in place with a loading message while a term loads",
       "tests/e2e/academic.spec.mjs#the standing review entry lists own courses only with school data authorization and opens the editor with term and teachers chosen",
       "tests/e2e/academic.spec.mjs#the editor names what is still missing and keeps plain field names beside the counters",
@@ -310,8 +331,18 @@
       "src/features/notifications/title.test.ts#keeps the identifier for servers that send no name",
       "src/features/notifications/title.test.ts#names the item of a system notice that refers to content"
     ],
+    "ACAD-06": [
+      "tests/e2e/review-cards.spec.mjs#rating range switches keep the current bars in place and use the server ratio"
+    ],
+    "ACAD-07": [
+      "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten"
+    ],
+    "ACAD-19": [
+      "tests/e2e/my-reviews-discussion.spec.mjs#a reply link pins the review and opens the linked reply inside its card",
+      "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write"
+    ],
     "REVIEW-REPLY-PREVIEW-01": [
-      "tests/e2e/academic.spec.mjs#review cards show the reply preview from the list without asking for replies one by one"
+      "tests/e2e/academic.spec.mjs#review cards show replies from the list without asking for replies one by one"
     ],
     "RS-27": [
       "tests/e2e/resources.spec.mjs#a signed-in rights holder can file a complaint when resource details are denied"

@@ -15,6 +15,14 @@ const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.proje
 const open = (page, url, info) => page.goto(new URL(`${url}?lang=${info.project.metadata.locale}`, info.project.use.baseURL ?? base).href);
 const alertAt = (page) => page.getByRole('main').getByRole('alert');
 const problem = (route, status, code) => route.fulfill({ status, json: { code } });
+const currentRequest = (slug, info) => `GET ${legalPath}/${slug}?locale=${info.project.metadata.locale}`;
+const fixedRequest = (slug, version) => `GET ${legalPath}/${slug}/versions/${version}?locale=zh-CN`;
+
+async function expectChineseFallback(main, info) {
+  const note = main.getByRole('note');
+  if (info.project.metadata.locale === 'zh-CN') await expect(note).toHaveCount(0);
+  else await expect(note).toHaveText(catalogue(info).legal.untranslated);
+}
 
 test.use({ timezoneId: 'America/Los_Angeles' });
 
@@ -56,11 +64,11 @@ test('footer links open the current public terms and privacy policy with their c
   await expect(main.getByText(current.version, { exact: true })).toBeVisible();
   await expect(main.getByRole('definition')).toHaveText(date);
   await expect(main.getByRole('link', { name: c.legal.history })).toHaveAttribute('href', '/legal/terms/versions');
-  await expect(main.getByRole('note')).toHaveCount(0);
+  await expectChineseFallback(main, info);
   await screenshot(page, info, 'current');
   await policy.click();
   await expect(page.getByRole('heading', { level: 1, name: privacy.title })).toBeVisible();
-  expect(requests).toEqual([`GET ${legalPath}/terms`, `GET ${legalPath}/privacy`]);
+  expect(requests).toEqual([currentRequest('terms', info), currentRequest('privacy', info)]);
 });
 
 test('a fixed version opens the stored publication and can return to the current version', async ({ page }, info) => {
@@ -75,8 +83,8 @@ test('a fixed version opens the stored publication and can return to the current
   await screenshot(page, info, 'fixed');
   await main.getByRole('link', { name: c.legal.current }).click();
   await expect(article.getByText('本示例说明服务的使用方式及用户行权渠道。')).toBeVisible();
-  await expect(main.getByRole('note')).toHaveCount(0);
-  expect(requests).toEqual([`GET ${legalPath}/terms/versions/2.0`, `GET ${legalPath}/terms`]);
+  await expectChineseFallback(main, info);
+  expect(requests).toEqual([fixedRequest('terms', '2.0'), currentRequest('terms', info)]);
 });
 
 test('long published versions fit the history cards at a 375 pixel viewport', async ({ page }, info) => {
@@ -142,7 +150,7 @@ test('legal history follows the server offset and retries an unavailable next pa
     ['GET', `${legalPath}/terms/versions`, '50', '50'],
     ['GET', `${legalPath}/terms/versions`, '50', '50'],
   ]);
-  expect(requests.slice(3)).toEqual([`GET ${legalPath}/terms/versions/2.0`]);
+  expect(requests.slice(3)).toEqual([fixedRequest('terms', '2.0')]);
 });
 
 for (const [status, code] of [[404, 'not_found'], [503, 'dependency_unavailable']]) {
@@ -160,7 +168,7 @@ for (const [status, code] of [[404, 'not_found'], [503, 'dependency_unavailable'
     await alertAt(page).getByRole('button', { name: c.common.retry }).click();
     await expect(page.getByRole('heading', { level: 1, name: current.title })).toBeVisible();
     await expect(alertAt(page)).toHaveCount(0);
-    expect(requests).toEqual([`GET ${legalPath}/terms`, `GET ${legalPath}/terms`]);
+    expect(requests).toEqual([currentRequest('terms', info), currentRequest('terms', info)]);
   });
 }
 
@@ -183,11 +191,13 @@ test('legal body and table keep their reading direction and fit the viewport', a
   const columns = ['الغرض', ...Array.from({ length: 15 }, (_, index) => `الحقل ${index + 1}`), 'موعد الحذف'];
   const paragraph = 'تشرح هذه الوثيقة كيفية معالجة معلوماتك الشخصية وطرق ممارسة حقوقك.';
   const body = `<p>${paragraph}</p><table><thead><tr>${columns.map((name) => `<th>${name}</th>`).join('')}</tr></thead><tbody><tr>${columns.map(() => '<td>بيانات</td>').join('')}</tr></tbody></table>`;
-  const rtlDocument = publishedDocument('privacy', '3.0', { title, body });
+  const rtlDocument = publishedDocument('privacy', '3.0', { title, body, locale: 'ar-EG' });
   await routeDocuments(page, (route) => route.fulfill({ json: rtlDocument }));
   await open(page, '/legal/privacy', info);
   const article = page.getByRole('article', { name: title });
   const html = page.locator('html');
+  await expect(article).toHaveAttribute('lang', 'ar-EG');
+  await expect(page.getByRole('main').getByRole('note')).toHaveText(catalogue(info).legal.authoritative);
   await expect(html).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   await expect(article.getByText(paragraph, { exact: true })).toHaveCSS('direction', 'rtl');
   const table = article.getByRole('table');

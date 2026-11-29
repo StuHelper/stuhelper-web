@@ -177,7 +177,11 @@
     "market_provider_paused": "El proveedor ha suspendido la verificación o ha rechazado esta solicitud de servicio.",
     "market_result_unknown": "Se agotó el tiempo de espera o el resultado no es concluyente. Los mismos datos no se volverán a enviar ni a cobrar. Consulta más tarde tu estado de verificación.",
     "market_identity_mismatch": "El proveedor indica que el nombre y el número de documento no coinciden. Comprueba ambos datos.",
-    "market_identity_no_record": "El proveedor no ha encontrado ningún registro de este documento. Comprueba el número."
+    "market_identity_no_record": "El proveedor no ha encontrado ningún registro de este documento. Comprueba el número.",
+    "review_faq_confirmation_required": "Antes de tu primera reseña de asignatura, lee las preguntas frecuentes sobre reseñas.",
+    "automation_request_rejected": "Este cliente no puede leer las reseñas de la comunidad. Visita el sitio con un navegador habitual.",
+    "reading_suspended": "Tu cuenta no puede leer las reseñas de la comunidad por ahora.",
+    "readingSuspendedDetails": "Detalles y apelación"
   },
   "connection": {
     "label": "Estado de conexión del servicio",
@@ -476,12 +480,17 @@
       "title": "Valoraciones del curso",
       "range": "Periodo de estadísticas",
       "rangeAll": "Todo el periodo",
+      "rangeTwoYears": "Últimos 2 años",
       "rangeYear": "Últimos 365 días",
       "rangeMonth": "Últimos 30 días",
       "teacherScope": "Resumen de las reseñas de sus cursos. No incluye comentarios de tutoría.",
       "courseScope": "Según las reseñas públicas de todos los periodos.",
       "period": "Del {from} al {until}",
-      "byCourse": "Valoraciones por curso"
+      "byCourse": "Valoraciones por curso",
+      "reviews": "{count} reseñas",
+      "termsWithData": "{count} semestres con reseñas",
+      "fewData": "Pocas reseñas",
+      "byTerm": "Valoraciones por semestre"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +558,6 @@
       "upvote": "De acuerdo {count}",
       "downvote": "En desacuerdo {count}",
       "reply": "Responder",
-      "openDiscussion": "Ver discusión",
       "report": "Denunciar",
       "withdraw": "Retirar y editar",
       "delete": "Eliminar",
@@ -571,13 +579,21 @@
       "withdrawConfirm": "Retirar oculta la discusión. Republicar conserva la fecha original, respuestas y votos. Los borradores caducados se eliminan.",
       "expand": "Ver más",
       "collapse": "Ver menos",
-      "editWindowRemaining": "Retirada o eliminación directa: quedan {time}"
+      "editWindowRemaining": "Retirada o eliminación directa: quedan {time}",
+      "votes": "Votos",
+      "lowScoreWarning": "Muchos lectores han votado en contra de esta reseña. Tómala con cautela.",
+      "score": "Balance de votos: {count}"
     },
     "replies": {
       "title": "Respuestas",
       "empty": "Aún no hay respuestas.",
       "replyingTo": "Responder a {name}",
-      "cancelTarget": "Cancelar respuesta dirigida"
+      "cancelTarget": "Cancelar respuesta dirigida",
+      "answers": "en respuesta a {'@'}{name}",
+      "loadMore": "Cargar más respuestas",
+      "expandCount": "Mostrar {count} respuestas más",
+      "placeholder": "Responder a {name}…",
+      "pinned": "La reseña que abriste"
     },
     "editor": {
       "heading": {
@@ -592,7 +608,6 @@
       "teacher": "Docentes del curso",
       "teacherHint": "Elige los profesores que quieres evaluar. Si el curso tiene varios profesores y tu reseña no se refiere a uno concreto, puedes dejarlo vacío.",
       "moreTerms": "Más semestres",
-      "ratingsRequired": "Valora los cinco aspectos para publicar.",
       "title": "Título",
       "body": "Texto",
       "templateHint": "Los temas de la plantilla son opcionales; edítalos o elimínalos libremente.",
@@ -757,6 +772,34 @@
       "enable": "Activar",
       "recent": "Vistos recientemente",
       "allCourses": "Ver todos mis cursos"
+    },
+    "faq": {
+      "title": "Lee las preguntas frecuentes sobre reseñas antes de publicar",
+      "description": "Antes de publicar tu primera reseña de asignatura, lee completas las preguntas frecuentes. Podrás confirmar tras 20 segundos y al llegar al final.",
+      "wait": "Sigue leyendo {seconds} s",
+      "scroll": "Desplázate hasta el final",
+      "confirm": "Lo he leído, publicar",
+      "confirming": "Confirmando…",
+      "tooEarly": "Aún no ha pasado el tiempo de lectura. Vuelve a confirmar en un momento.",
+      "changed": "Las preguntas frecuentes se acaban de actualizar. Lee la nueva versión. Tu reseña se conserva.",
+      "link": "Preguntas frecuentes sobre reseñas"
+    },
+    "protect": {
+      "hidden": "El texto de las reseñas se oculta mientras las herramientas de desarrollo están abiertas. Ciérralas para seguir leyendo."
+    },
+    "readingAccess": {
+      "title": "Acceso a la lectura de reseñas",
+      "description": "Comprueba si tu cuenta puede leer las reseñas de la comunidad, cuándo termina una restricción y cómo apelar.",
+      "clear": "Tu cuenta puede leer las reseñas de asignaturas de la comunidad.",
+      "temporary": "Tu cuenta no puede leer las reseñas de la comunidad hasta {time}.",
+      "permanent": "Tu cuenta tiene restringida la lectura de las reseñas de la comunidad.",
+      "reason": "Se detectó un acceso automatizado inusual desde esta cuenta. Iniciar sesión, publicar reseñas y las demás funciones no se ven afectados.",
+      "case": "Caso: {id}",
+      "appealLabel": "Apelación",
+      "appealPlaceholder": "Describe cómo usas el sitio, por ejemplo el dispositivo y el navegador que usas y qué estabas haciendo.",
+      "count": "{count} / {max} caracteres",
+      "appeal": "Enviar apelación",
+      "appealed": "Apelación enviada el {time}. La revisaremos pronto."
     }
   },
   "me": {
@@ -2864,7 +2907,10 @@
     "contents": "Índice",
     "print": "Imprimir",
     "seal": "{version} · Publicado el {time}",
-    "digest": "Huella SHA-256 {value}…"
+    "digest": "Huella SHA-256 {value}…",
+    "authoritative": "Esta página es una traducción. Si hay diferencias, prevalece la versión en chino simplificado.",
+    "untranslated": "Este documento aún no está disponible en tu idioma. Abajo se muestra la versión en chino simplificado.",
+    "eyebrowHelp": "Ayuda de StuHelper"
   },
   "teacherHomepage": {
     "showContacts": "Ver datos de contacto",

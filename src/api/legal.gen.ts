@@ -13,7 +13,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Read the unarchived publication effective by today in Asia/Shanghai, ordered by effective date, publication time, and version descending. Return 404 when no version is in effect. */
+        /** @description Read the unarchived publication effective by today in Asia/Shanghai, ordered by effective date, publication time, and version descending. Return 404 when no version is in effect. Send If-None-Match with a previous ETag to revalidate the representation. Returns the actual representation language in Content-Language. Missing translations fall back to the same version in zh-CN. */
         get: operations["getCurrentLegalDocument"];
         put?: never;
         post?: never;
@@ -32,7 +32,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description List public versions including archived and future-effective publications. Sort by effective date, then publication time, then version, all descending. An empty history returns an empty items array. */
+        /** @description List public versions including archived and future-effective publications. Sort by effective date, then publication time, then version, all descending. An empty history returns an empty items array. Returns the actual representation language in Content-Language. Missing translations fall back to the same version in zh-CN. */
         get: operations["listPublishedLegalDocumentVersions"];
         put?: never;
         post?: never;
@@ -52,7 +52,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Read the immutable publication snapshot for consent evidence or historical display. Published and archived versions remain readable. */
+        /** @description Read the immutable publication snapshot for consent evidence or historical display. Published and archived versions remain readable. Send If-None-Match with a previous ETag to revalidate the representation. Returns the actual representation language in Content-Language. Missing translations fall back to the same version in zh-CN. */
         get: operations["getPublishedLegalDocumentVersion"];
         put?: never;
         post?: never;
@@ -109,9 +109,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Read the template and, where available, publication snapshot HTML. */
+        /** @description Read the template and, where available, publication snapshot HTML. A requested locale without content returns 404. Read the default locale to obtain all available locales and the shared revision. */
         get: operations["getManagedLegalDocumentVersion"];
-        /** @description Replace the editable fields on a draft. */
+        /** @description Replace the editable fields on a draft. Write a single locale within the draft. All locales share the draft revision. Only zh-CN can change the effective date. */
         put: operations["updateLegalDocumentDraft"];
         post?: never;
         /** @description Delete a draft. Published and archived versions retain their content and history. */
@@ -153,7 +153,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publish a draft after validating its effective date and rendering. The email-transfer body must display configured variables for the recipient name, address, contact email, processing region, retention, suppression rules and usage data. Store used variable values and the exact rendered HTML and digest in the version. */
+        /** @description Publish a draft after validating its effective date and rendering. The email-transfer body must display configured variables for the recipient name, address, contact email, processing region, retention, suppression rules and usage data. Store used variable values and the exact rendered HTML and digest in the version. Publish all eight translations atomically with a digest per locale. Missing translations are reported as validation_failed with a missing_translation issue for each locale. */
         post: operations["publishLegalDocumentVersion"];
         delete?: never;
         options?: never;
@@ -229,7 +229,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Return the exact UTF-8 HTML fragment from the corresponding JSON endpoint as text/html. The SSO documents permit cross-origin reads from the configured Casdoor origin without credentials. */
+        /** @description Return the exact UTF-8 HTML fragment from the corresponding JSON endpoint as text/html. The SSO documents permit cross-origin reads from the configured Casdoor origin without credentials. Send If-None-Match with a previous ETag to revalidate the representation. Returns the actual representation language in Content-Language. Missing translations fall back to the same version in zh-CN. */
         get: operations["getCurrentLegalDocumentHTML"];
         put?: never;
         post?: never;
@@ -249,10 +249,31 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Return the exact UTF-8 HTML fragment from the corresponding JSON endpoint as text/html. The SSO documents permit cross-origin reads from the configured Casdoor origin without credentials. */
+        /** @description Return the exact UTF-8 HTML fragment from the corresponding JSON endpoint as text/html. The SSO documents permit cross-origin reads from the configured Casdoor origin without credentials. Send If-None-Match with a previous ETag to revalidate the representation. Returns the actual representation language in Content-Language. Missing translations fall back to the same version in zh-CN. */
         get: operations["getPublishedLegalDocumentVersionHTML"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legal/documents/{slug}/reading-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** @description Check whether this signed-in account must confirm reading before publishing a course review. Applies to review-faq. Personal responses are not cacheable. */
+        get: operations["getSiteDocumentReadingConfirmation"];
+        /** @description Acknowledge the exact localized publication after at least 20 seconds and after reaching the bottom. The confirmation is stored against the current account, slug and version and is shared across devices. */
+        put: operations["confirmSiteDocumentReading"];
+        /** @description Start the server reading timer for the representation to be displayed. Repeating the request for the same account, version, and locale preserves its earliest start. */
+        post: operations["startSiteDocumentReading"];
         delete?: never;
         options?: never;
         head?: never;
@@ -277,6 +298,15 @@ export interface components {
             published_at: string;
             /** @description Lowercase SHA-256 of the exact UTF-8 bytes in html, including the rendered title heading. */
             digest: string;
+            kind: components["schemas"]["DocumentKind"];
+            locale: components["schemas"]["DocumentLocale"];
+            /** @description Locales stored for this exact version. Published versions contain complete content and a digest for each listed locale. */
+            available_locales: components["schemas"]["DocumentLocale"][];
+            /**
+             * @description For legal documents, the version in this language governs. Show a localized notice when displaying a different language.
+             * @enum {string}
+             */
+            authoritative_locale?: "zh-CN";
         };
         PublicDocument: {
             slug: string;
@@ -293,6 +323,15 @@ export interface components {
             /** @description Lowercase SHA-256 of the exact UTF-8 bytes in html, including the rendered title heading. */
             digest: string;
             html: components["schemas"]["RenderedHTML"];
+            kind: components["schemas"]["DocumentKind"];
+            locale: components["schemas"]["DocumentLocale"];
+            /** @description Locales stored for this exact version. Published versions contain complete content and a digest for each listed locale. */
+            available_locales: components["schemas"]["DocumentLocale"][];
+            /**
+             * @description For legal documents, the version in this language governs. Show a localized notice when displaying a different language.
+             * @enum {string}
+             */
+            authoritative_locale?: "zh-CN";
         };
         PublicDocumentPage: {
             items: components["schemas"]["PublicDocumentMetadata"][];
@@ -331,6 +370,12 @@ export interface components {
             digest?: string;
             /** @description Variable changes are reported for published versions. Drafts and archived versions return an empty array. */
             changed_variables: string[];
+            kind: components["schemas"]["DocumentKind"];
+            locale: components["schemas"]["DocumentLocale"];
+            /** @description Locales stored for this exact version. Published versions contain complete content and a digest for each listed locale. */
+            available_locales: components["schemas"]["DocumentLocale"][];
+            /** @description This published FAQ version requires a fresh confirmation from accounts that confirmed an earlier version. */
+            require_reread: boolean;
         };
         AdminDocument: {
             slug: string;
@@ -358,6 +403,12 @@ export interface components {
             /** @description Markdown template, at most 131072 UTF-8 bytes. Use {{key}} for configured variables and {{document_version}} or {{effective_date}} for document metadata. Link destinations support variables as a complete absolute HTTPS URL without credentials or as the complete email address after mailto:. */
             markdown: string;
             html?: components["schemas"]["RenderedHTML"];
+            kind: components["schemas"]["DocumentKind"];
+            locale: components["schemas"]["DocumentLocale"];
+            /** @description Locales stored for this exact version. Published versions contain complete content and a digest for each listed locale. */
+            available_locales: components["schemas"]["DocumentLocale"][];
+            /** @description This published FAQ version requires a fresh confirmation from accounts that confirmed an earlier version. */
+            require_reread: boolean;
         };
         AdminDocumentPage: {
             items: components["schemas"]["AdminDocumentMetadata"][];
@@ -395,6 +446,7 @@ export interface components {
             html: components["schemas"]["RenderedHTML"];
             /** @description Lowercase SHA-256 of the exact UTF-8 bytes in html, including the rendered title heading. */
             digest: string;
+            locale: components["schemas"]["DocumentLocale"];
         };
         Variable: {
             /** @description document_version and effective_date are reserved for document-version metadata. */
@@ -438,6 +490,7 @@ export interface components {
             /** @description Possible values include required, malformed_variable, undefined_variable, empty_variable, invalid_variable_value, unsupported_variable_context, too_many_variables, raw_html, unsupported_markdown, unsafe_link, and render_size_limit. */
             code: string;
             key?: string;
+            locale?: components["schemas"]["DocumentLocale"];
         };
         Error: {
             code: string;
@@ -445,6 +498,44 @@ export interface components {
         };
         /** @description Safe HTML fragment as rendered by the server. Published versions retain these exact bytes. */
         RenderedHTML: string;
+        /** @enum {string} */
+        DocumentLocale: "zh-CN" | "en-US" | "fr-FR" | "ru-RU" | "ja-JP" | "ko-KR" | "es-ES" | "ar-EG";
+        /** @enum {string} */
+        DocumentKind: "legal" | "help";
+        PublishDocument: {
+            /** @description Set to true only for the review-faq document. */
+            require_reread: boolean;
+        };
+        /** @description When required is true, document contains the FAQ to display. Omitted when no confirmation is required, including before the FAQ is published. */
+        ReadingConfirmationStatus: {
+            required: boolean;
+            document?: components["schemas"]["PublicDocument"];
+        };
+        /** @description Display the returned document. available_at is the earliest instant the server will accept a confirmation for this version, locale and digest. */
+        ReadingAttempt: {
+            document: components["schemas"]["PublicDocument"];
+            /** Format: date-time */
+            available_at: string;
+        };
+        ConfirmReading: {
+            version: string;
+            locale: components["schemas"]["DocumentLocale"];
+            digest: string;
+            /**
+             * @description The reader reached the end of the content. Set true only after the dialog has detected that state.
+             * @enum {boolean}
+             */
+            scrolled_to_end: true;
+        };
+        /** @description The first accepted confirmation for this account and document version. An exact retry returns the same receipt. */
+        ReadingConfirmation: {
+            version: string;
+            locale: components["schemas"]["DocumentLocale"];
+            digest: string;
+            slug: string;
+            /** Format: date-time */
+            confirmed_at: string;
+        };
     };
     responses: {
         /** @description invalid_input */
@@ -541,6 +632,10 @@ export interface components {
         IdempotencyKey: string;
         /** @description Quoted decimal revision of the stored record, for example "7". */
         ExpectedRevision: string;
+        /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+        DocumentLocale: components["schemas"]["DocumentLocale"];
+        /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+        AcceptLanguage: string;
     };
     requestBodies: never;
     headers: never;
@@ -550,8 +645,14 @@ export type $defs = Record<string, never>;
 export interface operations {
     getCurrentLegalDocument: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
+            header?: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
             path: {
                 slug: components["parameters"]["Slug"];
             };
@@ -562,11 +663,28 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PublicDocument"];
                 };
+            };
+            /** @description The requested publication matches the supplied entity tag. */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["InvalidInput"];
             404: components["responses"]["NotFound"];
@@ -578,8 +696,13 @@ export interface operations {
             query?: {
                 limit?: components["parameters"]["Limit"];
                 offset?: components["parameters"]["Offset"];
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
             };
-            header?: never;
+            header?: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
             path: {
                 slug: components["parameters"]["Slug"];
             };
@@ -590,6 +713,10 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
+                    /** @description Comma-separated actual languages represented by the returned items. */
+                    "Content-Language"?: string;
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -602,8 +729,14 @@ export interface operations {
     };
     getPublishedLegalDocumentVersion: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
+            header?: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
             path: {
                 slug: components["parameters"]["Slug"];
                 version: components["parameters"]["Version"];
@@ -615,11 +748,28 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PublicDocument"];
                 };
+            };
+            /** @description The requested publication matches the supplied entity tag. */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["InvalidInput"];
             404: components["responses"]["NotFound"];
@@ -722,7 +872,10 @@ export interface operations {
     };
     getManagedLegalDocumentVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
             header?: never;
             path: {
                 slug: components["parameters"]["Slug"];
@@ -750,7 +903,10 @@ export interface operations {
     };
     updateLegalDocumentDraft: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
             header: {
                 /** @description Session CSRF token. Mutations and preview also require an Origin allowed by the session configuration. */
                 "X-CSRF-Token": components["parameters"]["Csrf"];
@@ -826,7 +982,10 @@ export interface operations {
     };
     previewLegalDocumentVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
             header: {
                 /** @description Session CSRF token. Mutations and preview also require an Origin allowed by the session configuration. */
                 "X-CSRF-Token": components["parameters"]["Csrf"];
@@ -880,7 +1039,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishDocument"];
+            };
+        };
         responses: {
             /** @description Success */
             200: {
@@ -896,6 +1059,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["Unavailable"];
         };
@@ -1102,8 +1267,14 @@ export interface operations {
     };
     getCurrentLegalDocumentHTML: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
+            header?: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
             path: {
                 slug: components["parameters"]["Slug"];
             };
@@ -1114,11 +1285,28 @@ export interface operations {
             /** @description Frozen rendered HTML */
             200: {
                 headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "text/html": components["schemas"]["RenderedHTML"];
                 };
+            };
+            /** @description The requested publication matches the supplied entity tag. */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["InvalidInput"];
             404: components["responses"]["NotFound"];
@@ -1127,8 +1315,14 @@ export interface operations {
     };
     getPublishedLegalDocumentVersionHTML: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
+            header?: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
             path: {
                 slug: components["parameters"]["Slug"];
                 version: components["parameters"]["Version"];
@@ -1140,14 +1334,153 @@ export interface operations {
             /** @description Frozen rendered HTML */
             200: {
                 headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "text/html": components["schemas"]["RenderedHTML"];
                 };
             };
+            /** @description The requested publication matches the supplied entity tag. */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Includes Accept-Language. */
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             400: components["responses"]["InvalidInput"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSiteDocumentReadingConfirmation: {
+        parameters: {
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
+            header?: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingConfirmationStatus"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmSiteDocumentReading: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session CSRF token. Mutations and preview also require an Origin allowed by the session configuration. */
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmReading"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingConfirmation"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description reading_too_early, reading_not_started, reading_not_required or reading_version_changed. For a changed version, fetch status and restart the dialog before retrying. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startSiteDocumentReading: {
+        parameters: {
+            query?: {
+                /** @description Explicit locale. Public reads use Accept-Language when omitted and return zh-CN when the requested translation is missing. Administrative reads and writes default to zh-CN and address the specified locale exactly. */
+                locale?: components["parameters"]["DocumentLocale"];
+            };
+            header: {
+                /** @description Language preferences in priority order. Ignored if the locale parameter is supplied. The supported locale with the matching language is selected. Defaults to zh-CN. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Session CSRF token. Mutations and preview also require an Origin allowed by the session configuration. */
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingAttempt"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description reading_not_required: no current reading requirement. Recheck status and continue if false. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             503: components["responses"]["Unavailable"];
         };
     };

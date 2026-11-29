@@ -41,7 +41,13 @@ async function openTeacher(page, info) {
   const locale = info.project.metadata.locale;
   const messages = JSON.parse(readFileSync(`src/locales/${locale}.json`, 'utf8'));
   const h = messages.teacherHomepage;
-  await page.goto(`${base}/teachers/teacher-a?lang=${locale}`);
+  const [profileResponse, mediaResponse] = await Promise.all([
+    page.waitForResponse(`${base}${profilePath}`),
+    page.waitForResponse(`${base}${mediaPath}`),
+    page.goto(`${base}/teachers/teacher-a?lang=${locale}`),
+  ]);
+  expect(await profileResponse.finished()).toBeNull();
+  expect(await mediaResponse.finished()).toBeNull();
   const homepage = page.getByRole('region', { name: h.title, exact: true });
   return { h, homepage, messages };
 }
@@ -94,8 +100,13 @@ async function verifyImageFailure(page, info, reply) {
 
   const { h, homepage } = await openTeacher(page, info);
   const frame = figure(homepage, picture.title);
-  await frame.scrollIntoViewIfNeeded();
-  await expect(frame.getByText(h.media.imageFailed, { exact: true })).toBeVisible();
+  const [imageResponse] = await Promise.all([
+    page.waitForResponse(`${base}${picture.url}`),
+    frame.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' })),
+  ]);
+  expect(await imageResponse.finished()).toBeNull();
+  // Chromium can dispatch the image decoding error after the response body arrives.
+  await expect(frame.getByText(h.media.imageFailed, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(frame.getByRole('img')).toHaveCount(0);
   await expect(homepage.getByText(profile.biography, { exact: true })).toBeVisible();
   expect(listReads).toBe(1);

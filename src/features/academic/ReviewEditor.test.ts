@@ -1,21 +1,31 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, nextTick, type App } from 'vue'
+import { createApp, h, nextTick, type App } from 'vue'
 import { i18n } from '../../app/i18n'
-import type { Composer } from './api'
+import { ApiError } from '../../shared/api/errors'
+import type { Composer, Result, ReviewInput } from './api'
 import ReviewEditor from './ReviewEditor.vue'
 
 const composer = vi.hoisted(() => vi.fn<({ term_id }: { term_id?: string }) => Promise<Composer>>())
+const publish = vi.hoisted(() => vi.fn<(input: ReviewInput, key: string) => Promise<Result>>())
 vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')>(), useAcademic: () => ({
   composer,
+  publish,
   lookup: async (ids: string[]) => new Map(ids.map(id => [id, { name: id }])),
 }) }))
+vi.mock('./FaqReadingDialog.vue', () => ({
+  default: {
+    emits: ['close'],
+    setup: (_props: unknown, { emit }: { emit: (event: 'close') => void }) =>
+      () => h('button', { type: 'button', 'data-close-faq': '', onClick: () => emit('close') }, 'Close FAQ'),
+  },
+}))
 vi.mock('../verification/api', () => ({ useVerification: () => ({ schoolData: async () => ({ state: 'inactive' }) }) }))
 vi.mock('../../shared/session', () => ({ useSession: () => ({ state: { value: 'member' } }) }))
 vi.mock('../../shared/composables/leave', () => ({ useLeaveGuard: () => {} }))
 
 let app: App
-afterEach(() => { app.unmount(); composer.mockReset(); vi.restoreAllMocks() })
+afterEach(() => { app.unmount(); composer.mockReset(); publish.mockReset(); vi.restoreAllMocks() })
 
 function answer(term = ''): Composer {
   return {
@@ -103,4 +113,34 @@ it('starts from the latest enrolled term and its enrolled teachers', async () =>
   await vi.waitFor(() => expect(choice('spring')?.checked).toBe(true))
   await vi.waitFor(() => expect(choice('spring-own')?.checked).toBe(true))
   expect(choice('spring-other')?.checked).toBe(false)
+})
+
+it('closing the FAQ retains the evaluation text, term and ratings', async () => {
+  publish.mockRejectedValue(new ApiError('review_faq_confirmation_required', false, 409))
+  const choice = await mountEditor()
+  const form = choice('autumn')!.closest('form')!
+  const title = form.querySelector<HTMLInputElement>('input[maxlength]')!
+  const body = form.querySelector<HTMLTextAreaElement>('textarea')!
+  const ratings = [...form.querySelectorAll<HTMLInputElement>('input[name^="rating-"][value="4"]')]
+  for (const rating of ratings) {
+    rating.dispatchEvent(new Event('change'))
+    await nextTick()
+  }
+  title.value = 'Review title'
+  title.dispatchEvent(new Event('input'))
+  body.value = 'Review body entered before the FAQ appeared.'
+  body.dispatchEvent(new Event('input'))
+  await nextTick()
+  expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(form.querySelector('[data-close-faq]')).toBeTruthy())
+  form.querySelector<HTMLButtonElement>('[data-close-faq]')!.click()
+  await nextTick()
+  expect(form.querySelector('[data-close-faq]')).toBeNull()
+  expect(title.value).toBe('Review title')
+  expect(body.value).toBe('Review body entered before the FAQ appeared.')
+  expect(choice('autumn')?.checked).toBe(true)
+  expect(ratings).toHaveLength(5)
+  expect(ratings.every(rating => rating.checked)).toBe(true)
+  expect(publish).toHaveBeenCalledOnce()
 })

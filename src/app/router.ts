@@ -29,7 +29,7 @@ declare module 'vue-router' {
 const academic = {
   directory: () => import('../features/academic/DirectoryView.vue'),
   subject: () => import('../features/academic/SubjectRoute.vue'),
-  discussion: () => import('../features/academic/DiscussionView.vue'),
+  reviewLink: () => import('../features/academic/ReviewLinkView.vue'),
 }
 
 const routes: RouteRecordRaw[] = [
@@ -58,7 +58,7 @@ const routes: RouteRecordRaw[] = [
   // Offering and teaching-class pages are closed; old links land on the course directory.
   { path: '/offerings/:id', redirect: '/courses' },
   { path: '/classes/:id', redirect: '/courses' },
-  { path: '/reviews/:id', component: academic.discussion, props: true, meta: { capability: feature.reviews, access: 'verified', title: 'academic.discussion', section: 'courses' } },
+  { path: '/reviews/:id', component: academic.reviewLink, props: true, meta: { capability: feature.reviews, access: 'verified', title: 'academic.discussion', section: 'courses' } },
   { path: '/resources', component: () => import('../features/resources/BrowseView.vue'), meta: { keepAlive: true, access: 'verified', title: 'nav.resources', section: 'resources' } },
   { path: '/resources/new', component: () => import('../features/resources/EditorView.vue'), meta: { remountOnPath: true, access: 'verified', title: 'resources.upload', section: 'resources' } },
   { path: '/resources/items/:id', component: () => import('../features/resources/DetailView.vue'), props: true, meta: { remountOnPath: true, access: 'member', title: 'resources.detailTitle', section: 'resources' } },
@@ -67,6 +67,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/consent', component: () => import('../features/account/ConsentView.vue'), meta: { title: 'consent.title', section: 'me' } },
   { path: '/me', component: () => import('../features/account/OverviewView.vue'), meta: { title: 'me.title', section: 'me' } },
   { path: '/me/reviews', component: () => import('../features/academic/MyReviewsView.vue'), meta: { access: 'member', title: 'me.reviews', section: 'me' } },
+  { path: '/me/reading-access', component: () => import('../features/academic/ReadingAccessView.vue'), meta: { access: 'member', title: 'academic.readingAccess.title', section: 'me' } },
   { path: '/me/reviews/entries/:id', component: () => import('../features/academic/OwnEntryView.vue'), props: true, meta: { access: 'member', title: 'me.reviews', section: 'me' } },
   { path: '/me/membership', component: () => import('../features/wallet/MembershipView.vue'), meta: { capability: feature.membership, access: 'member', title: 'membership.title', section: 'me' } },
   { path: '/me/wallet', component: () => import('../features/wallet/WalletView.vue'), meta: { capability: feature.wallet, access: 'member', title: 'wallet.title', section: 'me' } },

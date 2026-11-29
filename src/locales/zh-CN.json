@@ -177,7 +177,11 @@
     "market_provider_paused": "第三方核验服务暂停或拒绝了本次服务请求，当前无法核验。",
     "market_result_unknown": "第三方核验超时或未返回可确认的结果。相同资料不会再次发送，不会因此重复扣费。你可稍后返回查看实名状态。",
     "market_identity_mismatch": "第三方核验显示姓名与身份证号不一致。请核对两项信息。",
-    "market_identity_no_record": "第三方认证库中没有查到该身份证的记录。请核对证件号码。"
+    "market_identity_no_record": "第三方认证库中没有查到该身份证的记录。请核对证件号码。",
+    "review_faq_confirmation_required": "第一次发布课程评价前，需要先阅读课程评价常见问题。",
+    "automation_request_rejected": "当前客户端无法读取社区评价。请使用常见浏览器直接访问网站。",
+    "reading_suspended": "你的账号暂时不能阅读社区课程评价。",
+    "readingSuspendedDetails": "查看详情与申诉"
   },
   "connection": {
     "label": "服务连接状态",
@@ -476,12 +480,17 @@
       "title": "课程评分",
       "range": "统计范围",
       "rangeAll": "全部时间",
+      "rangeTwoYears": "近两年",
       "rangeYear": "最近 365 天",
       "rangeMonth": "最近 30 天",
       "teacherScope": "根据该教师各门课程的评价汇总，导师评论不计入。",
       "courseScope": "根据全部学期的公开评价统计。",
       "period": "{from} 至 {until}",
-      "byCourse": "分课程评分"
+      "byCourse": "分课程评分",
+      "reviews": "{count} 条评价",
+      "termsWithData": "{count} 个学期有评价",
+      "fewData": "数据较少",
+      "byTerm": "各学期评分"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +558,6 @@
       "upvote": "赞同 {count}",
       "downvote": "不赞同 {count}",
       "reply": "回复",
-      "openDiscussion": "查看讨论",
       "report": "举报",
       "withdraw": "撤回并编辑",
       "delete": "删除",
@@ -571,13 +579,21 @@
       "withdrawConfirm": "撤回后整条讨论暂时隐藏，重新发布保留原发布时间、回复和投票。草稿到期会自动删除。",
       "expand": "展开全文",
       "collapse": "收起",
-      "editWindowRemaining": "可撤回或删除剩余 {time}"
+      "editWindowRemaining": "可撤回或删除剩余 {time}",
+      "votes": "赞同与不赞同",
+      "lowScoreWarning": "本条评价被多位用户评低分，请谨慎参考。",
+      "score": "赞同减不赞同：{count}"
     },
     "replies": {
       "title": "讨论回复",
       "empty": "暂无回复。",
       "replyingTo": "回复 {name}",
-      "cancelTarget": "取消指定回复"
+      "cancelTarget": "取消指定回复",
+      "answers": "回复 {'@'}{name}",
+      "loadMore": "加载更多回复",
+      "expandCount": "展开其余 {count} 条回复",
+      "placeholder": "回复 {name}…",
+      "pinned": "你打开的评价"
     },
     "editor": {
       "heading": {
@@ -592,7 +608,6 @@
       "teacher": "任课教师",
       "teacherHint": "请选择你想评价的教师，有多位任课老师且不针对具体教师时可以不指定。",
       "moreTerms": "更多学期",
-      "ratingsRequired": "完成全部五项评分后方可发布。",
       "title": "标题",
       "body": "正文",
       "templateHint": "推荐模板的主题均为可选，可以修改、删减或整段替换。",
@@ -757,6 +772,34 @@
       "enable": "去开通",
       "recent": "最近浏览",
       "allCourses": "查看我的全部课程"
+    },
+    "faq": {
+      "title": "发布前请阅读课程评价常见问题",
+      "description": "第一次发布课程评价前，请完整阅读以下内容。阅读满 20 秒并滚动到底部后即可确认。",
+      "wait": "请继续阅读 {seconds} 秒",
+      "scroll": "请滚动到底部",
+      "confirm": "我已阅读，继续发布",
+      "confirming": "正在确认…",
+      "tooEarly": "阅读时间还不够，请稍候再确认。",
+      "changed": "常见问题刚刚更新，请阅读新版本。你填写的评价内容已保留。",
+      "link": "课程评价常见问题"
+    },
+    "protect": {
+      "hidden": "开发者工具打开时不显示评价内容。关闭开发者工具后即可继续阅读。"
+    },
+    "readingAccess": {
+      "title": "评价阅读权限",
+      "description": "查看你的账号能否阅读社区课程评价，以及限制的结束时间和申诉方式。",
+      "clear": "你的账号可以正常阅读社区课程评价。",
+      "temporary": "你的账号暂时不能阅读社区课程评价，将于 {time} 恢复。",
+      "permanent": "你的账号已被限制阅读社区课程评价。",
+      "reason": "系统检测到来自本账号的异常自动化访问。登录、发布评价和其他功能不受影响。",
+      "case": "处置编号：{id}",
+      "appealLabel": "申诉说明",
+      "appealPlaceholder": "请说明你的使用情况，例如使用的设备、浏览器和当时在做什么。",
+      "count": "{count} / {max} 字",
+      "appeal": "提交申诉",
+      "appealed": "申诉已于 {time} 提交，我们会尽快复核。"
     }
   },
   "me": {
@@ -2843,7 +2886,10 @@
     "contents": "目录",
     "print": "打印",
     "seal": "{version} · 发布于 {time}",
-    "digest": "文件指纹 SHA-256 {value}…"
+    "digest": "文件指纹 SHA-256 {value}…",
+    "authoritative": "本页为翻译版本。内容如有不一致，以简体中文版为准。",
+    "untranslated": "此文件暂无你所选语言的版本，下面显示简体中文版。",
+    "eyebrowHelp": "StuHelper 帮助"
   },
   "consent": {
     "title": "确认用户服务协议与隐私政策",

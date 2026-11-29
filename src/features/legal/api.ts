@@ -7,11 +7,20 @@ import { useHttp } from '../../shared/session'
 type Schemas = components['schemas']
 export type LegalDocument = Schemas['PublicDocument']
 export type LegalVersion = Schemas['PublicDocumentMetadata']
+export type DocumentLocale = Schemas['DocumentLocale']
+export type ReadingStatus = Schemas['ReadingConfirmationStatus']
+export type ReadingAttempt = Schemas['ReadingAttempt']
+export type ReadingConfirmation = Schemas['ReadingConfirmation']
+/** The help page a course review author must read through before the first publication. */
+export const reviewFaqSlug = 'review-faq'
 
 const schemas = contract.components.schemas
 const parse = {
   document: schemaOf<LegalDocument>(schemas, 'PublicDocument'),
   page: schemaOf<Schemas['PublicDocumentPage']>(schemas, 'PublicDocumentPage'),
+  readingStatus: schemaOf<ReadingStatus>(schemas, 'ReadingConfirmationStatus'),
+  readingAttempt: schemaOf<ReadingAttempt>(schemas, 'ReadingAttempt'),
+  readingConfirmation: schemaOf<ReadingConfirmation>(schemas, 'ReadingConfirmation'),
 }
 export const versionPageSize = 50
 /** Slugs and versions follow the contract patterns; anything else is not a document address. */
@@ -22,12 +31,27 @@ export const validVersion = (value: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}
 export class LegalApi {
   constructor(private readonly http: Http) {}
 
-  current(slug: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/legal/documents/${segment(slug)}`, parse.document, { signal })
+  /** The current version in the reader's language; the server falls back to zh-CN when that translation is missing. */
+  current(slug: string, locale?: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/legal/documents/${segment(slug)}`, parse.document, { query: { locale }, signal })
   }
 
-  version(slug: string, version: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/legal/documents/${segment(slug)}/versions/${segment(version)}`, parse.document, { signal })
+  version(slug: string, version: string, locale?: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/legal/documents/${segment(slug)}/versions/${segment(version)}`, parse.document, { query: { locale }, signal })
+  }
+
+  /** Whether this account still has to read the document through before publishing. */
+  readingStatus(slug: string, locale: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/legal/documents/${segment(slug)}/reading-confirmation`, parse.readingStatus, { query: { locale }, signal })
+  }
+
+  /** Start the server's reading timer for the representation that will be shown. */
+  startReading(slug: string, locale: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/legal/documents/${segment(slug)}/reading-confirmation`, parse.readingAttempt, { method: 'POST', query: { locale }, signal })
+  }
+
+  confirmReading(slug: string, body: Schemas['ConfirmReading'], signal?: AbortSignal) {
+    return this.http.json(`/api/v1/legal/documents/${segment(slug)}/reading-confirmation`, parse.readingConfirmation, { method: 'PUT', body, signal })
   }
 
   async versions(slug: string, offset: string, signal?: AbortSignal) {

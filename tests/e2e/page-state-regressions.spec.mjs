@@ -54,7 +54,7 @@ test('a successful vote retry shows the result the first attempt lost', async ({
     return posts === 1 ? route.abort() : route.fulfill({ json: { id: 'review', state: 'published', revision: 2 } });
   });
   await page.goto(`${base}/reviews/review?lang=${locale}`);
-  const vote = page.locator('#review-review .review-actions button').first();
+  const vote = page.locator('.pinned #review-review .vote.up');
   await vote.click();
   await page.getByRole('button', { name: all.common.retryOriginal ?? all.common.retry, exact: true }).click();
   await expect(vote).toHaveAttribute('aria-pressed', 'true');
@@ -125,7 +125,7 @@ test('switching the review tab asks before discarding an edited draft', async ({
   await expect(page).toHaveURL(/tab=drafts/);
 });
 
-test('own vote receipts open their discussion and a withdrawal removes only the selected vote', async ({ page }, info) => {
+test('own vote receipts link to the review and a withdrawal removes only the selected vote', async ({ page }, info) => {
   const all = catalogue(info);
   await academicFixture(page);
   await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
@@ -183,11 +183,16 @@ test('discarding a root reply clears its text and sends no write', async ({ page
   const writes = [];
   page.on('request', req => { if (req.method() === 'POST' && req.url().includes('/reviews/')) writes.push(req.url()); });
   await page.goto(`${base}/reviews/review?lang=${info.project.metadata.locale}`);
-  const form = page.locator('form.editor');
-  const body = form.getByRole('textbox').last();
+  const card = page.locator('.pinned #review-review');
+  const reply = card.getByRole('button', { name: all.academic.review.reply, exact: true });
+  await reply.click();
+  const form = card.locator('form.editor');
+  const body = form.getByLabel(all.academic.editor.body, { exact: true });
   await body.fill('Draft to discard');
   await form.getByRole('button', { name: all.common.cancel, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await reply.click();
   await expect(body).toHaveValue('');
   expect(writes).toEqual([]);
 });

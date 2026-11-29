@@ -46,7 +46,7 @@ export const courseSeeds: Seed[] = [
   ['c28', '大学生职业发展', 'B1S00601', 'd-hum', 'c-sy', 'n-req', 1, 48, [3, 3, 1, 1, 5]],
   ['c29', '创新创业基础', 'B1S00602', 'd-cs', 'c-sy', 'n-opt', 2, 53, [4, 3, 2, 3, 4]],
 ]
-export const courses: any[] = courseSeeds.map(([id, name, code, department_id, category_id, nature_id, credits]) => obj(id, 'course', name, { code, address_id: code, department_id, category_id, nature_id, credits }))
+export const courses: any[] = courseSeeds.map(([id, name, code, department_id, category_id, nature_id, credits]) => obj(id, 'course', name, { code, address_id: code, department_id, category_id, nature_id, credits, hours: credits * 16, ...(id === 'c3' ? { english_name: 'Data Structures and Algorithms', former_codes: ['B3I062110'], former_names: ['数据结构'] } : {}) }))
 
 const teacherSeeds = [
   ['p1', '林知远', 'd-math', '主讲高等数学十余年，板书细致，讲义逐年更新。'], ['p2', '周清和', 'd-math', '研究方向为数值代数，课堂喜欢用几何直观解释概念。'],
@@ -85,6 +85,7 @@ type Row = [id: string, target: string, term: string, teacher: string, title: st
 const rows: Row[] = [
   ['r1', 'c3', 't-26s', 'p3', '实验很硬核，但学完真的会写代码', '许老师讲课节奏偏快，建议提前看一遍讲义。五次上机实验难度递增，最后的图算法实验花了我整整一个周末。考试题目和作业风格一致，只要把实验自己做完，分数不会差。\n\n如果你已经刷过一些题，这门课会很舒服。零基础的同学前四周要多花时间，助教答疑很及时，别不好意思问。', [5, 5, 4, 5, 3], 128, 4, 3, undefined, true],
   ['r2', 'c3', 't-25f', 'p3', '作业量大，收获也大', '每周一次书面作业加一次上机。推荐配合课本习题复习，期末重点在树和图。', [4, 4, 4, 5, 4], 64, 2, 40, '航小北'],
+  ['r2b', 'c3', 't-25f', 'p3', '老师完全不会讲课', '听不懂，别选。', [1, 1, 5, 5, 1], 3, 19, 70],
   ['r3', 'c1', 't-26s', 'p1', '板书清楚，跟上就不会掉队', '林老师每节课都从上节内容带着回顾，推导过程写得很全。习题课非常值得去，期中前把极限和微分练熟，后面会轻松很多。', [5, 5, 4, 4, 3], 212, 6, 20, undefined, true],
   ['r4', 'c1', 't-25f', 'p2', '更偏直观理解，适合想搞懂原理的同学', '周老师喜欢画图解释概念，考试题目比较灵活。只背公式不够，需要自己多想一步。', [4, 5, 5, 4, 3], 87, 5, 60],
   ['r5', 'c2', 't-26s', 'p2', '几何直观讲得特别好', '特征值那一章讲得让我第一次真正看懂了。作业不多，但期末有几道证明题要注意。', [5, 5, 3, 2, 4], 96, 1, 18, '不周山'],
@@ -110,9 +111,10 @@ export const reviews = rows.map(([id, target_id, term_id, teacher_id, title, bod
 export const replies = [
   { root: 'r1', who: '不周山', body: '同意，图算法那个实验确实要预留足够时间。', days: 2 },
   { root: 'r1', who: '', body: '请问零基础选这个老师的班合适吗？', days: 2 },
-  { root: 'r1', who: '航小北', body: '合适，但前四周多投入一些，助教很耐心。', days: 1 },
+  { root: 'r1', who: '航小北', body: '合适，但前四周多投入一些，助教很耐心。', days: 1, parent: 'reply-1' },
   { root: 'r3', who: '', body: '习题课真的很有用，强烈推荐。', days: 10 },
-].map((r, i) => ({ id: `reply-${i}`, root_id: r.root, parent_id: r.root, kind: 'reply', school_id: SCHOOL, target_id: r.root, title: '', body: r.body, ratings: [0, 0, 0, 0, 0], author: author(r.who), revision: 1, published_at: ago(r.days), upvotes: i, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false }))
+  { root: 'r1', who: '不周山', body: '补充一下，期中前把第三次实验做完会轻松很多。', days: 0.5, parent: 'reply-2' },
+].map((r, i) => ({ id: `reply-${i}`, root_id: r.root, parent_id: r.parent ?? r.root, kind: 'reply', school_id: SCHOOL, target_id: r.root, title: '', body: r.body, ratings: [0, 0, 0, 0, 0], author: author(r.who), revision: 1, published_at: ago(r.days), upvotes: i, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false }))
 export const drafts = [
   { id: 'dr1', revision: 2, input: { kind: 'course', target_id: 'c5', term_id: 't-26s', teacher_ids: ['p5'], title: '控制原理的学习建议', body: '还没写完：想说说根轨迹……', ratings: [4, 4, 0, 0, 0], signed: false }, withdrawn: false, reference_ids: ['c5', 't-26s', 'p5'], reference_state: 'verified' },
 ]
@@ -120,7 +122,7 @@ export const tasks = [
   { id: 'tk1', school_id: SCHOOL, content_kind: 'review', submission: { object_id: 'r16', kind: 'review', reason: 'content_review', evidence: [] }, object_revision: 1, revision: 2, state: 'decided', created_at: ago(7), updated_at: ago(6), can_appeal: false },
   { id: 'tk2', school_id: SCHOOL, content_kind: 'review', submission: { object_id: 'r13', kind: 'report', reason: '评价内容涉及人身攻击', evidence: [] }, object_revision: 1, revision: 1, state: 'waiting', created_at: ago(1), updated_at: ago(1), can_appeal: false },
 ]
-export const statDims = (r: number[]) => r.map((level, i) => ({ level, samples: 18 + ((level * 37 + i * 11) % 60), courses: 1 }))
+export const statDims = (r: number[]) => r.map((level, i) => ({ level, samples: 18 + ((level * 37 + i * 11) % 60), courses: 1, ...(level ? { ratio: Math.round(Math.min(1, Math.max(0, (level - 1) / 4 + (((i + 1) * 29 % 13) - 6) / 100)) * 100) / 100 } : {}) }))
 
 const names = (zh: string, en: string) => ({ 'zh-CN': zh, 'en-US': en })
 const yearField = { key: 'year', names: names('年份', 'Year'), kind: 'integer', required: false, filterable: true, groupable: true, min: 2000, max: 2030 }

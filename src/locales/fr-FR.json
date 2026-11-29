@@ -177,7 +177,11 @@
     "market_provider_paused": "Le prestataire a suspendu la vérification ou refusé cette demande de service.",
     "market_result_unknown": "Le délai a expiré ou le résultat est incertain. Les mêmes données ne seront ni renvoyées ni facturées une deuxième fois. Consultez votre statut de vérification ultérieurement.",
     "market_identity_mismatch": "Selon le prestataire, le nom et le numéro de carte ne correspondent pas. Vérifiez les deux champs.",
-    "market_identity_no_record": "Le prestataire n’a trouvé aucun enregistrement pour cette carte. Vérifiez le numéro."
+    "market_identity_no_record": "Le prestataire n’a trouvé aucun enregistrement pour cette carte. Vérifiez le numéro.",
+    "review_faq_confirmation_required": "Avant votre premier avis de cours, lisez la FAQ des avis de cours.",
+    "automation_request_rejected": "Ce client ne peut pas lire les avis de la communauté. Ouvrez le site dans un navigateur courant.",
+    "reading_suspended": "Votre compte ne peut pas lire les avis de la communauté pour le moment.",
+    "readingSuspendedDetails": "Détails et recours"
   },
   "connection": {
     "label": "État de la connexion au service",
@@ -476,12 +480,17 @@
       "title": "Évaluations des cours",
       "range": "Période des statistiques",
       "rangeAll": "Toute la période",
+      "rangeTwoYears": "2 dernières années",
       "rangeYear": "365 derniers jours",
       "rangeMonth": "30 derniers jours",
       "teacherScope": "Synthèse des avis sur ses cours. Les commentaires de tutorat ne sont pas comptés.",
       "courseScope": "D’après les avis publics de tous les semestres.",
       "period": "Du {from} au {until}",
-      "byCourse": "Évaluations par cours"
+      "byCourse": "Évaluations par cours",
+      "reviews": "{count} avis",
+      "termsWithData": "{count} semestres avec des avis",
+      "fewData": "Trop peu d’avis",
+      "byTerm": "Notes par semestre"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +558,6 @@
       "upvote": "D’accord {count}",
       "downvote": "Pas d’accord {count}",
       "reply": "Répondre",
-      "openDiscussion": "Voir la discussion",
       "report": "Signaler",
       "withdraw": "Retirer et modifier",
       "delete": "Supprimer",
@@ -571,13 +579,21 @@
       "withdrawConfirm": "Le retrait masque la discussion. La republication conserve la date initiale, les réponses et les votes. Les brouillons expirés sont supprimés.",
       "expand": "Afficher plus",
       "collapse": "Afficher moins",
-      "editWindowRemaining": "Retrait ou suppression directe : {time} restantes"
+      "editWindowRemaining": "Retrait ou suppression directe : {time} restantes",
+      "votes": "Approbations et désapprobations",
+      "lowScoreWarning": "De nombreux lecteurs ont désapprouvé cet avis. À lire avec prudence.",
+      "score": "Solde des votes : {count}"
     },
     "replies": {
       "title": "Réponses",
       "empty": "Pas encore de réponse.",
       "replyingTo": "Répondre à {name}",
-      "cancelTarget": "Annuler le destinataire"
+      "cancelTarget": "Annuler le destinataire",
+      "answers": "en réponse à {'@'}{name}",
+      "loadMore": "Charger plus de réponses",
+      "expandCount": "Afficher les {count} autres réponses",
+      "placeholder": "Répondre à {name}…",
+      "pinned": "L’avis que vous avez ouvert"
     },
     "editor": {
       "heading": {
@@ -592,7 +608,6 @@
       "teacher": "Équipe enseignante",
       "teacherHint": "Choisissez les enseignants que vous voulez évaluer. Si le cours a plusieurs enseignants et que votre avis ne vise personne en particulier, vous pouvez laisser ce champ vide.",
       "moreTerms": "Plus de semestres",
-      "ratingsRequired": "Notez les cinq critères pour publier.",
       "title": "Titre",
       "body": "Texte",
       "templateHint": "Les thèmes du modèle sont facultatifs ; modifiez-les ou supprimez-les librement.",
@@ -757,6 +772,34 @@
       "enable": "Activer",
       "recent": "Consultés récemment",
       "allCourses": "Voir tous mes cours"
+    },
+    "faq": {
+      "title": "Lisez la FAQ des avis de cours avant de publier",
+      "description": "Avant de publier votre premier avis de cours, lisez entièrement la FAQ ci-dessous. Vous pourrez confirmer après 20 secondes, une fois arrivé en bas.",
+      "wait": "Encore {seconds} s de lecture",
+      "scroll": "Faites défiler jusqu’en bas",
+      "confirm": "J’ai lu, publier",
+      "confirming": "Confirmation…",
+      "tooEarly": "Le temps de lecture n’est pas encore atteint. Confirmez de nouveau dans un instant.",
+      "changed": "La FAQ vient d’être mise à jour. Lisez la nouvelle version. Votre avis est conservé.",
+      "link": "FAQ des avis de cours"
+    },
+    "protect": {
+      "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
+    },
+    "readingAccess": {
+      "title": "Accès à la lecture des avis",
+      "description": "Vérifiez si votre compte peut lire les avis de cours de la communauté, quand une restriction prend fin et comment faire appel.",
+      "clear": "Votre compte peut lire les avis de cours de la communauté.",
+      "temporary": "Votre compte ne peut pas lire les avis de la communauté jusqu’au {time}.",
+      "permanent": "Votre compte est restreint pour la lecture des avis de la communauté.",
+      "reason": "Un accès automatisé inhabituel a été détecté depuis ce compte. La connexion, la publication d’avis et les autres fonctions ne sont pas concernées.",
+      "case": "Dossier : {id}",
+      "appealLabel": "Recours",
+      "appealPlaceholder": "Décrivez votre utilisation du site, par exemple l’appareil et le navigateur utilisés et ce que vous faisiez.",
+      "count": "{count} / {max} caractères",
+      "appeal": "Envoyer le recours",
+      "appealed": "Recours envoyé le {time}. Nous l’examinerons rapidement."
     }
   },
   "me": {
@@ -2864,7 +2907,10 @@
     "contents": "Sommaire",
     "print": "Imprimer",
     "seal": "{version} · Publié le {time}",
-    "digest": "Empreinte SHA-256 {value}…"
+    "digest": "Empreinte SHA-256 {value}…",
+    "authoritative": "Cette page est une traduction. En cas de divergence, la version en chinois simplifié prévaut.",
+    "untranslated": "Ce document n’est pas encore disponible dans votre langue. La version en chinois simplifié est affichée ci-dessous.",
+    "eyebrowHelp": "Aide StuHelper"
   },
   "teacherHomepage": {
     "showContacts": "Afficher les coordonnées",

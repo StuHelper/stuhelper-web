@@ -7,7 +7,7 @@ import { computed, ref, useId } from 'vue'
 // 选中项用强调色填充并带勾，未选中项保持中性色。marked 的选项（例如本人选课记录中的学期和教师）
 // 在左上角显示绿色 markLabel 角标，不改变选中样式，避免把“有记录”误认成“已选中”。
 type Option = { value: string; label: string; marked?: boolean }
-const props = defineProps<{ label: string; options: Option[]; disabled?: boolean; limit?: number; moreLabel?: string; compact?: boolean; multiple?: boolean; markLabel?: string }>()
+const props = defineProps<{ label: string; options: Option[]; disabled?: boolean; limit?: number; moreLabel?: string; compact?: boolean; multiple?: boolean; markLabel?: string; hideLegend?: boolean }>()
 const model = defineModel<string | string[]>({ required: true })
 const name = useId()
 const expanded = ref(false)
@@ -36,7 +36,10 @@ function toggle(value: string, checked: boolean) {
     :class="{ compact }"
     :disabled="disabled"
   >
-    <legend>{{ label }}</legend>
+    <!-- A form row that already shows the label keeps the legend for screen readers only. -->
+    <legend :class="{ 'visually-hidden': hideLegend }">
+      {{ label }}
+    </legend>
     <div class="choice-options">
       <label
         v-for="item in visible"
