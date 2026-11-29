@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import { fixture as academicFixture } from './academic-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -98,6 +100,90 @@ test('course review lists the semester teachers, highlights own enrollment, take
   // Teachers keep the listed order, whatever the click order.
   expect(posts[0].body).toMatchObject({ kind: 'course', target_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], grade: { scale: 'percent', value: 92 }, signed: false, ratings: [4, 4, 4, 4, 4] });
   expect(errors).toEqual([]);
+});
+
+test('course choices distinguish selection from enrollment in both themes', async ({ page }, info) => {
+  const a = catalogue(info).academic, locale = info.project.metadata.locale;
+  const teachers = ['李明', 'Méthodologie du deuxième semestre', 'Дополнительный практический курс', 'Camille Moreau', 'Александра Смирнова', 'Thomas Laurent', '王宁'];
+  await academicFixture(page, { teacherIds: teachers });
+  await page.route('**/api/v1/reviews/compose*', route => {
+    const term = new URL(route.request().url()).searchParams.get('term_id');
+    return route.fulfill({ json: {
+      allowed: !!term, state: term ? 'ready' : 'choose_term', requirements: [],
+      terms: [{ id: 'spring', name: 'Spring semester', term_order_key: 2, enrolled: true }, { id: 'fall', name: 'Fall semester', term_order_key: 1, enrolled: false }],
+      teachers: term ? teachers.map((id, index) => ({ id, enrolled: index === 0 || index === teachers.length - 1 })) : [],
+      identity: 'choice', rule_version: 'fixture',
+    } });
+  });
+  await page.goto(`/courses/course?lang=${locale}&write=1`);
+  const basis = page.getByRole('region', { name: a.editor.sections.basis, exact: true });
+  await expect(basis.locator('input[value="李明"]')).toBeChecked();
+  await pick(basis, 'Camille Moreau');
+  await pick(basis, '李明');
+  const group = basis.getByRole('group', { name: a.editor.teacher, exact: true });
+  const first = await group.locator('label').first().boundingBox();
+  const last = await group.locator('label').last().boundingBox();
+  expect(last.y).toBeGreaterThan(first.y + first.height);
+  await basis.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    for (const [value, checked, marked] of [['spring', true, true], ['fall', false, false], ['Camille Moreau', true, false], ['李明', false, true], ['王宁', true, true]]) {
+      const choice = basis.locator(`label:has(input[value="${value}"])`);
+      await expect(choice.locator('input')).toBeChecked({ checked });
+      await expect(choice.locator('.check-icon')).toHaveCount(Number(checked));
+      await expect(choice.getByText(a.editor.enrolledMark, { exact: true })).toHaveCount(Number(marked));
+    }
+    const geometry = await basis.locator('label.choice').evaluateAll(labels => {
+      const problems = [];
+      const contrast = [];
+      let shortName;
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      function luminance(color) {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(channel => {
+          const n = channel / 255;
+          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+        });
+        return r * 0.2126 + g * 0.7152 + b * 0.0722;
+      }
+      function textContrast(node) {
+        const style = getComputedStyle(node), fg = luminance(style.color), bg = luminance(style.backgroundColor);
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      }
+      for (const label of labels) {
+        const box = label.getBoundingClientRect(), group = label.closest('fieldset').getBoundingClientRect();
+        if (box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1) problems.push('choice outside group');
+        if (label.querySelector('input').checked) contrast.push(textContrast(label));
+        const tag = label.querySelector('.mark-tag');
+        if (!tag) continue;
+        contrast.push(textContrast(tag));
+        const badge = tag.getBoundingClientRect(), range = document.createRange();
+        range.selectNodeContents(tag);
+        if (range.getClientRects().length !== 1 || getComputedStyle(tag).position !== 'absolute') problems.push('badge wraps or takes up space');
+        if (badge.top >= box.top || Math.abs(document.dir === 'rtl' ? badge.right - box.right : badge.left - box.left) > 5) problems.push('wrong corner');
+        if (badge.left < box.left - 0.01 || badge.right > box.right + 0.01) problems.push('badge wider than its choice');
+        if (label.querySelector('input').value === '李明') shortName = { choice: box.width, badge: badge.width };
+        const area = label.parentElement.getBoundingClientRect();
+        if (badge.top < area.top - 1 || badge.left < Math.max(0, area.left) - 1 || badge.right > Math.min(innerWidth, area.right) + 1) problems.push('badge outside choices');
+        for (const name of label.parentElement.querySelectorAll('label > span:not(.mark-tag), .check-icon, .mark-tag')) {
+          if (name === tag) continue;
+          const rect = name.getBoundingClientRect();
+          if (Math.min(rect.bottom, badge.bottom) - Math.max(rect.top, badge.top) > 1 && Math.min(rect.right, badge.right) - Math.max(rect.left, badge.left) > 1) problems.push('badge overlaps name, check or another badge');
+        }
+      }
+      return { problems, shortName, minimumContrast: Math.min(...contrast) };
+    });
+    expect(geometry.problems).toEqual([]);
+    expect(geometry.minimumContrast).toBeGreaterThanOrEqual(4.5);
+    if (process.env.CHOICE_SCREENSHOTS) {
+      fs.mkdirSync(process.env.CHOICE_SCREENSHOTS, { recursive: true });
+      fs.writeFileSync(path.join(process.env.CHOICE_SCREENSHOTS, `${info.project.name}-${scheme}.json`), JSON.stringify(geometry));
+      await basis.screenshot({ path: path.join(process.env.CHOICE_SCREENSHOTS, `${info.project.name}-${scheme}.png`), animations: 'disabled' });
+    }
+  }
 });
 
 test('course review sections stack in reading order and additional teachers expand in place', async ({ page }, info) => {
