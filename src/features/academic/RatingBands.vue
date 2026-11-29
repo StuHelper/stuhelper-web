@@ -12,13 +12,11 @@ const text = useRatingText(toRef(props, 'schoolId'))
 // The meter takes the colour of the verdict. Difficulty and workload are not good or bad,
 // so they share one neutral tone, as their icons do.
 const meterTones = ['var(--danger)', 'var(--warning)', 'var(--c-gray)', 'var(--success)', 'var(--success)']
-// The bar is one continuous length on a 0–4 scale (the lowest rating is 0). A short fixed
-// stub marks the starting point, so a 0 still shows a bar. Until the statistics carry the
-// mean as a share of the scale, the level stands in for it; the share is drawn, never
-// printed as a number.
+// The bar is one continuous length on a 0–4 scale: the server's ratio is the mean's place
+// on that scale (0 for an average of the lowest rating, 1 for the highest). A short fixed
+// stub marks the starting point, so 0 still shows a bar. The share is drawn, never printed.
 const stub = 6
-const share = (band: Band | undefined) => Math.max(0, Math.min(1, ((band?.level ?? 1) - 1) / 4))
-const fill = (band: Band | undefined) => stub + share(band) * (100 - stub)
+const fill = (band: Band | undefined) => stub + Math.max(0, Math.min(1, band?.ratio ?? 0)) * (100 - stub)
 const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions[index] ?? '') ? 'var(--c-indigo)' : meterTones[(props.bands[index]?.level ?? 1) - 1])
 </script>
 

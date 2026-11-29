@@ -122,7 +122,8 @@ function statistics(u: URL) {
 
 /** Directory rows and facets in the shape of GET /catalog/directory, built from the demo seeds. */
 const recommendationOf = (level: number) => (level >= 5 ? 'strongly_recommended' : level === 4 ? 'recommended' : level === 3 ? 'average' : level > 0 ? 'not_recommended' : 'unrated')
-const bands = (levels: number[]) => levels.map((level) => ({ level, samples: level ? 6 : 0, courses: 1 }))
+// The mean's place on the 0–4 scale: the level's own point plus a small fixed spread, so bars differ between items and terms.
+const bands = (levels: number[], seed = 0) => levels.map((level, i) => ({ level, samples: level ? 6 : 0, courses: 1, ...(level ? { ratio: Math.round(Math.min(1, Math.max(0, (level - 1) / 4 + ((((i + 1) * 37 + seed * 11) % 17) - 8) / 100)) * 100) / 100 } : {}) }))
 function directory(u: URL) {
   const q = u.searchParams
   const kind = q.get('kind') === 'teacher' ? 'teacher' : 'course'
@@ -170,7 +171,7 @@ function summaries(u: URL) {
         target_id: id, kind, review_count: dist.reduce((a, b) => a + b, 0), dimensions: bands(levels), recommendation: recommendationOf(levels[0] ?? 0),
         ...(charts ? {
           distribution: levels.map(() => ({ samples: dist.reduce((a, b) => a + b, 0), weights: dist.map((n) => Math.round((n / max) * 20)) })),
-          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels), recommendation: recommendationOf(row.level) })),
+          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
         } : {}),
       }
     }),

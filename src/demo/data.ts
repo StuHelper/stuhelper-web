@@ -122,7 +122,7 @@ export const tasks = [
   { id: 'tk1', school_id: SCHOOL, content_kind: 'review', submission: { object_id: 'r16', kind: 'review', reason: 'content_review', evidence: [] }, object_revision: 1, revision: 2, state: 'decided', created_at: ago(7), updated_at: ago(6), can_appeal: false },
   { id: 'tk2', school_id: SCHOOL, content_kind: 'review', submission: { object_id: 'r13', kind: 'report', reason: '评价内容涉及人身攻击', evidence: [] }, object_revision: 1, revision: 1, state: 'waiting', created_at: ago(1), updated_at: ago(1), can_appeal: false },
 ]
-export const statDims = (r: number[]) => r.map((level, i) => ({ level, samples: 18 + ((level * 37 + i * 11) % 60), courses: 1 }))
+export const statDims = (r: number[]) => r.map((level, i) => ({ level, samples: 18 + ((level * 37 + i * 11) % 60), courses: 1, ...(level ? { ratio: Math.round(Math.min(1, Math.max(0, (level - 1) / 4 + (((i + 1) * 29 % 13) - 6) / 100)) * 100) / 100 } : {}) }))
 
 const names = (zh: string, en: string) => ({ 'zh-CN': zh, 'en-US': en })
 const yearField = { key: 'year', names: names('年份', 'Year'), kind: 'integer', required: false, filterable: true, groupable: true, min: 2000, max: 2030 }
