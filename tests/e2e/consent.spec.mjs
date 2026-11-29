@@ -40,7 +40,10 @@ test('a page that needs an account asks for each document separately and continu
   const server = consentServer(page, { terms: doc('terms', 'v1'), privacy: doc('privacy', 'v1') });
   const termsPublication = publication('terms', 'v1');
   await context.route('**/api/v1/auth/session', (route) => route.fulfill({ json: pendingSession }));
-  await context.route(`**${legalPath}/terms/versions/v1`, (route) => route.fulfill({ json: termsPublication }));
+  await context.route((url) => url.pathname === `${legalPath}/terms/versions/v1`, (route) => {
+    expect(new URL(route.request().url()).searchParams.get('locale')).toBe('zh-CN');
+    return route.fulfill({ json: termsPublication });
+  });
   await page.goto(`${base}/me/favorites?lang=${locale}`);
   const title = page.getByRole('heading', { name: c.consent.title, exact: true });
   await expect(title).toBeVisible();
