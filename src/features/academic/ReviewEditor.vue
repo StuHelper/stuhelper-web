@@ -157,6 +157,13 @@ watch(term, () => {
   if (!withdrawn && !restoring) teachers.value = []
   if (!textOnly.value && props.kind === 'course') void context.reload()
 })
+// When the composer for the chosen term arrives with no teacher selected, select the
+// teachers from the author's own enrollment. The author can still change the choice.
+watch(composer, (value) => {
+  if (withdrawn || restoring || props.kind !== 'course' || !value || !term.value || teachers.value.length) return
+  const own = value.teachers.filter((item) => item.enrolled).map((item) => item.id)
+  if (own.length) applyDefaults(() => { teachers.value = own })
+})
 watch(() => props.parentId, () => {
   if (!textOnly.value && props.kind === 'reply') void context.reload()
 })
