@@ -178,7 +178,10 @@
     "market_result_unknown": "Le délai a expiré ou le résultat est incertain. Les mêmes données ne seront ni renvoyées ni facturées une deuxième fois. Consultez votre statut de vérification ultérieurement.",
     "market_identity_mismatch": "Selon le prestataire, le nom et le numéro de carte ne correspondent pas. Vérifiez les deux champs.",
     "market_identity_no_record": "Le prestataire n’a trouvé aucun enregistrement pour cette carte. Vérifiez le numéro.",
-    "review_faq_confirmation_required": "Avant votre premier avis de cours, lisez la FAQ des avis de cours."
+    "review_faq_confirmation_required": "Avant votre premier avis de cours, lisez la FAQ des avis de cours.",
+    "automation_request_rejected": "Ce client ne peut pas lire les avis de la communauté. Ouvrez le site dans un navigateur courant.",
+    "reading_suspended": "Votre compte ne peut pas lire les avis de la communauté pour le moment.",
+    "readingSuspendedDetails": "Détails et recours"
   },
   "connection": {
     "label": "État de la connexion au service",
@@ -783,6 +786,20 @@
     },
     "protect": {
       "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
+    },
+    "readingAccess": {
+      "title": "Accès à la lecture des avis",
+      "description": "Vérifiez si votre compte peut lire les avis de cours de la communauté, quand une restriction prend fin et comment faire appel.",
+      "clear": "Votre compte peut lire les avis de cours de la communauté.",
+      "temporary": "Votre compte ne peut pas lire les avis de la communauté jusqu’au {time}.",
+      "permanent": "Votre compte est restreint pour la lecture des avis de la communauté.",
+      "reason": "Un accès automatisé inhabituel a été détecté depuis ce compte. La connexion, la publication d’avis et les autres fonctions ne sont pas concernées.",
+      "case": "Dossier : {id}",
+      "appealLabel": "Recours",
+      "appealPlaceholder": "Décrivez votre utilisation du site, par exemple l’appareil et le navigateur utilisés et ce que vous faisiez.",
+      "count": "{count} / {max} caractères",
+      "appeal": "Envoyer le recours",
+      "appealed": "Recours envoyé le {time}. Nous l’examinerons rapidement."
     }
   },
   "me": {

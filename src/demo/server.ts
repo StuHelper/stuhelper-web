@@ -311,6 +311,9 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     reviews.unshift({ ...shown, id, root_id: id, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published', ...(input.kind === 'course' ? { enrollment_status: schoolDataActive() ? 'enrolled' : 'unknown' } : {}) })
     return result(id)
   }
+  // The demo account is under a temporary reading restriction while localStorage holds stuhelper-demo-restricted.
+  if (p === '/reviews/me/reading-restriction') return json(localStorage.getItem('stuhelper-demo-restricted') ? { state: 'temporary', case_id: 'case-demo', until: new Date(Date.now() + 6 * 36e5).toISOString(), appeal_path: '/api/v1/reviews/me/reading-cases/case-demo/appeals' } : { state: 'clear' })
+  if (p === '/reviews/me/reading-cases/case-demo/appeals' && method === 'POST') return json({ appeal_id: 'appeal-demo', submitted_at: new Date().toISOString() }, 202)
   if (p === '/reviews/me/entries') return json({ items: reviews.filter((r) => r.mine), next: '' })
   if (p.startsWith('/reviews/me/entries/')) { const r = reviews.find((x) => x.id === p.split('/').at(-1)); return r ? json(r) : nope('not_found', 404) }
   if (p === '/reviews/me/votes') {

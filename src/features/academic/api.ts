@@ -47,6 +47,8 @@ export type Reference = Reviews['schemas']['Reference']
 export type ReviewSummary = Reviews['schemas']['ReviewSummary']
 export type ReviewSummaries = Reviews['schemas']['ReviewSummaries']
 export type OwnOverview = Reviews['schemas']['OwnOverview']
+export type ReadingState = Reviews['schemas']['ReadingState']
+export type ReadingAppealReceipt = Reviews['schemas']['ReadingAppealReceipt']
 /** The name fields a review card shows. Catalog objects and own-record references both provide them. */
 export type NamedObject = { id: string; kind: string; name: string }
 
@@ -81,6 +83,8 @@ const parse = {
   presentation: schemaOf<PresentationView>(reviews, 'PresentationView'),
   summaries: schemaOf<ReviewSummaries>(reviews, 'ReviewSummaries'),
   overview: schemaOf<OwnOverview>(reviews, 'OwnOverview'),
+  readingState: schemaOf<ReadingState>(reviews, 'ReadingState'),
+  appealReceipt: schemaOf<ReadingAppealReceipt>(reviews, 'ReadingAppealReceipt'),
   task: schemaOf<Task>(moderation, 'TaskView'),
   tasks: schemaOf<Task[]>(moderation, 'TaskView', true),
 }
@@ -315,6 +319,16 @@ export class AcademicApi {
 
   publish(input: ReviewInput, key: string) {
     return this.http.json('/api/v1/reviews', parse.result, { method: 'POST', body: input, key })
+  }
+
+  /** Whether this account may read community reviews now, and the case behind a restriction. */
+  readingRestriction(signal?: AbortSignal) {
+    return this.http.json('/api/v1/reviews/me/reading-restriction', parse.readingState, { signal })
+  }
+
+  /** Appeal one's own reading restriction. The path is built from the case id, never taken from a response. */
+  appealReading(caseId: string, message: string, key: string) {
+    return this.http.json(`/api/v1/reviews/me/reading-cases/${segment(caseId)}/appeals`, parse.appealReceipt, { method: 'POST', body: { message }, key })
   }
 
   reply(parentId: string, input: ReviewInput, key: string) {
