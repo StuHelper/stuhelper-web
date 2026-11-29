@@ -73,11 +73,15 @@ const enrollmentNote = computed(() => {
   if (value.state === 'historical') return term ? t('academic.editor.enrollmentHistorical', { term }) : t('academic.editor.enrollmentInactive')
   return term ? t('academic.editor.enrollmentActiveThrough', { term }) : t('academic.editor.enrollmentActive')
 })
+// The composer is checked again whenever the page becomes visible, because the author may
+// have completed a verification elsewhere. The previous answer stays on screen during that
+// check so the term and teacher choices do not disappear and reload.
 const context = useAsync(async (signal) => {
-  const composer = await api.composer({ kind: props.kind, target_id: props.targetId, term_id: props.kind === 'course' ? term.value : undefined, parent_id: props.kind === 'reply' ? props.parentId : undefined }, signal)
+  const loadedTerm = props.kind === 'course' ? term.value : ''
+  const composer = await api.composer({ kind: props.kind, target_id: props.targetId, term_id: props.kind === 'course' ? loadedTerm : undefined, parent_id: props.kind === 'reply' ? props.parentId : undefined }, signal)
   const names = await api.lookup([...composer.teachers.map((item) => item.id), ...teachers.value], signal)
-  return { composer, names }
-})
+  return { composer, names, term: loadedTerm }
+}, { keepData: true })
 const composer = computed(() => context.data.value?.composer)
 const identity = computed(() => (withdrawn ? (signed.value ? 'signed' : 'anonymous') : (composer.value?.identity ?? 'choice')))
 // The term list is the same for every term of the course. Keep the last one while the
@@ -89,8 +93,11 @@ const termChoices = computed(() => {
   // A withdrawn review keeps its saved term even if it is no longer listed.
   return term.value && !rows.some((row) => row.value === term.value) ? [...rows, { value: term.value, label: context.data.value?.names.get(term.value)?.name ?? t('common.unknown'), marked: false }] : rows
 })
+// While the composer for a newly chosen term loads, the kept answer still lists the
+// teachers of the previous term; those are not offered.
 const teacherChoices = computed(() => {
-  const rows = (composer.value?.teachers ?? []).map((item) => ({ value: item.id, label: context.data.value?.names.get(item.id)?.name ?? t('common.unknown'), marked: item.enrolled }))
+  const current = context.data.value?.term === (props.kind === 'course' ? term.value : '')
+  const rows = (current ? composer.value?.teachers ?? [] : []).map((item) => ({ value: item.id, label: context.data.value?.names.get(item.id)?.name ?? t('common.unknown'), marked: item.enrolled }))
   const missing = withdrawn ? teachers.value.filter((id) => !rows.some((row) => row.value === id)) : []
   return [...rows, ...missing.map((id) => ({ value: id, label: context.data.value?.names.get(id)?.name ?? t('common.unknown'), marked: false }))]
 })
@@ -122,7 +129,7 @@ const ratingsMissing = computed(() => props.kind === 'course' && ratings.value.s
 // Enrollment is no longer a disclosure: every course review carries its status automatically.
 const disclosureOptions = computed(() => composer.value?.disclosures ?? [])
 const missingConsent = computed(() => disclosureOptions.value.some(option => option.required && !disclosures.value.includes(option.key)))
-const canPublish = computed(() => !missingConsent.value && !locked.value && composer.value?.allowed === true && !ratingsMissing.value && !gradeIncomplete.value && (props.kind !== 'course' || !!term.value) && bodyWritten.value && (props.kind === 'reply' || !!title.value.trim()))
+const canPublish = computed(() => context.status.value === 'ready' && !missingConsent.value && !locked.value && composer.value?.allowed === true && !ratingsMissing.value && !gradeIncomplete.value && (props.kind !== 'course' || !!term.value) && bodyWritten.value && (props.kind === 'reply' || !!title.value.trim()))
 // What the author still has to fill in before publishing, named next to the disabled button.
 // Eligibility is decided by the server and explained in its own section above.
 const missing = computed(() => {
@@ -156,6 +163,13 @@ function applyDefaults(update: () => void) {
 watch(term, () => {
   if (!withdrawn && !restoring) teachers.value = []
   if (!textOnly.value && props.kind === 'course') void context.reload()
+})
+// When the composer for the chosen term arrives with no teacher selected, select the
+// teachers from the author's own enrollment. The author can still change the choice.
+watch(composer, (value) => {
+  if (withdrawn || restoring || props.kind !== 'course' || !value || !term.value || teachers.value.length || context.data.value?.term !== term.value) return
+  const own = value.teachers.filter((item) => item.enrolled).map((item) => item.id)
+  if (own.length) applyDefaults(() => { teachers.value = own })
 })
 watch(() => props.parentId, () => {
   if (!textOnly.value && props.kind === 'reply') void context.reload()
@@ -308,7 +322,7 @@ async function cancel() {
       :aria-label="t('academic.editor.eligibility')"
     >
       <AsyncState
-        :status="context.status.value"
+        :status="composer ? 'ready' : context.status.value"
         :error="context.error.value"
         @retry="context.reload"
       >

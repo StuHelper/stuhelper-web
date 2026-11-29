@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest'
+import { createApp, nextTick, type App } from 'vue'
+import { i18n } from '../../app/i18n'
+import type { Composer } from './api'
+import ReviewEditor from './ReviewEditor.vue'
+
+const composer = vi.hoisted(() => vi.fn<({ term_id }: { term_id?: string }) => Promise<Composer>>())
+vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')>(), useAcademic: () => ({
+  composer,
+  lookup: async (ids: string[]) => new Map(ids.map(id => [id, { name: id }])),
+}) }))
+vi.mock('../verification/api', () => ({ useVerification: () => ({ schoolData: async () => ({ state: 'inactive' }) }) }))
+vi.mock('../../shared/session', () => ({ useSession: () => ({ state: { value: 'member' } }) }))
+vi.mock('../../shared/composables/leave', () => ({ useLeaveGuard: () => {} }))
+
+let app: App
+afterEach(() => { app.unmount(); composer.mockReset(); vi.restoreAllMocks() })
+
+function answer(term = ''): Composer {
+  return {
+    allowed: !!term, state: term ? 'ready' : 'choose_term', identity: 'choice', requirements: [], rule_version: '1',
+    terms: [
+      { id: 'autumn', name: 'Autumn', term_order_key: 20233, enrolled: true },
+      { id: 'spring', name: 'Spring', term_order_key: 20241, enrolled: true },
+    ],
+    teachers: term ? [{ id: term + '-own', enrolled: true }, { id: term + '-other', enrolled: false }] : [],
+  }
+}
+
+function pauseComposer() {
+  let resume!: (value: Composer) => void
+  const waiting = new Promise<Composer>(resolve => { resume = resolve })
+  composer.mockImplementationOnce(() => waiting)
+  return resume
+}
+
+async function mountEditor() {
+  composer.mockImplementation(async query => answer(query.term_id))
+  const root = document.createElement('div')
+  app = createApp(ReviewEditor, { kind: 'course', targetId: 'course', schoolId: 'school' }).use(i18n)
+  app.mount(root)
+  const choice = (value: string) => root.querySelector<HTMLInputElement>(`input[value="${value}"]`)
+  await vi.waitFor(() => expect(choice('autumn')).toBeTruthy())
+  choice('autumn')!.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(choice('autumn-other')).toBeTruthy())
+  return choice
+}
+
+it('selects only enrolled teachers after the author chooses a term', async () => {
+  const choice = await mountEditor()
+  expect(choice('autumn-own')?.checked).toBe(true)
+  expect(choice('autumn-other')?.checked).toBe(false)
+})
+
+it('keeps current teacher choices visible during a visibility recheck', async () => {
+  const choice = await mountEditor()
+  const resume = pauseComposer()
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const calls = composer.mock.calls.length
+  document.dispatchEvent(new Event('visibilitychange'))
+  await nextTick()
+  expect(composer).toHaveBeenCalledTimes(calls + 1)
+  expect(choice('autumn-own')?.checked).toBe(true)
+  expect(choice('autumn-other')?.checked).toBe(false)
+  resume({ ...answer('autumn'), teachers: [{ id: 'replacement', enrolled: false }] })
+  await vi.waitFor(() => expect(choice('replacement')).toBeTruthy())
+})
+
+it('hides previous teachers while waiting for the newly selected term', async () => {
+  const choice = await mountEditor()
+  const resume = pauseComposer()
+  choice('spring')!.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(composer.mock.lastCall?.[0].term_id).toBe('spring')
+  expect(choice('autumn-own')).toBeNull()
+  expect(choice('autumn-other')).toBeNull()
+  expect(choice('spring-own')).toBeNull()
+  resume(answer('spring'))
+  await vi.waitFor(() => expect(choice('spring-own')?.checked).toBe(true))
+  expect(choice('autumn-own')).toBeNull()
+})
