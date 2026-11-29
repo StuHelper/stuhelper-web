@@ -178,7 +178,10 @@
     "market_result_unknown": "시간 초과 등으로 외부 확인 결과를 확정할 수 없습니다. 같은 정보는 다시 보내지 않아 중복 과금되지 않습니다. 나중에 본인 확인 상태를 확인해 주세요.",
     "market_identity_mismatch": "외부 확인 결과 성명과 신분증 번호가 일치하지 않습니다. 두 항목을 확인해 주세요.",
     "market_identity_no_record": "외부 업체의 자료에 이 신분증 기록이 없습니다. 번호를 확인해 주세요.",
-    "review_faq_confirmation_required": "첫 강의 평가를 게시하기 전에 강의 평가 자주 묻는 질문을 읽어 주세요."
+    "review_faq_confirmation_required": "첫 강의 평가를 게시하기 전에 강의 평가 자주 묻는 질문을 읽어 주세요.",
+    "automation_request_rejected": "이 클라이언트로는 커뮤니티 평가를 읽을 수 없습니다. 일반 브라우저로 사이트에 접속해 주세요.",
+    "reading_suspended": "이 계정은 현재 커뮤니티 강의 평가를 열람할 수 없습니다.",
+    "readingSuspendedDetails": "자세히 보기 및 이의 신청"
   },
   "connection": {
     "label": "서비스 연결 상태",
@@ -783,6 +786,20 @@
     },
     "protect": {
       "hidden": "개발자 도구가 열려 있는 동안에는 평가 내용을 표시하지 않습니다. 닫으면 계속 읽을 수 있습니다."
+    },
+    "readingAccess": {
+      "title": "평가 열람 권한",
+      "description": "계정이 커뮤니티 강의 평가를 열람할 수 있는지, 제한 종료 시각과 이의 신청 방법을 확인합니다.",
+      "clear": "이 계정은 커뮤니티 강의 평가를 열람할 수 있습니다.",
+      "temporary": "이 계정은 {time}까지 커뮤니티 강의 평가를 열람할 수 없습니다.",
+      "permanent": "이 계정은 커뮤니티 강의 평가 열람이 제한되었습니다.",
+      "reason": "이 계정에서 비정상적인 자동화 접근이 감지되었습니다. 로그인, 평가 작성 및 기타 기능에는 영향이 없습니다.",
+      "case": "처리 번호: {id}",
+      "appealLabel": "이의 신청 내용",
+      "appealPlaceholder": "사용하는 기기와 브라우저, 당시 하던 작업 등 이용 상황을 적어 주세요.",
+      "count": "{count} / {max}자",
+      "appeal": "이의 신청 제출",
+      "appealed": "이의 신청이 {time}에 제출되었습니다. 곧 검토하겠습니다."
     }
   },
   "me": {

@@ -178,7 +178,10 @@
     "market_result_unknown": "The provider timed out or returned an inconclusive result. The same details will not be sent or charged again. Check your verification status later.",
     "market_identity_mismatch": "The provider reports that the name and ID number do not match. Check both entries.",
     "market_identity_no_record": "The provider found no record for this ID. Check the document number.",
-    "review_faq_confirmation_required": "Before your first course review, please read the course review FAQ."
+    "review_faq_confirmation_required": "Before your first course review, please read the course review FAQ.",
+    "automation_request_rejected": "This client cannot read community reviews. Please visit the site in a regular browser.",
+    "reading_suspended": "Your account cannot read community course reviews for now.",
+    "readingSuspendedDetails": "Details and appeal"
   },
   "connection": {
     "label": "Service connection status",
@@ -783,6 +786,20 @@
     },
     "protect": {
       "hidden": "Review text is hidden while developer tools are open. Close them to keep reading."
+    },
+    "readingAccess": {
+      "title": "Review reading access",
+      "description": "Whether your account can read community course reviews, when a restriction ends and how to appeal.",
+      "clear": "Your account can read community course reviews.",
+      "temporary": "Your account cannot read community course reviews until {time}.",
+      "permanent": "Your account is restricted from reading community course reviews.",
+      "reason": "Unusual automated access was detected from this account. Signing in, posting reviews and other features are not affected.",
+      "case": "Case: {id}",
+      "appealLabel": "Appeal",
+      "appealPlaceholder": "Describe how you use the site, such as the device and browser you use and what you were doing.",
+      "count": "{count} / {max} characters",
+      "appeal": "Submit appeal",
+      "appealed": "Appeal submitted at {time}. We will review it soon."
     }
   },
   "me": {

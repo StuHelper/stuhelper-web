@@ -178,7 +178,10 @@
     "market_result_unknown": "第三方核验超时或未返回可确认的结果。相同资料不会再次发送，不会因此重复扣费。你可稍后返回查看实名状态。",
     "market_identity_mismatch": "第三方核验显示姓名与身份证号不一致。请核对两项信息。",
     "market_identity_no_record": "第三方认证库中没有查到该身份证的记录。请核对证件号码。",
-    "review_faq_confirmation_required": "第一次发布课程评价前，需要先阅读课程评价常见问题。"
+    "review_faq_confirmation_required": "第一次发布课程评价前，需要先阅读课程评价常见问题。",
+    "automation_request_rejected": "当前客户端无法读取社区评价。请使用常见浏览器直接访问网站。",
+    "reading_suspended": "你的账号暂时不能阅读社区课程评价。",
+    "readingSuspendedDetails": "查看详情与申诉"
   },
   "connection": {
     "label": "服务连接状态",
@@ -783,6 +786,20 @@
     },
     "protect": {
       "hidden": "开发者工具打开时不显示评价内容。关闭开发者工具后即可继续阅读。"
+    },
+    "readingAccess": {
+      "title": "评价阅读权限",
+      "description": "查看你的账号能否阅读社区课程评价，以及限制的结束时间和申诉方式。",
+      "clear": "你的账号可以正常阅读社区课程评价。",
+      "temporary": "你的账号暂时不能阅读社区课程评价，将于 {time} 恢复。",
+      "permanent": "你的账号已被限制阅读社区课程评价。",
+      "reason": "系统检测到来自本账号的异常自动化访问。登录、发布评价和其他功能不受影响。",
+      "case": "处置编号：{id}",
+      "appealLabel": "申诉说明",
+      "appealPlaceholder": "请说明你的使用情况，例如使用的设备、浏览器和当时在做什么。",
+      "count": "{count} / {max} 字",
+      "appeal": "提交申诉",
+      "appealed": "申诉已于 {time} 提交，我们会尽快复核。"
     }
   },
   "me": {
