@@ -490,6 +490,7 @@ export interface components {
             /** @description Possible values include required, malformed_variable, undefined_variable, empty_variable, invalid_variable_value, unsupported_variable_context, too_many_variables, raw_html, unsupported_markdown, unsafe_link, and render_size_limit. */
             code: string;
             key?: string;
+            locale?: components["schemas"]["DocumentLocale"];
         };
         Error: {
             code: string;
@@ -712,7 +713,8 @@ export interface operations {
             /** @description Success */
             200: {
                 headers: {
-                    "Content-Language"?: components["schemas"]["DocumentLocale"];
+                    /** @description Comma-separated actual languages represented by the returned items. */
+                    "Content-Language"?: string;
                     /** @description Includes Accept-Language. */
                     Vary?: string;
                     [name: string]: unknown;
@@ -1388,6 +1390,7 @@ export interface operations {
             };
             400: components["responses"]["InvalidInput"];
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
