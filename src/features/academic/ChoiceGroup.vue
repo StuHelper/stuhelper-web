@@ -5,7 +5,7 @@ import { computed, ref, useId } from 'vue'
 // 选项较少时平铺胶囊。超过 limit 时先收起，选中项和标记项始终可见。
 // multiple 时为复选，model 是选中值的数组；否则为单选，model 是一个值。
 // 选中项用强调色填充并带勾，未选中项保持中性色。marked 的选项（例如本人选课记录中的学期和教师）
-// 在名称后显示 markLabel 小标签，不改变选中样式，避免把“有记录”误认成“已选中”。
+// 在左上角显示绿色 markLabel 角标，不改变选中样式，避免把“有记录”误认成“已选中”。
 type Option = { value: string; label: string; marked?: boolean }
 const props = defineProps<{ label: string; options: Option[]; disabled?: boolean; limit?: number; moreLabel?: string; compact?: boolean; multiple?: boolean; markLabel?: string }>()
 const model = defineModel<string | string[]>({ required: true })
@@ -78,6 +78,8 @@ function toggle(value: string, checked: boolean) {
 .choice-group { display: grid; gap: .5rem; }
 .choice-group legend { margin-block-end: .5rem; color: var(--label-2); font-size: .8125rem; font-weight: 500; }
 .choice-options { display: flex; flex-wrap: wrap; gap: .375rem; }
+/* 有角标时给第一行和行间留出角标的高度。 */
+.choice-options:has(.mark-tag) { row-gap: .75rem; padding-block-start: .5rem; }
 .choice { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: .25rem .875rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font: inherit; font-size: .875rem; cursor: pointer; transition: transform .25s var(--spring); }
 .choice:hover { background: var(--fill-strong); }
 .choice:active { transform: scale(.95); }
@@ -85,9 +87,7 @@ function toggle(value: string, checked: boolean) {
 .choice:focus-within, .more:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 2px; }
 .choice.chosen { gap: .3125rem; padding-inline-start: .625rem; background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
 .check-icon { flex: none; width: 1rem; height: 1rem; stroke-width: 2.75; }
-.choice.marked { gap: .375rem; padding-inline-end: .375rem; }
-.mark-tag { flex: none; padding: .0625rem .4375rem; border-radius: var(--pill); background: var(--surface); color: var(--label-2); box-shadow: inset 0 0 0 .5px var(--separator); font-size: .6875rem; font-weight: 600; line-height: 1.5; }
-.choice.chosen .mark-tag { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }
+.mark-tag { position: absolute; inset-block-start: -.5rem; inset-inline-start: -.25rem; padding: 0 .3125rem; border-radius: var(--pill); background: light-dark(#e3f5e8, #12361f); color: var(--success); box-shadow: inset 0 0 0 .5px currentColor; font-size: .6875rem; font-weight: 600; line-height: 1.4; white-space: nowrap; pointer-events: none; }
 .more { background: transparent; color: var(--accent); }
 /* 紧凑模式用于列表筛选：标题和选项同一行，选项过多时横滑。 */
 .compact { display: flex; align-items: center; gap: .625rem; min-width: 0; }
