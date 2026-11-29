@@ -13,10 +13,15 @@ const text = useRatingText(toRef(props, 'schoolId'))
 // so they share one neutral tone, as their icons do.
 const meterTones = ['var(--danger)', 'var(--warning)', 'var(--c-gray)', 'var(--success)', 'var(--success)']
 // The bar is one continuous length on a 0–4 scale: the server's ratio is the mean's place
-// on that scale (0 for an average of the lowest rating, 1 for the highest). A short fixed
-// stub marks the starting point, so 0 still shows a bar. The share is drawn, never printed.
+// on that scale (0 for an average of the lowest rating, 1 for the highest). Older responses
+// provide only the level. A short fixed stub marks the starting point in either case.
 const stub = 6
-const fill = (band: Band | undefined) => stub + Math.max(0, Math.min(1, band?.ratio ?? 0)) * (100 - stub)
+function fill(band: Band | undefined) {
+  const level = band?.level ?? 0
+  if (level === 0) return stub
+  const ratio = band?.ratio ?? (level - 1) / 4
+  return stub + Math.max(0, Math.min(1, ratio)) * (100 - stub)
+}
 const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions[index] ?? '') ? 'var(--c-indigo)' : meterTones[(props.bands[index]?.level ?? 1) - 1])
 </script>
 
@@ -45,15 +50,7 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
             <span class="band-word">{{ text(index, bands[index]?.level ?? 0) }}</span>
           </span>
           <span
-            v-if="bars || mini"
-            class="band-bar"
-            :style="{ '--meter': meter(index) }"
-            aria-hidden="true"
-          >
-            <i :style="{ inlineSize: `${fill(bands[index])}%` }" />
-          </span>
-          <span
-            v-else
+            v-if="!bars && !mini"
             class="band-meter"
             :style="{ '--meter': meter(index) }"
             aria-hidden="true"
@@ -69,6 +66,14 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
           v-else
           class="muted"
         >{{ t('academic.ratings.insufficient') }}</span>
+        <span
+          v-if="(bars || mini) && bands[index]"
+          class="band-bar"
+          :style="{ '--meter': meter(index) }"
+          aria-hidden="true"
+        >
+          <i :style="{ inlineSize: `${fill(bands[index])}%` }" />
+        </span>
         <small
           v-if="samples"
           class="subtle"
