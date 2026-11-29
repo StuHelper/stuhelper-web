@@ -162,6 +162,20 @@ test('leaving campus verification protects typed input until the application is 
   await expect(dialog).toBeHidden();
 });
 
+test('leaving campus verification ignores identity input hidden after going back to method selection', async ({ page }, info) => {
+  await fixture(page);
+  await open(page, info, { steps: true });
+  const m = messages(info), steps = verificationSteps(page);
+  await steps.getByLabel(m.verification.consent).check();
+  await steps.getByRole('button', { name: m.verification.continue, exact: true }).click();
+  const studentId = steps.getByLabel(m.verification.studentId, { exact: true });
+  await studentId.fill('20260001');
+  await steps.getByRole('button', { name: m.verification.back, exact: true }).click();
+  await expect(studentId).toBeHidden();
+  await page.getByRole('link', { name: m.brand.home, exact: true }).first().click();
+  await expect(page).toHaveURL(url => url.pathname === '/');
+});
+
 test('verification failure stays beside submit with focus and retained input', async ({ page }, info) => {
   const state = await fixture(page); await open(page, info, { steps: true });
   const m = messages(info), v = m.verification;

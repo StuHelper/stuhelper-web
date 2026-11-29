@@ -195,6 +195,7 @@
       "tests/e2e/verification-ux.spec.mjs#finished applications and requests are folded into the history, open ones stay in view"
     ],
     "VERIFICATION-UX-02": [
+      "tests/e2e/verification-ux.spec.mjs#leaving campus verification ignores identity input hidden after going back to method selection",
       "tests/e2e/verification-ux.spec.mjs#leaving campus verification protects typed input until the application is approved",
       "src/features/verification/flow.test.ts#clears identity inputs once verification is approved so leaving the page asks nothing",
       "src/features/verification/flow.test.ts#clears identity inputs after the real-name check is accepted",
