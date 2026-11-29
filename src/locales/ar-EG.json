@@ -741,6 +741,7 @@
       "withdrawnDisplay": "انسحب من المقرر"
     },
     "launcher": {
+      "courseUnavailable": "تفاصيل المقرر غير متاحة",
       "missingCourse": "معلومات المقرر غير متاحة حاليًا",
       "title": "اختر مقررًا لتقييمه",
       "search": "ابحث باسم المقرر أو رمزه",

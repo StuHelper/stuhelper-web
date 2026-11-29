@@ -35,7 +35,7 @@ interface TermGroup extends Omit<OwnTerm, 'rows'> { rows: OwnRow[] }
 // turn it on.
 const verification = useVerification()
 const own = useAsync(async (signal) => {
-  const loaded = await loadOwnCourses(api, verification, t('academic.launcher.missingCourse'), signal)
+  const loaded = await loadOwnCourses(api, verification, t('academic.launcher.missingCourse'), signal, true)
   if (loaded.state === 'off') return { state: 'off' as const, groups: [] as TermGroup[] }
   // Every own course review, so a course is marked reviewed however many reviews precede it.
   const reviewed = new Map<string, string>()
@@ -61,7 +61,7 @@ const recent = useAsync(async (signal) => {
 })
 const ownGroups = computed(() => own.data.value?.groups ?? [])
 const ownUnavailable = computed(() => own.status.value === 'error' || own.data.value?.state === 'off' || (own.data.value?.state === 'ready' && !ownGroups.value.length))
-const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => !row.reviewId).length, 0))
+const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => row.address && !row.reviewId).length, 0))
 // The two latest terms start open; older terms fold away.
 const expanded = ref(new Set<string>())
 watch(ownGroups, (groups) => { expanded.value = new Set(groups.slice(0, 2).map((group) => group.termId)) })
@@ -120,7 +120,7 @@ function pick(row: OwnRow) {
   if (row.reviewId) {
     close()
     void router.push(`/reviews/${encodeURIComponent(row.reviewId)}`)
-  } else write({ id: row.courseId, address_id: row.address }, row.termId, row.teacherIds)
+  } else if (row.address) write({ id: row.courseId, address_id: row.address }, row.termId, row.teacherIds)
 }
 </script>
 
@@ -253,6 +253,7 @@ function pick(row: OwnRow) {
                 <button
                   class="launcher-row"
                   :class="{ done: row.reviewId }"
+                  :disabled="!row.reviewId && !row.address"
                   type="button"
                   @click="pick(row)"
                 >
@@ -267,7 +268,7 @@ function pick(row: OwnRow) {
                   <span
                     v-else
                     class="launcher-go"
-                  >{{ t('academic.launcher.write') }}</span>
+                  >{{ row.address ? t('academic.launcher.write') : t('academic.launcher.courseUnavailable') }}</span>
                 </button>
               </li>
             </ul>

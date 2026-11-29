@@ -1206,9 +1206,10 @@ test('the standing review entry lists own courses only with school data authoriz
   await page.route('**/api/v1/catalog/me/recent-courses', (route) => route.fulfill({ json: { items: [] } }));
   await page.route('**/api/v1/catalog/me/enrollments**', (route) => {
     enrollmentReads.push(route.request().url());
+    const projected = new URL(route.request().url()).searchParams.get('project_sports') === 'true';
     return route.fulfill({ json: [
       { id: 'e-fall', subject: 'synthetic', school_id: 'school', course_id: 'course', term_id: 'fall', teacher_ids: ['teacher-a'], active: true, term_order_key: 20253 },
-      { id: 'e-spring', subject: 'synthetic', school_id: 'school', course_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], active: true, term_order_key: 20261 },
+      { id: 'e-spring', subject: 'synthetic', school_id: 'school', course_id: projected ? 'course' : 'hidden-sports-source', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], active: true, term_order_key: 20261 },
     ] });
   });
   // The fall course is already reviewed; the spring course, taught by two teachers, is not.
