@@ -251,10 +251,12 @@ onBeforeUnmount(stop)
 .faq-body :deep(a) { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
 /* Status on its own line, then cancel and confirm side by side, each at least 44px tall. */
 .faq-actions { flex: none; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem; }
-/* Short screens: the text may shrink to a few lines, and the actions stick to the sheet's lower
-   edge, so the enabled confirm button is never clipped below the sheet's scroll area. */
+/* Short screens: the sheet itself scrolls. The text keeps a fixed share of the height (it would
+   otherwise shrink until the parent overflows, which stops sticky from working), and the actions
+   stick to the sheet's lower edge, so the enabled confirm button stays visible and clickable. */
 @media (max-height: 560px) {
-  .faq-text { min-block-size: 4.5rem; }
+  .faq-reading { flex: none; }
+  .faq-text { flex: none; block-size: max(4.5rem, 38dvh); min-block-size: 0; max-block-size: none; }
   .faq-actions { position: sticky; inset-block-end: -1.25rem; z-index: 1; margin-block-end: -1.25rem; padding-block: .5rem 1.25rem; background: var(--surface-raised); }
 }
 .faq-status { grid-column: 1 / -1; display: grid; gap: .375rem; }
