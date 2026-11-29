@@ -35,12 +35,16 @@ function pauseComposer() {
   return resume
 }
 
-async function mountEditor() {
+function mount() {
   composer.mockImplementation(async query => answer(query.term_id))
   const root = document.createElement('div')
   app = createApp(ReviewEditor, { kind: 'course', targetId: 'course', schoolId: 'school' }).use(i18n)
   app.mount(root)
-  const choice = (value: string) => root.querySelector<HTMLInputElement>(`input[value="${value}"]`)
+  return (value: string) => root.querySelector<HTMLInputElement>(`input[value="${value}"]`)
+}
+
+async function mountEditor() {
+  const choice = mount()
   await vi.waitFor(() => expect(choice('autumn')).toBeTruthy())
   choice('autumn')!.dispatchEvent(new Event('change'))
   await vi.waitFor(() => expect(choice('autumn-other')).toBeTruthy())
@@ -92,4 +96,11 @@ it('keeps the teacher field in place with a loading message while a term loads',
   resume(answer('spring'))
   await vi.waitFor(() => expect(choice('spring-own')).toBeTruthy())
   expect(root.textContent).not.toContain(i18n.global.t('academic.editor.teachersLoading'))
+})
+
+it('starts from the latest enrolled term and its enrolled teachers', async () => {
+  const choice = mount()
+  await vi.waitFor(() => expect(choice('spring')?.checked).toBe(true))
+  await vi.waitFor(() => expect(choice('spring-own')?.checked).toBe(true))
+  expect(choice('spring-other')?.checked).toBe(false)
 })
