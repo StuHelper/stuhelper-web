@@ -52,11 +52,13 @@ async function start() {
   attempt.value = undefined
   try {
     const status = await api.readingStatus(reviewFaqSlug, locale.value, signal)
+    if (signal.aborted) return
     if (!status.required) {
       emit('confirmed')
       return
     }
     const opened = await api.startReading(reviewFaqSlug, locale.value, signal)
+    if (signal.aborted) return
     // The server's earliest instant counts too, read as a distance from now.
     const serverWait = Date.parse(opened.available_at) - Date.now()
     readyAt.value = performance.now() + Math.max(minimumMs, Number.isFinite(serverWait) ? serverWait : 0)
@@ -91,15 +93,18 @@ function checkEnd() {
 
 async function confirm() {
   const current = attempt.value
-  if (!current || !ready.value || busy.value) return
+  const signal = controller?.signal
+  if (!current || !ready.value || busy.value || !signal || signal.aborted) return
   busy.value = true
   note.value = ''
   error.value = ''
   try {
-    await api.confirmReading(reviewFaqSlug, { version: current.document.version, locale: current.document.locale, digest: current.document.digest, scrolled_to_end: true })
+    await api.confirmReading(reviewFaqSlug, { version: current.document.version, locale: current.document.locale, digest: current.document.digest, scrolled_to_end: true }, signal)
+    if (signal.aborted) return
     stop()
     emit('confirmed')
   } catch (failure) {
+    if (signal.aborted) return
     const code = errorCode(failure)
     if (code === 'reading_not_required') {
       stop()
@@ -110,7 +115,8 @@ async function confirm() {
       await start()
     } else if (code === 'reading_too_early') {
       note.value = t('academic.faq.tooEarly')
-      readyAt.value = Math.max(readyAt.value, performance.now() + 3000)
+      now.value = performance.now()
+      readyAt.value = now.value + 3000
     } else {
       error.value = code
     }

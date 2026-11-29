@@ -25,6 +25,21 @@
       "tests/e2e/verification-ux.spec.mjs#market identity shows the specific rejection and exact reopening time",
       "tests/e2e/verification-ux.spec.mjs#independent identity keeps the empty school state and offers the outside roster path"
     ],
+    "REVIEWFAQ-01": [
+      "tests/e2e/review-faq.spec.mjs#first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation",
+      "src/features/academic/ReviewEditor.test.ts#closing the FAQ retains the evaluation text, term and ratings"
+    ],
+    "REVIEWFAQ-03": [
+      "src/features/academic/FaqReadingDialog.test.ts#requires both twenty seconds and the end of the active document",
+      "src/features/academic/FaqReadingDialog.test.ts#starts the clock and scroll check again when the version changes",
+      "src/features/academic/FaqReadingDialog.test.ts#waits again on too early without discarding the end of the same document",
+      "src/features/academic/FaqReadingDialog.test.ts#continues when another session has already confirmed the document",
+      "src/features/academic/FaqReadingDialog.test.ts#does not start an attempt when the status requires no reading",
+      "src/features/academic/FaqReadingDialog.test.ts#does not continue publication when the dialog closes during confirmation"
+    ],
+    "REVIEWFAQ-04": [
+      "src/shared/protection.test.ts#blocks copying review text and preserves copy and paste in the inline editor"
+    ],
     "I18N-04": [
       "tests/e2e/legal.spec.mjs#footer links open the current public terms and privacy policy with their calendar date",
       "tests/demo/legal.spec.mjs#the demo opens published legal text and fetches the next history page"

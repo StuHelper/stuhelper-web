@@ -243,7 +243,6 @@ watch(textOnly, only => {
 
 async function submit(saveDraft: boolean) {
   if (locked.value || (!saveDraft && missingConsent.value)) return
-  faqPending.value = saveDraft
   success.value = ''
   latest.value = undefined
   const payload = input()
@@ -268,12 +267,16 @@ async function submit(saveDraft: boolean) {
 // on that rejection; once confirmed, the same text is sent again as a new request (the
 // rejected one had no effect). Closing the dialog keeps everything typed.
 const faqOpen = ref(false)
-const faqPending = ref<boolean>()
 watch(() => write.error.value, (code) => { if (code === 'review_faq_confirmation_required') faqOpen.value = true })
 async function faqConfirmed() {
   faqOpen.value = false
   write.dismiss()
-  await submit(faqPending.value ?? false)
+  await submit(false)
+}
+
+function closeFaq() {
+  faqOpen.value = false
+  write.dismiss()
 }
 
 async function retry() {
@@ -789,7 +792,7 @@ async function cancel() {
       v-if="faqOpen"
       :open="faqOpen"
       @confirmed="faqConfirmed"
-      @close="faqOpen = false"
+      @close="closeFaq"
     />
   </form>
 </template>
