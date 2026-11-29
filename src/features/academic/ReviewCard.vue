@@ -664,7 +664,10 @@ async function retry() {
 .review-title a:hover { color: var(--accent); text-decoration: none; }
 .review-context { color: var(--label-2); }
 /* Long text reads at about 40 Chinese characters a line; the card and its action row stay full width. */
-.review-title, .review-body, .review-append { max-inline-size: var(--reading); }
+.review-body, .review-append { max-inline-size: var(--reading); }
+/* A title is one short line: it keeps its own direction (dir="auto") but lines up with the
+   interface's start edge beside the byline, so a Chinese title sits on the right in Arabic. */
+.review-title { text-align: match-parent; }
 .review-body.clamped { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; }
 .review-more { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .875rem; font-weight: 550; cursor: pointer; }
 .review-more:hover { text-decoration: underline; text-underline-offset: .15em; }

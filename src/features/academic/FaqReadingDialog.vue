@@ -250,7 +250,7 @@ onBeforeUnmount(stop)
 .faq-body :deep(ol) { list-style: decimal; }
 .faq-body :deep(a) { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
 /* Status on its own line, then cancel and confirm side by side, each at least 44px tall. */
-.faq-actions { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.faq-actions { flex: none; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem; }
 .faq-status { grid-column: 1 / -1; display: grid; gap: .375rem; }
 .faq-meter { display: block; block-size: 4px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
 .faq-meter i { display: block; block-size: 100%; border-radius: inherit; background: var(--accent-fill); transition: inline-size .25s linear; }

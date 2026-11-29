@@ -493,7 +493,8 @@ async function signOut() {
 .stats { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr)); }
 .stat { display: grid; gap: .125rem; padding: .625rem .75rem; border-radius: var(--radius); color: inherit; transition: transform .3s var(--spring); }
 .stat .d-stat { font-size: 1.375rem; line-height: 1.15; }
-.stat .subtle { font-size: .75rem; overflow-wrap: anywhere; }
+.stat .subtle { font-size: .75rem; line-height: 1.3; overflow-wrap: break-word; }
+@media (max-width: 600px) { .stat { padding-inline: .625rem; } .stat .subtle { font-size: .6875rem; } }
 @media (max-width: 600px) {
   .profile-avatar { width: 48px; height: 48px; font-size: 1.375rem; }
   .profile-head { gap: .75rem; }

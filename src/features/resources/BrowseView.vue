@@ -820,6 +820,7 @@ async function download(item: Resource) {
   .resources-head :deep(.page-description) { display: none; }
   .resources-head :deep(.page-actions) { flex-wrap: nowrap; width: auto; }
   .resources-head :deep(.page-actions > :first-child) { flex: none; }
+  .resources-head :deep(.page-actions .btn) { white-space: nowrap; }
   .mine-link { padding-inline: .5rem; }
   .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; }
   .filters > :first-child { grid-column: 1 / -1; }
