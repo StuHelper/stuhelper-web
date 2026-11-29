@@ -146,17 +146,9 @@ const score = computed(() => props.review.upvotes - props.review.downvotes)
 // and carries a short warning, so it does not read with the same weight as the others.
 const lowScoreLimit = -10
 const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
-// In a list, replies are written in the card. A click on the card itself (not on a link,
-// a button, the thread or selected text) opens the reply form under it, as "reply" does.
+// In a list, replies are written in the card, opened only by its "reply" button.
 const composing = ref(false)
 const threadKey = ref(0)
-function openReply(event: MouseEvent) {
-  if (!props.compact || !isRoot.value || !published.value) return
-  const element = event.target instanceof Element ? event.target : null
-  if (element?.closest('a, button, input, textarea, select, label, summary, [role="button"], .review-panel, .thread')) return
-  if (window.getSelection()?.toString()) return
-  composing.value = true
-}
 function replied() {
   emit('updated', { ...props.review, reply_count: (props.review.reply_count ?? 0) + 1 })
 }
@@ -211,8 +203,7 @@ async function retry() {
   <article
     :id="`review-${review.id}`"
     class="card review"
-    :class="{ reply: !isRoot && !nested, nested, focused, clickable: compact && isRoot && published, disputed }"
-    @click="openReply"
+    :class="{ reply: !isRoot && !nested, nested, focused, disputed }"
   >
     <!-- Author, time, term and teachers share one line and wrap only when they do not fit.
          The corner holds the author's own state or the report action. -->
@@ -611,8 +602,6 @@ async function retry() {
 <style scoped>
 .review { display: grid; gap: .625rem; }
 .review.reply { box-shadow: none; background: color-mix(in srgb, var(--surface) 60%, transparent); }
-.review.clickable { cursor: pointer; transition: box-shadow .3s; }
-.review.clickable:hover { box-shadow: var(--shadow-lift); }
 .review-head { display: flex; align-items: flex-start; gap: .625rem; }
 .review-avatar { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--fill-strong); color: var(--label-2); font-size: .875rem; font-weight: 600; }
 .review-byline { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; min-height: 32px; margin: 0; }

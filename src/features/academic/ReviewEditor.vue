@@ -589,14 +589,19 @@ async function cancel() {
         </div>
       </div>
 
-      <div class="form-row">
+      <!-- Inline, the signed switch moves to the action line; this row stays only for
+           disclosures a reply must choose. -->
+      <div
+        v-if="!inline || disclosureOptions.length"
+        class="form-row"
+      >
         <span
           class="row-label"
           aria-hidden="true"
         >{{ t('academic.editor.sections.identity') }}</span>
         <div class="row-control">
           <label
-            v-if="identity === 'choice'"
+            v-if="identity === 'choice' && !inline"
             class="check switch"
           >
             <input
@@ -606,13 +611,13 @@ async function cancel() {
             <span>{{ t('academic.editor.signed') }}</span>
           </label>
           <p
-            v-if="identity === 'choice'"
+            v-if="identity === 'choice' && !inline"
             class="field-hint"
           >
             {{ t('academic.editor.signedHint') }}
           </p>
           <p
-            v-else
+            v-else-if="identity !== 'choice'"
             class="small muted identity-fixed"
           >
             {{ t(identity === 'signed' ? 'academic.editor.identitySigned' : 'academic.editor.identityAnonymous') }}
@@ -715,6 +720,17 @@ async function cancel() {
       {{ t('academic.editor.missing', { items: format.list(missing) }) }}
     </p>
     <div class="form-actions">
+      <label
+        v-if="inline && identity === 'choice'"
+        class="check switch inline-identity"
+        :title="t('academic.editor.signedHint')"
+      >
+        <input
+          v-model="signed"
+          type="checkbox"
+        >
+        <span>{{ t('academic.editor.signed') }}</span>
+      </label>
       <button
         class="btn btn-primary"
         type="submit"
@@ -755,7 +771,8 @@ async function cancel() {
 .editor.inline .form-row { grid-template-columns: minmax(0, 1fr); gap: .375rem; padding-block: .375rem; border: 0; }
 .editor.inline .row-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .editor.inline .textarea { min-height: 4.5rem; background: var(--surface); }
-.editor.inline .form-actions { justify-content: flex-end; }
+.editor.inline .form-actions { align-items: center; justify-content: flex-end; }
+.inline-identity { margin-inline-end: auto; font-size: .875rem; }
 /* In a card the long hints stay out; the full editor keeps them. */
 .editor.inline .missing, .editor.inline .row-control > .field-hint { display: none; }
 .editor-body { display: grid; gap: 0; min-width: 0; margin: 0; padding: 0; border: 0; }
