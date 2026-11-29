@@ -627,7 +627,20 @@
       "noTerms": "この授業には選べる開講学期がまだありません。",
       "enrollmentActiveThrough": "学校データ連携中（{term}まで）。その学期以前の授業は投稿時に本人の履修記録を確認し、それ以降の学期は「履修記録不明」になります。",
       "enrollmentHistorical": "学校データの再確認は停止中です。{term}までの授業は本人の履修記録で確認し、それ以降の学期は「履修記録不明」になります。",
-      "enrollmentReopen": "再度連携する"
+      "enrollmentReopen": "再度連携する",
+      "sections": {
+        "basis": "科目と担当教員",
+        "ratings": "評価",
+        "content": "レビュー内容",
+        "identity": "署名と公開情報"
+      },
+      "termsLoading": "開講学期を読み込み中…",
+      "termsUnavailable": "開講学期を読み込めませんでした。上で再試行してください。",
+      "teachersPending": "学期を選ぶと担当教員が表示されます。",
+      "teachersLoading": "担当教員を読み込み中…",
+      "teachersUnavailable": "担当教員を読み込めませんでした。上で再試行してください。",
+      "noTeachers": "この学期の担当教員の記録はありません。教員を指定しなくてもかまいません。",
+      "moreTeachers": "ほかの教員"
     },
     "disclosure": {
       "title": "公開する認証情報",
