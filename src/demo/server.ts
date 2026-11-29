@@ -472,7 +472,9 @@ function search(u: URL, popular: boolean) {
   const objects = d.allObjects.filter((o) => (o.kind === 'course' || o.kind === 'teacher') && (!kind || o.kind === kind))
   if (popular) {
     const count = (id: string) => d.reviews.filter((r) => r.target_id === id || (r.teacher_ids ?? []).includes(id)).length
-    return objects.sort((a, b) => count(b.id) - count(a.id)).slice(0, 20).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL }))
+    // Like the real popular list, course rows carry the current code and English name when known.
+    const facts = (o: Record<string, unknown>) => (o.kind === 'course' ? { ...(typeof o.code === 'string' && o.code ? { code: o.code } : {}), ...(typeof o.english_name === 'string' && o.english_name ? { english_name: o.english_name } : {}) } : {})
+    return objects.sort((a, b) => count(b.id) - count(a.id)).slice(0, 20).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL, ...facts(o as Record<string, unknown>) }))
   }
   const found = objects.filter((o) => o.name.toLowerCase().includes(q)).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL }))
   const reviews = !kind || kind === 'review' ? d.reviews.filter((r) => r.title.toLowerCase().includes(q)).map((r) => ({ target: { source: 'reviews', id: r.id, kind: 'review' }, title: r.title, school_id: d.SCHOOL })) : []

@@ -2,7 +2,7 @@
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Archive } from 'lucide-vue-next'
+import { Archive, Pencil } from 'lucide-vue-next'
 import { RouterLink, useRouter } from 'vue-router'
 import RowMore from '../../shared/ui/RowMore.vue'
 import { useFormat } from '../../app/i18n'
@@ -156,11 +156,14 @@ function tone(state: Version['state']) {
               </p>
             </div>
             <div class="row-end">
+              <!-- On a phone the action keeps its place at the row's end as an icon with the same name. -->
               <RouterLink
-                class="btn btn-sm"
+                class="btn btn-sm correct"
                 :to="`/resources/items/${encodeURIComponent(item.id)}/edit`"
+                :aria-label="t('me.correct')"
+                :title="t('me.correct')"
               >
-                {{ t('me.correct') }}
+                <Pencil aria-hidden="true" /><span class="correct-text">{{ t('me.correct') }}</span>
               </RouterLink>
               <RowMore
                 :label="t('browse.moreActionsFor', { p0: (item.proposal ?? item.current)?.metadata.title ?? '' })"
@@ -183,6 +186,10 @@ function tone(state: Version['state']) {
 /* The title link covers the row; the state tag sits above that layer only to stay readable. */
 .title-line :deep(.tag) { position: relative; z-index: 1; flex: none; }
 .proposal { font-weight: 550; }
+@media (max-width: 600px) {
+  .correct { width: 40px; padding: 0; }
+  .correct-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .proposal.tone-warning { color: var(--warning); }
 .proposal.tone-danger { color: var(--danger); }
 .proposal.tone-success { color: var(--success); }

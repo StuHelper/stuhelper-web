@@ -375,8 +375,11 @@ async function signOut() {
               class="group-row"
               to="/notifications"
             >
-              <span class="group-body"><span class="group-title">{{ noticeTitle(n) }}</span></span>
-              <span class="subtle when">{{ format.ago(n.created_at) }}</span>
+              <span class="group-body"><span class="group-title">{{ noticeTitle(n) }}</span><span class="group-detail">{{ format.ago(n.created_at) }}</span></span>
+              <ChevronRight
+                class="chevron"
+                aria-hidden="true"
+              />
             </RouterLink>
           </li>
         </ul>
@@ -486,8 +489,15 @@ async function signOut() {
 .sign-out.danger { color: var(--danger); }
 .badge { gap: .25rem; margin: 0; }
 .badge svg { width: 1rem; height: 1rem; color: var(--accent); }
-.stats { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
-.stat { display: grid; gap: .125rem; padding: .875rem 1rem; color: inherit; transition: transform .3s var(--spring); }
+/* Four compact figures in one row, also on a phone. */
+.stats { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr)); }
+.stat { display: grid; gap: .125rem; padding: .625rem .75rem; border-radius: var(--radius); color: inherit; transition: transform .3s var(--spring); }
+.stat .d-stat { font-size: 1.375rem; line-height: 1.15; }
+.stat .subtle { font-size: .75rem; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .profile-avatar { width: 48px; height: 48px; font-size: 1.375rem; }
+  .profile-head { gap: .75rem; }
+}
 .stat:hover { text-decoration: none; transform: translateY(-2px); }
 .todo { display: flex; align-items: center; gap: .75rem; color: inherit; }
 .todo:hover { text-decoration: none; }
