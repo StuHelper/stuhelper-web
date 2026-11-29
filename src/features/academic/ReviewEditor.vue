@@ -101,6 +101,13 @@ const teacherChoices = computed(() => {
   const missing = withdrawn ? teachers.value.filter((id) => !rows.some((row) => row.value === id)) : []
   return [...rows, ...missing.map((id) => ({ value: id, label: context.data.value?.names.get(id)?.name ?? t('common.unknown'), marked: false }))]
 })
+// The teacher list belongs to the composer answer for the chosen term.
+const teachersReady = computed(() => context.data.value?.term === term.value)
+const teacherPlaceholder = computed(() => {
+  if (!term.value) return 'academic.editor.teachersPending'
+  if (context.status.value === 'error') return 'academic.editor.teachersUnavailable'
+  return teachersReady.value ? 'academic.editor.noTeachers' : 'academic.editor.teachersLoading'
+})
 const marksShown = computed(() => termChoices.value.some((item) => item.marked) || teacherChoices.value.some((item) => item.marked))
 
 function input(): ReviewInput {
@@ -146,6 +153,7 @@ const bodyLimit = 16000
 // The counters sit beside the labels but are not part of them, so each field keeps its plain name.
 const titleId = useId()
 const bodyId = useId()
+const sectionId = useId()
 const counter = (value: string, limit: number) => `${format.value.number([...value].length)} / ${format.value.number(limit)}`
 const remaining = computed(() => {
   if (!expires.value) return ''
@@ -378,58 +386,20 @@ async function cancel() {
       {{ remaining }}
     </p>
 
-    <!-- A course review has two parts: when and how it was (term, teacher, ratings) and what to say.
-         On a wide form they sit side by side, so the text field is not stretched across the page. -->
+    <!-- One column in a fixed order: what is reviewed, the ratings, the text, then the
+         identity shown with it. Each part keeps its place while data loads, so nothing jumps. -->
     <fieldset
-      class="editor-grid"
-      :class="{ split: kind === 'course' }"
+      class="editor-body"
       :disabled="locked"
     >
-      <div
+      <section
         v-if="kind === 'course' && !textOnly"
-        class="stack editor-side"
+        class="editor-section"
+        :aria-labelledby="`${sectionId}-basis`"
       >
-        <p
-          v-if="composer?.state === 'choose_term'"
-          class="small muted"
-        >
-          {{ t('academic.composer.choose_term') }}
-        </p>
-        <ChoiceGroup
-          v-model="term"
-          :label="t('academic.editor.term')"
-          :options="termChoices"
-          :disabled="withdrawn"
-          :limit="6"
-          :more-label="t('academic.editor.moreTerms')"
-          :mark-label="t('academic.editor.enrolledMark')"
-        />
-        <p
-          v-if="context.status.value === 'ready' && !termChoices.length"
-          class="small muted"
-        >
-          {{ t('academic.editor.noTerms') }}
-        </p>
-        <div
-          v-if="term && teacherChoices.length"
-          class="field"
-        >
-          <ChoiceGroup
-            v-model="teachers"
-            multiple
-            :label="t('academic.editor.teacher')"
-            :options="teacherChoices"
-            :disabled="withdrawn"
-            :mark-label="t('academic.editor.enrolledMark')"
-          />
-          <span class="field-hint">{{ t('academic.editor.teacherHint') }}</span>
-        </div>
-        <p
-          v-if="marksShown"
-          class="field-hint"
-        >
-          {{ t('academic.editor.enrolledLegend') }}
-        </p>
+        <h3 :id="`${sectionId}-basis`">
+          {{ t('academic.editor.sections.basis') }}
+        </h3>
         <p
           v-if="schoolData.data.value"
           class="enrollment-note"
@@ -451,6 +421,67 @@ async function cancel() {
             target="_blank"
           >{{ t(schoolData.data.value.state === 'historical' ? 'academic.editor.enrollmentReopen' : 'academic.editor.enrollmentSetup') }}</a>
         </p>
+        <ChoiceGroup
+          v-if="termChoices.length"
+          v-model="term"
+          :label="t('academic.editor.term')"
+          :options="termChoices"
+          :disabled="withdrawn"
+          :limit="6"
+          :more-label="t('academic.editor.moreTerms')"
+          :mark-label="t('academic.editor.enrolledMark')"
+        />
+        <div
+          v-else
+          class="field"
+        >
+          <span class="field-label">{{ t('academic.editor.term') }}</span>
+          <p
+            class="choice-placeholder"
+            aria-live="polite"
+          >
+            {{ t(context.status.value === 'ready' ? 'academic.editor.noTerms' : context.status.value === 'error' ? 'academic.editor.termsUnavailable' : 'academic.editor.termsLoading') }}
+          </p>
+        </div>
+        <div class="field">
+          <ChoiceGroup
+            v-if="term && teachersReady && teacherChoices.length"
+            v-model="teachers"
+            multiple
+            :label="t('academic.editor.teacher')"
+            :options="teacherChoices"
+            :disabled="withdrawn"
+            :limit="12"
+            :more-label="t('academic.editor.moreTeachers')"
+            :mark-label="t('academic.editor.enrolledMark')"
+          />
+          <template v-else>
+            <span class="field-label">{{ t('academic.editor.teacher') }}</span>
+            <p
+              class="choice-placeholder"
+              aria-live="polite"
+            >
+              {{ t(teacherPlaceholder) }}
+            </p>
+          </template>
+          <span class="field-hint">{{ t('academic.editor.teacherHint') }}</span>
+        </div>
+        <p
+          v-if="marksShown"
+          class="field-hint"
+        >
+          {{ t('academic.editor.enrolledLegend') }}
+        </p>
+      </section>
+
+      <section
+        v-if="kind === 'course' && !textOnly"
+        class="editor-section"
+        :aria-labelledby="`${sectionId}-ratings`"
+      >
+        <h3 :id="`${sectionId}-ratings`">
+          {{ t('academic.editor.sections.ratings') }}
+        </h3>
         <RatingInput
           v-model="ratings"
           :school-id="schoolId"
@@ -467,9 +498,18 @@ async function cancel() {
           v-model:incomplete="gradeIncomplete"
           :disabled="locked"
         />
-      </div>
+      </section>
 
-      <div class="stack editor-main">
+      <section
+        class="editor-section"
+        :aria-labelledby="kind === 'reply' ? undefined : `${sectionId}-content`"
+      >
+        <h3
+          v-if="kind !== 'reply'"
+          :id="`${sectionId}-content`"
+        >
+          {{ t('academic.editor.sections.content') }}
+        </h3>
         <div
           v-if="kind !== 'reply'"
           class="field"
@@ -508,7 +548,7 @@ async function cancel() {
             :id="bodyId"
             v-model="body"
             class="textarea"
-            :rows="kind === 'reply' ? 4 : 10"
+            :rows="kind === 'reply' ? 4 : 12"
             :maxlength="bodyLimit"
             required
           />
@@ -526,7 +566,15 @@ async function cancel() {
           <p>{{ t('academic.editor.courseTemplateHint') }}</p>
           <p>{{ t('academic.editor.courseWritingTip') }}</p>
         </div>
+      </section>
 
+      <section
+        class="editor-section"
+        :aria-labelledby="`${sectionId}-identity`"
+      >
+        <h3 :id="`${sectionId}-identity`">
+          {{ t('academic.editor.sections.identity') }}
+        </h3>
         <label
           v-if="identity === 'choice'"
           class="check switch"
@@ -554,7 +602,9 @@ async function cancel() {
           v-if="disclosureOptions.length"
           class="stack-sm"
         >
-          <legend>{{ t('academic.disclosure.title') }}</legend>
+          <legend class="field-label">
+            {{ t('academic.disclosure.title') }}
+          </legend>
           <p class="field-hint">
             {{ t(composer?.teacher_reply ? 'academic.disclosure.teacherRequired' : 'academic.disclosure.hint') }}
           </p>
@@ -572,7 +622,7 @@ async function cancel() {
             <span>{{ t(`academic.disclosure.labels.${option.key}`) }}<template v-if="option.key !== 'teacher'"> · {{ option.value }}</template></span>
           </label>
         </fieldset>
-      </div>
+      </section>
     </fieldset>
 
     <MutationNotice
@@ -678,15 +728,14 @@ async function cancel() {
 .enrollment-note.is-active { background: var(--success-soft); color: var(--label); }
 .enrollment-icon { flex: none; width: 18px; height: 18px; color: var(--success); }
 .enrollment-note a { font-weight: 550; }
-.editor { container-type: inline-size; box-shadow: var(--shadow-lift); animation: reveal .45s var(--ease-out); }
-.editor-grid { display: grid; gap: 1rem; }
-/* Without ratings beside it, the text column keeps a comfortable line length. */
-.editor-grid:not(.split) .editor-main { max-width: var(--reading); }
-@container (min-width: 58rem) {
-  .editor-grid.split { grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); gap: 2rem; }
-  .editor-grid.split .editor-main { align-content: start; padding-inline-start: 2rem; border-inline-start: .5px solid var(--separator); }
-  .editor-grid.split .editor-main .textarea { min-height: 19rem; }
-}
+.editor { width: 100%; max-width: 50rem; container-type: inline-size; box-shadow: var(--shadow-lift); animation: reveal .45s var(--ease-out); }
+.editor-body { display: grid; gap: 0; }
+.editor-section { display: grid; gap: .875rem; padding-block: 1.25rem; }
+.editor-section + .editor-section { border-block-start: .5px solid var(--separator); }
+.editor-section:first-child { padding-block-start: .25rem; }
+.editor-section h3 { font-size: 1.0625rem; font-weight: 620; }
+/* Holds the height of one row of choices, so the list appearing does not move the form. */
+.choice-placeholder { display: flex; align-items: center; min-height: 36px; margin: 0; color: var(--label-3); font-size: .875rem; }
 .field-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
 .counter { color: var(--label-3); font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 400; }
 .missing { margin-block-end: -.375rem; }

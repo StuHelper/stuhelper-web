@@ -627,7 +627,20 @@
       "noTerms": "Este curso aún no tiene semestres disponibles.",
       "enrollmentActiveThrough": "La autorización de datos académicos llega hasta el {term}. Para ese semestre y los anteriores se comprueba tu matrícula al publicar; los posteriores muestran «Matrícula desconocida».",
       "enrollmentHistorical": "Las comprobaciones de datos académicos están detenidas. Los cursos hasta el {term} se siguen comprobando con tu matrícula; los posteriores muestran «Matrícula desconocida».",
-      "enrollmentReopen": "Activar de nuevo"
+      "enrollmentReopen": "Activar de nuevo",
+      "sections": {
+        "basis": "Asignatura y profesores",
+        "ratings": "Valoraciones",
+        "content": "Tu reseña",
+        "identity": "Firma y datos públicos"
+      },
+      "termsLoading": "Cargando semestres…",
+      "termsUnavailable": "No se pudieron cargar los semestres. Reinténtalo arriba.",
+      "teachersPending": "Elige un semestre para ver sus profesores.",
+      "teachersLoading": "Cargando profesores…",
+      "teachersUnavailable": "No se pudieron cargar los profesores. Reinténtalo arriba.",
+      "noTeachers": "No hay profesores registrados en este semestre. Puedes no indicar ninguno.",
+      "moreTeachers": "Más profesores"
     },
     "disclosure": {
       "title": "Información verificada que se mostrará",

@@ -194,7 +194,11 @@ function submitted(result: Result) {
         @cancel="composing = false"
       />
 
-      <div class="layout-aside">
+      <!-- While writing, the page shows only the course heading and the form. -->
+      <div
+        v-if="!composing"
+        class="layout-aside"
+      >
         <div class="stack-lg">
           <StatisticsPanel
             ref="statistics"

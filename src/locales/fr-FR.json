@@ -627,7 +627,20 @@
       "noTerms": "Aucun semestre n’est encore disponible pour ce cours.",
       "enrollmentActiveThrough": "L’autorisation des données scolaires couvre jusqu’au {term}. Pour ce semestre et les précédents, votre inscription est vérifiée à la publication ; les semestres suivants affichent « Inscription inconnue ».",
       "enrollmentHistorical": "Les revérifications sont arrêtées. Les cours jusqu’au {term} sont encore vérifiés d’après vos inscriptions ; les semestres suivants affichent « Inscription inconnue ».",
-      "enrollmentReopen": "Réactiver"
+      "enrollmentReopen": "Réactiver",
+      "sections": {
+        "basis": "Cours et enseignants",
+        "ratings": "Notes",
+        "content": "Votre avis",
+        "identity": "Signature et informations publiques"
+      },
+      "termsLoading": "Chargement des semestres…",
+      "termsUnavailable": "Impossible de charger les semestres. Réessayez ci-dessus.",
+      "teachersPending": "Choisissez un semestre pour voir ses enseignants.",
+      "teachersLoading": "Chargement des enseignants…",
+      "teachersUnavailable": "Impossible de charger les enseignants. Réessayez ci-dessus.",
+      "noTeachers": "Aucun enseignant n’est enregistré pour ce semestre. Vous pouvez ne pas en indiquer.",
+      "moreTeachers": "Plus d’enseignants"
     },
     "disclosure": {
       "title": "Informations vérifiées à afficher",

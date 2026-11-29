@@ -80,3 +80,16 @@ it('hides previous teachers while waiting for the newly selected term', async ()
   await vi.waitFor(() => expect(choice('spring-own')?.checked).toBe(true))
   expect(choice('autumn-own')).toBeNull()
 })
+
+it('keeps the teacher field in place with a loading message while a term loads', async () => {
+  const choice = await mountEditor()
+  const root = choice('autumn')!.closest('form')!
+  const resume = pauseComposer()
+  choice('spring')!.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(root.textContent).toContain(i18n.global.t('academic.editor.teachersLoading'))
+  expect(root.textContent).toContain(i18n.global.t('academic.editor.teacher'))
+  resume(answer('spring'))
+  await vi.waitFor(() => expect(choice('spring-own')).toBeTruthy())
+  expect(root.textContent).not.toContain(i18n.global.t('academic.editor.teachersLoading'))
+})
