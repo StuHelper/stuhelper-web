@@ -182,9 +182,9 @@ function submitted(result: Result) {
         {{ published }}
       </p>
 
-      <!-- While writing, the form takes the place of the statistics and reviews; the course
-           facts stay beside it (above it on a narrow screen) for reference. -->
-      <div class="layout-aside">
+      <!-- While writing, the form takes the place of the statistics and reviews and spans the
+           page; the course facts move above it as a compact summary for reference. -->
+      <div :class="composing ? 'compose-layout' : 'layout-aside'">
         <ReviewEditor
           v-if="composing"
           :key="id"
@@ -281,7 +281,7 @@ function submitted(result: Result) {
 
         <aside
           class="card stack facts-card"
-          :class="{ 'facts-after': kind === 'course' && !composing, 'facts-before': composing }"
+          :class="{ 'facts-after': kind === 'course' && !composing }"
         >
           <h2>{{ t('academic.subject.facts') }}</h2>
           <dl class="facts">
@@ -358,7 +358,7 @@ function submitted(result: Result) {
             </div>
           </dl>
           <div
-            v-if="kind === 'teacher' || subject.biography"
+            v-if="!composing && (kind === 'teacher' || subject.biography)"
             class="stack-sm"
           >
             <h3>{{ t('academic.subject.biography') }}</h3>
@@ -392,5 +392,10 @@ function submitted(result: Result) {
 .facts-card { position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); }
 .facts-card .facts { grid-template-columns: 1fr; }
 @media (max-width: 960px) { .facts-card { position: static; order: -1; } .facts-card .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); } }
-@media (max-width: 960px) { .facts-card.facts-after { order: 1; } .facts-card.facts-before { order: -1; } .facts-card.facts-before .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; } }
+@media (max-width: 960px) { .facts-card.facts-after { order: 1; } }
+/* 写评价时：表单占满宽度，课程信息作为摘要放在表单上方，字段横向排列。 */
+.compose-layout { display: grid; gap: 1rem; }
+.compose-layout .facts-card { position: static; order: -1; padding-block: 1rem; }
+.compose-layout .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
+.compose-layout .facts-card .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); gap: .75rem 1.25rem; }
 </style>

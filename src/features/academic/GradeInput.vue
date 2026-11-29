@@ -10,7 +10,7 @@ import ChoiceGroup from './ChoiceGroup.vue'
  * undefined until the chosen scale has a valid value, so an unfinished score is never sent;
  * `incomplete` tells the editor to name the field as still missing.
  */
-const props = defineProps<{ disabled?: boolean }>()
+const props = defineProps<{ disabled?: boolean; hideLabel?: boolean }>()
 const model = defineModel<Grade | undefined>({ required: true })
 const incomplete = defineModel<boolean>('incomplete', { default: false })
 const { t } = useI18n()
@@ -70,6 +70,7 @@ watch(model, (value) => {
     <ChoiceGroup
       v-model="chosenScale"
       :label="t('academic.grade.label')"
+      :hide-legend="hideLabel"
       :options="scales"
       :disabled="props.disabled"
     />

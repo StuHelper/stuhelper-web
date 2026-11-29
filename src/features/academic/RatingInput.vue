@@ -19,6 +19,8 @@ function choose(index: number, level: number) {
 </script>
 
 <template>
+  <!-- Each dimension is one row: the name in a fixed-width column, then five equal segments,
+       so the rows line up and the chosen level reads across the whole form. -->
   <div class="rating-input">
     <fieldset
       v-for="(name, index) in dimensions"
@@ -28,7 +30,13 @@ function choose(index: number, level: number) {
     >
       <!-- The group is named after the dimension. A school's level-0 text is the "not enough
            data" wording for summaries, so it cannot serve as the group title. -->
-      <legend>{{ t(`academic.ratings.${name}.label`) }}</legend>
+      <legend class="visually-hidden">
+        {{ t(`academic.ratings.${name}.label`) }}
+      </legend>
+      <span
+        class="rating-label"
+        aria-hidden="true"
+      >{{ t(`academic.ratings.${name}.label`) }}</span>
       <div class="rating-options">
         <label
           v-for="level in [1, 2, 3, 4, 5]"
@@ -48,7 +56,7 @@ function choose(index: number, level: number) {
             :level="level"
             :mono="ratings[index] === level"
           />
-          <span>{{ text(index, level) }}</span>
+          <span class="rating-text">{{ text(index, level) }}</span>
         </label>
       </div>
     </fieldset>
@@ -56,16 +64,23 @@ function choose(index: number, level: number) {
 </template>
 
 <style scoped>
-.rating-input { display: grid; gap: 1.125rem; }
-.rating-group { display: grid; gap: .5rem; }
-.rating-group legend { margin-block-end: .5rem; color: var(--label-2); font-size: .8125rem; font-weight: 500; }
-.rating-options { display: flex; flex-wrap: wrap; gap: .375rem; }
-.rating-option { position: relative; display: inline-flex; align-items: center; gap: .25rem; min-height: 36px; padding: .25rem .875rem; border-radius: var(--pill); background: var(--fill); font-size: .875rem; cursor: pointer; transition: background-color .2s, color .2s, transform .35s var(--spring); }
-.rating-option:hover { background: var(--fill-strong); }
-.rating-option:active { transform: scale(.95); }
+.rating-input { display: grid; gap: .5rem; container-type: inline-size; }
+.rating-group { display: grid; grid-template-columns: 5.5rem minmax(0, 38rem); align-items: center; gap: .75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.rating-label { color: var(--label); font-size: .875rem; font-weight: 500; }
+.rating-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: var(--radius-sm); background: var(--fill); }
+.rating-option { position: relative; display: flex; align-items: center; justify-content: center; gap: .3125rem; min-width: 0; min-height: 36px; padding: .25rem .375rem; border-radius: calc(var(--radius-sm) - 3px); color: var(--label-2); font-size: .8125rem; text-align: center; cursor: pointer; transition: background-color .2s, color .2s, transform .35s var(--spring); }
+.rating-option:hover { background: var(--surface); color: var(--label); }
+.rating-option:active { transform: scale(.96); }
 .rating-option input { position: absolute; opacity: 0; pointer-events: none; }
-.rating-option:focus-within { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 2px; }
+.rating-option:focus-within { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
 .rating-option.chosen { background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
+.rating-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 fieldset:disabled .rating-option { opacity: .5; cursor: default; }
-@media (pointer: coarse) { .rating-option { min-height: 42px; } }
+/* Narrow forms put the name above the row and the level text under its icon. */
+@container (max-width: 34rem) {
+  .rating-group { grid-template-columns: minmax(0, 1fr); gap: .375rem; }
+  .rating-option { flex-direction: column; gap: .125rem; min-height: 50px; font-size: .6875rem; }
+  .rating-text { white-space: normal; line-height: 1.2; }
+}
+@media (pointer: coarse) { .rating-option { min-height: 44px; } }
 </style>
