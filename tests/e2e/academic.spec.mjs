@@ -59,12 +59,11 @@ test('course review lists the semester teachers, highlights own enrollment, take
   });
   await page.goto(`http://127.0.0.1:18787/courses/course?lang=${locale}`);
   await page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true }).click();
-  await expect(page.getByText(a.editor.teachersPending, { exact: true })).toBeVisible();
   const editor = page.locator('form').filter({ has: page.getByRole('heading', { name: a.editor.heading.course, exact: true }) });
   const termGroup = editor.getByRole('group', { name: a.editor.term, exact: true });
   await expect(termGroup.locator('label.marked')).toHaveCount(1);
   await expect(termGroup.locator('label.marked')).toContainText('Spring semester');
-  await pick(editor, 'spring');
+  await expect(termGroup.locator('input[value="spring"]')).toBeChecked();
   const teacherGroup = editor.getByRole('group', { name: a.editor.teacher, exact: true });
   await expect(teacherGroup.getByRole('checkbox')).toHaveCount(2);
   await expect(teacherGroup.locator('label.marked')).toContainText('Teacher B');
@@ -115,7 +114,11 @@ test('course review sections stack in reading order and additional teachers expa
   });
   await page.goto(`/courses/course?lang=${locale}`);
   const panel = page.getByRole('tabpanel');
+  const statistics = page.getByRole('heading', { name: a.stats.title, exact: true });
+  const facts = page.locator('aside').filter({ has: page.getByRole('heading', { name: a.subject.facts, exact: true }) });
   await expect(panel).toBeVisible();
+  await expect(statistics).toBeVisible();
+  const mainColumnWidth = (await panel.boundingBox()).width;
   const open = page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true });
   await open.click();
   const editor = page.locator('form.editor');
@@ -123,6 +126,21 @@ test('course review sections stack in reading order and additional teachers expa
   const sections = editor.locator('section[aria-labelledby]');
   await expect(sections.getByRole('heading', { level: 3 })).toHaveText(names);
   await expect(panel).toHaveCount(0);
+  await expect(statistics).toHaveCount(0);
+  await expect(facts.getByText('Test College', { exact: true })).toBeVisible();
+  const formBox = await editor.boundingBox(), factsBox = await facts.boundingBox();
+  expect(Math.abs(formBox.width - mainColumnWidth)).toBeLessThanOrEqual(1);
+  if (info.project.name.startsWith('mobile-')) {
+    expect(factsBox.y + factsBox.height).toBeLessThanOrEqual(formBox.y + 1);
+    const fields = facts.locator('dl > div');
+    const [first, second, third] = await fields.evaluateAll(nodes => nodes.slice(0, 3).map(node => node.getBoundingClientRect().toJSON()));
+    expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(1);
+    expect(third.top).toBeGreaterThanOrEqual(Math.max(first.bottom, second.bottom) - 1);
+  } else {
+    await expect(facts).toHaveCSS('position', 'sticky');
+    if (locale === 'ar-EG') expect(factsBox.x + factsBox.width).toBeLessThanOrEqual(formBox.x + 1);
+    else expect(formBox.x + formBox.width).toBeLessThanOrEqual(factsBox.x + 1);
+  }
   await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   const boxes = await sections.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
   for (const [index, box] of boxes.entries()) {
@@ -141,7 +159,9 @@ test('course review sections stack in reading order and additional teachers expa
   await editor.getByRole('button', { name: all.common.cancel, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
   await expect(editor).toHaveCount(0);
+  await expect(statistics).toBeVisible();
   await expect(panel).toBeVisible();
+  await expect(facts).toBeVisible();
 });
 
 test('a missing phone at publication preserves the review and links to account settings', async ({ page }, info) => {
