@@ -572,6 +572,7 @@
       "collapse": "Show less",
       "editWindowRemaining": "Direct edit/delete ends in {time}",
       "votes": "Votes",
+      "lowScoreWarning": "Many readers voted this review down. Read it with caution.",
       "score": "Net votes: {count}"
     },
     "replies": {

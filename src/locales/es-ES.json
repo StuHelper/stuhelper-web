@@ -572,6 +572,7 @@
       "collapse": "Ver menos",
       "editWindowRemaining": "Retirada o eliminación directa: quedan {time}",
       "votes": "Votos",
+      "lowScoreWarning": "Muchos lectores han votado en contra de esta reseña. Tómala con cautela.",
       "score": "Balance de votos: {count}"
     },
     "replies": {

@@ -2,7 +2,7 @@
 import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
-import { Flag, MessageCircle, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
+import { Flag, MessageCircle, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
@@ -141,6 +141,10 @@ async function acted(action: ReviewAction, result: { state: string }) {
 
 // Votes show as one number: agreements minus disagreements, which can be negative.
 const score = computed(() => props.review.upvotes - props.review.downvotes)
+// A review that many readers voted down (net -10 or lower) stays readable but is dimmed
+// and carries a short warning, so it does not read with the same weight as the others.
+const lowScoreLimit = -10
+const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
 // In a list, a click on the card itself (not on a link, button or selected text) opens the
 // discussion with the reply form ready, the same as choosing "reply" there.
 function openReply(event: MouseEvent) {
@@ -201,7 +205,7 @@ async function retry() {
   <article
     :id="`review-${review.id}`"
     class="card review"
-    :class="{ reply: !isRoot, clickable: compact && isRoot && published }"
+    :class="{ reply: !isRoot, clickable: compact && isRoot && published, disputed }"
     @click="openReply"
   >
     <!-- Author, time, term and teachers share one line and wrap only when they do not fit.
@@ -279,6 +283,14 @@ async function retry() {
       <template v-if="review.kind === 'course'">
         · {{ teacherText }}
       </template>
+    </p>
+
+    <p
+      v-if="disputed"
+      class="review-warning"
+      role="note"
+    >
+      <TriangleAlert aria-hidden="true" />{{ t('academic.review.lowScoreWarning') }}
     </p>
 
     <h3
@@ -464,7 +476,7 @@ async function retry() {
         </button>
         <span
           class="vote-score"
-          :class="{ negative: score < 0, positive: score > 0 }"
+          :class="score > 0 ? 'positive' : score < 0 ? 'negative' : 'zero'"
           :aria-label="t('academic.review.score', { count: format.number(score) })"
         >{{ format.number(score) }}</span>
         <button
@@ -615,8 +627,13 @@ async function retry() {
 .vote.down[aria-pressed="true"] { color: var(--danger); }
 .vote:disabled { opacity: .5; cursor: default; }
 .vote-score { min-width: 2ch; padding-inline: .125rem; color: var(--label); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
-.vote-score.positive { color: var(--accent); }
+.vote-score.zero { color: var(--label-3); }
+.vote-score.positive { color: var(--success); }
 .vote-score.negative { color: var(--danger); }
+.review.disputed { opacity: .62; filter: saturate(.5); transition: opacity .2s, filter .2s; }
+.review.disputed:hover, .review.disputed:focus-within { opacity: .92; filter: none; }
+.review-warning { display: flex; align-items: center; gap: .375rem; margin: 0; color: var(--warning); font-size: .8125rem; font-weight: 550; }
+.review-warning svg { flex: none; width: 14px; height: 14px; }
 @media (max-width: 480px) { .corner-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }

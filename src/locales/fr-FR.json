@@ -572,6 +572,7 @@
       "collapse": "Afficher moins",
       "editWindowRemaining": "Retrait ou suppression directe : {time} restantes",
       "votes": "Approbations et désapprobations",
+      "lowScoreWarning": "De nombreux lecteurs ont désapprouvé cet avis. À lire avec prudence.",
       "score": "Solde des votes : {count}"
     },
     "replies": {

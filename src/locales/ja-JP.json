@@ -572,6 +572,7 @@
       "collapse": "折りたたむ",
       "editWindowRemaining": "直接取り下げ・削除残り {time}",
       "votes": "賛成と反対",
+      "lowScoreWarning": "このレビューは多くの利用者から低く評価されています。参考にする際はご注意ください。",
       "score": "賛成から反対を引いた数：{count}"
     },
     "replies": {

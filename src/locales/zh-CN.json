@@ -572,6 +572,7 @@
       "collapse": "收起",
       "editWindowRemaining": "可撤回或删除剩余 {time}",
       "votes": "赞同与不赞同",
+      "lowScoreWarning": "本条评价被多位用户评低分，请谨慎参考。",
       "score": "赞同减不赞同：{count}"
     },
     "replies": {

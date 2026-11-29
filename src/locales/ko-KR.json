@@ -572,6 +572,7 @@
       "collapse": "접기",
       "editWindowRemaining": "직접 철회·삭제 남은 시간 {time}",
       "votes": "공감과 비공감",
+      "lowScoreWarning": "여러 사용자가 이 평가에 비공감했습니다. 참고 시 주의하세요.",
       "score": "공감 수에서 비공감 수를 뺀 값: {count}"
     },
     "replies": {
