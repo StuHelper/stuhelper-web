@@ -3,16 +3,26 @@ import { expect, it, vi } from 'vitest'
 import { installDemoFetch, setPersona } from './server'
 import { teacherLevels } from './store'
 import { Http } from '../shared/api/http'
+import { AcademicApi } from '../features/academic/api'
 import { LegalApi } from '../features/legal/api'
 import { boxes, boxOf, NotificationsApi } from '../features/notifications/api'
 import { ResourcesApi } from '../features/resources/api'
 import { createSessionStore } from '../shared/session'
 
-it('uses one statistics source for a teacher', async () => {
+it('keeps directory bands separate from review ratings in demo mode', async () => {
   installDemoFetch()
-  const response = await window.fetch('/api/v1/reviews/statistics?target_id=p3')
-  const body = await response.json() as { dimensions: { level: number }[] }
-  expect(body.dimensions.map((row) => row.level)).toEqual(teacherLevels('p3'))
+  const api = new AcademicApi(new Http(window.fetch.bind(window)))
+  for (const kind of ['course', 'teacher'] as const) {
+    const directory = await api.directory({ kind })
+    expect(directory.items.length).toBeGreaterThan(0)
+    expect(directory.items.flatMap(item => item.dimensions).some(band => 'ratio' in band)).toBe(false)
+  }
+  const statistics = await api.statistics({ target_id: 'p3' })
+  expect(statistics.dimensions.map((band) => band.level)).toEqual(teacherLevels('p3'))
+  expect(statistics.dimensions[0]?.ratio).toEqual(expect.any(Number))
+  const summaries = await api.summaries('teacher', ['p3'], true)
+  expect(summaries.items[0]?.dimensions[0]?.ratio).toEqual(expect.any(Number))
+  expect(summaries.items[0]?.terms?.[0]?.dimensions[0]?.ratio).toEqual(expect.any(Number))
 })
 
 it('returns a contract-valid personal resource page in demo mode', async () => {

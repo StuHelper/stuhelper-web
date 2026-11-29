@@ -93,7 +93,7 @@ test('rating range switches keep the current bars in place and use the server ra
   await expect(fill(0)).toHaveAttribute('style', /inline-size: 6%/);
   await expect(fill(1)).toHaveAttribute('style', /inline-size: 45\.48%/);
   await expect(fill(2)).toHaveAttribute('style', /inline-size: 100%/);
-  await expect(fill(3)).toHaveCount(0);
+  await expect(fill(3)).toHaveAttribute('style', /inline-size: 6%/);
   await expect(bars.nth(3)).toContainText(academic.ratings.insufficient);
   await expect(bars.first()).toHaveAttribute('title', academic.ratings.recommendation.level1);
   await expect(stats.getByText('Older semester', { exact: true })).toBeVisible();

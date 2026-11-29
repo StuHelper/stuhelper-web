@@ -122,8 +122,15 @@ function statistics(u: URL) {
 
 /** Directory rows and facets in the shape of GET /catalog/directory, built from the demo seeds. */
 const recommendationOf = (level: number) => (level >= 5 ? 'strongly_recommended' : level === 4 ? 'recommended' : level === 3 ? 'average' : level > 0 ? 'not_recommended' : 'unrated')
+const directoryBand = (level: number) => ({ level, samples: level ? 6 : 0, courses: 1 })
 // The mean's place on the 0–4 scale: the level's own point plus a small fixed spread, so bars differ between items and terms.
-const bands = (levels: number[], seed = 0) => levels.map((level, i) => ({ level, samples: level ? 6 : 0, courses: 1, ...(level ? { ratio: Math.round(Math.min(1, Math.max(0, (level - 1) / 4 + ((((i + 1) * 37 + seed * 11) % 17) - 8) / 100)) * 100) / 100 } : {}) }))
+const bands = (levels: number[], seed = 0) => levels.map((level, index) => {
+  const band = directoryBand(level)
+  if (!level) return band
+  const spread = ((((index + 1) * 37 + seed * 11) % 17) - 8) / 100
+  const ratio = Math.min(1, Math.max(0, (level - 1) / 4 + spread))
+  return { ...band, ratio: Math.round(ratio * 100) / 100 }
+})
 function directory(u: URL) {
   const q = u.searchParams
   const kind = q.get('kind') === 'teacher' ? 'teacher' : 'course'
@@ -147,7 +154,7 @@ function directory(u: URL) {
   const start = Number(q.get('after') ?? 0)
   const page = listed.slice(start, start + limit)
   return json({
-    items: page.map((r) => ({ object: r.object, departments: deptObj(r.dept) ? [deptObj(r.dept)] : [], categories: deptObj(r.cat) ? [deptObj(r.cat)] : [], review_count: reviewCount(r.object.id), recommendation: recommendationOf(r.levels[0] ?? 0), dimensions: bands(r.levels), heat: r.heat })),
+    items: page.map((r) => ({ object: r.object, departments: deptObj(r.dept) ? [deptObj(r.dept)] : [], categories: deptObj(r.cat) ? [deptObj(r.cat)] : [], review_count: reviewCount(r.object.id), recommendation: recommendationOf(r.levels[0] ?? 0), dimensions: r.levels.map(directoryBand), heat: r.heat })),
     next: start + limit < listed.length ? String(start + limit) : '',
     total: listed.length,
     facet_total: withDept.length,
