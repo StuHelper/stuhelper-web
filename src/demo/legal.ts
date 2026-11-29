@@ -60,6 +60,10 @@ function publication(slug: DemoSlug, date: string): Publication {
 ${body}`
   return {
     slug, title, version, html,
+    kind: 'legal',
+    locale: 'zh-CN',
+    available_locales: ['zh-CN'],
+    authoritative_locale: 'zh-CN',
     effective_date: date,
     published_at: `${date}T00:00:00+08:00`,
     digest: bytesToHex(sha256(new TextEncoder().encode(html))),
