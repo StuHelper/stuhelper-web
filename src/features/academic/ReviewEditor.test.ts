@@ -28,6 +28,13 @@ function answer(term = ''): Composer {
   }
 }
 
+function pauseComposer() {
+  let resume!: (value: Composer) => void
+  const waiting = new Promise<Composer>(resolve => { resume = resolve })
+  composer.mockImplementationOnce(() => waiting)
+  return resume
+}
+
 async function mountEditor() {
   composer.mockImplementation(async query => answer(query.term_id))
   const root = document.createElement('div')
@@ -48,8 +55,7 @@ it('selects only enrolled teachers after the author chooses a term', async () =>
 
 it('keeps current teacher choices visible during a visibility recheck', async () => {
   const choice = await mountEditor()
-  const pending = Promise.withResolvers<Composer>()
-  composer.mockImplementationOnce(() => pending.promise)
+  const resume = pauseComposer()
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const calls = composer.mock.calls.length
   document.dispatchEvent(new Event('visibilitychange'))
@@ -57,21 +63,20 @@ it('keeps current teacher choices visible during a visibility recheck', async ()
   expect(composer).toHaveBeenCalledTimes(calls + 1)
   expect(choice('autumn-own')?.checked).toBe(true)
   expect(choice('autumn-other')?.checked).toBe(false)
-  pending.resolve({ ...answer('autumn'), teachers: [{ id: 'replacement', enrolled: false }] })
+  resume({ ...answer('autumn'), teachers: [{ id: 'replacement', enrolled: false }] })
   await vi.waitFor(() => expect(choice('replacement')).toBeTruthy())
 })
 
 it('hides previous teachers while waiting for the newly selected term', async () => {
   const choice = await mountEditor()
-  const pending = Promise.withResolvers<Composer>()
-  composer.mockImplementationOnce(() => pending.promise)
+  const resume = pauseComposer()
   choice('spring')!.dispatchEvent(new Event('change'))
   await nextTick()
   expect(composer.mock.lastCall?.[0].term_id).toBe('spring')
   expect(choice('autumn-own')).toBeNull()
   expect(choice('autumn-other')).toBeNull()
   expect(choice('spring-own')).toBeNull()
-  pending.resolve(answer('spring'))
+  resume(answer('spring'))
   await vi.waitFor(() => expect(choice('spring-own')?.checked).toBe(true))
   expect(choice('autumn-own')).toBeNull()
 })
