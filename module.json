@@ -195,6 +195,9 @@
       "tests/e2e/verification-ux.spec.mjs#finished applications and requests are folded into the history, open ones stay in view"
     ],
     "VERIFICATION-UX-02": [
+      "tests/e2e/verification-ux.spec.mjs#leaving campus verification protects typed input until the application is approved",
+      "src/features/verification/flow.test.ts#clears identity inputs once verification is approved so leaving the page asks nothing",
+      "src/features/verification/flow.test.ts#clears identity inputs after the real-name check is accepted",
       "tests/e2e/verification-ux.spec.mjs#verification failure stays beside submit with focus and retained input",
       "tests/e2e/verification-ux.spec.mjs#verification page banner is reserved for loading failures",
       "src/features/verification/flow.test.ts#keeps failed verification inputs and separates action errors from loading errors",
@@ -260,6 +263,8 @@
       "src/features/academic/ReviewEditor.test.ts#selects only enrolled teachers after the author chooses a term",
       "src/features/academic/ReviewEditor.test.ts#keeps current teacher choices visible during a visibility recheck",
       "src/features/academic/ReviewEditor.test.ts#hides previous teachers while waiting for the newly selected term",
+      "src/features/academic/ChoiceGroup.test.ts#shows selection by fill and check mark, and enrollment only as a tag",
+      "tests/e2e/academic.spec.mjs#course choices distinguish selection from enrollment in both themes",
       "tests/e2e/academic.spec.mjs#course review lists the semester teachers, highlights own enrollment, takes several teachers and a grade, and publishes once",
       "tests/e2e/academic.spec.mjs#withdrawn is a grade choice of its own and needs no value",
       "tests/e2e/academic.spec.mjs#course review cards show the enrollment status captured at publication",

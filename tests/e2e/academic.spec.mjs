@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import { fixture as academicFixture } from './academic-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -98,6 +100,52 @@ test('course review lists the semester teachers, highlights own enrollment, take
   // Teachers keep the listed order, whatever the click order.
   expect(posts[0].body).toMatchObject({ kind: 'course', target_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], grade: { scale: 'percent', value: 92 }, signed: false, ratings: [4, 4, 4, 4, 4] });
   expect(errors).toEqual([]);
+});
+
+test('course choices distinguish selection from enrollment in both themes', async ({ page }, info) => {
+  const a = catalogue(info).academic, locale = info.project.metadata.locale;
+  await academicFixture(page);
+  await page.route('**/api/v1/reviews/compose*', route => {
+    const term = new URL(route.request().url()).searchParams.get('term_id');
+    return route.fulfill({ json: {
+      allowed: !!term, state: term ? 'ready' : 'choose_term', requirements: [],
+      terms: [{ id: 'spring', name: 'Spring semester', term_order_key: 2, enrolled: true }, { id: 'fall', name: 'Fall semester', term_order_key: 1, enrolled: false }],
+      teachers: term ? [{ id: 'teacher-a', enrolled: false }, { id: 'teacher-b', enrolled: true }] : [],
+      identity: 'choice', rule_version: 'fixture',
+    } });
+  });
+  await page.goto(`/courses/course?lang=${locale}&write=1`);
+  const basis = page.getByRole('region', { name: a.editor.sections.basis, exact: true });
+  await expect(basis.locator('input[value="teacher-b"]')).toBeChecked();
+  await pick(basis, 'teacher-a');
+  await pick(basis, 'teacher-b');
+  await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    for (const [value, checked, marked] of [['spring', true, true], ['fall', false, false], ['teacher-a', true, false], ['teacher-b', false, true]]) {
+      const choice = basis.locator(`label:has(input[value="${value}"])`);
+      await expect(choice.locator('input')).toBeChecked({ checked });
+      await expect(choice.locator('.check-icon')).toHaveCount(Number(checked));
+      await expect(choice.getByText(a.editor.enrolledMark, { exact: true })).toHaveCount(Number(marked));
+    }
+    const problems = await basis.locator('label.choice').evaluateAll(labels => labels.flatMap(label => {
+      const box = label.getBoundingClientRect();
+      const group = label.closest('fieldset').getBoundingClientRect();
+      if (box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1) return ['choice outside group'];
+      const tag = label.querySelector('.mark-tag');
+      if (!tag) return [];
+      const range = document.createRange();
+      range.selectNodeContents(tag);
+      const tagBox = tag.getBoundingClientRect(), name = tag.previousElementSibling.getBoundingClientRect();
+      const overlap = Math.min(tagBox.right, name.right) - Math.max(tagBox.left, name.left);
+      return range.getClientRects().length !== 1 || tagBox.left < box.left || tagBox.right > box.right || overlap > 1 ? ['tag wrapped, clipped or overlapping'] : [];
+    }));
+    expect(problems).toEqual([]);
+    if (process.env.CHOICE_SCREENSHOTS) {
+      fs.mkdirSync(process.env.CHOICE_SCREENSHOTS, { recursive: true });
+      await basis.screenshot({ path: path.join(process.env.CHOICE_SCREENSHOTS, `${info.project.name}-${scheme}.png`), animations: 'disabled' });
+    }
+  }
 });
 
 test('course review sections stack in reading order and additional teachers expand in place', async ({ page }, info) => {
