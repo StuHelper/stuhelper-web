@@ -476,7 +476,7 @@ async function retry() {
           @click="vote(1)"
           @animationend="popped = 0"
         >
-          <ThumbsUp aria-hidden="true" />
+          <ThumbsUp aria-hidden="true" /><span class="vote-count">{{ format.number(review.upvotes) }}</span>
         </button>
         <span
           class="vote-score"
@@ -494,7 +494,7 @@ async function retry() {
           @click="vote(-1)"
           @animationend="popped = 0"
         >
-          <ThumbsDown aria-hidden="true" />
+          <ThumbsDown aria-hidden="true" /><span class="vote-count">{{ format.number(review.downvotes) }}</span>
         </button>
       </div>
     </footer>
@@ -627,17 +627,19 @@ async function retry() {
 .review-actions:empty { display: none; }
 .review-bands { flex: 1 1 24rem; min-width: 0; }
 .review-actions .btn-ghost { padding-inline: .625rem; }
-.vote-pill { display: inline-flex; align-items: center; margin-inline-start: auto; border-radius: var(--pill); background: var(--fill); }
-.vote { position: relative; display: grid; place-items: center; width: 34px; height: 32px; border: 0; border-radius: var(--pill); background: transparent; color: var(--label-2); cursor: pointer; transition: background-color .15s, color .15s; }
-.vote svg { width: 16px; height: 16px; }
-.vote:hover:not(:disabled) { background: var(--fill-strong); color: var(--label); }
+.vote-pill { display: inline-flex; align-items: center; gap: .375rem; margin-inline-start: auto; }
+/* 赞和踩各是一个带数字的描边按钮，中间是差额。选中后按钮填满本色，图标变实心。 */
+.vote { --vote: var(--success); position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 28px; padding-inline: .5rem; border: 1.5px solid color-mix(in srgb, var(--vote) 70%, transparent); border-radius: 6px; background: transparent; color: var(--vote); font: inherit; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+.vote.down { --vote: var(--danger); }
+.vote svg { width: 15px; height: 15px; }
+.vote:hover:not(:disabled) { border-color: var(--vote); background: color-mix(in srgb, var(--vote) 12%, transparent); }
 .vote:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
-/* A chosen vote is filled with its own color and the icon turns solid, so it reads at a glance. */
-.vote.up[aria-pressed="true"] { background: var(--success-soft); color: var(--success); }
-.vote.down[aria-pressed="true"] { background: var(--danger-soft); color: var(--danger); }
+.vote[aria-pressed="true"] { border-color: var(--vote); background: var(--vote); color: #fff; }
+.vote[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--vote) 88%, #000); }
 .vote[aria-pressed="true"] svg { fill: currentColor; stroke-width: 1.75; }
 .vote:disabled { opacity: .5; cursor: default; }
-.vote-score { min-width: 2ch; padding-inline: .125rem; color: var(--label); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.vote-count { min-width: 1ch; }
+.vote-score { min-width: 2ch; color: var(--label); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 .vote-score.zero { color: var(--label-3); }
 .vote-score.positive { color: var(--success); }
 .vote-score.negative { color: var(--danger); }
@@ -686,7 +688,7 @@ async function retry() {
   .review-more { font-size: .8125rem; }
   .review-foot { gap: .375rem; }
   .review-actions .btn-ghost { min-height: 30px; padding-inline: .375rem; font-size: .8125rem; }
-  .vote { width: 30px; height: 30px; }
+  .vote { height: 28px; padding-inline: .4375rem; }
 }
 .review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }
