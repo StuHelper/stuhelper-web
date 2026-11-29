@@ -381,7 +381,11 @@
     "menu": {
       "favorites": "My favorites",
       "settings": "Account settings",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "appearance": "Appearance",
+      "themeSystem": "Match system",
+      "themeLight": "Light",
+      "themeDark": "Dark"
     },
     "status": {
       "verified": "Verified",
@@ -459,7 +463,12 @@
       "englishName": "English name",
       "formerCodes": "Former course codes",
       "formerNames": "Former names",
-      "hours": "Class hours"
+      "hours": "Class hours",
+      "courseMissing": "Course not found",
+      "teacherMissing": "Teacher not found",
+      "missingHint": "The address may be wrong, or the page has been removed or is not visible right now.",
+      "browseCourses": "Browse courses",
+      "browseTeachers": "Browse teachers"
     },
     "offerings": {
       "title": "Course offerings",
@@ -771,7 +780,8 @@
       "needSchoolData": "Turn on school data authorization to list the courses you took here.",
       "enable": "Turn on",
       "recent": "Recently viewed",
-      "allCourses": "See all my courses"
+      "allCourses": "See all my courses",
+      "pick": "Review another course"
     },
     "faq": {
       "title": "Read the course review FAQ before publishing",
@@ -782,7 +792,8 @@
       "confirming": "Confirming…",
       "tooEarly": "Not enough reading time yet. Please confirm again shortly.",
       "changed": "The FAQ was just updated. Please read the new version. Your review is kept.",
-      "link": "Course review FAQ"
+      "link": "Course review FAQ",
+      "ready": "Done reading — you can publish now"
     },
     "protect": {
       "hidden": "Review text is hidden while developer tools are open. Close them to keep reading."
@@ -799,7 +810,10 @@
       "appealPlaceholder": "Describe how you use the site, such as the device and browser you use and what you were doing.",
       "count": "{count} / {max} characters",
       "appeal": "Submit appeal",
-      "appealed": "Appeal submitted at {time}. We will review it soon."
+      "appealed": "Appeal submitted at {time}. We will review it soon.",
+      "clearTitle": "You can read reviews",
+      "limitedTitle": "Review reading is restricted",
+      "appealTitle": "Appeal"
     }
   },
   "me": {
@@ -873,7 +887,7 @@
       "manageIdentity": "Manage identity verification"
     },
     "sessions": {
-      "title": "Signed-in devices",
+      "title": "Sign out",
       "hint": "Signing out ends your StuHelper session only; other apps stay signed in.",
       "deviceConfirm": "Sign out of StuHelper on this device?",
       "allConfirm": "Sign out of StuHelper on all devices? Other devices will need to sign in again."

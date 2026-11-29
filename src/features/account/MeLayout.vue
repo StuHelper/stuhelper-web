@@ -71,7 +71,8 @@ const links = meLinks.filter((link) => !link.phoneOnly)
 .me-nav-title { padding: 0 .625rem .625rem; color: var(--label-3); font-size: .8125rem; font-weight: 550; }
 .me-nav a { display: flex; align-items: center; gap: .625rem; min-height: 42px; padding: .375rem .625rem; border-radius: var(--pill); color: var(--label); font-size: .9375rem; transition: background-color .15s; }
 .me-nav a:hover { background: var(--fill); text-decoration: none; }
-.me-nav a[aria-current="page"] { background: var(--fill-strong); font-weight: 550; }
+/* Navigation items share one selected style across the site: the soft accent wash with accent text. */
+.me-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .me-nav .icon-tile { width: 26px; height: 26px; border-radius: 7px; }
 .me-nav .icon-tile svg { width: 16px; height: 16px; }
 /* On phones the overview page is the menu, as in iOS Settings. */

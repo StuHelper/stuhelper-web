@@ -19,7 +19,9 @@ import { loadOwnCourses, type OwnCourse, type OwnTerm } from './ownCourses'
  * by term with the ones already reviewed marked. Picking an own course opens the editor
  * with its term chosen; picking a reviewed one opens that review instead.
  */
-const props = defineProps<{ variant: 'bar' | 'fab' }>()
+// On a course page the page's own button writes for that course; the bar entry then steps back
+// to a secondary style and says that it picks another course.
+const props = withDefaults(defineProps<{ variant: 'bar' | 'fab'; secondary?: boolean }>(), { secondary: false })
 const { t } = useI18n()
 const api = useAcademic()
 const router = useRouter()
@@ -127,11 +129,12 @@ function pick(row: OwnRow) {
 <template>
   <button
     v-if="props.variant === 'bar'"
-    class="btn btn-primary btn-sm launcher-bar"
+    class="btn btn-sm launcher-bar"
+    :class="secondary ? 'launcher-secondary' : 'btn-primary'"
     type="button"
     @click="show"
   >
-    <PenLine aria-hidden="true" />{{ t('academic.subject.writeCourse') }}
+    <PenLine aria-hidden="true" />{{ t(secondary ? 'academic.launcher.pick' : 'academic.subject.writeCourse') }}
   </button>
   <button
     v-else
@@ -330,7 +333,8 @@ function pick(row: OwnRow) {
 <style scoped>
 .launcher-bar { flex: none; }
 .launcher-bar svg { width: 15px; height: 15px; }
-.launcher-fab { position: fixed; inset-inline-end: 1rem; inset-block-end: calc(var(--tab-height, 64px) + var(--safe-bottom, 0px) + 1rem); z-index: 40; display: grid; place-items: center; width: var(--review-launcher-size, 52px); height: var(--review-launcher-size, 52px); border: 0; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); box-shadow: 0 8px 24px -6px rgb(0 0 0 / 35%); cursor: pointer; transition: transform .3s var(--spring); }
+.launcher-secondary { background: var(--glass-strong); }
+.launcher-fab { position: fixed; inset-inline-end: 1rem; inset-block-end: calc(var(--tab-height, 64px) + var(--safe-bottom, 0px) + 1rem); z-index: 40; display: grid; place-items: center; width: var(--review-launcher-size, 52px); height: var(--review-launcher-size, 52px); border: 0; border-radius: 50%; background: var(--button-fill); color: var(--on-accent); box-shadow: 0 8px 24px -6px rgb(0 0 0 / 35%); cursor: pointer; transition: transform .3s var(--spring); }
 .launcher-fab:active { transform: scale(.92); }
 .launcher-fab svg { width: 22px; height: 22px; }
 .launcher { display: grid; gap: 1rem; min-height: min(60vh, 28rem); align-content: start; }

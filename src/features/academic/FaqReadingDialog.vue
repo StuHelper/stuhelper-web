@@ -24,6 +24,8 @@ const error = ref('')
 const note = ref('')
 const busy = ref(false)
 const reachedEnd = ref(false)
+// How far the text has been scrolled (0–1), drawn with the remaining time as one progress bar.
+const scrolled = ref(0)
 // Deadlines on the page's own monotonic clock, so a wrong system clock cannot shorten them.
 const readyAt = ref(0)
 const now = ref(0)
@@ -35,6 +37,12 @@ const html = computed(() => (attempt.value ? layoutDocument(attempt.value.docume
 const dir = computed(() => localeOptions.find((item) => item.value === attempt.value?.document.locale)?.direction ?? 'auto')
 const secondsLeft = computed(() => Math.max(0, Math.ceil((readyAt.value - now.value) / 1000)))
 const ready = computed(() => !!attempt.value && secondsLeft.value === 0 && reachedEnd.value)
+// Both conditions must be met, so the bar shows the one that is further behind.
+const progress = computed(() => {
+  if (!attempt.value) return 0
+  const time = readyAt.value > 0 ? 1 - Math.min(1, Math.max(0, (readyAt.value - now.value) / minimumMs)) : 0
+  return Math.min(time, reachedEnd.value ? 1 : scrolled.value)
+})
 
 function stop() {
   controller?.abort()
@@ -49,6 +57,7 @@ async function start() {
   loading.value = true
   error.value = ''
   reachedEnd.value = false
+  scrolled.value = 0
   attempt.value = undefined
   try {
     const status = await api.readingStatus(reviewFaqSlug, locale.value, signal)
@@ -88,6 +97,8 @@ function openLink(event: MouseEvent) {
 function checkEnd() {
   const element = scroller.value
   if (!element || reachedEnd.value) return
+  const range = element.scrollHeight - element.clientHeight
+  scrolled.value = range > 0 ? Math.min(1, element.scrollTop / range) : 1
   if (element.scrollTop + element.clientHeight >= element.scrollHeight - 8) reachedEnd.value = true
 }
 
@@ -137,6 +148,7 @@ onBeforeUnmount(stop)
   <SheetDialog
     :open="open"
     wide
+    fixed-actions
     :title="t('academic.faq.title')"
     :description="t('academic.faq.description')"
     @close="emit('close')"
@@ -184,17 +196,22 @@ onBeforeUnmount(stop)
         v-if="attempt"
         class="faq-actions"
       >
-        <p
-          class="faq-progress subtle"
-          aria-live="polite"
-        >
-          <template v-if="secondsLeft">
-            {{ t('academic.faq.wait', { seconds: secondsLeft }) }}
-          </template>
-          <template v-else-if="!reachedEnd">
-            {{ t('academic.faq.scroll') }}
-          </template>
-        </p>
+        <!-- The remaining time and the scrolling requirement show side by side, so it is clear
+             that both are needed; the confirm button keeps its place once it unlocks. -->
+        <div class="faq-status">
+          <span
+            class="faq-meter"
+            aria-hidden="true"
+          ><i :style="{ inlineSize: `${Math.round(progress * 100)}%` }" /></span>
+          <p
+            class="faq-progress subtle"
+            aria-live="polite"
+          >
+            <span v-if="secondsLeft">{{ t('academic.faq.wait', { seconds: secondsLeft }) }}</span>
+            <span v-if="!reachedEnd">{{ t('academic.faq.scroll') }}</span>
+            <span v-if="ready">{{ t('academic.faq.ready') }}</span>
+          </p>
+        </div>
         <button
           class="btn"
           type="button"
@@ -217,7 +234,10 @@ onBeforeUnmount(stop)
 </template>
 
 <style scoped>
-.faq-text { max-height: min(58dvh, 36rem); overflow-y: auto; padding: 1rem 1.125rem; border-radius: var(--radius); background: var(--fill); overscroll-behavior: contain; }
+/* One scrolling region: the FAQ text takes the space left in the sheet and the actions stay below it. */
+.faq-reading { display: flex; flex: 1 1 auto; flex-direction: column; gap: .625rem; min-block-size: 0; }
+.faq-text { flex: 1 1 auto; min-block-size: 8rem; max-block-size: min(58dvh, 36rem); overflow-y: auto; padding: .75rem .25rem; border-block: 1px solid var(--separator); overscroll-behavior: contain; }
+@media (max-width: 640px) { .faq-text { max-block-size: none; } }
 .faq-text:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 2px; }
 .faq-body { font-size: .9375rem; line-height: 1.8; overflow-wrap: anywhere; }
 .faq-body :deep(h1) { margin-block-end: .75rem; font-size: 1.25rem; font-weight: 700; }
@@ -229,6 +249,15 @@ onBeforeUnmount(stop)
 .faq-body :deep(ul) { list-style: disc; }
 .faq-body :deep(ol) { list-style: decimal; }
 .faq-body :deep(a) { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
-.faq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.faq-progress { flex: 1; min-width: 10rem; margin: 0; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+/* Status on its own line, then cancel and confirm side by side, each at least 44px tall. */
+.faq-actions { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.faq-status { grid-column: 1 / -1; display: grid; gap: .375rem; }
+.faq-meter { display: block; block-size: 4px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
+.faq-meter i { display: block; block-size: 100%; border-radius: inherit; background: var(--accent-fill); transition: inline-size .25s linear; }
+.faq-progress { display: flex; flex-wrap: wrap; gap: .125rem .75rem; min-block-size: 1.25rem; margin: 0; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.faq-actions .btn { min-block-size: 44px; padding-inline: .75rem; }
+@media (min-width: 641px) {
+  .faq-actions { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+  .faq-status { grid-column: 1; }
+}
 </style>

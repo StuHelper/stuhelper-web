@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import ChipScroller from '../../shared/ui/ChipScroller.vue'
-import { hue } from '../../shared/hue'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import { Download, Folder, Lock, SlidersHorizontal, Upload } from 'lucide-vue-next'
 import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
@@ -27,6 +26,7 @@ import CatalogPicker from './CatalogPicker.vue'
 import { parseAttributes, readTrail, rememberTrail } from './browseState'
 import FieldInput from './FieldInput.vue'
 import FileThumb from './FileThumb.vue'
+import { categoryTone, registerCategories } from './categoryTone'
 import PackagePanel from './PackagePanel.vue'
 
 // Browse published resources. Search, filters and folder live in page state
@@ -65,6 +65,7 @@ const lookedUpCourses = shallowRef(new Map<string, string>())
 
 const setup = useAsync(async (signal) => {
   const [capabilities, categories] = await Promise.all([api.capabilities(signal), api.categories(signal)])
+  registerCategories(categories.map((item) => item.id))
   return { capabilities, categories }
 })
 const defaultTypes = ['pdf', 'zip', 'docx', 'pptx', 'txt', 'png', 'jpg']
@@ -381,7 +382,7 @@ async function download(item: Resource) {
           >
             <span
               class="d-chip-dot"
-              :style="{ '--hue': hue(c.id) }"
+              :style="{ '--hue': categoryTone(c.id) }"
               aria-hidden="true"
             />{{ localName(c.names, locale) }}
           </button>

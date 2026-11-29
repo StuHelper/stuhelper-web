@@ -430,6 +430,7 @@ async function signOut() {
       </section>
 
       <section class="section">
+        <!-- Two sign-out scopes and no device list, so the group is named for what it does. -->
         <h2 class="d-title">
           {{ t('me.sessions.title') }}
         </h2>
@@ -481,7 +482,7 @@ async function signOut() {
 .profile-avatar { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: 1.75rem; font-weight: 600; }
 .profile-copy { display: grid; flex: 1 1 12rem; justify-items: start; gap: .25rem; min-width: 0; }
 .profile-copy h2 { max-width: 100%; }
-.sign-out { justify-content: center; color: var(--accent); font-weight: 500; }
+.sign-out { justify-content: flex-start; min-height: 44px; color: var(--accent); font-weight: 500; }
 .sign-out.danger { color: var(--danger); }
 .badge { gap: .25rem; margin: 0; }
 .badge svg { width: 1rem; height: 1rem; color: var(--accent); }

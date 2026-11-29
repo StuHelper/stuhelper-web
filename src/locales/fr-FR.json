@@ -381,7 +381,11 @@
     "menu": {
       "favorites": "Mes favoris",
       "settings": "Paramètres du compte",
-      "signOut": "Se déconnecter"
+      "signOut": "Se déconnecter",
+      "appearance": "Apparence",
+      "themeSystem": "Comme le système",
+      "themeLight": "Clair",
+      "themeDark": "Sombre"
     },
     "status": {
       "verified": "Vérifié",
@@ -459,7 +463,12 @@
       "englishName": "Nom anglais",
       "formerCodes": "Anciens codes de cours",
       "formerNames": "Anciens noms",
-      "hours": "Heures de cours"
+      "hours": "Heures de cours",
+      "courseMissing": "Cours introuvable",
+      "teacherMissing": "Enseignant introuvable",
+      "missingHint": "L’adresse est peut-être erronée, ou le contenu a été retiré ou n’est pas visible pour le moment.",
+      "browseCourses": "Parcourir les cours",
+      "browseTeachers": "Parcourir les enseignants"
     },
     "offerings": {
       "title": "Sessions du cours",
@@ -771,7 +780,8 @@
       "needSchoolData": "Activez l’autorisation des données de l’établissement pour voir ici les cours suivis.",
       "enable": "Activer",
       "recent": "Consultés récemment",
-      "allCourses": "Voir tous mes cours"
+      "allCourses": "Voir tous mes cours",
+      "pick": "Évaluer un autre cours"
     },
     "faq": {
       "title": "Lisez la FAQ des avis de cours avant de publier",
@@ -782,7 +792,8 @@
       "confirming": "Confirmation…",
       "tooEarly": "Le temps de lecture n’est pas encore atteint. Confirmez de nouveau dans un instant.",
       "changed": "La FAQ vient d’être mise à jour. Lisez la nouvelle version. Votre avis est conservé.",
-      "link": "FAQ des avis de cours"
+      "link": "FAQ des avis de cours",
+      "ready": "Lecture terminée : vous pouvez publier"
     },
     "protect": {
       "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
@@ -799,7 +810,10 @@
       "appealPlaceholder": "Décrivez votre utilisation du site, par exemple l’appareil et le navigateur utilisés et ce que vous faisiez.",
       "count": "{count} / {max} caractères",
       "appeal": "Envoyer le recours",
-      "appealed": "Recours envoyé le {time}. Nous l’examinerons rapidement."
+      "appealed": "Recours envoyé le {time}. Nous l’examinerons rapidement.",
+      "clearTitle": "Vous pouvez lire les avis",
+      "limitedTitle": "La lecture des avis est restreinte",
+      "appealTitle": "Contestation"
     }
   },
   "me": {
@@ -873,7 +887,7 @@
       "manageIdentity": "Gérer la vérification d’identité"
     },
     "sessions": {
-      "title": "Appareils connectés",
+      "title": "Déconnexion",
       "hint": "La déconnexion met fin à la session StuHelper uniquement ; les autres applications restent connectées.",
       "deviceConfirm": "Se déconnecter de StuHelper sur cet appareil ?",
       "allConfirm": "Se déconnecter de StuHelper partout ? Les autres appareils devront se reconnecter."

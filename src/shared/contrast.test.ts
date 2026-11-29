@@ -46,4 +46,22 @@ describe.each([0, 1] as const)('appearance %i (0 light, 1 dark)', (side) => {
   it('a pressed filter chip keeps white text readable, also on hover', () => {
     for (const name of ['chip-on', 'chip-on-hover']) expect(ratio(rgb('#ffffff'), rgb(token(name)[side]))).toBeGreaterThanOrEqual(4.5)
   })
+
+  it('a filled button keeps white text readable, also on hover and under its 8% top highlight', () => {
+    for (const name of ['button-fill', 'button-fill-hover']) {
+      const fill = rgb(token(name)[side])
+      expect(ratio(rgb('#ffffff'), fill)).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(rgb('#ffffff'), mix(rgb('#ffffff'), fill, 0.08))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('a selected vote keeps its label readable on the green or red fill', () => {
+    // Light mode draws white on the darker verdict tone; dark mode draws the dark surface on the bright one.
+    const text = side ? rgb('#161617') : rgb('#ffffff')
+    for (const name of ['success', 'danger']) expect(ratio(text, rgb(token(name)[side]))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the unread count keeps white text readable', () => {
+    expect(ratio(rgb('#ffffff'), rgb('#b91c1c'))).toBeGreaterThanOrEqual(4.5)
+  })
 })

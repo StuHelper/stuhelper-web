@@ -178,7 +178,8 @@ function summaries(u: URL) {
         target_id: id, kind, review_count: dist.reduce((a, b) => a + b, 0), dimensions: bands(levels), recommendation: recommendationOf(levels[0] ?? 0),
         ...(charts ? {
           distribution: levels.map(() => ({ samples: dist.reduce((a, b) => a + b, 0), weights: dist.map((n) => Math.round((n / max) * 20)) })),
-          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
+          // Real structured order keys, so the panel sorts newest first and the two-year range filters as in production.
+          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: row.id, term_order_key: d.termOrder[row.id] ?? 0, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
         } : {}),
       }
     }),

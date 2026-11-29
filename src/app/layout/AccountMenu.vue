@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { myCoursesEnabled } from '../features'
-import { Bookmark, CalendarDays, CircleAlert, FileText, FolderOpen, LoaderCircle, LogOut, Settings, ShieldCheck } from 'lucide-vue-next'
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { Bookmark, CalendarDays, Check, CircleAlert, FileText, FolderOpen, Globe, LoaderCircle, LogOut, Monitor, Settings, ShieldCheck } from 'lucide-vue-next'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from 'reka-ui'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAccess } from '../../features/account/access'
 import SessionNotice from '../../shared/ui/SessionNotice.vue'
 import { useSession } from '../../shared/session'
 import { useLinkAvailable } from '../../shared/capabilities'
+import { setThemeChoice, themeChoice, type ThemeChoice } from '../../shared/theme'
+import { toast } from '../../shared/ui/toast'
+import { isLocale, localeOptions, setLocale } from '../i18n'
 
 // Frequent personal pages and the account's standing. Everything else lives in
 // the personal center. Content links stay hidden until the account may open them.
@@ -26,6 +29,31 @@ const content = computed(() => [
   { to: '/me/reviews', label: 'me.reviews', icon: FileText },
   { to: '/me/resources', label: 'me.resources', icon: FolderOpen },
 ])
+
+// On the narrowest phones the bar has no room for the appearance and language buttons, so the
+// account menu offers both; wider screens keep them in the bar and this part is not rendered.
+const narrow = ref(false)
+let query: MediaQueryList | undefined
+const track = () => { narrow.value = !!query?.matches }
+onMounted(() => {
+  query = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 480px)') : undefined
+  track()
+  query?.addEventListener('change', track)
+})
+onBeforeUnmount(() => query?.removeEventListener('change', track))
+const themes: { value: ThemeChoice; label: string }[] = [
+  { value: 'system', label: 'account.menu.themeSystem' },
+  { value: 'light', label: 'account.menu.themeLight' },
+  { value: 'dark', label: 'account.menu.themeDark' },
+]
+function chooseTheme(value: unknown) {
+  if (value === 'system' || value === 'light' || value === 'dark') setThemeChoice(value)
+}
+async function chooseLocale(value: unknown) {
+  if (!isLocale(value)) return
+  try { await setLocale(value) } catch { toast(t('errors.network')); return }
+  if (route.query.lang !== undefined && route.query.lang !== value) void router.replace({ query: { ...route.query, lang: value } })
+}
 
 // Signing out waits for the server, which can take a moment. The avatar turns into a
 // busy indicator at once so the click is visibly taken and cannot be sent twice.
@@ -116,6 +144,68 @@ async function signOut() {
             <Settings aria-hidden="true" />{{ t('account.menu.settings') }}
           </RouterLink>
         </DropdownMenuItem>
+        <template v-if="narrow">
+          <DropdownMenuSeparator class="menu-sep" />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger class="menu-item">
+              <Monitor aria-hidden="true" />{{ t('account.menu.appearance') }}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent
+                class="menu"
+                :side-offset="4"
+              >
+                <DropdownMenuRadioGroup
+                  :model-value="themeChoice"
+                  @update:model-value="chooseTheme"
+                >
+                  <DropdownMenuRadioItem
+                    v-for="item in themes"
+                    :key="item.value"
+                    class="menu-item menu-radio"
+                    :value="item.value"
+                  >
+                    {{ t(item.label) }}<Check
+                      v-if="themeChoice === item.value"
+                      class="menu-check"
+                      aria-hidden="true"
+                    />
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger class="menu-item">
+              <Globe aria-hidden="true" />{{ t('language.label') }}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent
+                class="menu"
+                :side-offset="4"
+              >
+                <DropdownMenuRadioGroup
+                  :model-value="locale"
+                  @update:model-value="chooseLocale"
+                >
+                  <DropdownMenuRadioItem
+                    v-for="option in localeOptions"
+                    :key="option.value"
+                    class="menu-item menu-radio"
+                    :value="option.value"
+                    :lang="option.value"
+                  >
+                    {{ option.label }}<Check
+                      v-if="locale === option.value"
+                      class="menu-check"
+                      aria-hidden="true"
+                    />
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        </template>
         <DropdownMenuSeparator class="menu-sep" />
         <DropdownMenuItem
           class="menu-item"
@@ -172,4 +262,6 @@ async function signOut() {
 .menu-item.menu-next { color: var(--accent); font-weight: 550; }
 .menu-item.menu-next[data-highlighted], .menu-item.menu-next:hover { color: var(--accent); }
 .menu-item.menu-next svg, .menu-item.menu-next:hover svg { color: var(--accent); }
+.menu-item.menu-radio { justify-content: space-between; }
+.menu-item .menu-check { color: var(--accent); }
 </style>

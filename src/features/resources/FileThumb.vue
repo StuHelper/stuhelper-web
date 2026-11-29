@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { FileText, FileType2 } from 'lucide-vue-next'
 import { computed } from 'vue'
+import { categoryTone } from './categoryTone'
 
-// A small page-shaped mark for one file: an icon, the file extension and a tint that is
-// stable for the seed (the category), so files of one kind share a colour across pages.
+// A small page-shaped mark for one file: an icon, the file extension and the tint of its
+// category (the seed), the same mapping the category filter uses.
 const props = withDefaults(defineProps<{ filename?: string; seed?: string; small?: boolean }>(), { filename: '', seed: '', small: false })
-const tints = ['var(--c-red)', 'var(--c-orange)', 'var(--c-blue)', 'var(--c-green)', 'var(--c-purple)', 'var(--c-indigo)']
 const extension = computed(() => (props.filename.includes('.') ? props.filename.split('.').at(-1) ?? '' : '').slice(0, 5))
-const tint = computed(() => tints[[...props.seed].reduce((sum, char) => sum + char.charCodeAt(0), 0) % tints.length])
+const tint = computed(() => categoryTone(props.seed || undefined))
 </script>
 
 <template>

@@ -9,6 +9,16 @@ const root = ref<HTMLElement>()
 const buttons = ref<HTMLButtonElement[]>([])
 const thumb = ref({ width: 0, offset: 0 })
 const sliding = ref(false)
+// Edge fades say that more tabs sit past the visible end of a bar that is wider than its space.
+const fadeStart = ref(false)
+const fadeEnd = ref(false)
+function edges() {
+  const el = root.value
+  if (!el) return
+  const offset = Math.abs(el.scrollLeft)
+  fadeStart.value = offset > 2
+  fadeEnd.value = offset + el.clientWidth < el.scrollWidth - 2
+}
 let observer: ResizeObserver | undefined
 
 function measure() {
@@ -19,8 +29,10 @@ function measure() {
   // Keep the selected tab visible by scrolling the bar only, never the page.
   const bar = root.value.getBoundingClientRect()
   const box = button.getBoundingClientRect()
-  if (box.left < bar.left) root.value.scrollLeft -= bar.left - box.left
-  else if (box.right > bar.right) root.value.scrollLeft += box.right - bar.right
+  // The fade covers 24px at each edge, so the selected tab is kept clear of it.
+  if (box.left < bar.left + 24) root.value.scrollLeft -= bar.left + 24 - box.left
+  else if (box.right > bar.right - 24) root.value.scrollLeft += box.right - (bar.right - 24)
+  edges()
 }
 
 function move(event: KeyboardEvent, index: number) {
@@ -57,8 +69,10 @@ onBeforeUnmount(() => observer?.disconnect())
   <div
     ref="root"
     class="tabs"
+    :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd }"
     role="tablist"
     :aria-label="label"
+    @scroll.passive="edges"
   >
     <span
       v-show="thumb.width"

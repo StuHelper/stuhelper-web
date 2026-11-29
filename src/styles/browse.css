@@ -5,7 +5,7 @@
 .d-title { font-size: 1.0625rem; font-weight: 640; }
 .d-chips { display: flex; gap: .375rem; overflow-x: auto; padding-block: 2px; scrollbar-width: none; }
 .d-chips::-webkit-scrollbar { display: none; }
-.d-chip { flex: none; min-height: 34px; padding: .25rem .875rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font: inherit; font-size: .875rem; cursor: pointer; transition: background-color .2s, color .2s, transform .3s var(--spring); }
+.d-chip { flex: none; min-height: var(--control-compact); padding: .25rem .875rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font: inherit; font-size: .875rem; cursor: pointer; transition: background-color .2s, color .2s, transform .3s var(--spring); }
 .d-chip:hover { background: var(--fill-strong); }
 .d-chip:active { transform: scale(.95); }
 .d-chip[aria-pressed="true"] { background: var(--chip-on); color: var(--on-accent); font-weight: 550; }
@@ -24,7 +24,7 @@
 .d-dots { display: inline-flex; gap: 2px; }
 .d-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--fill-strong); }
 .d-dots i.on { background: var(--dot, var(--accent-fill)); }
-.d-unread { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; min-width: 16px; height: 16px; padding-inline: 4px; border-radius: var(--pill); background: #ff3b30; color: #fff; font-size: .625rem; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.d-unread { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; min-width: 16px; height: 16px; padding-inline: 4px; border-radius: var(--pill); background: #b91c1c; color: #fff; font-size: .625rem; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 .d-progress { height: 6px; border-radius: var(--pill); background: var(--fill); overflow: hidden; }
 .d-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent-fill); transition: width .6s var(--ease-out); }
 .d-drawer-overlay { position: fixed; inset: 0; z-index: 100; background: rgb(0 0 0 / .35); animation: d-fade .2s; }
@@ -73,7 +73,7 @@
 @keyframes d-sink { to { transform: translateY(100%); } }
 /* Filter chips and view switches are finger sized on touch screens. */
 @media (pointer: coarse) {
-  .d-chip { min-height: 40px; padding-inline: 1rem; }
+  .d-chip { min-height: var(--control-touch); padding-inline: 1rem; }
   .d-active-item { min-height: 36px; padding-inline: .875rem .625rem; }
   .d-active-all { min-height: 36px; padding-inline: .625rem; }
   .d-seg .btn { min-height: 38px; }
