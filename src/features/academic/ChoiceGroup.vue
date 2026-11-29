@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { BadgeCheck } from 'lucide-vue-next'
+import { Check } from 'lucide-vue-next'
 import { computed, ref, useId } from 'vue'
 
 // 选项较少时平铺胶囊。超过 limit 时先收起，选中项和标记项始终可见。
 // multiple 时为复选，model 是选中值的数组；否则为单选，model 是一个值。
-// marked 的选项（例如本人选课记录中的学期和教师）换色并带图标，markLabel 供读屏读出。
+// 选中项用强调色填充并带勾，未选中项保持中性色。marked 的选项（例如本人选课记录中的学期和教师）
+// 在名称后显示 markLabel 小标签，不改变选中样式，避免把“有记录”误认成“已选中”。
 type Option = { value: string; label: string; marked?: boolean }
 const props = defineProps<{ label: string; options: Option[]; disabled?: boolean; limit?: number; moreLabel?: string; compact?: boolean; multiple?: boolean; markLabel?: string }>()
 const model = defineModel<string | string[]>({ required: true })
@@ -50,15 +51,15 @@ function toggle(value: string, checked: boolean) {
           :checked="selected(item.value)"
           @change="toggle(item.value, ($event.target as HTMLInputElement).checked)"
         >
-        <BadgeCheck
-          v-if="item.marked"
-          class="mark-icon"
+        <Check
+          v-if="selected(item.value)"
+          class="check-icon"
           aria-hidden="true"
         />
         <span>{{ item.label }}</span>
         <span
           v-if="item.marked && markLabel"
-          class="visually-hidden"
+          class="mark-tag"
         >{{ markLabel }}</span>
       </label>
       <button
@@ -82,12 +83,11 @@ function toggle(value: string, checked: boolean) {
 .choice:active { transform: scale(.95); }
 .choice input { position: absolute; opacity: 0; pointer-events: none; }
 .choice:focus-within, .more:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 2px; }
-.choice.chosen { background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
-/* 本人选课记录中的选项：绿色描边和图标，选中后仍保留图标。 */
-.choice.marked { gap: .3125rem; padding-inline-start: .625rem; box-shadow: inset 0 0 0 1.5px var(--success); background: var(--success-soft); color: var(--success); font-weight: 550; }
-.choice.marked.chosen { background: var(--accent-fill); color: var(--on-accent); }
-.mark-icon { flex: none; width: 1rem; height: 1rem; color: var(--success); }
-.choice.chosen .mark-icon { color: var(--on-accent); }
+.choice.chosen { gap: .3125rem; padding-inline-start: .625rem; background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
+.check-icon { flex: none; width: 1rem; height: 1rem; stroke-width: 2.75; }
+.choice.marked { gap: .375rem; padding-inline-end: .375rem; }
+.mark-tag { flex: none; padding: .0625rem .4375rem; border-radius: var(--pill); background: var(--surface); color: var(--label-2); box-shadow: inset 0 0 0 .5px var(--separator); font-size: .6875rem; font-weight: 600; line-height: 1.5; }
+.choice.chosen .mark-tag { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: var(--on-accent); }
 .more { background: transparent; color: var(--accent); }
 /* 紧凑模式用于列表筛选：标题和选项同一行，选项过多时横滑。 */
 .compact { display: flex; align-items: center; gap: .625rem; min-width: 0; }

@@ -46,11 +46,13 @@ const shownError = computed(() => (cooldownSeconds.value > 0 && flow.error.value
 const { form, removal } = flow
 const session = useSession()
 watch(() => session.state.value, state => { if (state === 'member') void flow.reload() }, { immediate: true })
-useLeaveGuard(() => (flow.busy.value || Object.entries(form).some(([field, value]) => field !== 'material_type' && value) || flow.smsCode.value ? t('common.leaveUnsaved') : ''))
 if (props.scope === 'identity') flow.selectMode('identity')
 // 实名认证通过后不再需要表单。实名提交只更新状态，不产生认证申请，所以申请和学习经历只在学生认证页显示。
 // 状态确认前不显示实名表单，否则已实名的用户会先看到待实名的页面。
 const showIdentityForm = computed(() => props.scope === 'identity' && flow.summary.value?.identity_verified === false)
+// Only input still on screen counts as unsaved; a finished or folded-away form has nothing to lose.
+const typed = computed(() => Object.entries(form).some(([field, value]) => field !== 'material_type' && value) || !!flow.smsCode.value)
+useLeaveGuard(() => (flow.busy.value || ((showSteps.value || showIdentityForm.value) && typed.value) ? t('common.leaveUnsaved') : ''))
 const outsideRoster = ref(false)
 const confirmMarketWithdrawal = ref(false)
 const rosterMissing = ref(false)

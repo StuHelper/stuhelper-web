@@ -87,6 +87,30 @@ it('clears passwords after every submission attempt', async () => {
   expect(flow.form.password).toBe('')
 })
 
+it('clears identity inputs once verification is approved so leaving the page asks nothing', async () => {
+  const flow = mountFlow()
+  await flow.reload()
+  await flow.resume({ ...pending, school_challenge: undefined } as never)
+  Object.assign(flow.form, { student_id: '20260001', name: 'Synthetic Student', document_number: 'TEST0001' })
+  api.write.mockResolvedValue({ ...pending, school_challenge: undefined, revision: 2, state: 'approved' })
+  await flow.submit()
+  expect(flow.notice.value).toBe('verified')
+  expect(flow.form).toMatchObject({ student_id: '', name: '', document_number: '', password: '' })
+})
+
+it('clears identity inputs after the real-name check is accepted', async () => {
+  const flow = mountFlow()
+  await flow.reload()
+  flow.selectMode('identity')
+  flow.selectSchool(school('s101') as never)
+  flow.consent.value = true
+  Object.assign(flow.form, { student_id: '20260001', name: 'Synthetic Student', document_number: 'TEST0001' })
+  api.write.mockResolvedValue({ campus_eligibility: true, identity_verified: true, evaluated_at: '2026-10-28T00:00:00Z', revision: 2, next_evaluation_at: null })
+  await flow.submitIdentity(false)
+  expect(flow.notice.value).toBe('identityDone')
+  expect(flow.form).toMatchObject({ student_id: '', name: '', document_number: '' })
+})
+
 it('serializes camera startup and releases a stream returned after unmount', async () => {
   let finish: ((value: unknown) => void) | undefined
   const stop = vi.fn()
