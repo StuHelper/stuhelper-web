@@ -138,11 +138,7 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
 </template>
 
 <style scoped>
-/* Reviews sit in two columns once the feed itself is wide enough; order still reads left to right, top to bottom. */
-.feed { container: feed / inline-size; }
-@container feed (min-width: 56rem) {
-  .list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-}
+/* 评价一行一条，占满评价区宽度，按时间或赞同顺序从上往下读。 */
 .feed-sort { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .feed-sort .select { min-height: 32px; max-width: 14rem; font-size: .8125rem; }
 .feed-filters { align-items: center; gap: .5rem 1rem; }
