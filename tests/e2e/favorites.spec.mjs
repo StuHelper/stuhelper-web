@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import { fixture as academicFixture } from './academic-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 import { recordDialogUntilClosed } from './dialog-helpers.mjs';
@@ -64,6 +66,70 @@ function favorites(page) {
   });
   return state;
 }
+
+test('favorites and my reviews share the personal frame and the selected folder keeps its menu', async ({ page }, info) => {
+  const locale = info.project.metadata.locale, m = catalogue(info), mobile = info.project.name.startsWith('mobile');
+  const rtl = locale === 'ar-EG';
+  await academicFixture(page);
+  const state = favorites(page);
+  for (let i = 1; i <= 5; i++) state.folders.push({ id: `unit-${i}`, name: `Semester ${i}`, is_default: false, revision: 1 });
+  async function capture(name) {
+    if (!process.env.FAVORITES_SCREENSHOTS || !['zh-CN', 'ar-EG'].includes(locale)) return;
+    fs.mkdirSync(process.env.FAVORITES_SCREENSHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(process.env.FAVORITES_SCREENSHOTS, `${info.project.name}-${name}.png`), animations: 'disabled' });
+  }
+  async function frame(route, title) {
+    await page.goto(`/me/${route}?lang=${locale}`);
+    await expect(page.locator('html')).toHaveAttribute('dir', rtl ? 'rtl' : 'ltr');
+    const heading = page.getByRole('heading', { level: 1, name: title });
+    await expect(heading).toBeVisible();
+    const sidebar = page.locator('.me-nav');
+    if (mobile) {
+      await expect(sidebar).toBeHidden();
+      await expect(page.locator('.page-back')).toBeVisible();
+    } else {
+      await expect(sidebar).toBeVisible();
+      await expect(sidebar.locator(`a[href="/me/${route}"]`)).toHaveAttribute('aria-current', 'page');
+    }
+    await page.evaluate(() => document.fonts.ready);
+    return heading.evaluate(node => {
+      const rect = node.getBoundingClientRect(), main = node.closest('.me-content'), nav = document.querySelector('.me-nav').getBoundingClientRect();
+      const content = main.getBoundingClientRect(), rtl = document.dir === 'rtl';
+      return { start: rtl ? innerWidth - rect.right : rect.left, top: rect.top + scrollY,
+        font: getComputedStyle(node).fontSize, contentWidth: content.width, sectionGap: getComputedStyle(main).rowGap,
+        navGap: rtl ? nav.left - content.right : content.left - nav.right };
+    });
+  }
+  const reviews = await frame('reviews', m.me.reviews);
+  await expect(page.getByRole('tab', { name: m.me.reviewTabs.entries, exact: true })).toBeVisible();
+  await capture('reviews');
+  const detail = await frame('favorites', m.favorites.title);
+  expect(detail).toEqual(reviews);
+  if (!mobile) expect(detail.navGap).toBeGreaterThan(0);
+  const rail = page.getByRole('navigation', { name: m.favorites.folders });
+  await expect(rail).toHaveCSS('flex-direction', mobile ? 'row' : 'column');
+  if (mobile) {
+    expect(await rail.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await rail.getByRole('button', { name: /Semester 5/ }).scrollIntoViewIfNeeded();
+    expect(await rail.evaluate(el => Math.abs(el.scrollLeft))).toBeGreaterThan(0);
+  }
+  const folder = rail.getByRole('button', { name: /Exam/ });
+  await folder.click();
+  const selected = rail.locator('.folder[aria-pressed="true"]');
+  await expect(selected).toContainText('Exam');
+  const trigger = rail.getByRole('button', { name: m.favorites.manageFolderItem.replace('{p0}', 'Exam') });
+  await trigger.scrollIntoViewIfNeeded();
+  const [button, label, menu, viewport] = await Promise.all([selected, selected.locator('.truncate'), trigger, rail].map(part => part.boundingBox()));
+  expect(menu.x).toBeGreaterThanOrEqual(Math.max(button.x, viewport.x) - 1);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(Math.min(button.x + button.width, viewport.x + viewport.width) + 1);
+  expect(Math.abs(menu.y + menu.height / 2 - button.y - button.height / 2)).toBeLessThan(1);
+  expect(rtl ? label.x - menu.x - menu.width : menu.x - label.x - label.width).toBeGreaterThanOrEqual(-1);
+  await capture('favorites');
+  await trigger.click();
+  await expect(page.getByRole('menuitem', { name: m.favorites.rename })).toBeVisible();
+  await capture('menu');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 
 test('favorites list folders, rename a folder in place and move an item', async ({ page }, info) => {
   const all = catalogue(info), f = all.favorites, state = favorites(page);
