@@ -8,7 +8,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useMutation } from '../../shared/composables/async'
-import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
+import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
+import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
@@ -103,6 +104,9 @@ const bodyElement = ref<HTMLElement>()
 const cardElement = ref<HTMLElement>()
 useCopyGuard(cardElement)
 const shielded = useDevtoolsShield()
+const session = useSession()
+// The reader's short account code, repeated faintly over the review text.
+const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
 const expanded = ref(false)
 const overflowing = ref(false)
 let bodyObserver: ResizeObserver | undefined
@@ -208,6 +212,7 @@ async function retry() {
   <article
     :id="`review-${review.id}`"
     ref="cardElement"
+    :style="{ '--watermark': watermark }"
     class="card review"
     :class="{ reply: !isRoot && !nested, nested, focused, disputed }"
   >
@@ -616,7 +621,10 @@ async function retry() {
 </template>
 
 <style scoped>
-.review { display: grid; gap: .625rem; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.review { position: relative; display: grid; gap: .625rem; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 读者账号短码水印覆盖在卡片上，不挡点击，打印时连同正文一起不输出。 */
+.review::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background-image: var(--watermark, none); background-repeat: repeat; pointer-events: none; }
+@media print { .review { visibility: hidden; } }
 /* 输入框和行内回复编辑器保持正常选择与粘贴。 */
 .review :is(input, textarea, select, .editor) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .review-shielded { margin: 0; padding: .625rem .75rem; border-radius: var(--radius-sm); background: var(--fill); color: var(--label-2); font-size: .8125rem; }

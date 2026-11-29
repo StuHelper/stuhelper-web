@@ -30,29 +30,43 @@ export function useCopyGuard(element: Ref<HTMLElement | undefined>) {
   })
 }
 
-// Developer tools detection. When the console panel is open, the browser reads an
-// element's `id` to print it; that read is the signal. Shortcuts that open the tools are
-// swallowed while protected content is on the page. Checking stops when the last
-// protected element leaves, and the text comes back once the tools are closed.
+// Developer tools detection uses disable-devtool, the open-source library the PKU course
+// review site uses, with all its detectors except the window-size one (browser sidebars and
+// zoom trigger it for ordinary readers). Where that site redirects away, this page only
+// hides review text and brings it back when the tools close. The library's own copy and
+// selection blocking stays off: it covers the whole page, and the scoped guard above keeps
+// the reply editor usable. It also clears the console on every check, as that site does.
+// Checking is suspended whenever no protected content is on the page.
 const shielded = ref(false)
 let users = 0
-let timer: ReturnType<typeof setInterval> | undefined
-let quietRounds = 0
+let started = false
 
-function probe() {
-  let opened = false
-  const bait = document.createElement('div')
-  Object.defineProperty(bait, 'id', { get() { opened = true; return '' } })
-  // An open console formats the element and reads its id; the probe line is cleared again.
-  console.log(bait)
-  console.clear()
-  if (opened) {
-    quietRounds = 0
-    shielded.value = true
-  } else if (shielded.value && ++quietRounds >= 2) {
-    shielded.value = false
-  }
+// Browser automation that listens to the console (Playwright, DevTools Protocol clients)
+// looks exactly like open developer tools, so end-to-end builds turn detection off with
+// VITE_REVIEW_SHIELD=0. Production builds never set it.
+async function startDetection() {
+  if (started || import.meta.env.MODE === 'test' || import.meta.env.VITE_REVIEW_SHIELD === '0') return
+  started = true
+  const { default: detect } = await import('disable-devtool')
+  const types = detect.DetectorType
+  detect({
+    detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.Performance, types.DebugLib],
+    interval: 500,
+    clearLog: true,
+    disableMenu: false,
+    disableSelect: false,
+    disableCopy: false,
+    disableCut: false,
+    disablePaste: false,
+    disableIframeParents: false,
+    ondevtoolopen: () => { shielded.value = true },
+    ondevtoolclose: () => { shielded.value = false },
+  })
+  detect.isSuspend = users === 0
+  suspend = (value) => { detect.isSuspend = value }
 }
+// Replaced by the library's switch once detection has started.
+let suspend: (value: boolean) => void = () => undefined
 
 function shortcut(event: KeyboardEvent) {
   const key = event.key.toLowerCase()
@@ -65,16 +79,14 @@ function shortcut(event: KeyboardEvent) {
 function retain() {
   if (users++ > 0) return
   window.addEventListener('keydown', shortcut, true)
-  if (import.meta.env.MODE === 'test') return
-  probe()
-  timer = setInterval(probe, 1500)
+  suspend(false)
+  void startDetection()
 }
 
 function release() {
   if (--users > 0) return
   window.removeEventListener('keydown', shortcut, true)
-  if (timer) clearInterval(timer)
-  timer = undefined
+  suspend(true)
   shielded.value = false
 }
 
@@ -83,4 +95,16 @@ export function useDevtoolsShield() {
   onMounted(retain)
   onBeforeUnmount(release)
   return readonly(shielded)
+}
+
+/**
+ * A faint repeating mark with the reader's short account code over review text, so a
+ * screenshot or photo of a review shows whose session it came from. It only repeats the
+ * reader's own code back to them and is hidden from assistive technology and printing.
+ */
+export function watermarkImage(code: string) {
+  if (!code) return 'none'
+  const text = `StuHelper · ${code}`.replace(/[<>&"']/g, '')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140"><text x="120" y="70" text-anchor="middle" dominant-baseline="middle" transform="rotate(-20 120 70)" font-family="system-ui, sans-serif" font-size="13" fill="rgb(128,128,128)" fill-opacity="0.13">${text}</text></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 }
