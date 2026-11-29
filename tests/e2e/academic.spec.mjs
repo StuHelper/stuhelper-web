@@ -18,7 +18,14 @@ test('invisible courses and review links show the standard not-found state', asy
   await academicFixture(page, { courseMissing: true });
   for (const path of ['/courses/course', '/reviews/review']) {
     await page.goto(`http://127.0.0.1:18787${path}?lang=${locale}`);
-    await expect(page.getByText(all.errors.not_found, { exact: true })).toBeVisible();
+    // A missing course is a neutral empty state with the way back to the directory; a missing
+    // review link keeps the standard not-found notice.
+    if (path === '/courses/course') {
+      await expect(page.getByRole('heading', { level: 2, name: all.academic.subject.courseMissing, exact: true })).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: all.academic.subject.browseCourses, exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText(all.errors.not_found, { exact: true })).toBeVisible();
+    }
     await expect(page.getByRole('heading', { level: 1, name: 'Test Course' })).toHaveCount(0);
     await expect(page.getByText('Useful course content.', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('main').getByRole('button', { name: all.academic.subject.writeCourse, exact: true })).toHaveCount(0);
@@ -396,9 +403,10 @@ test('teacher cards read the homepage thumbnail and retain initials on denial', 
   await expect.poll(() => fetched.includes(avatar('teacher-b'))).toBe(true);
   await expect(second).toHaveText('T');
   await expect(second.locator('img')).toHaveCount(0);
+  // The compact teacher rows draw the avatar at 36×36; it is not a separate control.
   for (const face of [first, second]) {
     const box = await face.boundingBox();
-    expect([box.width, box.height]).toEqual([44, 44]);
+    expect([box.width, box.height]).toEqual([36, 36]);
   }
   expect(fetched.sort()).toEqual([avatar('teacher-a'), avatar('teacher-b')]);
 });
@@ -419,7 +427,7 @@ test('offscreen teacher photos wait and at most four thumbnails load together', 
   });
   try {
     await page.goto(`http://127.0.0.1:18787/teachers?lang=${info.project.metadata.locale}`);
-    const faces = page.locator('.teacher-card .face');
+    const faces = page.locator('.teacher-row .face');
     await expect(faces).toHaveCount(ids.length);
     await faces.first().scrollIntoViewIfNeeded();
     await expect.poll(() => requested.size).toBeGreaterThan(0);
@@ -513,7 +521,13 @@ test('the teacher quick view reads the most upvoted course review attributed to 
   const b = catalogue(info).browse, reviewQueries = [];
   page.on('request', (request) => { const url = new URL(request.url()); if (url.pathname === '/api/v1/reviews' && url.searchParams.get('sort') === 'upvotes') reviewQueries.push(Object.fromEntries(url.searchParams)); });
   await page.goto(`http://127.0.0.1:18787/teachers?lang=${info.project.metadata.locale}`);
-  await page.getByRole('button', { name: b.quickView, exact: true }).first().click();
+  // Wide screens show a named quick-view icon on the row; phones keep it in the row menu.
+  if (info.project.name.startsWith('mobile-')) {
+    await page.getByRole('button', { name: b.moreActionsFor.replace('{p0}', 'Teacher A'), exact: true }).click();
+    await page.getByRole('menuitem', { name: b.quickView, exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: b.quickViewItem.replace('{p0}', 'Teacher A'), exact: true }).click();
+  }
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect.poll(() => reviewQueries.at(-1)?.kind).toBe('course');
   expect(reviewQueries.at(-1)?.teacher_id).toBe('teacher-a');
@@ -547,8 +561,12 @@ test('course rows show the recommendation in words and the next page arrives wit
   await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toHaveCount(0);
   release();
   await expect(rows).toHaveCount(3);
-  // On a phone the department leads the line under the name, before the category.
-  if (info.project.name.startsWith('mobile-')) await expect(rows.nth(0).locator('.phone')).toContainText(/Test College.*Test Seminar/);
+  // On a phone one line under the name carries the department and the review count (the
+  // density plan's choice); inside a college group the category or credits take the department's place.
+  if (info.project.name.startsWith('mobile-')) {
+    await expect(rows.nth(0).locator('.phone')).toContainText('Test College');
+    await expect(rows.nth(0).locator('.phone')).toContainText(b.reviewCount.replace('{p0}', new Intl.NumberFormat(info.project.metadata.locale).format(2)));
+  }
   // A course without enough reviews shows no level.
   await expect(rows.nth(2).locator('.d-level:visible')).toHaveCount(0);
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: all.common.loading })).toHaveCount(0);

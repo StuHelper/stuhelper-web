@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMutation } from '../../shared/composables/async'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -8,24 +8,33 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { useResourcesApi, type Receipt, type RequestInput } from './api'
+import { requestDraft } from './requestDrafts'
 
 // Withdrawal requests (owner), infringement complaints (anyone) and appeals of
 // a previous decision. Submitting a request never changes the resource itself.
-const props = withDefaults(defineProps<{ resourceId?: string; owned?: boolean; previousTaskId?: string }>(), { resourceId: undefined, owned: false, previousTaskId: undefined })
+// `draftKey` keeps the form's input and its pending write across unmounts (see requestDrafts.ts),
+// for forms inside a panel the reader can close.
+const props = withDefaults(defineProps<{ resourceId?: string; owned?: boolean; previousTaskId?: string; draftKey?: string }>(), { resourceId: undefined, owned: false, previousTaskId: undefined, draftKey: undefined })
 const emit = defineEmits<{ saved: [receipt: Receipt] }>()
 const { t } = useI18n()
 const api = useResourcesApi()
-const write = useMutation()
-const kind = ref<RequestInput['kind']>(props.previousTaskId ? 'appeal' : props.owned ? 'withdrawal' : 'complaint')
-const enteredId = ref('')
+const initialKind: RequestInput['kind'] = props.previousTaskId ? 'appeal' : props.owned ? 'withdrawal' : 'complaint'
+const kept = props.draftKey ? requestDraft(props.draftKey, initialKind) : undefined
+const write = kept?.write ?? useMutation()
+const kind = kept ? toRef(kept.fields, 'kind') : ref<RequestInput['kind']>(initialKind)
+const enteredId = kept ? toRef(kept.fields, 'enteredId') : ref('')
 const resource = computed(() => props.resourceId ?? enteredId.value.trim())
 const { reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId } = useModerationReason()
-const category = ref<ViolationCategory | ''>('')
-const contact = ref('')
-const evidence = ref('')
+const category = kept ? toRef(kept.fields, 'category') : ref<ViolationCategory | ''>('')
+const contact = kept ? toRef(kept.fields, 'contact') : ref('')
+const evidence = kept ? toRef(kept.fields, 'evidence') : ref('')
+if (kept) {
+  reason.value = kept.fields.reason
+  watch(reason, (value) => { kept.fields.reason = value })
+}
 const lines = computed(() => evidence.value.split('\n').map(line => line.trim()).filter(Boolean))
 const evidenceInvalid = computed(() => lines.value.length > 4 || lines.value.some(line => [...line].length > 2000))
-const receipt = ref<Receipt>()
+const receipt = kept ? toRef(kept.fields, 'receipt') : ref<Receipt>()
 const complaint = computed(() => kind.value === 'complaint')
 const locked = computed(() => write.busy.value || write.uncertain.value || !!receipt.value)
 

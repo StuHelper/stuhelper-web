@@ -4,10 +4,17 @@ import { describe, expect, it } from 'vitest'
 // Colour pairs that carry small text are measured from the real tokens in base.css with the
 // WCAG 2.2 formula (normal text needs 4.5:1). Backgrounds with transparency are composited first.
 const css = readFileSync(new URL('../styles/base.css', import.meta.url), 'utf8')
-function token(name: string): [string, string] {
-  const found = new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\)`, 'i').exec(css)
+const browse = readFileSync(new URL('../styles/browse.css', import.meta.url), 'utf8')
+function token(name: string, source = css): [string, string] {
+  const found = new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\)`, 'i').exec(source)
   if (!found) throw new Error(`token --${name} is not a light-dark pair of hex colours`)
   return [found[1]!, found[2]!]
+}
+/** The rule block of one product area ([data-product="api"] { … }), whose tokens override the campus ones. */
+function productBlock(product: string) {
+  const start = css.indexOf(`[data-product="${product}"] {`)
+  if (start < 0) throw new Error(`no ${product} block`)
+  return css.slice(start, css.indexOf('}', start))
 }
 type Rgb = [number, number, number]
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb
@@ -47,12 +54,18 @@ describe.each([0, 1] as const)('appearance %i (0 light, 1 dark)', (side) => {
     for (const name of ['chip-on', 'chip-on-hover']) expect(ratio(rgb('#ffffff'), rgb(token(name)[side]))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('a filled button keeps white text readable, also on hover and under its 8% top highlight', () => {
+  it.each([['campus', css], ['api', productBlock('api')], ['store', productBlock('store')]])('a filled %s button keeps white text readable, also on hover and under its 8%% top highlight', (_, source) => {
     for (const name of ['button-fill', 'button-fill-hover']) {
-      const fill = rgb(token(name)[side])
+      const fill = rgb(token(name, source)[side])
       expect(ratio(rgb('#ffffff'), fill)).toBeGreaterThanOrEqual(4.5)
       expect(ratio(rgb('#ffffff'), mix(rgb('#ffffff'), fill, 0.08))).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it('the focus ring of list rows and scroll regions stands out from the card at 3:1', () => {
+    // --focus-ring is the accent; the indicator is not text, so 3:1 applies.
+    expect(css).toMatch(/--focus-ring:\s*var\(--accent\)/)
+    expect(ratio(rgb(token('accent')[side]), surface)).toBeGreaterThanOrEqual(3)
   })
 
   it('a selected vote keeps its label readable on the green or red fill', () => {
@@ -62,6 +75,10 @@ describe.each([0, 1] as const)('appearance %i (0 light, 1 dark)', (side) => {
   })
 
   it('the unread count keeps white text readable', () => {
-    expect(ratio(rgb('#ffffff'), rgb('#b91c1c'))).toBeGreaterThanOrEqual(4.5)
+    // Read the colour the badge actually uses, so a change in browse.css is measured too.
+    const badge = /\.d-unread \{[^}]*background:\s*(#[0-9a-f]{6});[^}]*color:\s*(#[0-9a-f]{3,6});/i.exec(browse)
+    expect(badge).not.toBeNull()
+    const text = badge![2]!.length === 4 ? `#${[...badge![2]!.slice(1)].map((c) => c + c).join('')}` : badge![2]!
+    expect(ratio(rgb(text), rgb(badge![1]!))).toBeGreaterThanOrEqual(4.5)
   })
 })

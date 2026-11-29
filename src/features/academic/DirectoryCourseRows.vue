@@ -106,6 +106,7 @@ const dash = '\u2014'
           quiet
         />
         <RowMore
+          phone-only
           :label="t('browse.moreActionsFor', { p0: r.object.name })"
           :items="[{ label: t('browse.quickView'), icon: Eye, action: () => emit('open', r) }, { label: inCompare(r.object.id) ? t('browse.removeFromCompare') : t('browse.addToCompare'), icon: Scale, action: () => emit('compare', r.object.id) }]"
         />

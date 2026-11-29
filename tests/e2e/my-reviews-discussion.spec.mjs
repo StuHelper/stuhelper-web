@@ -95,6 +95,8 @@ test('my-reviews covers own entries, withdrawn countdown, uncertain draft delete
 
   await page.goto(`${base}/me/reviews?lang=${locale}`);
   await expect(page.getByText('Pending own review', { exact: true })).toBeVisible();
+  // The list row carries the title and facts only; the review text stays on the protected entry page.
+  await expect(page.getByText('Waiting for moderation.')).toHaveCount(0);
   await page.getByRole('link', { name: 'Pending own review', exact: true }).click();
   await expect(page).toHaveURL(/\/me\/reviews\/entries\/own-pending/);
   await expect(page.getByRole('heading', { name: all.me.ownEntry, exact: true })).toBeVisible();
@@ -103,7 +105,9 @@ test('my-reviews covers own entries, withdrawn countdown, uncertain draft delete
   await page.getByRole('tab', { name: all.me.reviewTabs.drafts, exact: true }).click();
   const fmt = new Intl.NumberFormat(locale);
   await expect(page.getByText(fill(all.academic.editor.remaining, { hours: fmt.format(2), minutes: fmt.format(30) }), { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: all.me.deleteDraft, exact: true }).click();
+  // Deleting a draft sits in the draft row's menu at every width; it still asks for confirmation.
+  await page.getByRole('button', { name: fill(all.browse.moreActionsFor, { p0: 'Normal draft' }), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
   const confirmation = page.getByRole('dialog');
   await expect(confirmation.getByRole('alert')).toContainText(all.common.uncertain);
@@ -325,4 +329,32 @@ test('a pending appeal receipt appends evidence to its original request after a 
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0].body).toEqual({kind:'appeal',object_id:'review',previous_task_id:'original-decision',reason:'Original grounds',evidence:['New witness statement']});
   expect(task.submission.evidence).toEqual(['First submission','New witness statement']);
+});
+
+test('going back from an own entry restores the second page of my reviews, and a fresh visit starts over', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const entry = (n) => ({ id: `own-${n}`, root_id: `own-${n}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Own review ${n}`, body: `Body ${n}`, ratings: [4, 4, 3, 3, 4], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-18T11:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false });
+  const pages = [];
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }, { id: 'fall', kind: 'term', name: 'Fall semester' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.split('/').at(-1);
+    if (id?.startsWith('own-')) return route.fulfill({ json: entry(Number(id.slice(4))) });
+    const after = url.searchParams.get('after') ?? '';
+    pages.push(after);
+    return route.fulfill({ json: after ? { items: [entry(3)], next: '' } : { items: [entry(1), entry(2)], next: 'page-2' } });
+  });
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  await page.getByRole('button', { name: all.common.loadMore, exact: true }).click();
+  await page.getByRole('link', { name: 'Own review 3', exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/reviews\/entries\/own-3/);
+  await page.goBack();
+  // Both pages come back without another click.
+  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toBeVisible();
+  await expect.poll(() => pages).toEqual(['', 'page-2', '', 'page-2']);
+  // A new visit (not a return) shows the first page only.
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
 });

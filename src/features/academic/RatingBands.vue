@@ -116,7 +116,7 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 :is(.bars, .mini) .band dd { display: contents; font-size: .8125rem; font-weight: 400; }
 :is(.bars, .mini) .band-value { grid-column: 3; grid-row: 1; color: var(--label); font-size: .8125rem; font-weight: 550; line-height: 1.4; white-space: nowrap; }
 :is(.bars, .mini) .band-value :deep(svg) { display: none; }
-:is(.bars, .mini) .band > dd > .muted { grid-column: 2 / -1; grid-row: 1; font-size: .8125rem; }
+:is(.bars, .mini) .band > dd > .muted { grid-column: 3; grid-row: 1; font-size: .8125rem; white-space: nowrap; }
 .band-bar { grid-column: 2; grid-row: 1; display: block; height: 6px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
 .band-bar i { display: block; height: 100%; border-radius: inherit; background: var(--meter, var(--accent-fill)); transform-origin: left; animation: band-fill .5s var(--ease-out) both; }
 [dir="rtl"] .band-bar i { transform-origin: right; }
@@ -127,10 +127,11 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .mini .band-value { font-size: .75rem; line-height: 1.35; }
 .mini .band-bar { height: 4px; background: var(--surface); }
 /* 窄的学期卡片放不下三列：名称和等级词一行，进度条在下一行铺满。 */
+/* The word sits explicitly in the second column here, so no implicit third column appears. */
 @container (max-width: 15rem) {
   .mini .band, .mini .band:first-child { grid-template-columns: minmax(0, 1fr) auto; row-gap: .1875rem; }
+  .mini .band-value, .mini .band > dd > .muted { grid-column: 2; grid-row: 1; }
   .mini .band-bar { grid-column: 1 / -1; grid-row: 2; }
-  .mini .band > dd > .muted { grid-column: 2; }
 }
 /* 行内模式用于评价卡片：五项排成紧凑标签。 */
 .inline { display: flex; flex-wrap: wrap; gap: .25rem .875rem; }

@@ -4,7 +4,7 @@ import { teacherDirectoryEnabled } from '../../app/features'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import CompareButton from '../search/CompareButton.vue'
 import { ChevronDown, PenLine } from 'lucide-vue-next'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -37,6 +37,18 @@ const router = useRouter()
 const composing = ref(false)
 const factsOpen = ref(false)
 watch(composing, () => { factsOpen.value = false })
+// The facts fold only on phones; wide screens keep them open beside nothing else to save.
+const narrow = ref(false)
+let narrowQuery: MediaQueryList | undefined
+const trackNarrow = () => { narrow.value = !!narrowQuery?.matches }
+onMounted(() => {
+  narrowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : undefined
+  trackNarrow()
+  narrowQuery?.addEventListener('change', trackNarrow)
+})
+onBeforeUnmount(() => narrowQuery?.removeEventListener('change', trackNarrow))
+const foldable = computed(() => composing.value && narrow.value)
+const folded = computed(() => foldable.value && !factsOpen.value)
 const published = ref('')
 // Teaching classes, their times and places are not shown to users; a course lists its
 // teachers and a teacher lists the courses taught.
@@ -60,7 +72,7 @@ const entry = useAsync(async (signal) => {
 const subject = computed(() => entry.data.value?.object)
 const credits = computed(() => (subject.value ? knownCredits(subject.value) : undefined))
 // One-line summary of the folded facts while writing: the code and the college, when known.
-const factsSummary = computed(() => [subject.value?.code, entry.data.value?.department?.name].filter(Boolean).join(' · '))
+const factsSummary = computed(() => [subject.value?.code, entry.data.value?.department?.name].filter((piece): piece is string => !!piece))
 const related = usePaged(async (after, signal) => {
   const page = await api.objects(props.kind === 'course' ? { kind: 'teacher', course_id: props.id, after, limit: listSize } : { kind: 'course', teacher_id: props.id, after, limit: listSize }, signal)
   return { items: page.items, next: page.next }
@@ -301,29 +313,39 @@ function submitted(result: Result) {
 
         <aside
           class="card stack facts-card"
-          :class="{ folded: composing && !factsOpen }"
+          :class="{ folded }"
         >
-          <!-- While writing on a phone the facts fold to one line (code · college) so the form starts
-               near the top; the toggle opens them in place. Wide screens always show them. -->
-          <h2 class="facts-title">
-            {{ t('academic.subject.facts') }}
-          </h2>
-          <button
-            v-if="composing"
-            class="facts-toggle"
-            type="button"
-            :aria-expanded="factsOpen"
-            aria-controls="subject-facts"
-            @click="factsOpen = !factsOpen"
-          >
-            <span class="facts-toggle-label">{{ t('academic.subject.facts') }}</span>
-            <span class="facts-summary subtle truncate">{{ factsSummary }}</span>
-            <ChevronDown
-              class="facts-chevron"
-              aria-hidden="true"
-            />
-          </button>
+          <!-- While writing on a phone the facts fold to one line (code · college) beside the heading,
+               so the form starts near the top; the toggle opens them in place. Wide screens always
+               show them. Folded facts are not rendered, so each fact exists once on the page. -->
+          <div class="facts-head">
+            <h2 class="facts-title">
+              {{ t('academic.subject.facts') }}
+            </h2>
+            <button
+              v-if="foldable"
+              class="facts-toggle"
+              type="button"
+              :aria-expanded="factsOpen"
+              :aria-label="t('academic.subject.facts')"
+              @click="factsOpen = !factsOpen"
+            >
+              <span
+                v-if="folded"
+                class="facts-summary subtle"
+              ><span
+                v-for="piece in factsSummary"
+                :key="piece"
+                class="truncate"
+              >{{ piece }}</span></span>
+              <ChevronDown
+                class="facts-chevron"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
           <dl
+            v-if="!folded"
             id="subject-facts"
             class="facts"
           >
@@ -442,17 +464,14 @@ function submitted(result: Result) {
   .facts-card .facts { gap: .5rem 1.5rem; }
 }
 .find-courses { justify-self: start; }
-.facts-toggle { display: none; }
+.facts-head { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.facts-toggle { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: .5rem; min-width: 0; min-block-size: 44px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-align: start; cursor: pointer; }
+.facts-summary { display: flex; flex: 1; gap: .375rem; min-width: 0; }
+.facts-summary > :not(:last-child)::after { content: " ·"; }
+.facts-chevron { flex: none; width: 1.125rem; height: 1.125rem; color: var(--label-3); transition: transform .2s; }
+.facts-toggle[aria-expanded="true"] .facts-chevron { transform: rotate(180deg); }
 @media (max-width: 760px) {
   .subject-layout { gap: .75rem; }
-  .facts-card:has(.facts-toggle) { gap: .5rem; padding-block: .25rem; }
-  .facts-card:has(.facts-toggle) .facts-title { display: none; }
-  .facts-toggle { display: flex; align-items: center; gap: .5rem; min-block-size: 44px; padding: 0; border: 0; background: none; color: var(--label); font: inherit; text-align: start; cursor: pointer; }
-  .facts-toggle-label { flex: none; font-size: .9375rem; font-weight: 600; }
-  .facts-summary { flex: 1; }
-  .facts-chevron { flex: none; width: 1.125rem; height: 1.125rem; color: var(--label-3); transition: transform .2s; }
-  .facts-toggle[aria-expanded="true"] .facts-chevron { transform: rotate(180deg); }
-  .facts-card.folded > :not(.facts-toggle) { display: none; }
-  .facts-card:has(.facts-toggle):not(.folded) { padding-block-end: .875rem; }
+  .facts-card.folded { padding-block: .25rem; }
 }
 </style>

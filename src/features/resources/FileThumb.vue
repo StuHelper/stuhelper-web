@@ -1,20 +1,18 @@
 <script setup lang="ts">
 import { FileText, FileType2 } from 'lucide-vue-next'
 import { computed } from 'vue'
-import { categoryTone } from './categoryTone'
 
 // A small page-shaped mark for one file: an icon, the file extension and the tint of its
-// category (the seed), the same mapping the category filter uses.
-const props = withDefaults(defineProps<{ filename?: string; seed?: string; small?: boolean; compact?: boolean }>(), { filename: '', seed: '', small: false, compact: false })
+// category, which the caller computes with categoryTone from the current category list.
+const props = withDefaults(defineProps<{ filename?: string; tone?: string; small?: boolean; compact?: boolean }>(), { filename: '', tone: 'var(--c-gray)', small: false, compact: false })
 const extension = computed(() => (props.filename.includes('.') ? props.filename.split('.').at(-1) ?? '' : '').slice(0, 5))
-const tint = computed(() => categoryTone(props.seed || undefined))
 </script>
 
 <template>
   <span
     class="thumb"
     :class="{ small, compact }"
-    :style="{ '--c': tint }"
+    :style="{ '--c': tone }"
     aria-hidden="true"
   ><FileType2 v-if="['doc', 'docx'].includes(extension.toLowerCase())" /><FileText v-else /><i v-if="extension">{{ extension }}</i></span>
 </template>

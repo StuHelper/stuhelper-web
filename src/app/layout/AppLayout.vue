@@ -410,7 +410,7 @@ watch(() => route.path, async (_path, previous) => {
   .footer-settings { display: flex; gap: .25rem; margin-inline-start: auto; }
   .nav-links a { padding-inline: .625rem; font-size: .875rem; }
   .nav-links a.other-product { display: none; }
-  .product-menu { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 40px; min-inline-size: 32px; justify-content: center; padding: 0 .375rem; border: 0; border-radius: var(--pill); background: none; color: var(--label-2); font: inherit; font-size: .875rem; cursor: pointer; }
+  .product-menu { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 40px; min-inline-size: 40px; justify-content: center; padding: 0 .375rem; border: 0; border-radius: var(--pill); background: none; color: var(--label-2); font: inherit; font-size: .875rem; cursor: pointer; }
   .product-menu:hover, .product-menu[data-state="open"] { background: var(--fill); color: var(--label); }
   .product-menu svg { width: 16px; height: 16px; }
   /* Appearance and language also sit in the account menu here (AccountMenu), not only in the footer. */

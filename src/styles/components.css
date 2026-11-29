@@ -274,7 +274,9 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 .sheet-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .sheet-head .sheet-title { padding-block-start: .3125rem; overflow-wrap: break-word; }
 /* One scrolling region inside, actions fixed at the bottom (SheetDialog fixedActions). */
-.sheet-fixed { display: flex; flex-direction: column; overflow: hidden; }
+/* The inner region shrinks first. On a very short screen (320×360) the fixed parts no longer fit
+   even then, so the sheet itself scrolls as a fallback and the content keeps its last row reachable. */
+.sheet-fixed { display: flex; flex-direction: column; overflow-y: auto; }
 .sheet-grabber { display: none; }
 /* Wrappers inside the sheet keep the grid layout of their children. */
 .sheet-body { display: contents; }
@@ -324,6 +326,7 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 /* One scale for every empty state: 24px symbol, 14px second line, 32px vertical room, 12px before actions. */
 .empty-state { display: grid; justify-items: center; gap: .625rem; padding: 2rem 1rem; text-align: center; animation: panel-in .24s var(--ease-out); }
 .empty-state .empty { padding: 0; color: var(--label-2); }
+h2.empty { color: var(--label); font-size: 1.0625rem; font-weight: 600; }
 .empty-state-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--fill); color: var(--label-3); }
 .empty-state-icon svg { width: 24px; height: 24px; }
 .empty-state-hint { max-width: 28rem; color: var(--label-3); font-size: .875rem; line-height: 1.45; }
@@ -473,7 +476,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
 .rows { display: grid; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
 .rows > li { position: relative; }
 .rows > li + li::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 1rem; border-block-start: .5px solid var(--separator); }
-.row-item { position: relative; display: flex; align-items: center; gap: .75rem; min-height: 56px; padding: .5rem .75rem .5rem 1rem; transition: background-color .15s; }
+.row-item { position: relative; display: flex; align-items: center; gap: .75rem; min-height: 56px; padding-block: .5rem; padding-inline: 1rem .75rem; transition: background-color .15s; }
 .row-item:has(.row-title:hover) { background: color-mix(in srgb, var(--fill) 60%, transparent); }
 .row-main { display: grid; flex: 1; gap: .125rem; min-width: 0; }
 .row-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; color: var(--label); font-size: .9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
@@ -481,7 +484,7 @@ a.row-title { text-decoration: none; }
 a.row-title:hover { color: var(--accent); text-decoration: none; }
 a.row-title::after { content: ""; position: absolute; inset: 0; }
 a.row-title:focus-visible { outline: none; }
-a.row-title:focus-visible::after { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: -3px; border-radius: inherit; }
+a.row-title:focus-visible::after { outline: 3px solid var(--focus-ring); outline-offset: -3px; border-radius: inherit; }
 .row-meta { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .375rem; margin: 0; color: var(--label-2); font-size: .8125rem; line-height: 1.35; }
 .row-meta > * { white-space: nowrap; }
 .row-meta > .wrap { white-space: normal; overflow-wrap: anywhere; }
@@ -489,9 +492,8 @@ a.row-title:focus-visible::after { outline: 3px solid color-mix(in srgb, var(--a
 .row-meta > :not(:last-child)::after { content: "·"; margin-inline-start: .375rem; color: var(--label-3); }
 .row-end { position: relative; z-index: 1; display: flex; flex: none; align-items: center; gap: .125rem; }
 .row-start { position: relative; z-index: 1; flex: none; }
-.row-rank { flex: none; min-inline-size: 1.75rem; color: var(--label-3); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 @media (max-width: 600px) {
-  .row-item { gap: .625rem; padding: .5rem .5rem .5rem .875rem; }
+  .row-item { gap: .625rem; padding-block: .5rem; padding-inline: .875rem .5rem; }
   .row-meta { font-size: .75rem; }
   /* Low-value trailing details (dates and the like) fold away first on narrow screens. */
   .row-meta > .optional { display: none; }

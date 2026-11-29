@@ -152,7 +152,8 @@ function tone(state: Version['state']) {
                   class="proposal"
                   :class="`tone-${tone(item.proposal.state)}`"
                 >{{ t('me.proposal') }}{{ t(`resources.versionState.${item.proposal.state}`) }}</span>
-                <span v-if="item.current && item.proposal?.state === 'pending'">{{ t('me.currentStillAvailable') }}</span>
+                <!-- Only the server's current permission says the published copy is still downloadable. -->
+                <span v-if="item.proposal?.state === 'pending' && item.download_allowed && item.current?.file">{{ t('me.currentStillAvailable') }}</span>
               </p>
             </div>
             <div class="row-end">

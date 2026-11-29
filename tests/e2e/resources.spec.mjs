@@ -195,13 +195,35 @@ test('current denial clears resource data and request receipts survive navigatio
   s.reject = false;
   await page.goto(`http://127.0.0.1:18787/me/requests?lang=${locale}`);
   await expect(page).toHaveURL(/\/me\/requests/);
-  await page.getByRole('button', { name: all.me.checkStatus, exact: true }).click();
+  // The row button names its receipt; the details open in a side panel (a sheet on phones).
+  const checkStatus = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  await checkStatus.click();
   await expect(page.getByText('Processed decision')).toBeVisible();
   await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
-  await page.getByLabel(m.request.reason, { exact: true }).fill('Additional authorization evidence');
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  await reason.fill('Additional authorization evidence');
+  // Closing the panel keeps the typed appeal and returns focus to the row button.
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Processed decision')).toHaveCount(0);
+  await expect(checkStatus).toBeFocused();
+  await checkStatus.click();
+  await expect(reason).toHaveValue('Additional authorization evidence');
+  // A send whose answer is lost stays pending with this receipt across close and reopen, and
+  // is resent with its original idempotency key.
+  const posts = () => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
+  s.lose = true;
   await page.getByRole('button', { name: all.common.submit, exact: true }).click();
-  await expect.poll(() => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST').length).toBe(1);
-  expect(s.calls.find((x) => x.path.endsWith('/requests') && x.method === 'POST').body.previous_task_id).toBe('previous-task');
+  await expect.poll(() => posts().length).toBe(1);
+  await expect(page.getByRole('button', { name: all.common.retryOriginal, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await checkStatus.click();
+  await expect(reason).toHaveValue('Additional authorization evidence');
+  await page.getByRole('button', { name: all.common.retryOriginal, exact: true }).click();
+  await expect.poll(() => posts().length).toBe(2);
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  expect(posts()[1].key).toBe(posts()[0].key);
+  expect(posts()[1].body).toEqual(posts()[0].body);
+  expect(posts()[0].body.previous_task_id).toBe('previous-task');
   await layout(page, errors, locale);
 });
 
@@ -406,17 +428,15 @@ test('inline preview, directory picker, file-type filter, group order and expire
 test('transient list download failures toast in place and my-resources withdrawal auto-opens request form', async ({ page }, info) => {
   const { all, m, errors, locale } = await setup(page, info);
   await page.route('**/api/v1/resources/items/resource/download', (route) => route.fulfill({ status: 503, json: { code: 'unavailable' } }));
-  if (page.viewportSize().width <= 760) {
-    await page.getByRole('button', { name: all.browse.moreActionsFor.replace('{p0}', 'Fixture notes'), exact: true }).click();
-    await page.getByRole('menuitem', { name: all.browse.download, exact: true }).click();
-  } else {
-    await page.getByRole('button', { name: all.browse.downloadItem.replace('{p0}', 'Fixture notes'), exact: true }).click();
-  }
+  // Download is a visible row button at every width.
+  await page.getByRole('button', { name: all.browse.downloadItem.replace('{p0}', 'Fixture notes'), exact: true }).click();
   await expect(page.getByText(all.errors.unavailable, { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/resources(\?|$)/);
 
   await page.goto(`http://127.0.0.1:18787/me/resources?lang=${locale}`);
-  await page.getByRole('link', { name: all.me.requestWithdrawal, exact: true }).click();
+  // Withdrawal is in each resource row's menu, at every width; it still opens the request form.
+  await page.getByRole('button', { name: all.browse.moreActionsFor.replace('{p0}', 'Fixture notes'), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.requestWithdrawal, exact: true }).click();
   await expect(page.getByLabel(m.request.reason, { exact: true })).toBeVisible();
   await layout(page, errors, locale);
 });
@@ -544,4 +564,26 @@ test('editing an original resource asks again when its consent was given to olde
   // The fixture serves terms v1; a consent to v0 must not stay ticked.
   await expect(await open({ accepted: true, version: 'v0', digest: 'b'.repeat(64) })).not.toBeChecked();
   await expect(await open({ accepted: true, version: 'v1', digest: 'a'.repeat(64) })).toBeChecked();
+});
+
+test('on a 320px screen a long request state and its action stay inside the request row', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const { m, s, errors, locale } = await setup(page, info, '/me/resources');
+  s.receipt = { ...s.receipt, state: 'decided', resource_title: 'Fixture notes with a long descriptive title for the narrow row' };
+  await page.goto(`http://127.0.0.1:18787/me/requests?lang=${locale}`);
+  const row = page.locator('.request-row').first();
+  await expect(row.getByText(m.request.state.decided, { exact: true })).toBeVisible();
+  const box = await row.boundingBox();
+  // Every piece (title, time, state tag and the button) lies inside the row and the viewport.
+  const pieces = await row.locator('.row-title, .row-meta > *, .tag, .status-button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  for (const piece of pieces) {
+    expect(piece.left).toBeGreaterThanOrEqual(box.x - 1);
+    expect(piece.right).toBeLessThanOrEqual(Math.min(box.x + box.width, 320) + 1);
+  }
+  // The text column and the action do not overlap; the button takes a real press.
+  const meta = await row.locator('.row-meta').boundingBox(), button = await row.locator('.status-button').boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(meta.y + meta.height - 1);
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await layout(page, errors, locale);
 });

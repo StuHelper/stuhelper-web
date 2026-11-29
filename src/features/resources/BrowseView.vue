@@ -25,7 +25,7 @@ import CatalogPicker from './CatalogPicker.vue'
 import { parseAttributes, readTrail, rememberTrail } from './browseState'
 import FieldInput from './FieldInput.vue'
 import FileThumb from './FileThumb.vue'
-import { categoryTone, registerCategories } from './categoryTone'
+import { categoryTone } from './categoryTone'
 import PackagePanel from './PackagePanel.vue'
 
 // Browse published resources. Search, filters and folder live in page state
@@ -64,9 +64,10 @@ const lookedUpCourses = shallowRef(new Map<string, string>())
 
 const setup = useAsync(async (signal) => {
   const [capabilities, categories] = await Promise.all([api.capabilities(signal), api.categories(signal)])
-  registerCategories(categories.map((item) => item.id))
   return { capabilities, categories }
 })
+// Category colours follow the current category list (see categoryTone).
+const categoryOrder = computed(() => setup.data.value?.categories.map((item) => item.id) ?? [])
 const defaultTypes = ['pdf', 'zip', 'docx', 'pptx', 'txt', 'png', 'jpg']
 const fileTypes = computed(() => {
   const configured = (setup.data.value?.capabilities.allowed_types ?? []).map(typeExtension).filter((ext): ext is string => !!ext)
@@ -395,7 +396,7 @@ async function download(item: Resource) {
           >
             <span
               class="d-chip-dot"
-              :style="{ '--hue': categoryTone(c.id) }"
+              :style="{ '--hue': categoryTone(c.id, categoryOrder) }"
               aria-hidden="true"
             />{{ localName(c.names, locale) }}
           </button>
@@ -652,7 +653,7 @@ async function download(item: Resource) {
                     <FileThumb
                       compact
                       :filename="item.current?.file?.filename"
-                      :seed="item.current?.category.id"
+                      :tone="categoryTone(item.current?.category.id, categoryOrder)"
                     />
                     <div class="row-main">
                       <RouterLink

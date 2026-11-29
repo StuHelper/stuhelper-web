@@ -4,18 +4,22 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { teacherDirectoryEnabled } from '../../app/features'
 import EmptyState from '../../shared/ui/EmptyState.vue'
+import { useLinkAvailable } from '../../shared/capabilities'
 
 // A missing course or teacher is an ordinary empty result, not a fault: a neutral page with the
 // way back to the directory and, as a secondary step, search. Network and service errors keep
 // the red ErrorNotice with its retry button.
 const props = defineProps<{ kind: 'course' | 'teacher' }>()
 const { t } = useI18n()
+// Search is an optional module; with it switched off the page offers only the directory (CAP-01).
+const available = useLinkAvailable()
 const directory = props.kind === 'course' || !teacherDirectoryEnabled ? '/courses' : '/teachers'
 </script>
 
 <template>
   <EmptyState
     class="subject-missing"
+    heading
     :icon="kind === 'course' ? BookX : UserX"
     :text="t(kind === 'course' ? 'academic.subject.courseMissing' : 'academic.subject.teacherMissing')"
     :hint="t('academic.subject.missingHint')"
@@ -28,6 +32,7 @@ const directory = props.kind === 'course' || !teacherDirectoryEnabled ? '/course
         {{ t(directory === '/courses' ? 'academic.subject.browseCourses' : 'academic.subject.browseTeachers') }}
       </RouterLink>
       <RouterLink
+        v-if="available('/search')"
         class="btn"
         to="/search"
       >

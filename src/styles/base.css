@@ -43,6 +43,9 @@
      appearances and on hover. --accent-fill stays the brighter tone for charts and highlights. */
   --button-fill: light-dark(#2448d8, #3352d6);
   --button-fill-hover: light-dark(#1f3fc2, #2e4bc8);
+  /* Focus ring of the new list rows and scroll regions: the full accent, 3:1 or more against the
+     card surface in both appearances (a non-text indicator). */
+  --focus-ring: var(--accent);
   /* A pressed filter chip: white text stays at 5:1 or more in both appearances and on hover. */
   --chip-on: light-dark(#2448d8, #3352d6);
   --chip-on-hover: light-dark(#1f47e0, #2e4bc8);
@@ -97,8 +100,9 @@
 
 /* Each product area has its own accent; everything else is shared. */
 [data-product="api"] {
-  --button-fill: var(--accent-fill);
-  --button-fill-hover: #6a3fd8;
+  /* White text on the purple button keeps 4.5:1 at rest, on hover and under the 8% highlight. */
+  --button-fill: light-dark(#6335d4, #6a3fd8);
+  --button-fill-hover: light-dark(#5528c4, #5a32c8);
   --accent: light-dark(#6335d4, #c6b0ff);
   --accent-fill: light-dark(#7a4de8, #8a61ee);
   --accent-fill-hover: #8a61ee;
@@ -106,7 +110,7 @@
 }
 [data-product="store"] {
   --button-fill: light-dark(#0a7a55, #0a7a55);
-  --button-fill-hover: #086447;
+  --button-fill-hover: light-dark(#086447, #086447);
   --accent: light-dark(#0a7a55, #84dcb6);
   --accent-fill: light-dark(#0d9467, #10a674);
   --accent-fill-hover: #10a674;

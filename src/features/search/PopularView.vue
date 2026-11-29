@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { teacherDirectoryEnabled } from '../../app/features'
 import { ChevronRight } from 'lucide-vue-next'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -13,7 +13,6 @@ import { targetRoute, useSearchApi, type SearchItem } from './api'
 import { useAcademic } from '../academic/api'
 import { cardsByIds, type CourseCard } from '../academic/courseCard'
 import { hue } from '../../shared/hue'
-import RatingLevel from '../academic/ratings/RatingLevel.vue'
 
 // Popular courses and teachers ranked by recent views, reviews, favorites and
 // interactions. Popularity is shown separately from ratings and never implies one.
@@ -30,30 +29,33 @@ const list = usePaged<SearchItem>(async (cursor, signal) => {
   return page
 })
 watch(kind, () => void list.reload(), { immediate: true })
-// Course rows carry the current code and English name; teacher rows have neither.
-const detail = (item: SearchItem) => [item.code, item.english_name].filter(Boolean).join(' · ')
-
-// Course rows gain college, review count and the verdict from the shared course cards, one lookup
-// per loaded page. A failed lookup leaves the code and English name; the order never changes.
+// Course rows gain their college and category from the shared course lookup (courses, then their
+// colleges and categories: two batched reads). Each id is looked up at most once, even when the
+// read fails, so paging never re-sends older ids. Review counts and
+// verdicts are not part of that lookup and are not shown rather than shown as zero.
 const academic = useAcademic()
 const cards = shallowRef(new Map<string, CourseCard>())
-watch(() => list.items.value, async (items, _, onCleanup) => {
-  const missing = items.filter((item) => item.target.kind === 'course' && !cards.value.has(item.target.id)).map((item) => item.target.id)
+const attempted = new Set<string>()
+watch(kind, () => { attempted.clear() })
+// A new page does not cancel the previous page's lookup; leaving the page cancels all of them.
+const lookups = new AbortController()
+onBeforeUnmount(() => lookups.abort())
+watch(() => list.items.value, async (items) => {
+  const missing = items.filter((item) => item.target.kind === 'course' && !attempted.has(item.target.id)).map((item) => item.target.id)
   if (!missing.length) return
-  const controller = new AbortController()
-  onCleanup(() => controller.abort())
+  for (const id of missing) attempted.add(id)
   try {
-    const found = await cardsByIds(academic, missing, controller.signal)
-    if (!controller.signal.aborted) cards.value = new Map([...cards.value, ...found])
+    const found = await cardsByIds(academic, missing, lookups.signal)
+    if (!lookups.signal.aborted) cards.value = new Map([...cards.value, ...found])
   } catch {
-    // The row keeps its own facts.
+    // The row keeps its own code and English name.
   }
 })
-const cardFacts = (item: SearchItem) => {
+// One view row per item, built once: the item's own code and English name stay, the college follows.
+const rows = computed(() => list.items.value.map((item) => {
   const card = cards.value.get(item.target.id)
-  if (!card) return detail(item)
-  return [item.code || card.code, card.department, card.reviews === undefined ? '' : card.reviews ? t('browse.reviewCount', { p0: format.value.number(card.reviews) }) : t('browse.noReviews')].filter(Boolean).join(' · ')
-}
+  return { item, category: card?.category, facts: [item.code || card?.code, item.english_name, card?.department].filter(Boolean).join(' · ') }
+}))
 </script>
 
 <template>
@@ -86,7 +88,7 @@ const cardFacts = (item: SearchItem) => {
       >
         <ol class="group">
           <li
-            v-for="(item, index) in list.items.value"
+            v-for="({ item, category, facts }, index) in rows"
             :key="item.target.id"
           >
             <RouterLink
@@ -99,19 +101,15 @@ const cardFacts = (item: SearchItem) => {
               >{{ format.number(index + 1) }}</span>
               <span class="group-body">
                 <span class="group-title">{{ item.title }}<span
-                  v-if="cards.get(item.target.id)?.category"
+                  v-if="category"
                   class="tag tag-hue rank-tag"
-                  :style="{ '--hue': hue(cards.get(item.target.id)!.category!.id) }"
-                >{{ cards.get(item.target.id)!.category!.name }}</span></span>
+                  :style="{ '--hue': hue(category.id) }"
+                >{{ category.name }}</span></span>
                 <span
-                  v-if="cardFacts(item)"
+                  v-if="facts"
                   class="subtle"
-                >{{ cardFacts(item) }}</span>
+                >{{ facts }}</span>
               </span>
-              <RatingLevel
-                v-if="cards.get(item.target.id)?.level"
-                :level="cards.get(item.target.id)!.level"
-              />
               <ChevronRight
                 class="chevron flip-rtl"
                 aria-hidden="true"

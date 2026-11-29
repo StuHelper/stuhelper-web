@@ -10,8 +10,8 @@ import SessionNotice from '../../shared/ui/SessionNotice.vue'
 import { useSession } from '../../shared/session'
 import { useLinkAvailable } from '../../shared/capabilities'
 import { setThemeChoice, themeChoice, type ThemeChoice } from '../../shared/theme'
-import { toast } from '../../shared/ui/toast'
-import { isLocale, localeOptions, setLocale } from '../i18n'
+import { localeOptions } from '../i18n'
+import { useLocaleChange } from './localeChange'
 
 // Frequent personal pages and the account's standing. Everything else lives in
 // the personal center. Content links stay hidden until the account may open them.
@@ -49,11 +49,7 @@ const themes: { value: ThemeChoice; label: string }[] = [
 function chooseTheme(value: unknown) {
   if (value === 'system' || value === 'light' || value === 'dark') setThemeChoice(value)
 }
-async function chooseLocale(value: unknown) {
-  if (!isLocale(value)) return
-  try { await setLocale(value) } catch { toast(t('errors.network')); return }
-  if (route.query.lang !== undefined && route.query.lang !== value) void router.replace({ query: { ...route.query, lang: value } })
-}
+const chooseLocale = useLocaleChange()
 
 // Signing out waits for the server, which can take a moment. The avatar turns into a
 // busy indicator at once so the click is visibly taken and cannot be sent twice.

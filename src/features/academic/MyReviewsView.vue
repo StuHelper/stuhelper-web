@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router'
+import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
 import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode } from '../../shared/api/errors'
@@ -47,6 +48,12 @@ const editingSchool = computed(() => access.state.value === 'verified' ? access.
 const editing = shallowRef<Draft>()
 const composingPending = shallowRef<{ courseId: string; termId: string; schoolId: string }>()
 const errorText = useErrorText()
+// The own-review list shows titles only, never review text: the full text stays behind the
+// entry page's ReviewCard with its watermark and copy guard. Titles follow the same rules here:
+// no copying, and hidden while developer tools are open.
+const listElement = ref<HTMLElement>()
+useCopyGuard(listElement)
+const shielded = useDevtoolsShield()
 const editError = ref('')
 const removing = shallowRef<{ kind: 'draft'; draft: Draft }>()
 const appealing = shallowRef<Task>()
@@ -84,11 +91,40 @@ const rows = usePaged<Row>(async (after, signal) => {
   return { items, next }
 })
 
-watch(tab, () => {
+// Going back from an entry restores the pages that were open and the scroll position. The
+// progress is kept per history entry (sessionStorage, no review text), so a fresh visit or the
+// replace after deleting an entry starts from the first page with current data.
+type Progress = { tab: string; pages: number; top: number }
+const progressKey = () => `stuhelper.my-reviews.${(window.history.state as { position?: number } | null)?.position ?? ''}`
+let restoring: Progress | undefined
+try {
+  const value: unknown = JSON.parse(sessionStorage.getItem(progressKey()) ?? 'null')
+  if (value && typeof value === 'object' && 'tab' in value && 'pages' in value && 'top' in value) restoring = value as Progress
+  sessionStorage.removeItem(progressKey())
+} catch {
+  restoring = undefined
+}
+let pages = 1
+async function more() {
+  await rows.loadMore()
+  if (rows.status.value === 'ready') pages++
+}
+onBeforeRouteLeave(() => {
+  try { sessionStorage.setItem(progressKey(), JSON.stringify({ tab: tab.value, pages, top: window.scrollY })) } catch { /* private mode: no restore */ }
+})
+
+watch(tab, async () => {
   editing.value = undefined
   composingPending.value = undefined
   success.value = ''
-  void rows.reload()
+  pages = 1
+  await rows.reload()
+  const saved = restoring
+  restoring = undefined
+  if (!saved || saved.tab !== tab.value) return
+  for (let page = 1; page < Math.min(saved.pages, 20) && rows.next.value && rows.status.value === 'ready'; page++) await more()
+  await nextTick()
+  window.scrollTo({ top: saved.top })
 }, { immediate: true })
 onMounted(() => void overview.reload())
 
@@ -208,6 +244,7 @@ function taskState(state: string) {
       />
       <div
         id="my-reviews-panel"
+        ref="listElement"
         role="tabpanel"
         :aria-labelledby="`my-reviews-tab-${tab}`"
         class="stack"
@@ -312,12 +349,12 @@ function taskState(state: string) {
             :appending="rows.appending.value"
             :empty-text="t(`me.reviewEmpty.${tab}`)"
             @retry="rows.reload"
-            @more="rows.loadMore"
+            @more="more"
           >
             <!-- One record per row in all three tabs. A review opens its own page (with the full text,
                  ratings, edit, withdraw and delete); a draft keeps "continue editing" at the row's end
                  and deletion in the row menu; a request shows its state and opens the content. -->
-            <ul class="rows">
+            <ul class="rows own-rows">
               <li
                 v-for="row in rows.items.value"
                 :key="key(row)"
@@ -332,7 +369,7 @@ function taskState(state: string) {
                       dir="auto"
                       :to="`/me/reviews/entries/${encodeURIComponent(row.review.id)}`"
                     >
-                      {{ row.review.title || row.review.body.slice(0, 60) || t('academic.editor.untitled') }}
+                      {{ shielded ? t('academic.protect.hidden') : row.review.title || t('academic.editor.untitled') }}
                     </RouterLink>
                     <p class="row-meta">
                       <bdi class="wrap">{{ names.get(row.review.target_id)?.name ?? t('common.unknown') }}</bdi>
@@ -487,6 +524,7 @@ function taskState(state: string) {
 
 <style scoped>
 .urgent { color: var(--warning); font-weight: 550; }
+.own-rows { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .task-row { align-items: flex-start; padding-block: .625rem; }
 .task-extra { margin: .25rem 0 0; color: var(--label-2); font-size: .8125rem; line-height: 1.45; }
 .task-extra.decision { color: var(--info); }

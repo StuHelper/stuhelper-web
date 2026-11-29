@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -12,6 +12,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
 import { useResourcesApi, type Receipt } from './api'
 import RequestForm from './RequestForm.vue'
+import { hasRequestDraft } from './requestDrafts'
 import SideDrawer from '../../shared/ui/SideDrawer.vue'
 
 // Persistent receipts of withdrawal, complaint and appeal requests with the
@@ -20,8 +21,21 @@ const { t } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
 const api = useResourcesApi()
-const retrying = useMutation()
+// Each receipt keeps its own retry write, so a retry of unknown outcome stays with that receipt
+// (same body and key) when the panel closes or another receipt is opened.
+const retries = new Map<string, ReturnType<typeof useMutation>>()
 const open = ref<Receipt>()
+const panelOpen = ref(false)
+const retrying = computed(() => {
+  const id = open.value?.id ?? ''
+  let write = retries.get(id)
+  if (!write) {
+    write = useMutation()
+    retries.set(id, write)
+  }
+  return write
+})
+const appealKey = (receipt: Receipt) => `appeal:${receipt.id}:${receipt.task_id ?? ''}`
 const openError = ref('')
 const appealing = ref(false)
 const complaining = ref(false)
@@ -31,26 +45,44 @@ const receipts = usePaged(async (after, signal) => {
 })
 onMounted(receipts.reload)
 
+// Only the latest "check status" read may fill the panel, and a read or retry that finishes
+// after another receipt was opened leaves that other receipt alone.
+let reading = 0
 async function show(id: string) {
+  const token = ++reading
   openError.value = ''
-  appealing.value = false
   try {
-    open.value = await api.request(id)
+    const receipt = await api.request(id)
+    if (token !== reading) return
+    open.value = receipt
+    // A form with text or an unsettled write reopens as it was left.
+    appealing.value = hasRequestDraft(appealKey(receipt))
+    panelOpen.value = true
   } catch (failure) {
+    if (token !== reading) return
     open.value = undefined
+    panelOpen.value = false
     openError.value = errorCode(failure)
   }
 }
+// Closing hides the panel only; the receipt, its appeal form and any pending write are kept.
+function closePanel() {
+  panelOpen.value = false
+}
 
+function settle(id: string, result: Receipt | undefined) {
+  if (result && open.value?.id === id) open.value = result
+}
 async function retry() {
   const current = open.value
   if (!current) return
-  const result = await retrying.run(`request:${current.id}:retry`, {}, (body, key) => api.retryRequest(current.id, body, key))
-  if (result) open.value = result
+  const write = retrying.value
+  settle(current.id, await write.run(`request:${current.id}:retry`, {}, (body, key) => api.retryRequest(current.id, body, key)))
 }
 async function retryOriginal() {
-  const result = await retrying.retry()
-  if (result) open.value = result as Receipt
+  const current = open.value
+  if (!current) return
+  settle(current.id, await retrying.value.retry() as Receipt | undefined)
 }
 
 function tone(state: Receipt['state']) {
@@ -96,7 +128,7 @@ function tone(state: Receipt['state']) {
             v-for="item in receipts.items.value"
             :key="item.id"
           >
-            <div class="row-item">
+            <div class="row-item request-row">
               <div class="row-main">
                 <span
                   class="row-title ugc"
@@ -138,9 +170,9 @@ function tone(state: Receipt['state']) {
         {{ errorText(openError) }}
       </p>
       <SideDrawer
-        :open="!!open"
+        :open="panelOpen && !!open"
         :title="open ? t(`resources.request.kinds.${open.kind ?? 'complaint'}`) : ''"
-        @close="open = undefined"
+        @close="closePanel"
       >
         <div
           v-if="open"
@@ -208,7 +240,8 @@ function tone(state: Receipt['state']) {
             :key="open.id"
             :resource-id="open.resource_id"
             :previous-task-id="open.task_id"
-            @saved="appealing = false; receipts.reload()"
+            :draft-key="appealKey(open)"
+            @saved="receipts.reload()"
           />
         </div>
       </SideDrawer>
@@ -217,5 +250,15 @@ function tone(state: Receipt['state']) {
 </template>
 
 <style scoped>
+/* Long states ("decided, waiting to be applied") and dates may wrap inside the text column. */
+.request-row .row-meta > * { white-space: normal; }
+.request-row .row-meta :deep(.tag) { max-inline-size: 100%; white-space: normal; }
 @media (max-width: 600px) { .status-button { min-height: 44px; } }
+/* Narrow phones: the action moves to its own line at the logical end, so neither the state nor
+   the button runs past the row. */
+@media (max-width: 480px) {
+  .request-row { flex-wrap: wrap; row-gap: .25rem; }
+  .request-row .row-main { flex-basis: 100%; }
+  .request-row .row-end { flex-basis: 100%; justify-content: flex-end; }
+}
 </style>

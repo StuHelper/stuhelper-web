@@ -27,8 +27,14 @@ it('keeps directory bands separate from review ratings in demo mode', async () =
 
 it('returns a contract-valid personal resource page in demo mode', async () => {
   installDemoFetch()
-  const page = await new ResourcesApi(new Http(window.fetch.bind(window))).mine({})
+  const api = new ResourcesApi(new Http(window.fetch.bind(window)))
+  const page = await api.mine({})
   expect(page.total).toBe(page.items.length)
+  // The page's course names resolve through the own-record references, so the list shows them.
+  const courseIds = page.items.map((item) => (item.proposal ?? item.current)?.metadata.associations.course_id).filter((id): id is string => !!id)
+  expect(courseIds.length).toBeGreaterThan(0)
+  const names = await api.myReferences(courseIds)
+  for (const id of courseIds) expect(names.get(id)?.name).toEqual(expect.any(String))
 })
 
 it('serves current, fixed and paged public legal documents to a guest', async () => {

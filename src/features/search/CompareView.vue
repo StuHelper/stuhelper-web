@@ -288,6 +288,7 @@ const subjectPath = (id: string) => pathOf(kind.value, id)
       <EmptyState
         v-if="!ids.length"
         class="card"
+        heading
         :icon="Scale"
         :text="t('search.compare.emptyTitle')"
         :hint="t('search.compare.emptyHint')"
@@ -561,15 +562,10 @@ const subjectPath = (id: string) => pathOf(kind.value, id)
 .scroll:dir(rtl) { --fade-end: right; }
 .scroll.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px); }
 /* Only the end fades: the start holds the sticky row names, which must stay readable. */
-.scroll:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: -3px; }
+.scroll:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
 .scroll-hint { padding: .5rem 1rem 0; font-size: .75rem; }
 .dim { position: sticky; inset-inline-start: 0; z-index: 1; min-inline-size: 5.5rem; background: var(--surface); }
 .best.dim { background: var(--surface); }
-@media (max-width: 600px) {
-  table { min-width: 0; table-layout: auto; }
-  th:not(.dim), td { min-inline-size: 8rem; }
-  th, td { padding: 8px 12px; }
-}
 table { width: 100%; min-width: 34rem; border-collapse: collapse; }
 th, td { padding: .75rem 1rem; border-block-end: .5px solid var(--separator); text-align: start; font-weight: 400; vertical-align: middle; }
 tr:last-child > * { border-block-end: 0; }
@@ -580,4 +576,10 @@ tr:last-child > * { border-block-end: 0; }
 .level { display: inline-flex; align-items: center; gap: .375rem; }
 .teacher-links { display: flex; flex-wrap: wrap; gap: .25rem .625rem; }
 .best { background: var(--accent-soft); }
+/* Narrow screens: after the base rules so they win. Course columns keep 8rem, cells are 8×12px. */
+@media (max-width: 600px) {
+  table { min-width: 0; table-layout: auto; }
+  th:not(.dim), td { min-width: 8rem; width: 8rem; }
+  th, td { padding: 8px 12px; }
+}
 </style>

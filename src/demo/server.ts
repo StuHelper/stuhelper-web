@@ -260,6 +260,12 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   const homepage = await teacherHomepageRoute(p, method, u.searchParams, who === 'verified', init, (task) => tasks.unshift(task))
   if (homepage) return homepage
   // Own-record names need only a session, so they stay readable after content admission lapses.
+  // The uploader's own course names, as the real /resources/me/references returns them.
+  if (p === '/resources/me/references') {
+    const ids = (u.searchParams.get('ids') ?? '').split(',').filter(Boolean)
+    const items = d.allObjects.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, kind: o.kind, name: o.name }))
+    return json({ items, missing_ids: ids.filter((id) => !items.some((o) => o.id === id)) })
+  }
   if (p === '/reviews/me/references') {
     const ids = (u.searchParams.get('ids') ?? '').split(',')
     const items = d.allObjects.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, kind: o.kind, name: o.name }))

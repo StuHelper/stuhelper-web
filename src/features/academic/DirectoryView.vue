@@ -406,12 +406,11 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
                 kind="teacher"
                 quiet
               />
-              <span class="phone-more">
-                <RowMore
-                  :label="t('browse.moreActionsFor', { p0: row.object.name })"
-                  :items="[{ label: t('browse.quickView'), icon: Eye, action: () => open(row) }, { label: inCompare(row.object.id) ? t('browse.removeFromCompare') : t('browse.addToCompare'), icon: Scale, action: () => compare(row.object.id) }]"
-                />
-              </span>
+              <RowMore
+                phone-only
+                :label="t('browse.moreActionsFor', { p0: row.object.name })"
+                :items="[{ label: t('browse.quickView'), icon: Eye, action: () => open(row) }, { label: inCompare(row.object.id) ? t('browse.removeFromCompare') : t('browse.addToCompare'), icon: Scale, action: () => compare(row.object.id) }]"
+              />
             </div>
           </div>
         </li>
@@ -489,11 +488,9 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
 .view .btn { width: auto; padding-inline: .75rem; font-size: .8125rem; }
 .teacher-face { width: 36px; height: 36px; font-size: .875rem; }
 .teacher-level { margin-inline-end: .375rem; font-size: .8125rem; }
-/* Desktop shows quick view and compare as icons; phones keep favorite and put both in the row menu. */
-.teacher-row .phone-more { display: none; }
+/* Desktop shows quick view and compare as icons; phones keep favorite and put both in the phone-only row menu. */
 @media (max-width: 760px) {
   .teacher-row .desk { display: none; }
-  .teacher-row .phone-more { display: inline-flex; }
 }
 /* Rows of the previous result stay while the next one loads, dimmed so they read as not current. */
 .stale { opacity: .5; pointer-events: none; transition: opacity .2s .15s; }

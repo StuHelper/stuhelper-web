@@ -23,6 +23,7 @@ import { useNotificationsApi } from '../notifications/api'
 import { refreshUnread, unreadCount as sharedUnread } from '../notifications/unread'
 import { localName, useResourcesApi } from '../resources/api'
 import FileThumb from '../resources/FileThumb.vue'
+import { categoryTone } from '../resources/categoryTone'
 import ConnectionStatus from '../platform/ConnectionStatus.vue'
 
 // Signed-out and not yet verified visitors see what the site offers and how to get in.
@@ -71,12 +72,16 @@ const overview = useAsync((signal) => api.overview(signal))
 const latestDraft = useAsync(async (signal) => (await api.myDrafts({ limit: 1 }, signal))[0])
 const hot = useAsync(async (signal) => (await api.directory({ kind: 'course', school_id: campus.value, sort: 'hot', limit: 5 }, signal)).items)
 const fresh = useAsync(async (signal) => (await resources.list({ school_id: campus.value, sort: 'newest', limit: 4 }, signal)).items.slice(0, 4))
+// The file icons use the same category colours as the resources page, from the same category
+// list. Without the list they fall back to the stable per-id colour.
+const categories = useAsync(async (signal) => (await resources.categories(signal)).map((item) => item.id))
+const categoryOrder = computed(() => categories.data.value ?? [])
 // Notifications are an optional module; the unread count is read only when it runs.
 const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
 watch(() => [verified.value, known.value] as const, ([value, ready]) => {
   if (!value || !ready) return
-  for (const part of [classDay, overview, latestDraft, hot, fresh]) void part.reload()
+  for (const part of [classDay, overview, latestDraft, hot, fresh, categories]) void part.reload()
   // The navigation bell reads the same count; the shared store sends one request for both.
   if (capabilities.has(feature.notifications)) void refreshUnread(() => notifications.unread())
 }, { immediate: true })
@@ -440,7 +445,7 @@ function search() {
               <FileThumb
                 small
                 :filename="row.current?.file?.filename"
-                :seed="row.current?.category.id"
+                :tone="categoryTone(row.current?.category.id, categoryOrder)"
               />
               <span class="group-body"><span class="group-title clamp-2">{{ row.current?.metadata.title }}</span><span class="subtle">{{ [localName(row.current?.category.names ?? {}, locale), row.current?.file ? format.bytes(row.current.file.size) : '', format.ago(row.current?.created_at)].filter(Boolean).join(' · ') }}</span></span>
             </RouterLink>
