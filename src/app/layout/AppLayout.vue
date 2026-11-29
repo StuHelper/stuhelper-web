@@ -40,6 +40,10 @@ const productLinks = [
   { to: products.api.path, name: products.api.name, product: 'api' },
   { to: '/store', name: products.store.name, product: 'store' },
 ] as const
+// On a phone the bar keeps one product link and moves the rest into the menu: the current
+// product, or the campus when the page (portal, account) belongs to no product link.
+const inBar = (link: (typeof productLinks)[number]) =>
+  link.product === product.value || (link.product === 'campus' && !productLinks.some((item) => item.product === product.value))
 // Comparing sits beside courses in the sub-navigation, so the courses entry
 // yields to it on the comparison page.
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
@@ -167,7 +171,7 @@ watch(() => route.path, async (_path, previous) => {
               v-for="link in productLinks"
               :key="link.to"
               :to="link.to"
-              :class="{ 'other-product': product !== link.product }"
+              :class="{ 'other-product': !inBar(link) }"
               :aria-current="product === link.product ? 'page' : undefined"
             >
               {{ 'label' in link ? t(link.label) : link.name }}
@@ -183,10 +187,6 @@ watch(() => route.path, async (_path, previous) => {
                 class="product-menu"
                 :aria-label="t('nav.products')"
               >
-                <span
-                  v-if="!productLinks.some((link) => link.product === product)"
-                  class="product-menu-text"
-                >{{ t('nav.products') }}</span>
                 <ChevronDown aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuPortal>
