@@ -182,6 +182,9 @@ test('a reply link pins the review and opens the linked reply inside its card', 
 
   await page.route('**/api/v1/reviews/reply-1{,?*}', (route) => route.fulfill({ json: replies[0] }));
   await page.route('**/api/v1/reviews/root-rev{,?*}', (route) => route.fulfill({ json: rootReview }));
+  await page.route('**/api/v1/reviews/compose?**', (route) => route.fulfill({ json: {
+    allowed: true, state: 'ready', requirements: [], terms: [], teachers: [], identity: 'anonymous', rule_version: 'fixture',
+  } }));
   await page.route('**/api/v1/reviews?**', (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get('kind') === 'reply') return route.fulfill({ json: { items: publishedReply ? [publishedReply] : [], next: 'later-page' } });
@@ -205,6 +208,8 @@ test('a reply link pins the review and opens the linked reply inside its card', 
 
   await card.locator(':scope > .review-foot .reply-action').click();
   const editor = card.locator('form.editor');
+  await expect(editor.getByText(all.academic.editor.identityAnonymous, { exact: true })).toBeVisible();
+  await expect(editor.getByRole('checkbox')).toHaveCount(0);
   await editor.getByLabel(all.academic.editor.body, { exact: true }).fill('Follow-up to first reply.');
   await linked.getByRole('button', { name: all.academic.review.reply, exact: true }).click();
   await expect(editor.getByRole('textbox')).toHaveValue('Follow-up to first reply.');

@@ -239,7 +239,7 @@ function submitted(result: Result) {
                 v-if="tab === 'reviews'"
                 ref="courseFeed"
                 kind="course"
-                :pinned-id="route.query.tab !== 'mentor' ? pinnedReview : undefined"
+                :pinned-id="kind === 'course' ? pinnedReview : undefined"
                 :focus-reply="focusReply"
                 :target-id="kind === 'course' ? id : undefined"
                 :teacher-id="kind === 'teacher' ? id : undefined"

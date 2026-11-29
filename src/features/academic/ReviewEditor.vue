@@ -731,6 +731,12 @@ async function cancel() {
         >
         <span>{{ t('academic.editor.signed') }}</span>
       </label>
+      <p
+        v-else-if="inline && !disclosureOptions.length"
+        class="small muted identity-fixed"
+      >
+        {{ t(identity === 'signed' ? 'academic.editor.identitySigned' : 'academic.editor.identityAnonymous') }}
+      </p>
       <button
         class="btn btn-primary"
         type="submit"
