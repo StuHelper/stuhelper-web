@@ -11,7 +11,8 @@ import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useAcademic, type DisclosureKey, type Draft, type Grade, type Result, type ReviewAction, type ReviewInput, type ReviewKind } from './api'
 import { askConfirm } from '../../shared/ui/confirm'
-import { ShieldCheck } from 'lucide-vue-next'
+import { CircleHelp, ShieldCheck } from 'lucide-vue-next'
+import FaqReadingDialog from './FaqReadingDialog.vue'
 import { useVerification } from '../verification/api'
 import ChoiceGroup from './ChoiceGroup.vue'
 import EnrollmentBadge from './EnrollmentBadge.vue'
@@ -262,6 +263,22 @@ async function submit(saveDraft: boolean) {
   if (result) settled(result)
 }
 
+// The first course review waits until its author has read the review FAQ. The dialog opens
+// on that rejection; once confirmed, the same text is sent again as a new request (the
+// rejected one had no effect). Closing the dialog keeps everything typed.
+const faqOpen = ref(false)
+watch(() => write.error.value, (code) => { if (code === 'review_faq_confirmation_required') faqOpen.value = true })
+async function faqConfirmed() {
+  faqOpen.value = false
+  write.dismiss()
+  await submit(false)
+}
+
+function closeFaq() {
+  faqOpen.value = false
+  write.dismiss()
+}
+
 async function retry() {
   const result = await write.retry()
   // The retried request returns the same contract Result as the original.
@@ -336,9 +353,16 @@ async function cancel() {
   >
     <header
       v-if="!inline"
-      class="stack-sm"
+      class="editor-head"
     >
       <h2>{{ t(`academic.editor.heading.${kind}`) }}</h2>
+      <a
+        v-if="kind === 'course'"
+        class="faq-link"
+        href="/legal/review-faq"
+        target="_blank"
+        rel="noopener"
+      ><CircleHelp aria-hidden="true" />{{ t('academic.faq.link') }}</a>
     </header>
 
     <section
@@ -763,10 +787,20 @@ async function cancel() {
         {{ t('common.cancel') }}
       </button>
     </div>
+    <!-- Mounted only when needed: most authors confirmed long ago. -->
+    <FaqReadingDialog
+      v-if="faqOpen"
+      :open="faqOpen"
+      @confirmed="faqConfirmed"
+      @close="closeFaq"
+    />
   </form>
 </template>
 
 <style scoped>
+.editor-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+.faq-link { display: inline-flex; align-items: center; gap: .25rem; font-size: .8125rem; }
+.faq-link svg { width: 1em; height: 1em; }
 .enrollment-note { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; margin: 0; padding: .625rem .75rem; border-radius: var(--radius); background: var(--fill); color: var(--label-2); font-size: .875rem; }
 .enrollment-note.is-active { background: var(--success-soft); color: var(--label); }
 .enrollment-icon { flex: none; width: 18px; height: 18px; color: var(--success); }

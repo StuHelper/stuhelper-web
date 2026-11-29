@@ -177,7 +177,8 @@
     "market_provider_paused": "The provider has paused verification or declined this service request.",
     "market_result_unknown": "The provider timed out or returned an inconclusive result. The same details will not be sent or charged again. Check your verification status later.",
     "market_identity_mismatch": "The provider reports that the name and ID number do not match. Check both entries.",
-    "market_identity_no_record": "The provider found no record for this ID. Check the document number."
+    "market_identity_no_record": "The provider found no record for this ID. Check the document number.",
+    "review_faq_confirmation_required": "Before your first course review, please read the course review FAQ."
   },
   "connection": {
     "label": "Service connection status",
@@ -768,6 +769,20 @@
       "enable": "Turn on",
       "recent": "Recently viewed",
       "allCourses": "See all my courses"
+    },
+    "faq": {
+      "title": "Read the course review FAQ before publishing",
+      "description": "Before your first course review is published, please read the FAQ below in full. You can confirm after 20 seconds once you reach the end.",
+      "wait": "Keep reading for {seconds} s",
+      "scroll": "Scroll to the end",
+      "confirm": "I have read it, publish",
+      "confirming": "Confirming…",
+      "tooEarly": "Not enough reading time yet. Please confirm again shortly.",
+      "changed": "The FAQ was just updated. Please read the new version. Your review is kept.",
+      "link": "Course review FAQ"
+    },
+    "protect": {
+      "hidden": "Review text is hidden while developer tools are open. Close them to keep reading."
     }
   },
   "me": {
@@ -2854,7 +2869,10 @@
     "contents": "Contents",
     "print": "Print",
     "seal": "{version} · Published {time}",
-    "digest": "Fingerprint SHA-256 {value}…"
+    "digest": "Fingerprint SHA-256 {value}…",
+    "authoritative": "This is a translation. If the versions differ, the Simplified Chinese version prevails.",
+    "untranslated": "This document is not yet available in your language. The Simplified Chinese version is shown below.",
+    "eyebrowHelp": "StuHelper Help"
   },
   "consent": {
     "title": "Review the Terms of Service and Privacy Policy",

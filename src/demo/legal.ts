@@ -36,6 +36,24 @@ const texts = {
 </tbody>
 </table>`,
   },
+  'review-faq': {
+    title: '课程评价常见问题',
+    body: `<h2>怎么写评价</h2>
+<p>选择你修读过的学期和任课教师，按五个维度打分，再写下你对课程内容、作业和考核的真实感受。</p>
+<p>请写你自己的经历。评价发布后，其他同学会把它当作选课参考。</p>
+<h2>该评价哪些课程？写什么？</h2>
+<p>站点开放的学期里，你修读过的课程都可以评价。可以写课程安排、作业量、考核方式和学习建议。</p>
+<ul><li>说明你修读的学期，便于他人判断是否仍然适用。</li><li>区分事实和个人感受。</li><li>不要公开他人的个人信息。</li></ul>
+<h2>评价会立即公开吗？</h2>
+<p>普通评价提交后即发布。命中内容规则的评价可能在发布后复核，或先审后发。被举报的内容会进入人工复核。</p>
+<h2>署名与匿名</h2>
+<p>你可以选择署名或匿名。署名时显示昵称和头像；认证信息有单独的公开选项。</p>
+<h2>隐私与版权</h2>
+<p>个人信息的处理方式见<a href="/legal/privacy">隐私政策</a>。你发布的内容的许可与知识产权见<a href="/legal/terms#article-8">用户服务协议第八条</a>。</p>
+<h2>有问题怎么联系我们</h2>
+<p>可以通过页脚的反馈邮箱联系我们。教师对评价有异议时，可在教师主页提出申诉。</p>
+<p>以上为演示文本。</p>`,
+  },
   'upload-license': {
     title: 'StuHelper 资料及用户内容上传授权协议',
     body: `<h2>分享资料</h2>
@@ -45,7 +63,7 @@ const texts = {
 
 type DemoSlug = keyof typeof texts
 // Versions are the document number plus the publication date, as in production.
-const codes: Record<DemoSlug, string> = { 'terms': 'SH-TOS', 'privacy': 'SH-PP', 'upload-license': 'SH-UL' }
+const codes: Record<DemoSlug, string> = { 'terms': 'SH-TOS', 'privacy': 'SH-PP', 'review-faq': 'SH-FAQ', 'upload-license': 'SH-UL' }
 
 function publication(slug: DemoSlug, date: string): Publication {
   const { title, body } = texts[slug]
@@ -56,19 +74,24 @@ function publication(slug: DemoSlug, date: string): Publication {
 修订日期 ${date}<br>
 生效日期 ${date}<br>
 运营主体 StuHelper 演示</p>
-<p><strong>演示文档。订立前请阅读第一条的确认方式和第二条的账号规则。</strong></p>
+${slug === 'review-faq' ? '' : '<p><strong>演示文档。订立前请阅读第一条的确认方式和第二条的账号规则。</strong></p>'}
 ${body}`
   return {
     slug, title, version, html,
     effective_date: date,
     published_at: `${date}T00:00:00+08:00`,
     digest: bytesToHex(sha256(new TextEncoder().encode(html))),
+    kind: slug === 'review-faq' ? 'help' : 'legal',
+    locale: 'zh-CN',
+    available_locales: ['zh-CN'],
+    ...(slug === 'review-faq' ? {} : { authoritative_locale: 'zh-CN' as const }),
   }
 }
 
 const terms = publication('terms', '2026-11-01')
 const privacy = publication('privacy', '2026-11-01')
 const uploadLicense = publication('upload-license', '2026-11-01')
+const reviewFaq = publication('review-faq', '2026-11-29')
 const history = new Map<string, readonly Publication[]>([
   ['terms', [
     terms,
@@ -80,7 +103,32 @@ const history = new Map<string, readonly Publication[]>([
   ]],
   ['privacy', [privacy, publication('privacy', '2026-10-01')]],
   ['upload-license', [uploadLicense]],
+  ['review-faq', [reviewFaq]],
 ])
+
+// The review FAQ reading confirmation of the demo account, kept across reloads like votes.
+const faqKey = 'stuhelper-demo-faq'
+let faqStarted = 0
+export const demoFaqConfirmed = () => typeof localStorage !== 'undefined' && localStorage.getItem(faqKey) === reviewFaq.version
+
+export async function readingRoute(path: string, method: string, init?: RequestInit) {
+  if (path !== '/legal/documents/review-faq/reading-confirmation') return
+  if (method === 'GET') return Response.json(demoFaqConfirmed() ? { required: false } : { required: true, document: reviewFaq })
+  if (demoFaqConfirmed()) return Response.json({ code: 'reading_not_required' }, { status: 409 })
+  if (method === 'POST') {
+    faqStarted ||= Date.now()
+    return Response.json({ document: reviewFaq, available_at: new Date(faqStarted + 20_000).toISOString() })
+  }
+  if (method !== 'PUT') return Response.json({ code: 'method_not_allowed' }, { status: 405 })
+  if (!faqStarted) return Response.json({ code: 'reading_not_started' }, { status: 409 })
+  if (Date.now() < faqStarted + 20_000) return Response.json({ code: 'reading_too_early' }, { status: 409 })
+  const input: unknown = JSON.parse(typeof init?.body === 'string' ? init.body : '{}')
+  const sent = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
+  if (sent.version !== reviewFaq.version || sent.digest !== reviewFaq.digest) return Response.json({ code: 'reading_version_changed' }, { status: 409 })
+  if (sent.scrolled_to_end !== true) return Response.json({ code: 'invalid_input' }, { status: 400 })
+  localStorage.setItem(faqKey, reviewFaq.version)
+  return Response.json({ version: reviewFaq.version, locale: 'zh-CN', digest: reviewFaq.digest, slug: 'review-faq', confirmed_at: new Date().toISOString() })
+}
 
 function reference(document: Publication, origin: string) {
   const { slug, version, digest } = document

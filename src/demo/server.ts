@@ -2,7 +2,7 @@ import { distribution, periods as periodStarts, teacherLevels, timetable, trend 
 import * as d from './data'
 import { favoritesRoute } from './favorites'
 import { billingRoute } from './billing'
-import { demoConsentStatus, demoUploadTerms, publicLegalRoute } from './legal'
+import { demoConsentStatus, demoFaqConfirmed, demoUploadTerms, publicLegalRoute, readingRoute } from './legal'
 import { openPlatformRoute } from './open-platform'
 import { qqRoute } from './qq'
 import { notificationsRoute } from './notifications'
@@ -217,6 +217,8 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (legal) return legal
   if (who === 'guest' && !p.startsWith('/verification/schools')) return nope('unauthenticated', 401)
   if (p === '/auth/consent' && method === 'GET') return json(demoConsentStatus(u.origin))
+  const reading = await readingRoute(p, method, init)
+  if (reading) return reading
   const favorite = await favoritesRoute(p, method, u, init, who === 'verified')
   if (favorite) return favorite
   const qq = await qqRoute(p, method, init)
@@ -301,8 +303,12 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (p === '/reviews' && method === 'GET') return reviewList(u)
   if (p === '/reviews') {
     const input = await body(init)
+    // The first course review waits for the review FAQ to be read through.
+    if (input.kind === 'course' && !demoFaqConfirmed()) return json({ code: 'conflict', subcode: 'review_faq_confirmation_required', request_id: 'demo' }, 409)
     const id = nid('r')
-    reviews.unshift({ ...input, id, root_id: id, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published', ...(input.kind === 'course' ? { enrollment_status: schoolDataActive() ? 'enrolled' : 'unknown' } : {}) })
+    // Only the fields a published review shows; the input's signed and disclosures choices are not part of it.
+    const { signed: _signed, disclosures: _disclosures, ...shown } = input
+    reviews.unshift({ ...shown, id, root_id: id, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published', ...(input.kind === 'course' ? { enrollment_status: schoolDataActive() ? 'enrolled' : 'unknown' } : {}) })
     return result(id)
   }
   if (p === '/reviews/me/entries') return json({ items: reviews.filter((r) => r.mine), next: '' })

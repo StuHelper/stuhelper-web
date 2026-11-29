@@ -177,7 +177,8 @@
     "market_provider_paused": "El proveedor ha suspendido la verificación o ha rechazado esta solicitud de servicio.",
     "market_result_unknown": "Se agotó el tiempo de espera o el resultado no es concluyente. Los mismos datos no se volverán a enviar ni a cobrar. Consulta más tarde tu estado de verificación.",
     "market_identity_mismatch": "El proveedor indica que el nombre y el número de documento no coinciden. Comprueba ambos datos.",
-    "market_identity_no_record": "El proveedor no ha encontrado ningún registro de este documento. Comprueba el número."
+    "market_identity_no_record": "El proveedor no ha encontrado ningún registro de este documento. Comprueba el número.",
+    "review_faq_confirmation_required": "Antes de tu primera reseña de asignatura, lee las preguntas frecuentes sobre reseñas."
   },
   "connection": {
     "label": "Estado de conexión del servicio",
@@ -768,6 +769,20 @@
       "enable": "Activar",
       "recent": "Vistos recientemente",
       "allCourses": "Ver todos mis cursos"
+    },
+    "faq": {
+      "title": "Lee las preguntas frecuentes sobre reseñas antes de publicar",
+      "description": "Antes de publicar tu primera reseña de asignatura, lee completas las preguntas frecuentes. Podrás confirmar tras 20 segundos y al llegar al final.",
+      "wait": "Sigue leyendo {seconds} s",
+      "scroll": "Desplázate hasta el final",
+      "confirm": "Lo he leído, publicar",
+      "confirming": "Confirmando…",
+      "tooEarly": "Aún no ha pasado el tiempo de lectura. Vuelve a confirmar en un momento.",
+      "changed": "Las preguntas frecuentes se acaban de actualizar. Lee la nueva versión. Tu reseña se conserva.",
+      "link": "Preguntas frecuentes sobre reseñas"
+    },
+    "protect": {
+      "hidden": "El texto de las reseñas se oculta mientras las herramientas de desarrollo están abiertas. Ciérralas para seguir leyendo."
     }
   },
   "me": {
@@ -2875,7 +2890,10 @@
     "contents": "Índice",
     "print": "Imprimir",
     "seal": "{version} · Publicado el {time}",
-    "digest": "Huella SHA-256 {value}…"
+    "digest": "Huella SHA-256 {value}…",
+    "authoritative": "Esta página es una traducción. Si hay diferencias, prevalece la versión en chino simplificado.",
+    "untranslated": "Este documento aún no está disponible en tu idioma. Abajo se muestra la versión en chino simplificado.",
+    "eyebrowHelp": "Ayuda de StuHelper"
   },
   "teacherHomepage": {
     "showContacts": "Ver datos de contacto",

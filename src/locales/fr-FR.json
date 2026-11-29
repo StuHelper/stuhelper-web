@@ -177,7 +177,8 @@
     "market_provider_paused": "Le prestataire a suspendu la vérification ou refusé cette demande de service.",
     "market_result_unknown": "Le délai a expiré ou le résultat est incertain. Les mêmes données ne seront ni renvoyées ni facturées une deuxième fois. Consultez votre statut de vérification ultérieurement.",
     "market_identity_mismatch": "Selon le prestataire, le nom et le numéro de carte ne correspondent pas. Vérifiez les deux champs.",
-    "market_identity_no_record": "Le prestataire n’a trouvé aucun enregistrement pour cette carte. Vérifiez le numéro."
+    "market_identity_no_record": "Le prestataire n’a trouvé aucun enregistrement pour cette carte. Vérifiez le numéro.",
+    "review_faq_confirmation_required": "Avant votre premier avis de cours, lisez la FAQ des avis de cours."
   },
   "connection": {
     "label": "État de la connexion au service",
@@ -768,6 +769,20 @@
       "enable": "Activer",
       "recent": "Consultés récemment",
       "allCourses": "Voir tous mes cours"
+    },
+    "faq": {
+      "title": "Lisez la FAQ des avis de cours avant de publier",
+      "description": "Avant de publier votre premier avis de cours, lisez entièrement la FAQ ci-dessous. Vous pourrez confirmer après 20 secondes, une fois arrivé en bas.",
+      "wait": "Encore {seconds} s de lecture",
+      "scroll": "Faites défiler jusqu’en bas",
+      "confirm": "J’ai lu, publier",
+      "confirming": "Confirmation…",
+      "tooEarly": "Le temps de lecture n’est pas encore atteint. Confirmez de nouveau dans un instant.",
+      "changed": "La FAQ vient d’être mise à jour. Lisez la nouvelle version. Votre avis est conservé.",
+      "link": "FAQ des avis de cours"
+    },
+    "protect": {
+      "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
     }
   },
   "me": {
@@ -2875,7 +2890,10 @@
     "contents": "Sommaire",
     "print": "Imprimer",
     "seal": "{version} · Publié le {time}",
-    "digest": "Empreinte SHA-256 {value}…"
+    "digest": "Empreinte SHA-256 {value}…",
+    "authoritative": "Cette page est une traduction. En cas de divergence, la version en chinois simplifié prévaut.",
+    "untranslated": "Ce document n’est pas encore disponible dans votre langue. La version en chinois simplifié est affichée ci-dessous.",
+    "eyebrowHelp": "Aide StuHelper"
   },
   "teacherHomepage": {
     "showContacts": "Afficher les coordonnées",

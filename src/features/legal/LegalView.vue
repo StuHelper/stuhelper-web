@@ -3,7 +3,7 @@ import { ChevronDown, FileText, History, Printer, ScrollText, ShieldCheck } from
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { useFormat } from '../../app/i18n'
+import { localeOptions, useFormat } from '../../app/i18n'
 import { ApiError } from '../../shared/api/errors'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import { isolate } from '../../shared/format'
@@ -17,17 +17,19 @@ import { layoutDocument } from './document'
 // rendered and sanitised HTML; layoutDocument only lifts its header into the page and adds
 // anchors, so the wording stays exactly what was published under the digest.
 const props = defineProps<{ slug: string; version?: string; history?: boolean }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const format = useFormat()
 const api = useLegalApi()
 
 const validAddress = computed(() => validSlug(props.slug) && (props.version === undefined || validVersion(props.version)))
 const document = useAsync((signal) => {
   if (!validAddress.value) return Promise.reject(new ApiError('not_found'))
-  return props.version ? api.version(props.slug, props.version, signal) : api.current(props.slug, signal)
+  // The current version follows the reader's language. A fixed version is what a consent
+  // record points at, so it opens in the Chinese text whose digest the record holds.
+  return props.version ? api.version(props.slug, props.version, 'zh-CN', signal) : api.current(props.slug, locale.value, signal)
 })
 const versions = usePaged<LegalVersion>((offset, signal) => (validSlug(props.slug) ? api.versions(props.slug, offset, signal) : Promise.reject(new ApiError('not_found'))))
-watch(() => [props.slug, props.version, props.history] as const, () => {
+watch(() => [props.slug, props.version, props.history, props.version ? '' : locale.value] as const, () => {
   if (props.history) void versions.reload()
   else void document.reload()
 }, { immediate: true })
@@ -48,6 +50,14 @@ const facts = computed(() => {
   const own = layout.value.meta.filter((item) => item.value !== value.version)
   return own.length ? own : [{ label: t('legal.effective'), value: day(value.effective_date) }]
 })
+// The text is laid out in its own language, which can differ from the interface when a
+// translation is missing. A translated legal text says which language governs.
+const documentDir = computed(() => localeOptions.find((item) => item.value === document.data.value?.locale)?.direction ?? 'auto')
+const governedElsewhere = computed(() => {
+  const value = document.data.value
+  return !!value?.authoritative_locale && value.authoritative_locale !== value.locale
+})
+const untranslated = computed(() => !props.version && !!document.data.value && document.data.value.locale !== locale.value)
 const shortDigest = computed(() => document.data.value?.digest.slice(0, 12) ?? '')
 
 // Highlight the chapter being read. The observer watches the anchors layoutDocument added.
@@ -64,6 +74,12 @@ watch(layout, async (value) => {
     if (seen[0]) active.value = seen[0].target.id
   }, { rootMargin: '-15% 0px -70% 0px' })
   for (const heading of body.value.querySelectorAll('h2[id]')) observer.observe(heading)
+  // A link to one article (/legal/terms#article-8) lands on it once the text is in place.
+  const target = window.location.hash.slice(1)
+  if (target && value.headings.some((heading) => heading.id === target)) {
+    active.value = target
+    body.value.querySelector(`#${CSS.escape(target)}`)?.scrollIntoView({ block: 'start' })
+  }
 }, { immediate: true })
 onBeforeUnmount(() => observer?.disconnect())
 
@@ -143,7 +159,7 @@ const print = () => window.print()
       <template v-if="document.data.value && layout">
         <header class="legal-hero">
           <p class="legal-eyebrow">
-            {{ t('legal.eyebrow') }}
+            {{ t(document.data.value.kind === 'help' ? 'legal.eyebrowHelp' : 'legal.eyebrow') }}
           </p>
           <h1
             class="legal-title"
@@ -195,6 +211,20 @@ const print = () => window.print()
         >
           {{ t('legal.fixed') }}
         </p>
+        <p
+          v-if="governedElsewhere"
+          class="notice legal-fixed"
+          role="note"
+        >
+          {{ t('legal.authoritative') }}
+        </p>
+        <p
+          v-else-if="untranslated"
+          class="notice legal-fixed"
+          role="note"
+        >
+          {{ t('legal.untranslated') }}
+        </p>
         <div
           class="legal-layout"
           :class="{ 'has-toc': layout.headings.length > 1 }"
@@ -235,13 +265,14 @@ const print = () => window.print()
           <article
             class="legal-paper"
             :aria-label="document.data.value.title"
+            :lang="document.data.value.locale"
+            :dir="documentDir"
           >
             <!-- The body is the server's rendered, sanitised legal HTML; the digest identifies its exact bytes. -->
             <!-- eslint-disable vue/no-v-html -->
             <div
               ref="body"
               class="legal-body"
-              dir="auto"
               v-html="layout.html"
             />
             <!-- eslint-enable vue/no-v-html -->

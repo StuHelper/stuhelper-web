@@ -135,12 +135,16 @@ test('a reply link pins the review and opens the linked reply inside its card', 
   const locale = info.project.metadata.locale;
   await academicFixture(page);
 
+  await page.route('**/api/v1/catalog/addresses/course/merged-course', (route) => route.fulfill({ json: {
+    object: { id: 'course', kind: 'course', school_id: 'school', name: 'Test Course', credits: null, aliases: [], revision: 1, updated_at: '2026-11-10T00:00:00Z' },
+    ids: ['merged-course', 'course'],
+  } }));
   const rootReview = {
     id: 'root-rev',
     root_id: 'root-rev',
     kind: 'course',
     school_id: 'school',
-    target_id: 'course',
+    target_id: 'merged-course',
     term_id: 'fall',
     title: 'Root discussion review',
     body: 'Detailed course walkthrough.',
@@ -162,7 +166,7 @@ test('a reply link pins the review and opens the linked reply inside its card', 
       parent_id: 'root-rev',
       kind: 'reply',
       school_id: 'school',
-      target_id: 'course',
+      target_id: 'merged-course',
       title: '',
       body: 'First student reply.',
       ratings: [0, 0, 0, 0, 0],
@@ -216,7 +220,7 @@ test('a reply link pins the review and opens the linked reply inside its card', 
   await expect(card.getByRole('button', { name: all.academic.replies.cancelTarget, exact: true })).toBeVisible();
   await editor.getByRole('button', { name: all.academic.editor.publish, exact: true }).click();
   await expect(card.locator('#review-reply-2')).toContainText('Follow-up to first reply.');
-  expect(posted[0]).toMatchObject({ parentId: 'reply-1', body: { kind: 'reply', target_id: 'course', body: 'Follow-up to first reply.' } });
+  expect(posted[0]).toMatchObject({ parentId: 'reply-1', body: { kind: 'reply', target_id: 'merged-course', body: 'Follow-up to first reply.' } });
 });
 
 test('lapsed campus eligibility keeps personal center pages accessible while gating public content', async ({ page }, info) => {

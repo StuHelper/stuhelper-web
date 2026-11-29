@@ -66,6 +66,8 @@ const specificSubcodes = new Set([
   'teacher_not_candidate',
   'moderation_blocked',
   'target_inactive',
+  // A course review cannot go out until its author has read the review FAQ through.
+  'review_faq_confirmation_required',
 ])
 
 /** Accept only short snake_case codes so server text never reaches the page. */

@@ -41,7 +41,13 @@ async function openTeacher(page, info) {
   const locale = info.project.metadata.locale;
   const messages = JSON.parse(readFileSync(`src/locales/${locale}.json`, 'utf8'));
   const h = messages.teacherHomepage;
-  await page.goto(`${base}/teachers/teacher-a?lang=${locale}`);
+  const [profileResponse, mediaResponse] = await Promise.all([
+    page.waitForResponse(`${base}${profilePath}`),
+    page.waitForResponse(`${base}${mediaPath}`),
+    page.goto(`${base}/teachers/teacher-a?lang=${locale}`),
+  ]);
+  expect(await profileResponse.finished()).toBeNull();
+  expect(await mediaResponse.finished()).toBeNull();
   const homepage = page.getByRole('region', { name: h.title, exact: true });
   return { h, homepage, messages };
 }

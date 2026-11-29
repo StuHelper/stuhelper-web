@@ -42,10 +42,16 @@ const filters = useAsync(async (signal) => {
 const pinned = useAsync(async (signal) => {
   if (!props.pinnedId) return undefined
   const review = await api.review(props.pinnedId, signal)
-  if (review.id !== review.root_id || review.kind !== props.kind || review.target_id !== props.targetId) {
+  if (review.id !== review.root_id || review.kind !== props.kind) {
     throw new ApiError('not_found')
   }
   const found = await api.lookup([review.target_id, review.term_id, ...(review.teacher_ids ?? [])], signal)
+  if (review.target_id !== props.targetId) {
+    const kind = review.kind === 'mentor' ? 'teacher' : 'course'
+    const target = (await api.address(kind, review.target_id, signal)).object
+    if ((target.canonical_id || target.id) !== props.targetId) throw new ApiError('not_found')
+    found.set(review.target_id, target)
+  }
   return { review, names: found }
 })
 watch(() => [props.pinnedId, props.kind, props.targetId], () => void pinned.reload(), { immediate: true })
