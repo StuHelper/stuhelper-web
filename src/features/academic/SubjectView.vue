@@ -187,9 +187,9 @@ function submitted(result: Result) {
         {{ published }}
       </p>
 
-      <!-- While writing, the form takes the place of the statistics and reviews and spans the
-           page; the course facts move above it as a compact summary for reference. -->
-      <div :class="composing ? 'compose-layout' : 'layout-aside'">
+      <!-- The course or teacher facts sit on top as a compact summary, the same while reading
+           and while writing; below them the form, or the statistics and reviews, span the page. -->
+      <div class="subject-layout">
         <ReviewEditor
           v-if="composing"
           :key="id"
@@ -396,22 +396,15 @@ function submitted(result: Result) {
   .subject-head :deep(.page-actions .write) { order: -1; }
 }
 .related { list-style: none; }
-.facts-card h2 { font-size: 1.0625rem; }
-.facts-card { position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); }
-.facts-card .facts { grid-template-columns: 1fr; }
-@media (max-width: 960px) { .facts-card { position: static; order: -1; } .facts-card .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); } }
-/* 窄屏时课程信息和写评价时一样放在顶部，作为一张紧凑摘要。 */
-@media (max-width: 960px) {
+.subject-layout { display: grid; gap: 1rem; }
+/* 课程信息放在顶部作为一张紧凑摘要，字段横向排列。每项按内容宽度排开，
+   学院名等长值不被等宽列截断换行；放不下时整项换到下一行。 */
+.facts-card { order: -1; padding-block: 1rem; }
+.facts-card h2 { font-size: .9375rem; color: var(--label-2); }
+.facts-card .facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
+.facts-card .facts > div { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 600px) {
   .facts-card { padding-block: .875rem; }
-  .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
-  .facts-card .facts { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
-  .facts-card .facts > div { flex: 0 1 auto; min-width: 0; }
+  .facts-card .facts { gap: .5rem 1.5rem; }
 }
-/* 写评价时：表单占满宽度，课程信息作为摘要放在表单上方，字段横向排列。 */
-.compose-layout { display: grid; gap: 1rem; }
-.compose-layout .facts-card { position: static; order: -1; padding-block: 1rem; }
-.compose-layout .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
-.compose-layout .facts-card .facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
-/* 每项按内容宽度排开，学院名等长值不被等宽列截断换行；放不下时整项换到下一行。 */
-.compose-layout .facts-card .facts > div { flex: 0 1 auto; min-width: 0; }
 </style>

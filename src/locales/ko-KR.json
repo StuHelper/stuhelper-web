@@ -476,6 +476,7 @@
       "title": "강의 평점",
       "range": "통계 기간",
       "rangeAll": "전체 기간",
+      "rangeTwoYears": "최근 2년",
       "rangeYear": "최근 365일",
       "rangeMonth": "최근 30일",
       "teacherScope": "이 교수의 강의 평가를 종합했습니다. 지도교수 평가는 포함되지 않습니다.",
@@ -484,7 +485,8 @@
       "byCourse": "강의별 평점",
       "reviews": "평가 {count}개",
       "termsWithData": "평가가 있는 학기 {count}개",
-      "fewData": "데이터 부족"
+      "fewData": "데이터 부족",
+      "byTerm": "학기별 평점"
     },
     "ratings": {
       "recommendation": {

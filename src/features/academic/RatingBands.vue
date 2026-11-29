@@ -6,7 +6,7 @@ import { useRatingText } from './presentation'
 import RatingIcon from './RatingIcon.vue'
 
 // Five-level wording and drawn symbols only; exact averages are never shown.
-const props = withDefaults(defineProps<{ bands: Band[]; schoolId?: string; samples?: boolean; compact?: boolean; inline?: boolean; bars?: boolean; showCourses?: boolean }>(), { schoolId: undefined, samples: true, compact: false, bars: false, showCourses: false })
+const props = withDefaults(defineProps<{ bands: Band[]; schoolId?: string; samples?: boolean; compact?: boolean; inline?: boolean; bars?: boolean; mini?: boolean; showCourses?: boolean }>(), { schoolId: undefined, samples: true, compact: false, bars: false, mini: false, showCourses: false })
 const { t, n } = useI18n()
 const text = useRatingText(toRef(props, 'schoolId'))
 // The meter takes the colour of the verdict. Difficulty and workload are not good or bad,
@@ -18,12 +18,13 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 <template>
   <dl
     class="bands"
-    :class="{ compact, inline, bars }"
+    :class="{ compact, inline, bars, mini }"
   >
     <div
       v-for="(name, index) in dimensions"
       :key="name"
       class="band"
+      :title="(bars || mini) && (bands[index]?.level ?? 0) > 0 ? text(index, bands[index]?.level ?? 0) : undefined"
     >
       <dt>{{ text(index, 0) }}</dt>
       <dd>
@@ -86,16 +87,19 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .compact { gap: .375rem; }
 .compact .band { gap: .25rem; padding: .5rem .75rem; background: var(--fill); box-shadow: none; border-radius: var(--radius-sm); }
 .compact .band-meter { display: none; }
-/* 条形模式用于评分卡片：两列，每项一行名称和结论，下面一条细进度条。 */
-.bars { display: grid; gap: .625rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); }
-.bars .band, .bars .band:first-child { grid-column: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .5rem; padding: 0; background: none; box-shadow: none; }
-.bars .band dt { color: var(--label-2); font-size: .8125rem; }
-.bars .band dd { display: contents; font-size: .8125rem; font-weight: 550; }
-.bars .band-value { justify-self: end; gap: .25rem; }
-.bars .band-meter { grid-column: 1 / -1; gap: 2px; }
-.bars .band-meter i { height: 5px; }
-.bars .band small { grid-column: 1 / -1; margin-block-start: -.125rem; font-size: .6875rem; }
-.bars :deep(svg) { width: .9375rem; height: .9375rem; }
+/* 条形模式用于评分卡片，迷你模式用于学期小格：每项一行，左边名称，右边分段进度条。
+   等级文字只留给读屏和悬停提示，进度条的长度和颜色直接表达高低。 */
+.bars { display: grid; gap: .5rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.mini { display: grid; gap: .3125rem; grid-template-columns: minmax(0, 1fr); }
+:is(.bars, .mini) .band, :is(.bars, .mini) .band:first-child { grid-column: auto; display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: center; gap: .125rem .625rem; padding: 0; background: none; box-shadow: none; }
+:is(.bars, .mini) .band dt { color: var(--label-2); font-size: .8125rem; white-space: nowrap; }
+:is(.bars, .mini) .band dd { display: contents; font-size: .8125rem; font-weight: 400; }
+:is(.bars, .mini) .band-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is(.bars, .mini) .band-meter { gap: 2px; }
+.bars .band-meter i { height: 6px; }
+.bars .band small { grid-column: 2; font-size: .6875rem; }
+.mini .band dt { font-size: .75rem; }
+.mini .band-meter i { height: 4px; }
 /* 行内模式用于评价卡片：五项排成紧凑标签。 */
 .inline { display: flex; flex-wrap: wrap; gap: .25rem .875rem; }
 .inline .band { display: flex; align-items: center; gap: .375rem; padding: 0; background: none; box-shadow: none; }

@@ -476,6 +476,7 @@
       "title": "Valoraciones del curso",
       "range": "Periodo de estadísticas",
       "rangeAll": "Todo el periodo",
+      "rangeTwoYears": "Últimos 2 años",
       "rangeYear": "Últimos 365 días",
       "rangeMonth": "Últimos 30 días",
       "teacherScope": "Resumen de las reseñas de sus cursos. No incluye comentarios de tutoría.",
@@ -484,7 +485,8 @@
       "byCourse": "Valoraciones por curso",
       "reviews": "{count} reseñas",
       "termsWithData": "{count} semestres con reseñas",
-      "fewData": "Pocas reseñas"
+      "fewData": "Pocas reseñas",
+      "byTerm": "Valoraciones por semestre"
     },
     "ratings": {
       "recommendation": {

@@ -476,6 +476,7 @@
       "title": "课程评分",
       "range": "统计范围",
       "rangeAll": "全部时间",
+      "rangeTwoYears": "近两年",
       "rangeYear": "最近 365 天",
       "rangeMonth": "最近 30 天",
       "teacherScope": "根据该教师各门课程的评价汇总，导师评论不计入。",
@@ -484,7 +485,8 @@
       "byCourse": "分课程评分",
       "reviews": "{count} 条评价",
       "termsWithData": "{count} 个学期有评价",
-      "fewData": "数据较少"
+      "fewData": "数据较少",
+      "byTerm": "各学期评分"
     },
     "ratings": {
       "recommendation": {

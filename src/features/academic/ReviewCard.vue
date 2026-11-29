@@ -205,8 +205,8 @@ async function retry() {
     class="card review"
     :class="{ reply: !isRoot && !nested, nested, focused, disputed }"
   >
-    <!-- Author, time, term and teachers share one line and wrap only when they do not fit.
-         The corner holds the author's own state or the report action. -->
+    <!-- The title leads; under it, author, time, term and teachers share one line and wrap
+         only when they do not fit. The corner holds the author's own state or the report action. -->
     <header class="review-head">
       <img
         v-if="avatar"
@@ -223,37 +223,51 @@ async function retry() {
         class="review-avatar"
         aria-hidden="true"
       >{{ [...authorName(review)][0] }}</span>
-      <p class="review-byline">
-        <span class="review-name">{{ authorName(review) }}</span>
-        <StatusTag
-          v-if="!isRoot && review.author.handle === 'author'"
-          tone="info"
+      <div class="review-heading">
+        <h3
+          v-if="review.title"
+          class="review-title"
         >
-          {{ t('academic.author.op') }}
-        </StatusTag>
-        <StatusTag
-          v-if="review.featured"
-          tone="success"
-        >
-          {{ t('academic.review.featured') }}
-        </StatusTag>
-        <span
-          v-if="answers"
-          class="review-answers"
-        >{{ t('academic.replies.answers', { name: answers }) }}</span>
-        <span class="subtle review-meta">
-          <time
-            v-if="review.published_at"
-            :datetime="review.published_at"
-          >{{ format.dateTime(review.published_at) }}</time>
-          <template v-if="term"> · {{ term.name }}</template>
-          <template v-if="hideTarget && review.kind === 'course' && isRoot"> · {{ teacherText }}</template>
-        </span>
-        <EnrollmentBadge
-          v-if="review.kind === 'course' && isRoot && review.enrollment_status"
-          :status="review.enrollment_status"
-        />
-      </p>
+          <span v-if="standalone">{{ review.title }}</span>
+          <RouterLink
+            v-else
+            :to="reviewLink(review)"
+          >
+            {{ review.title }}
+          </RouterLink>
+        </h3>
+        <p class="review-byline">
+          <span class="review-name">{{ authorName(review) }}</span>
+          <StatusTag
+            v-if="!isRoot && review.author.handle === 'author'"
+            tone="info"
+          >
+            {{ t('academic.author.op') }}
+          </StatusTag>
+          <StatusTag
+            v-if="review.featured"
+            tone="success"
+          >
+            {{ t('academic.review.featured') }}
+          </StatusTag>
+          <span
+            v-if="answers"
+            class="review-answers"
+          >{{ t('academic.replies.answers', { name: answers }) }}</span>
+          <span class="subtle review-meta">
+            <time
+              v-if="review.published_at"
+              :datetime="review.published_at"
+            >{{ format.dateTime(review.published_at) }}</time>
+            <template v-if="term"> · {{ term.name }}</template>
+            <template v-if="hideTarget && review.kind === 'course' && isRoot"> · {{ teacherText }}</template>
+          </span>
+          <EnrollmentBadge
+            v-if="review.kind === 'course' && isRoot && review.enrollment_status"
+            :status="review.enrollment_status"
+          />
+        </p>
+      </div>
       <div class="review-corner">
         <StatusTag
           v-if="review.mine"
@@ -294,18 +308,6 @@ async function retry() {
       <TriangleAlert aria-hidden="true" />{{ t('academic.review.lowScoreWarning') }}
     </p>
 
-    <h3
-      v-if="review.title"
-      class="review-title"
-    >
-      <span v-if="standalone">{{ review.title }}</span>
-      <RouterLink
-        v-else
-        :to="reviewLink(review)"
-      >
-        {{ review.title }}
-      </RouterLink>
-    </h3>
     <p
       v-if="gradeText"
       class="review-grade small"
@@ -604,8 +606,10 @@ async function retry() {
 .review.reply { box-shadow: none; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .review-head { display: flex; align-items: flex-start; gap: .625rem; }
 .review-avatar { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--fill-strong); color: var(--label-2); font-size: .875rem; font-weight: 600; }
-.review-byline { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; min-height: 32px; margin: 0; }
-.review-name { font-size: .9375rem; font-weight: 600; }
+.review-heading { display: grid; flex: 1; align-content: center; gap: .125rem; min-width: 0; min-height: 32px; }
+.review-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; margin: 0; }
+.review-name { font-size: .875rem; font-weight: 550; }
+.review-title + .review-byline .review-name { color: var(--label-2); font-size: .8125rem; }
 .review-meta { font-size: .8125rem; }
 .review-corner { display: flex; flex: none; align-items: center; gap: .25rem; margin-block-start: -.125rem; margin-inline-end: -.375rem; }
 .corner-action { min-height: 30px; padding-inline: .5rem; color: var(--label-3); font-size: .8125rem; }
@@ -645,7 +649,8 @@ async function retry() {
 .review.nested { gap: .375rem; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .review.nested .review-head { gap: .5rem; }
 .review.nested .review-avatar { flex-basis: 24px; width: 24px; height: 24px; font-size: .6875rem; }
-.review.nested .review-byline { min-height: 24px; gap: .125rem .375rem; }
+.review.nested .review-heading { min-height: 24px; }
+.review.nested .review-byline { gap: .125rem .375rem; }
 .review.nested .review-name { font-size: .8125rem; }
 .review.nested .review-meta { font-size: .75rem; }
 .review.nested .review-body { padding-inline-start: 2rem; font-size: .875rem; line-height: 1.6; }
@@ -670,7 +675,7 @@ async function retry() {
   .review { gap: .5rem; }
   .review.card:not(.nested) { padding: .875rem 1rem; }
   .review:not(.nested) > .review-head > .review-avatar { display: none; }
-  .review-byline { min-height: 0; gap: .125rem .375rem; }
+  .review-byline { gap: .125rem .375rem; }
   .review-body.clamped { -webkit-line-clamp: 6; line-clamp: 6; }
   .review.nested .review-body { padding-inline-start: 0; }
   .review.nested .review-actions .btn { padding-inline: .25rem; }

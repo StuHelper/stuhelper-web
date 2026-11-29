@@ -476,6 +476,7 @@
       "title": "تقييمات المقررات",
       "range": "فترة الإحصاءات",
       "rangeAll": "كل الفترات",
+      "rangeTwoYears": "آخر سنتين",
       "rangeYear": "آخر ٣٦٥ يوماً",
       "rangeMonth": "آخر ٣٠ يوماً",
       "teacherScope": "ملخص من تقييمات مقررات هذا المدرس، دون احتساب تعليقات الإرشاد.",
@@ -484,7 +485,8 @@
       "byCourse": "التقييمات حسب المقرر",
       "reviews": "{count} تقييم",
       "termsWithData": "فصول بها تقييمات: {count}",
-      "fewData": "بيانات قليلة"
+      "fewData": "بيانات قليلة",
+      "byTerm": "التقييمات حسب الفصل"
     },
     "ratings": {
       "recommendation": {

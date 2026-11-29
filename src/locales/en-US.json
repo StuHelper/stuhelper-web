@@ -476,6 +476,7 @@
       "title": "Course ratings",
       "range": "Statistics period",
       "rangeAll": "All time",
+      "rangeTwoYears": "Last 2 years",
       "rangeYear": "Last 365 days",
       "rangeMonth": "Last 30 days",
       "teacherScope": "Summarized from reviews of this teacher’s courses. Mentor comments are not counted.",
@@ -484,7 +485,8 @@
       "byCourse": "Ratings by course",
       "reviews": "{count} reviews",
       "termsWithData": "{count} terms with reviews",
-      "fewData": "Too few reviews"
+      "fewData": "Too few reviews",
+      "byTerm": "Ratings by term"
     },
     "ratings": {
       "recommendation": {

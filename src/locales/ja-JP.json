@@ -476,6 +476,7 @@
       "title": "授業評価",
       "range": "集計期間",
       "rangeAll": "全期間",
+      "rangeTwoYears": "直近 2 年",
       "rangeYear": "過去365日",
       "rangeMonth": "過去30日",
       "teacherScope": "この教員の各科目のレビューを集計しています。指導教員コメントは含みません。",
@@ -484,7 +485,8 @@
       "byCourse": "科目別評価",
       "reviews": "{count} 件のレビュー",
       "termsWithData": "レビューのある学期：{count}",
-      "fewData": "データ不足"
+      "fewData": "データ不足",
+      "byTerm": "学期別の評価"
     },
     "ratings": {
       "recommendation": {

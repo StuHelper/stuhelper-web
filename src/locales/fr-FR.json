@@ -476,6 +476,7 @@
       "title": "Évaluations des cours",
       "range": "Période des statistiques",
       "rangeAll": "Toute la période",
+      "rangeTwoYears": "2 dernières années",
       "rangeYear": "365 derniers jours",
       "rangeMonth": "30 derniers jours",
       "teacherScope": "Synthèse des avis sur ses cours. Les commentaires de tutorat ne sont pas comptés.",
@@ -484,7 +485,8 @@
       "byCourse": "Évaluations par cours",
       "reviews": "{count} avis",
       "termsWithData": "{count} semestres avec des avis",
-      "fewData": "Trop peu d’avis"
+      "fewData": "Trop peu d’avis",
+      "byTerm": "Notes par semestre"
     },
     "ratings": {
       "recommendation": {
