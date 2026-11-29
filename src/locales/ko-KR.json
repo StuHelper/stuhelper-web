@@ -481,7 +481,10 @@
       "teacherScope": "이 교수의 강의 평가를 종합했습니다. 지도교수 평가는 포함되지 않습니다.",
       "courseScope": "모든 학기의 공개 평가를 기준으로 합니다.",
       "period": "{from}부터 {until}까지",
-      "byCourse": "강의별 평점"
+      "byCourse": "강의별 평점",
+      "reviews": "평가 {count}개",
+      "termsWithData": "평가가 있는 학기 {count}개",
+      "fewData": "데이터 부족"
     },
     "ratings": {
       "recommendation": {

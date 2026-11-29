@@ -481,7 +481,10 @@
       "teacherScope": "Summarized from reviews of this teacher’s courses. Mentor comments are not counted.",
       "courseScope": "Based on public reviews from all terms.",
       "period": "{from} to {until}",
-      "byCourse": "Ratings by course"
+      "byCourse": "Ratings by course",
+      "reviews": "{count} reviews",
+      "termsWithData": "{count} terms with reviews",
+      "fewData": "Too few reviews"
     },
     "ratings": {
       "recommendation": {

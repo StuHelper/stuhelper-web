@@ -481,7 +481,10 @@
       "teacherScope": "この教員の各科目のレビューを集計しています。指導教員コメントは含みません。",
       "courseScope": "全学期の公開レビューを集計しています。",
       "period": "{from}～{until}",
-      "byCourse": "科目別評価"
+      "byCourse": "科目別評価",
+      "reviews": "{count} 件のレビュー",
+      "termsWithData": "レビューのある学期：{count}",
+      "fewData": "データ不足"
     },
     "ratings": {
       "recommendation": {

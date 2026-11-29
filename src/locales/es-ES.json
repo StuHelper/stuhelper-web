@@ -481,7 +481,10 @@
       "teacherScope": "Resumen de las reseñas de sus cursos. No incluye comentarios de tutoría.",
       "courseScope": "Según las reseñas públicas de todos los periodos.",
       "period": "Del {from} al {until}",
-      "byCourse": "Valoraciones por curso"
+      "byCourse": "Valoraciones por curso",
+      "reviews": "{count} reseñas",
+      "termsWithData": "{count} semestres con reseñas",
+      "fewData": "Pocas reseñas"
     },
     "ratings": {
       "recommendation": {

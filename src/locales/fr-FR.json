@@ -481,7 +481,10 @@
       "teacherScope": "Synthèse des avis sur ses cours. Les commentaires de tutorat ne sont pas comptés.",
       "courseScope": "D’après les avis publics de tous les semestres.",
       "period": "Du {from} au {until}",
-      "byCourse": "Évaluations par cours"
+      "byCourse": "Évaluations par cours",
+      "reviews": "{count} avis",
+      "termsWithData": "{count} semestres avec des avis",
+      "fewData": "Trop peu d’avis"
     },
     "ratings": {
       "recommendation": {

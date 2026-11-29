@@ -481,7 +481,10 @@
       "teacherScope": "根据该教师各门课程的评价汇总，导师评论不计入。",
       "courseScope": "根据全部学期的公开评价统计。",
       "period": "{from} 至 {until}",
-      "byCourse": "分课程评分"
+      "byCourse": "分课程评分",
+      "reviews": "{count} 条评价",
+      "termsWithData": "{count} 个学期有评价",
+      "fewData": "数据较少"
     },
     "ratings": {
       "recommendation": {

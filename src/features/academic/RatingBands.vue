@@ -6,7 +6,7 @@ import { useRatingText } from './presentation'
 import RatingIcon from './RatingIcon.vue'
 
 // Five-level wording and drawn symbols only; exact averages are never shown.
-const props = withDefaults(defineProps<{ bands: Band[]; schoolId?: string; samples?: boolean; compact?: boolean; inline?: boolean; showCourses?: boolean }>(), { schoolId: undefined, samples: true, compact: false, showCourses: false })
+const props = withDefaults(defineProps<{ bands: Band[]; schoolId?: string; samples?: boolean; compact?: boolean; inline?: boolean; bars?: boolean; showCourses?: boolean }>(), { schoolId: undefined, samples: true, compact: false, bars: false, showCourses: false })
 const { t, n } = useI18n()
 const text = useRatingText(toRef(props, 'schoolId'))
 // The meter takes the colour of the verdict. Difficulty and workload are not good or bad,
@@ -18,7 +18,7 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 <template>
   <dl
     class="bands"
-    :class="{ compact, inline }"
+    :class="{ compact, inline, bars }"
   >
     <div
       v-for="(name, index) in dimensions"
@@ -86,6 +86,16 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .compact { gap: .375rem; }
 .compact .band { gap: .25rem; padding: .5rem .75rem; background: var(--fill); box-shadow: none; border-radius: var(--radius-sm); }
 .compact .band-meter { display: none; }
+/* 条形模式用于评分卡片：两列，每项一行名称和结论，下面一条细进度条。 */
+.bars { display: grid; gap: .625rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); }
+.bars .band, .bars .band:first-child { grid-column: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem .5rem; padding: 0; background: none; box-shadow: none; }
+.bars .band dt { color: var(--label-2); font-size: .8125rem; }
+.bars .band dd { display: contents; font-size: .8125rem; font-weight: 550; }
+.bars .band-value { justify-self: end; gap: .25rem; }
+.bars .band-meter { grid-column: 1 / -1; gap: 2px; }
+.bars .band-meter i { height: 5px; }
+.bars .band small { grid-column: 1 / -1; margin-block-start: -.125rem; font-size: .6875rem; }
+.bars :deep(svg) { width: .9375rem; height: .9375rem; }
 /* 行内模式用于评价卡片：五项排成紧凑标签。 */
 .inline { display: flex; flex-wrap: wrap; gap: .25rem .875rem; }
 .inline .band { display: flex; align-items: center; gap: .375rem; padding: 0; background: none; box-shadow: none; }

@@ -481,7 +481,10 @@
       "teacherScope": "ملخص من تقييمات مقررات هذا المدرس، دون احتساب تعليقات الإرشاد.",
       "courseScope": "استنادًا إلى التقييمات العامة لجميع الفصول.",
       "period": "من {from} إلى {until}",
-      "byCourse": "التقييمات حسب المقرر"
+      "byCourse": "التقييمات حسب المقرر",
+      "reviews": "{count} تقييم",
+      "termsWithData": "فصول بها تقييمات: {count}",
+      "fewData": "بيانات قليلة"
     },
     "ratings": {
       "recommendation": {

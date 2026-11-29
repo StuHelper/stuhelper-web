@@ -481,7 +481,10 @@
       "teacherScope": "По отзывам о курсах преподавателя. Комментарии о руководстве не учитываются.",
       "courseScope": "По открытым отзывам за все семестры.",
       "period": "С {from} по {until}",
-      "byCourse": "Оценки по курсам"
+      "byCourse": "Оценки по курсам",
+      "reviews": "Отзывов: {count}",
+      "termsWithData": "Семестров с отзывами: {count}",
+      "fewData": "Мало отзывов"
     },
     "ratings": {
       "recommendation": {
