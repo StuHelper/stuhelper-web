@@ -182,24 +182,24 @@ function submitted(result: Result) {
         {{ published }}
       </p>
 
-      <ReviewEditor
-        v-if="composing"
-        :key="id"
-        :kind="kind === 'course' ? 'course' : 'mentor'"
-        :target-id="id"
-        :school-id="subject.school_id"
-        :initial-term-id="launchTerm"
-        :initial-teacher-ids="launchTeachers"
-        @submitted="submitted"
-        @cancel="composing = false"
-      />
-
-      <!-- While writing, the page shows only the course heading and the form. -->
-      <div
-        v-if="!composing"
-        class="layout-aside"
-      >
-        <div class="stack-lg">
+      <!-- While writing, the form takes the place of the statistics and reviews; the course
+           facts stay beside it (above it on a narrow screen) for reference. -->
+      <div class="layout-aside">
+        <ReviewEditor
+          v-if="composing"
+          :key="id"
+          :kind="kind === 'course' ? 'course' : 'mentor'"
+          :target-id="id"
+          :school-id="subject.school_id"
+          :initial-term-id="launchTerm"
+          :initial-teacher-ids="launchTeachers"
+          @submitted="submitted"
+          @cancel="composing = false"
+        />
+        <div
+          v-else
+          class="stack-lg"
+        >
           <StatisticsPanel
             ref="statistics"
             :kind="kind"
@@ -281,7 +281,7 @@ function submitted(result: Result) {
 
         <aside
           class="card stack facts-card"
-          :class="{ 'facts-after': kind === 'course' }"
+          :class="{ 'facts-after': kind === 'course' && !composing, 'facts-before': composing }"
         >
           <h2>{{ t('academic.subject.facts') }}</h2>
           <dl class="facts">
@@ -392,5 +392,5 @@ function submitted(result: Result) {
 .facts-card { position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); }
 .facts-card .facts { grid-template-columns: 1fr; }
 @media (max-width: 960px) { .facts-card { position: static; order: -1; } .facts-card .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); } }
-@media (max-width: 960px) { .facts-card.facts-after { order: 1; } }
+@media (max-width: 960px) { .facts-card.facts-after { order: 1; } .facts-card.facts-before { order: -1; } .facts-card.facts-before .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; } }
 </style>

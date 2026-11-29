@@ -172,6 +172,13 @@ watch(term, () => {
   if (!withdrawn && !restoring) teachers.value = []
   if (!textOnly.value && props.kind === 'course') void context.reload()
 })
+// Without a chosen term, start from the latest term of the author's own enrollment. The
+// teachers of that term then follow from the watcher below.
+watch(composer, (value) => {
+  if (withdrawn || restoring || props.kind !== 'course' || !value || term.value) return
+  const own = value.terms.filter((item) => item.enrolled).sort((a, b) => b.term_order_key - a.term_order_key)[0]
+  if (own) applyDefaults(() => { term.value = own.id })
+})
 // When the composer for the chosen term arrives with no teacher selected, select the
 // teachers from the author's own enrollment. The author can still change the choice.
 watch(composer, (value) => {
@@ -728,7 +735,7 @@ async function cancel() {
 .enrollment-note.is-active { background: var(--success-soft); color: var(--label); }
 .enrollment-icon { flex: none; width: 18px; height: 18px; color: var(--success); }
 .enrollment-note a { font-weight: 550; }
-.editor { width: 100%; max-width: 50rem; container-type: inline-size; box-shadow: var(--shadow-lift); animation: reveal .45s var(--ease-out); }
+.editor { container-type: inline-size; box-shadow: var(--shadow-lift); animation: reveal .45s var(--ease-out); }
 .editor-body { display: grid; gap: 0; }
 .editor-section { display: grid; gap: .875rem; padding-block: 1.25rem; }
 .editor-section + .editor-section { border-block-start: .5px solid var(--separator); }
