@@ -290,7 +290,6 @@ function submitted(result: Result) {
 
         <aside
           class="card stack facts-card"
-          :class="{ 'facts-after': kind === 'course' && !composing }"
         >
           <h2>{{ t('academic.subject.facts') }}</h2>
           <dl class="facts">
@@ -389,7 +388,7 @@ function submitted(result: Result) {
 </template>
 
 <style scoped>
-/* 手机上操作排成一行可横滑。课程的基本信息放到评价后面，先看评分。 */
+/* 手机上操作排成一行可横滑。 */
 @media (max-width: 760px) {
   .subject-head, .subject-head :deep(.page-header-main) { min-width: 0; max-width: 100%; }
   .subject-head :deep(.page-actions) { flex-wrap: nowrap; width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -401,7 +400,13 @@ function submitted(result: Result) {
 .facts-card { position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); }
 .facts-card .facts { grid-template-columns: 1fr; }
 @media (max-width: 960px) { .facts-card { position: static; order: -1; } .facts-card .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); } }
-@media (max-width: 960px) { .facts-card.facts-after { order: 1; } }
+/* 窄屏时课程信息和写评价时一样放在顶部，作为一张紧凑摘要。 */
+@media (max-width: 960px) {
+  .facts-card { padding-block: .875rem; }
+  .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
+  .facts-card .facts { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+  .facts-card .facts > div { flex: 0 1 auto; min-width: 0; }
+}
 /* 写评价时：表单占满宽度，课程信息作为摘要放在表单上方，字段横向排列。 */
 .compose-layout { display: grid; gap: 1rem; }
 .compose-layout .facts-card { position: static; order: -1; padding-block: 1rem; }

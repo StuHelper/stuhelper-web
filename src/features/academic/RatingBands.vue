@@ -28,12 +28,15 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
       <dt>{{ text(index, 0) }}</dt>
       <dd>
         <template v-if="(bands[index]?.level ?? 0) > 0">
-          <span class="band-value">
+          <span
+            class="band-value"
+            :title="text(index, bands[index]?.level ?? 0)"
+          >
             <RatingIcon
               :dimension="index"
               :level="bands[index]?.level ?? 0"
             />
-            <span>{{ text(index, bands[index]?.level ?? 0) }}</span>
+            <span class="band-word">{{ text(index, bands[index]?.level ?? 0) }}</span>
           </span>
           <span
             class="band-meter"
@@ -90,4 +93,12 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .inline .band dd { font-size: .8125rem; font-weight: 550; }
 .inline .band-meter { display: none; }
 .inline :deep(svg) { width: .9375rem; height: .9375rem; }
+/* 窄的评价卡片里只留名称和图标，等级文字仍可被读屏读出，悬停时显示。 */
+.inline { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .inline { gap: .25rem .625rem; }
+  .inline .band { gap: .1875rem; }
+  .inline .band dt { font-size: .6875rem; }
+  .inline .band-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 </style>

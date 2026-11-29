@@ -665,6 +665,24 @@ async function retry() {
 .review.focused { margin: -.375rem; padding: .375rem; border-radius: calc(var(--radius) - 4px); background: color-mix(in srgb, var(--accent-fill) 10%, transparent); }
 .review-answers { color: var(--label-2); font-size: .75rem; }
 .reply-action svg { width: 14px; height: 14px; }
+/* 手机上评价卡片更紧凑：小一号的头像、标题和正文，更小的间距和内边距。 */
+@media (max-width: 600px) {
+  .review { gap: .5rem; }
+  .review.card:not(.nested) { padding: .875rem 1rem; }
+  .review:not(.nested) > .review-head > .review-avatar { display: none; }
+  .review-byline { min-height: 0; gap: .125rem .375rem; }
+  .review-body.clamped { -webkit-line-clamp: 6; line-clamp: 6; }
+  .review.nested .review-body { padding-inline-start: 0; }
+  .review.nested .review-actions .btn { padding-inline: .25rem; }
+  .review-name { font-size: .875rem; }
+  .review-meta { font-size: .75rem; }
+  .review-title { font-size: 1rem; }
+  .review-body { font-size: .9375rem; line-height: 1.6; }
+  .review-more { font-size: .8125rem; }
+  .review-foot { gap: .375rem; }
+  .review-actions .btn-ghost { min-height: 30px; padding-inline: .375rem; font-size: .8125rem; }
+  .vote { width: 30px; height: 30px; }
+}
 .review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }
 </style>

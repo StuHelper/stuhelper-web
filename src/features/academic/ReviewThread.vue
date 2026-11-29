@@ -253,5 +253,6 @@ function remove(id: string) {
 .link-button:hover { text-decoration: underline; text-underline-offset: .15em; }
 .link-button:disabled { opacity: .6; cursor: default; }
 .thread-composer { display: grid; gap: .375rem; padding-block-start: .25rem; }
+ @media (max-width: 600px) { .thread.filled { padding: .625rem .75rem; } .thread-children { margin-inline-start: .25rem; padding-inline-start: .625rem; } }
 .thread-target { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0; color: var(--label-2); font-size: .8125rem; }
 </style>
