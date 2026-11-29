@@ -129,6 +129,13 @@ test('favorites and my reviews share the personal frame and the selected folder 
   await expect(page.getByRole('menuitem', { name: m.favorites.rename })).toBeVisible();
   await capture('menu');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (!mobile) {
+    // The personal sidebar still fits but leaves less than 44rem for folders and items together.
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 960, height: 800 });
+    await expect(page.locator('.me-nav')).toBeVisible();
+    await expect(rail).toHaveCSS('flex-direction', 'row');
+  }
 });
 
 test('favorites list folders, rename a folder in place and move an item', async ({ page }, info) => {
