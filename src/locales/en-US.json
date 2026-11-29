@@ -741,6 +741,7 @@
       "withdrawnDisplay": "Withdrew"
     },
     "launcher": {
+      "courseUnavailable": "Course details unavailable",
       "missingCourse": "Course information currently unavailable",
       "title": "Choose a course to review",
       "search": "Search by course name or code",

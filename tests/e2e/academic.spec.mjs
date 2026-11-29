@@ -1285,18 +1285,23 @@ test('the course page term filter lists only the terms the course was offered in
 
 test('the standing review entry lists own courses only with school data authorization and opens the editor with term and teachers chosen', async ({ page }, info) => {
   const locale = info.project.metadata.locale, all = catalogue(info), a = all.academic, l = a.launcher, errors = watch(page);
-  await academicFixture(page);
+  await academicFixture(page, { course: { address_id: 'sport-synthetic' } });
   let authorization = { state: 'inactive' };
   const enrollmentReads = [];
   await page.route('**/api/v1/verification/me/school-data', (route) => route.fulfill({ json: authorization }));
   await page.route('**/api/v1/catalog/me/recent-courses', (route) => route.fulfill({ json: { items: [] } }));
   await page.route('**/api/v1/catalog/me/enrollments**', (route) => {
     enrollmentReads.push(route.request().url());
+    const projected = new URL(route.request().url()).searchParams.get('project_sports') === 'true';
     return route.fulfill({ json: [
+      { id: 'e-unmapped', subject: 'synthetic', school_id: 'school', course_id: 'unmapped', term_id: 'spring', teacher_ids: [], active: true, term_order_key: 20261 },
       { id: 'e-fall', subject: 'synthetic', school_id: 'school', course_id: 'course', term_id: 'fall', teacher_ids: ['teacher-a'], active: true, term_order_key: 20253 },
-      { id: 'e-spring', subject: 'synthetic', school_id: 'school', course_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], active: true, term_order_key: 20261 },
+      { id: 'e-spring', subject: 'synthetic', school_id: 'school', course_id: projected ? 'course' : 'hidden-sports-source', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], active: true, term_order_key: 20261 },
     ] });
   });
+  await page.route('**/api/v1/catalog/me/references**', route => route.fulfill({ json: { items: [
+    { id: 'unmapped', canonical_id: 'unmapped', kind: 'course', name: 'Unmapped course' },
+  ], missing_ids: [] } }));
   // The fall course is already reviewed; the spring course, taught by two teachers, is not.
   await page.route('**/api/v1/reviews/me/entries**', (route) => route.fulfill({ json: { items: [{ id: 'own-fall', root_id: 'own-fall', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Mine', body: 'Mine', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'me' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' }], next: '' } }));
   await page.route('**/api/v1/reviews/compose**', async (route) => {
@@ -1325,13 +1330,14 @@ test('the standing review entry lists own courses only with school data authoriz
   await entry.click();
   dialog = page.getByRole('dialog', { name: l.title, exact: true });
   await expect(dialog.getByRole('heading', { name: l.mine, exact: true })).toBeVisible();
-  const rows = dialog.locator('.launcher-row');
+  await expect(dialog.getByRole('button', { name: /Unmapped course/ })).toBeDisabled();
+  const rows = dialog.locator('.launcher-row:enabled');
   // Newest term first; the reviewed course carries its mark and opens the review.
   await expect(rows.nth(0)).toContainText('Teacher A');
   await expect(rows.nth(0)).toContainText('Teacher B');
   await expect(rows.nth(1)).toContainText(l.reviewed);
   await rows.nth(0).click();
-  await expect(page).toHaveURL(/\/courses\/course(\?|$)/);
+  await expect(page).toHaveURL(/\/courses\/sport-synthetic(\?|$)/);
   const editor = page.locator('form').filter({ has: page.getByRole('heading', { name: a.editor.heading.course, exact: true }) });
   await expect(editor.locator('input[value="spring"]')).toBeChecked();
   await expect(editor.locator('input[value="teacher-a"]')).toBeChecked();

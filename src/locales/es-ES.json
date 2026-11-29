@@ -741,6 +741,7 @@
       "withdrawnDisplay": "Se dio de baja"
     },
     "launcher": {
+      "courseUnavailable": "Detalles del curso no disponibles",
       "missingCourse": "Información del curso no disponible por el momento",
       "title": "Elige un curso para opinar",
       "search": "Buscar por nombre o código del curso",

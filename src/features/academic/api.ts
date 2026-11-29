@@ -213,11 +213,11 @@ export class AcademicApi {
    * The caller's enrollments, all pages. The endpoint returns a bare array ordered by id and
    * continues after the last id of a full page, so pages are followed until a short one arrives.
    */
-  async myEnrollments(signal?: AbortSignal): Promise<Enrollment[]> {
+  async myEnrollments(signal?: AbortSignal, projectSports = false): Promise<Enrollment[]> {
     const items: Enrollment[] = []
     let after = ''
     for (let page = 0; page < 10; page++) {
-      const rows = await this.http.json('/api/v1/catalog/me/enrollments', parse.enrollments, { query: { after: after || undefined, limit: 100, include_term_order: 'true' }, signal })
+      const rows = await this.http.json('/api/v1/catalog/me/enrollments', parse.enrollments, { query: { after: after || undefined, limit: 100, include_term_order: 'true', project_sports: projectSports ? 'true' : undefined }, signal })
       items.push(...rows)
       if (rows.length < 100) return items
       const last = rows.at(-1)?.id ?? ''
