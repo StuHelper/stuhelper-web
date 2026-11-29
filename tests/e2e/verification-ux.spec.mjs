@@ -127,6 +127,55 @@ test('verification dropdowns have zero layout displacement when opened and close
   await shot(page, info, 'dropdown-open');
 });
 
+test('leaving campus verification protects typed input until the application is approved', async ({ page }, info) => {
+  const m = messages(info), v = m.verification;
+  await fixture(page);
+  let approvals = 0;
+  await page.route('**/api/v1/verification/credentials*', route => route.fulfill({ json: approvals ? [credential] : [] }));
+  await page.route('**/api/v1/verification/summary*', route => route.fulfill({ json: {
+    campus_eligibility: approvals > 0, identity_verified: approvals > 0, teacher_verified: false,
+    evaluated_at: credential.verified_at, revision: approvals + 1, next_evaluation_at: null,
+  } }));
+  await page.route('**/api/v1/verification/applications/application/verify', route => {
+    approvals++;
+    return route.fulfill({ json: { ...application, state: 'approved', credential_id: credential.id, revision: 2 } });
+  });
+  await open(page, info, { steps: true });
+  const steps = verificationSteps(page);
+  await steps.getByLabel(v.consent).check();
+  await steps.getByRole('button', { name: v.continue, exact: true }).click();
+  const studentId = steps.getByLabel(v.studentId, { exact: true });
+  await studentId.fill('20260001');
+  const home = page.getByRole('link', { name: m.brand.home, exact: true }).first();
+  await home.click();
+  const dialog = page.getByRole('dialog', { name: m.common.leaveUnsaved });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: m.common.cancel }).click();
+  await expect(studentId).toHaveValue('20260001');
+  await steps.getByLabel(v.name, { exact: true }).fill('Synthetic Student');
+  await steps.getByLabel(v.document, { exact: true }).fill('TEST0001');
+  await steps.getByRole('button', { name: v.submit, exact: true }).click();
+  await expect(steps).toBeHidden();
+  expect(approvals).toBe(1);
+  await home.click();
+  await expect(page).toHaveURL(url => url.pathname === '/');
+  await expect(dialog).toBeHidden();
+});
+
+test('leaving campus verification ignores identity input hidden after going back to method selection', async ({ page }, info) => {
+  await fixture(page);
+  await open(page, info, { steps: true });
+  const m = messages(info), steps = verificationSteps(page);
+  await steps.getByLabel(m.verification.consent).check();
+  await steps.getByRole('button', { name: m.verification.continue, exact: true }).click();
+  const studentId = steps.getByLabel(m.verification.studentId, { exact: true });
+  await studentId.fill('20260001');
+  await steps.getByRole('button', { name: m.verification.back, exact: true }).click();
+  await expect(studentId).toBeHidden();
+  await page.getByRole('link', { name: m.brand.home, exact: true }).first().click();
+  await expect(page).toHaveURL(url => url.pathname === '/');
+});
+
 test('verification failure stays beside submit with focus and retained input', async ({ page }, info) => {
   const state = await fixture(page); await open(page, info, { steps: true });
   const m = messages(info), v = m.verification;
