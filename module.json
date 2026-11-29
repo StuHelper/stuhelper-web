@@ -256,6 +256,7 @@
       "tests/e2e/academic.spec.mjs#the standing review entry lists own courses only with school data authorization and opens the editor with term and teachers chosen",
       "tests/e2e/academic.spec.mjs#the editor names what is still missing and keeps plain field names beside the counters",
       "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
+      "src/features/academic/ReviewEditor.test.ts#starts from the latest enrolled term and its enrolled teachers",
       "src/features/academic/ReviewEditor.test.ts#selects only enrolled teachers after the author chooses a term",
       "src/features/academic/ReviewEditor.test.ts#keeps current teacher choices visible during a visibility recheck",
       "src/features/academic/ReviewEditor.test.ts#hides previous teachers while waiting for the newly selected term",
