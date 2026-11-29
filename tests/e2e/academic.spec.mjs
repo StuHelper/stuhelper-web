@@ -70,7 +70,8 @@ test('course review lists the semester teachers, highlights own enrollment, take
   await expect(teacherGroup.locator('label.marked')).toContainText('Teacher B');
   await expect(editor.getByText(a.editor.enrolledLegend, { exact: true })).toBeVisible();
   await expect(editor.getByText(a.editor.teacherHint, { exact: true })).toBeVisible();
-  await pick(editor, 'teacher-b');
+  await expect(teacherGroup.locator('input[value="teacher-b"]')).toBeChecked();
+  await expect(teacherGroup.locator('input[value="teacher-a"]')).not.toBeChecked();
   await pick(editor, 'teacher-a');
   await expect(teacherGroup.getByRole('checkbox', { checked: true })).toHaveCount(2);
   for (const name of ['recommendation', 'quality', 'difficulty', 'workload', 'grading']) {
