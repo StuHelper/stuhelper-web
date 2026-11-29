@@ -12,6 +12,9 @@ const text = useRatingText(toRef(props, 'schoolId'))
 // The meter takes the colour of the verdict. Difficulty and workload are not good or bad,
 // so they share one neutral tone, as their icons do.
 const meterTones = ['var(--danger)', 'var(--warning)', 'var(--c-gray)', 'var(--success)', 'var(--success)']
+// The bar is one continuous length. It follows the level until the statistics carry the
+// mean as a share of the scale; the share is drawn, never printed as a number.
+const fill = (band: Band | undefined) => Math.max(0, Math.min(100, (band?.level ?? 0) * 20))
 const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions[index] ?? '') ? 'var(--c-indigo)' : meterTones[(props.bands[index]?.level ?? 1) - 1])
 </script>
 
@@ -40,6 +43,15 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
             <span class="band-word">{{ text(index, bands[index]?.level ?? 0) }}</span>
           </span>
           <span
+            v-if="bars || mini"
+            class="band-bar"
+            :style="{ '--meter': meter(index) }"
+            aria-hidden="true"
+          >
+            <i :style="{ inlineSize: `${fill(bands[index])}%` }" />
+          </span>
+          <span
+            v-else
             class="band-meter"
             :style="{ '--meter': meter(index) }"
             aria-hidden="true"
@@ -95,11 +107,12 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 :is(.bars, .mini) .band dt { color: var(--label-2); font-size: .8125rem; white-space: nowrap; }
 :is(.bars, .mini) .band dd { display: contents; font-size: .8125rem; font-weight: 400; }
 :is(.bars, .mini) .band-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:is(.bars, .mini) .band-meter { gap: 2px; }
-.bars .band-meter i { height: 6px; }
+.band-bar { display: block; height: 6px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
+.band-bar i { display: block; height: 100%; border-radius: inherit; background: var(--meter, var(--accent-fill)); transform-origin: left; animation: band-fill .5s var(--ease-out) both; }
+[dir="rtl"] .band-bar i { transform-origin: right; }
 .bars .band small { grid-column: 2; font-size: .6875rem; }
 .mini .band dt { font-size: .75rem; }
-.mini .band-meter i { height: 4px; }
+.mini .band-bar { height: 4px; background: var(--surface); }
 /* 行内模式用于评价卡片：五项排成紧凑标签。 */
 .inline { display: flex; flex-wrap: wrap; gap: .25rem .875rem; }
 .inline .band { display: flex; align-items: center; gap: .375rem; padding: 0; background: none; box-shadow: none; }
