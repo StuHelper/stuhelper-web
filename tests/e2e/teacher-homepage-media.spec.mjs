@@ -94,8 +94,13 @@ async function verifyImageFailure(page, info, reply) {
 
   const { h, homepage } = await openTeacher(page, info);
   const frame = figure(homepage, picture.title);
-  await frame.scrollIntoViewIfNeeded();
-  await expect(frame.getByText(h.media.imageFailed, { exact: true })).toBeVisible();
+  const [imageResponse] = await Promise.all([
+    page.waitForResponse(`${base}${picture.url}`),
+    frame.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' })),
+  ]);
+  expect(await imageResponse.finished()).toBeNull();
+  // Chromium can dispatch the image decoding error after the response body arrives.
+  await expect(frame.getByText(h.media.imageFailed, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(frame.getByRole('img')).toHaveCount(0);
   await expect(homepage.getByText(profile.biography, { exact: true })).toBeVisible();
   expect(listReads).toBe(1);

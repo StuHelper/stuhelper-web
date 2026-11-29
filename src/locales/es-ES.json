@@ -476,12 +476,17 @@
       "title": "Valoraciones del curso",
       "range": "Periodo de estadísticas",
       "rangeAll": "Todo el periodo",
+      "rangeTwoYears": "Últimos 2 años",
       "rangeYear": "Últimos 365 días",
       "rangeMonth": "Últimos 30 días",
       "teacherScope": "Resumen de las reseñas de sus cursos. No incluye comentarios de tutoría.",
       "courseScope": "Según las reseñas públicas de todos los periodos.",
       "period": "Del {from} al {until}",
-      "byCourse": "Valoraciones por curso"
+      "byCourse": "Valoraciones por curso",
+      "reviews": "{count} reseñas",
+      "termsWithData": "{count} semestres con reseñas",
+      "fewData": "Pocas reseñas",
+      "byTerm": "Valoraciones por semestre"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +554,6 @@
       "upvote": "De acuerdo {count}",
       "downvote": "En desacuerdo {count}",
       "reply": "Responder",
-      "openDiscussion": "Ver discusión",
       "report": "Denunciar",
       "withdraw": "Retirar y editar",
       "delete": "Eliminar",
@@ -571,13 +575,21 @@
       "withdrawConfirm": "Retirar oculta la discusión. Republicar conserva la fecha original, respuestas y votos. Los borradores caducados se eliminan.",
       "expand": "Ver más",
       "collapse": "Ver menos",
-      "editWindowRemaining": "Retirada o eliminación directa: quedan {time}"
+      "editWindowRemaining": "Retirada o eliminación directa: quedan {time}",
+      "votes": "Votos",
+      "lowScoreWarning": "Muchos lectores han votado en contra de esta reseña. Tómala con cautela.",
+      "score": "Balance de votos: {count}"
     },
     "replies": {
       "title": "Respuestas",
       "empty": "Aún no hay respuestas.",
       "replyingTo": "Responder a {name}",
-      "cancelTarget": "Cancelar respuesta dirigida"
+      "cancelTarget": "Cancelar respuesta dirigida",
+      "answers": "en respuesta a {'@'}{name}",
+      "loadMore": "Cargar más respuestas",
+      "expandCount": "Mostrar {count} respuestas más",
+      "placeholder": "Responder a {name}…",
+      "pinned": "La reseña que abriste"
     },
     "editor": {
       "heading": {
@@ -592,7 +604,6 @@
       "teacher": "Docentes del curso",
       "teacherHint": "Elige los profesores que quieres evaluar. Si el curso tiene varios profesores y tu reseña no se refiere a uno concreto, puedes dejarlo vacío.",
       "moreTerms": "Más semestres",
-      "ratingsRequired": "Valora los cinco aspectos para publicar.",
       "title": "Título",
       "body": "Texto",
       "templateHint": "Los temas de la plantilla son opcionales; edítalos o elimínalos libremente.",

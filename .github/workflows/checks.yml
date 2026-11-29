@@ -20,9 +20,13 @@ jobs:
   contribution-browser:
     needs: changes
     if: needs.changes.outputs.browser == 'true'
-    name: Contribution browser checks
+    name: Contribution browser checks (${{ matrix.locale }})
+    strategy:
+      fail-fast: false
+      matrix:
+        locale: [zh-CN, en-US, fr-FR, ru-RU, ja-JP, ko-KR, es-ES, ar-EG]
     runs-on: ubuntu-26.04
-    # The 16 locale/viewport projects run over 4,000 browser cases before the headed layout check.
+    # Each locale runs its desktop and phone projects serially.
     timeout-minutes: 60
     env:
       LEFTHOOK: '0'
@@ -33,6 +37,7 @@ jobs:
       - uses: StuHelper/stuhelper-tooling/actions/setup@v0.1.10
       - uses: StuHelper/stuhelper-tooling/actions/frontend-cache@v0.1.10
       - name: Test transfer limits with an isolated Nginx proxy
+        if: matrix.locale == 'zh-CN'
         run: |
           sudo apt-get update -qq
           apt-get download nginx
@@ -46,8 +51,17 @@ jobs:
             echo "#### $record" >> "$GITHUB_STEP_SUMMARY"
             cat "$record" >> "$GITHUB_STEP_SUMMARY"
           done
-      - run: make build
+      - name: Build Web for browser checks
+        env:
+          VITE_REVIEW_SHIELD: '0'
+        run: make build
       - uses: StuHelper/stuhelper-tooling/actions/chromium@v0.1.10
-      - run: pnpm browser
+      - name: Test desktop and mobile
+        env:
+          TEST_LOCALE: ${{ matrix.locale }}
+        run: pnpm browser --workers=1 --project="desktop-$TEST_LOCALE" --project="mobile-$TEST_LOCALE"
       - name: Verification layout with classic scrollbars
-        run: xvfb-run -a pnpm exec playwright test verification-ux --headed --project=desktop-zh-CN --project=desktop-ar-EG -g 'zero layout'
+        if: matrix.locale == 'zh-CN' || matrix.locale == 'ar-EG'
+        env:
+          TEST_LOCALE: ${{ matrix.locale }}
+        run: xvfb-run -a pnpm exec playwright test verification-ux --workers=1 --headed --project="desktop-$TEST_LOCALE" -g 'zero layout'

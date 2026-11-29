@@ -33,8 +33,24 @@ const nid = (prefix: string) => `${prefix}-${Date.now().toString(36)}`
 const result = (id: string, state = 'published', revision = 1) => json({ id, state, revision })
 
 // 演示期间的修改保存在内存中，刷新页面后恢复初始数据。
-const reviews = [...d.reviews] as Record<string, any>[]
-const replies = [...d.replies] as Record<string, any>[]
+const reviews = d.reviews.map((row) => ({ ...row })) as Record<string, any>[]
+const replies = d.replies.map((row) => ({ ...row })) as Record<string, any>[]
+// 投票和正式环境一样跨刷新保留：演示把自己的投票存在本机，加载时叠加到初始票数上。
+const VOTES = 'stuhelper-demo-votes'
+const savedVotes = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(VOTES) ?? '{}') as Record<string, number> } catch { return {} } }
+const saveVote = (id: string, value: number) => {
+  const votes = savedVotes()
+  if (value) votes[id] = value
+  else delete votes[id]
+  try { localStorage.setItem(VOTES, JSON.stringify(votes)) } catch { /* 隐私窗口下投票只保留到刷新 */ }
+}
+for (const [id, value] of Object.entries(savedVotes())) {
+  const row = [...reviews, ...replies].find((r) => r.id === id)
+  if (!row || (value !== 1 && value !== -1)) continue
+  if (value === 1) row.upvotes++
+  else row.downvotes++
+  row.my_vote = value
+}
 const drafts = [...d.drafts] as Record<string, any>[]
 const tasks = [...d.tasks] as Record<string, any>[]
 const resources = [...d.resources] as Record<string, any>[]
@@ -86,6 +102,13 @@ function reviewList(u: URL) {
   const teacherFilter = q.get('teacher_id')
   if (teacherFilter) items = items.filter((r) => 'teacher_ids' in r && r.teacher_ids.includes(teacherFilter))
   items = [...items].sort((a, b) => (q.get('sort') === 'oldest' ? 1 : -1) * a.published_at.localeCompare(b.published_at))
+  // Like the real list, include_reply_preview adds each review's reply count and first two replies.
+  if (q.get('include_reply_preview') === 'true' && q.get('kind') !== 'reply') {
+    items = items.map((row) => {
+      const thread = replies.filter((r) => r.root_id === row.id).sort((a, b) => a.published_at.localeCompare(b.published_at))
+      return { ...row, reply_count: thread.length, reply_preview: thread.slice(0, 2) }
+    })
+  }
   return json({ items, next: '' })
 }
 
@@ -99,7 +122,8 @@ function statistics(u: URL) {
 
 /** Directory rows and facets in the shape of GET /catalog/directory, built from the demo seeds. */
 const recommendationOf = (level: number) => (level >= 5 ? 'strongly_recommended' : level === 4 ? 'recommended' : level === 3 ? 'average' : level > 0 ? 'not_recommended' : 'unrated')
-const bands = (levels: number[]) => levels.map((level) => ({ level, samples: level ? 6 : 0, courses: 1 }))
+// The mean's place on the 0–4 scale: the level's own point plus a small fixed spread, so bars differ between items and terms.
+const bands = (levels: number[], seed = 0) => levels.map((level, i) => ({ level, samples: level ? 6 : 0, courses: 1, ...(level ? { ratio: Math.round(Math.min(1, Math.max(0, (level - 1) / 4 + ((((i + 1) * 37 + seed * 11) % 17) - 8) / 100)) * 100) / 100 } : {}) }))
 function directory(u: URL) {
   const q = u.searchParams
   const kind = q.get('kind') === 'teacher' ? 'teacher' : 'course'
@@ -147,7 +171,7 @@ function summaries(u: URL) {
         target_id: id, kind, review_count: dist.reduce((a, b) => a + b, 0), dimensions: bands(levels), recommendation: recommendationOf(levels[0] ?? 0),
         ...(charts ? {
           distribution: levels.map(() => ({ samples: dist.reduce((a, b) => a + b, 0), weights: dist.map((n) => Math.round((n / max) * 20)) })),
-          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels), recommendation: recommendationOf(row.level) })),
+          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
         } : {}),
       }
     }),
@@ -304,7 +328,9 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     const parent = p.split('/')[2]!
     const input = await body(init)
     const id = nid('reply')
-    replies.push({ ...input, id, root_id: parent, parent_id: parent, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' })
+    // A reply to a reply stays in the discussion of the review it started from.
+    const root = replies.find((r) => r.id === parent)?.root_id ?? parent
+    replies.push({ kind: 'reply', target_id: root, title: '', body: String(input.body ?? ''), ratings: [0, 0, 0, 0, 0], id, root_id: root, parent_id: parent, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' })
     return result(id)
   }
   if (/^\/reviews\/[^/]+\/actions$/.test(p)) {
@@ -317,6 +343,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
       if (next === 1) row.upvotes++
       if (next === -1) row.downvotes++
       row.my_vote = next
+      saveVote(row.id, next)
     }
     return result(row?.id ?? 'x')
   }

@@ -476,12 +476,17 @@
       "title": "课程评分",
       "range": "统计范围",
       "rangeAll": "全部时间",
+      "rangeTwoYears": "近两年",
       "rangeYear": "最近 365 天",
       "rangeMonth": "最近 30 天",
       "teacherScope": "根据该教师各门课程的评价汇总，导师评论不计入。",
       "courseScope": "根据全部学期的公开评价统计。",
       "period": "{from} 至 {until}",
-      "byCourse": "分课程评分"
+      "byCourse": "分课程评分",
+      "reviews": "{count} 条评价",
+      "termsWithData": "{count} 个学期有评价",
+      "fewData": "数据较少",
+      "byTerm": "各学期评分"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +554,6 @@
       "upvote": "赞同 {count}",
       "downvote": "不赞同 {count}",
       "reply": "回复",
-      "openDiscussion": "查看讨论",
       "report": "举报",
       "withdraw": "撤回并编辑",
       "delete": "删除",
@@ -571,13 +575,21 @@
       "withdrawConfirm": "撤回后整条讨论暂时隐藏，重新发布保留原发布时间、回复和投票。草稿到期会自动删除。",
       "expand": "展开全文",
       "collapse": "收起",
-      "editWindowRemaining": "可撤回或删除剩余 {time}"
+      "editWindowRemaining": "可撤回或删除剩余 {time}",
+      "votes": "赞同与不赞同",
+      "lowScoreWarning": "本条评价被多位用户评低分，请谨慎参考。",
+      "score": "赞同减不赞同：{count}"
     },
     "replies": {
       "title": "讨论回复",
       "empty": "暂无回复。",
       "replyingTo": "回复 {name}",
-      "cancelTarget": "取消指定回复"
+      "cancelTarget": "取消指定回复",
+      "answers": "回复 {'@'}{name}",
+      "loadMore": "加载更多回复",
+      "expandCount": "展开其余 {count} 条回复",
+      "placeholder": "回复 {name}…",
+      "pinned": "你打开的评价"
     },
     "editor": {
       "heading": {
@@ -592,7 +604,6 @@
       "teacher": "任课教师",
       "teacherHint": "请选择你想评价的教师，有多位任课老师且不针对具体教师时可以不指定。",
       "moreTerms": "更多学期",
-      "ratingsRequired": "完成全部五项评分后方可发布。",
       "title": "标题",
       "body": "正文",
       "templateHint": "推荐模板的主题均为可选，可以修改、删减或整段替换。",

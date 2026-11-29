@@ -476,12 +476,17 @@
       "title": "Évaluations des cours",
       "range": "Période des statistiques",
       "rangeAll": "Toute la période",
+      "rangeTwoYears": "2 dernières années",
       "rangeYear": "365 derniers jours",
       "rangeMonth": "30 derniers jours",
       "teacherScope": "Synthèse des avis sur ses cours. Les commentaires de tutorat ne sont pas comptés.",
       "courseScope": "D’après les avis publics de tous les semestres.",
       "period": "Du {from} au {until}",
-      "byCourse": "Évaluations par cours"
+      "byCourse": "Évaluations par cours",
+      "reviews": "{count} avis",
+      "termsWithData": "{count} semestres avec des avis",
+      "fewData": "Trop peu d’avis",
+      "byTerm": "Notes par semestre"
     },
     "ratings": {
       "recommendation": {
@@ -549,7 +554,6 @@
       "upvote": "D’accord {count}",
       "downvote": "Pas d’accord {count}",
       "reply": "Répondre",
-      "openDiscussion": "Voir la discussion",
       "report": "Signaler",
       "withdraw": "Retirer et modifier",
       "delete": "Supprimer",
@@ -571,13 +575,21 @@
       "withdrawConfirm": "Le retrait masque la discussion. La republication conserve la date initiale, les réponses et les votes. Les brouillons expirés sont supprimés.",
       "expand": "Afficher plus",
       "collapse": "Afficher moins",
-      "editWindowRemaining": "Retrait ou suppression directe : {time} restantes"
+      "editWindowRemaining": "Retrait ou suppression directe : {time} restantes",
+      "votes": "Approbations et désapprobations",
+      "lowScoreWarning": "De nombreux lecteurs ont désapprouvé cet avis. À lire avec prudence.",
+      "score": "Solde des votes : {count}"
     },
     "replies": {
       "title": "Réponses",
       "empty": "Pas encore de réponse.",
       "replyingTo": "Répondre à {name}",
-      "cancelTarget": "Annuler le destinataire"
+      "cancelTarget": "Annuler le destinataire",
+      "answers": "en réponse à {'@'}{name}",
+      "loadMore": "Charger plus de réponses",
+      "expandCount": "Afficher les {count} autres réponses",
+      "placeholder": "Répondre à {name}…",
+      "pinned": "L’avis que vous avez ouvert"
     },
     "editor": {
       "heading": {
@@ -592,7 +604,6 @@
       "teacher": "Équipe enseignante",
       "teacherHint": "Choisissez les enseignants que vous voulez évaluer. Si le cours a plusieurs enseignants et que votre avis ne vise personne en particulier, vous pouvez laisser ce champ vide.",
       "moreTerms": "Plus de semestres",
-      "ratingsRequired": "Notez les cinq critères pour publier.",
       "title": "Titre",
       "body": "Texte",
       "templateHint": "Les thèmes du modèle sont facultatifs ; modifiez-les ou supprimez-les librement.",

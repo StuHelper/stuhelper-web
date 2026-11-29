@@ -130,7 +130,7 @@ test('my-reviews covers own entries, withdrawn countdown, uncertain draft delete
   });
 });
 
-test('discussion view redirects reply deep links, targets a reply and posts a response', async ({ page }, info) => {
+test('a reply link pins the review and opens the linked reply inside its card', async ({ page }, info) => {
   const all = catalogue(info);
   const locale = info.project.metadata.locale;
   await academicFixture(page);
@@ -178,31 +178,44 @@ test('discussion view redirects reply deep links, targets a reply and posts a re
     },
   ];
   const posted = [];
+  let publishedReply;
 
   await page.route('**/api/v1/reviews/reply-1{,?*}', (route) => route.fulfill({ json: replies[0] }));
   await page.route('**/api/v1/reviews/root-rev{,?*}', (route) => route.fulfill({ json: rootReview }));
+  await page.route('**/api/v1/reviews/compose?**', (route) => route.fulfill({ json: {
+    allowed: true, state: 'ready', requirements: [], terms: [], teachers: [], identity: 'anonymous', rule_version: 'fixture',
+  } }));
   await page.route('**/api/v1/reviews?**', (route) => {
     const url = new URL(route.request().url());
-    if (url.searchParams.get('kind') === 'reply') return route.fulfill({ json: { items: replies, next: '' } });
-    return route.fulfill({ json: { items: [rootReview], next: '' } });
+    if (url.searchParams.get('kind') === 'reply') return route.fulfill({ json: { items: publishedReply ? [publishedReply] : [], next: 'later-page' } });
+    return route.fulfill({ json: { items: [], next: '' } });
   });
   await page.route('**/api/v1/reviews/*/replies', (route) => {
     const parentId = new URL(route.request().url()).pathname.split('/').at(-2);
     const body = route.request().postDataJSON();
     posted.push({ parentId, body, key: route.request().headers()['idempotency-key'] });
-    replies.push({ ...replies[0], id: 'reply-2', parent_id: parentId, body: body.body });
+    publishedReply = { ...replies[0], id: 'reply-2', parent_id: parentId, body: body.body };
     return route.fulfill({ json: { id: 'reply-2', state: 'published', revision: 1 } });
   });
 
   await page.goto(`${base}/reviews/reply-1?lang=${locale}`);
-  await expect(page).toHaveURL(/\/reviews\/root-rev.*#review-reply-1/);
-  await expect(page.getByText('First student reply.', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === '/courses/course' && url.searchParams.get('review') === 'root-rev' && url.searchParams.get('reply') === 'reply-1');
+  const card = page.locator('.pinned #review-root-rev');
+  const linked = card.locator('#review-reply-1');
+  await expect(linked).toContainText('First student reply.');
+  await expect(linked).toHaveClass(/focused/);
+  await expect(page.locator('.pinned-label')).toHaveText(all.academic.replies.pinned);
 
-  await page.locator('li').filter({ hasText: 'First student reply.' }).getByRole('button', { name: all.academic.review.reply, exact: true }).click();
-  await expect(page.getByRole('button', { name: all.academic.replies.cancelTarget, exact: true })).toBeVisible();
-  await page.getByLabel(all.academic.editor.body, { exact: true }).fill('Follow-up to first reply.');
-  await page.getByRole('button', { name: all.academic.editor.publish, exact: true }).click();
-  await expect(page.getByText('Follow-up to first reply.', { exact: true })).toBeVisible();
+  await card.locator(':scope > .review-foot .reply-action').click();
+  const editor = card.locator('form.editor');
+  await expect(editor.getByText(all.academic.editor.identityAnonymous, { exact: true })).toBeVisible();
+  await expect(editor.getByRole('checkbox')).toHaveCount(0);
+  await editor.getByLabel(all.academic.editor.body, { exact: true }).fill('Follow-up to first reply.');
+  await linked.getByRole('button', { name: all.academic.review.reply, exact: true }).click();
+  await expect(editor.getByRole('textbox')).toHaveValue('Follow-up to first reply.');
+  await expect(card.getByRole('button', { name: all.academic.replies.cancelTarget, exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: all.academic.editor.publish, exact: true }).click();
+  await expect(card.locator('#review-reply-2')).toContainText('Follow-up to first reply.');
   expect(posted[0]).toMatchObject({ parentId: 'reply-1', body: { kind: 'reply', target_id: 'course', body: 'Follow-up to first reply.' } });
 });
 

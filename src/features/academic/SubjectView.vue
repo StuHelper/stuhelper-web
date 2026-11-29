@@ -80,10 +80,15 @@ watch(() => [props.kind, props.id, route.query.write] as const, ([kind, , write]
   void router.replace({ query: rest, hash: route.hash })
 }, { immediate: true })
 
+// A review link lands with `review=<root id>` (and `reply=<id>` for a reply in its
+// discussion); a teacher's mentor comment also carries `tab=mentor`.
+const pinnedReview = computed(() => (typeof route.query.review === 'string' ? route.query.review : undefined))
+const focusReply = computed(() => (typeof route.query.reply === 'string' ? route.query.reply : undefined))
+
 watch(() => [props.kind, props.id], () => {
   if (route.query.write !== '1') composing.value = false
   published.value = ''
-  tab.value = 'reviews'
+  tab.value = route.query.tab === 'mentor' && props.kind === 'teacher' ? 'mentor' : 'reviews'
   void entry.reload()
   void related.reload()
 }, { immediate: true })
@@ -182,9 +187,9 @@ function submitted(result: Result) {
         {{ published }}
       </p>
 
-      <!-- While writing, the form takes the place of the statistics and reviews; the course
-           facts stay beside it (above it on a narrow screen) for reference. -->
-      <div class="layout-aside">
+      <!-- The course or teacher facts sit on top as a compact summary, the same while reading
+           and while writing; below them the form, or the statistics and reviews, span the page. -->
+      <div class="subject-layout">
         <ReviewEditor
           v-if="composing"
           :key="id"
@@ -234,6 +239,8 @@ function submitted(result: Result) {
                 v-if="tab === 'reviews'"
                 ref="courseFeed"
                 kind="course"
+                :pinned-id="kind === 'course' ? pinnedReview : undefined"
+                :focus-reply="focusReply"
                 :target-id="kind === 'course' ? id : undefined"
                 :teacher-id="kind === 'teacher' ? id : undefined"
                 :school-id="subject.school_id"
@@ -243,6 +250,8 @@ function submitted(result: Result) {
                 v-else-if="tab === 'mentor'"
                 ref="mentorFeed"
                 kind="mentor"
+                :pinned-id="route.query.tab === 'mentor' ? pinnedReview : undefined"
+                :focus-reply="focusReply"
                 :target-id="id"
                 :school-id="subject.school_id"
               />
@@ -281,7 +290,6 @@ function submitted(result: Result) {
 
         <aside
           class="card stack facts-card"
-          :class="{ 'facts-after': kind === 'course' && !composing, 'facts-before': composing }"
         >
           <h2>{{ t('academic.subject.facts') }}</h2>
           <dl class="facts">
@@ -358,7 +366,7 @@ function submitted(result: Result) {
             </div>
           </dl>
           <div
-            v-if="kind === 'teacher' || subject.biography"
+            v-if="!composing && (kind === 'teacher' || subject.biography)"
             class="stack-sm"
           >
             <h3>{{ t('academic.subject.biography') }}</h3>
@@ -380,7 +388,7 @@ function submitted(result: Result) {
 </template>
 
 <style scoped>
-/* 手机上操作排成一行可横滑。课程的基本信息放到评价后面，先看评分。 */
+/* 手机上操作排成一行可横滑。 */
 @media (max-width: 760px) {
   .subject-head, .subject-head :deep(.page-header-main) { min-width: 0; max-width: 100%; }
   .subject-head :deep(.page-actions) { flex-wrap: nowrap; width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -388,9 +396,15 @@ function submitted(result: Result) {
   .subject-head :deep(.page-actions .write) { order: -1; }
 }
 .related { list-style: none; }
-.facts-card h2 { font-size: 1.0625rem; }
-.facts-card { position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); }
-.facts-card .facts { grid-template-columns: 1fr; }
-@media (max-width: 960px) { .facts-card { position: static; order: -1; } .facts-card .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); } }
-@media (max-width: 960px) { .facts-card.facts-after { order: 1; } .facts-card.facts-before { order: -1; } .facts-card.facts-before .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; } }
+.subject-layout { display: grid; gap: 1rem; }
+/* 课程信息放在顶部作为一张紧凑摘要，字段横向排列。每项按内容宽度排开，
+   学院名等长值不被等宽列截断换行；放不下时整项换到下一行。 */
+.facts-card { order: -1; padding-block: 1rem; }
+.facts-card h2 { font-size: .9375rem; color: var(--label-2); }
+.facts-card .facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
+.facts-card .facts > div { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 600px) {
+  .facts-card { padding-block: .875rem; }
+  .facts-card .facts { gap: .5rem 1.5rem; }
+}
 </style>

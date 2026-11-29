@@ -29,7 +29,7 @@ declare module 'vue-router' {
 const academic = {
   directory: () => import('../features/academic/DirectoryView.vue'),
   subject: () => import('../features/academic/SubjectRoute.vue'),
-  discussion: () => import('../features/academic/DiscussionView.vue'),
+  reviewLink: () => import('../features/academic/ReviewLinkView.vue'),
 }
 
 const routes: RouteRecordRaw[] = [
@@ -58,7 +58,7 @@ const routes: RouteRecordRaw[] = [
   // Offering and teaching-class pages are closed; old links land on the course directory.
   { path: '/offerings/:id', redirect: '/courses' },
   { path: '/classes/:id', redirect: '/courses' },
-  { path: '/reviews/:id', component: academic.discussion, props: true, meta: { capability: feature.reviews, access: 'verified', title: 'academic.discussion', section: 'courses' } },
+  { path: '/reviews/:id', component: academic.reviewLink, props: true, meta: { capability: feature.reviews, access: 'verified', title: 'academic.discussion', section: 'courses' } },
   { path: '/resources', component: () => import('../features/resources/BrowseView.vue'), meta: { keepAlive: true, access: 'verified', title: 'nav.resources', section: 'resources' } },
   { path: '/resources/new', component: () => import('../features/resources/EditorView.vue'), meta: { remountOnPath: true, access: 'verified', title: 'resources.upload', section: 'resources' } },
   { path: '/resources/items/:id', component: () => import('../features/resources/DetailView.vue'), props: true, meta: { remountOnPath: true, access: 'member', title: 'resources.detailTitle', section: 'resources' } },

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import AppSelect from '../../shared/ui/AppSelect.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -13,8 +12,6 @@ import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import { useAcademic, type CatalogObject, type Statistics } from './api'
 import RatingBands from './RatingBands.vue'
 import { recommendationLevel } from './ratings/levels'
-import RatingDistribution from './ratings/RatingDistribution.vue'
-import RatingTrend from './ratings/RatingTrend.vue'
 
 // Course statistics use every visible review of the course. Teacher statistics
 // average course means of reviews attributed to the teacher, one course at a time.
@@ -22,7 +19,7 @@ const props = defineProps<{ kind: 'course' | 'teacher'; targetId: string; school
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
-const range = ref<'all' | '30' | '365'>('all')
+const range = ref<'all' | '730'>('all')
 const courses = shallowRef<Statistics['courses']>([])
 const names = shallowRef(new Map<string, CatalogObject>())
 const next = ref('')
@@ -47,28 +44,38 @@ const summary = useAsync(async (signal) => {
   courses.value = stats.courses
   next.value = stats.next
   return stats
-})
+}, { keepData: true })
 
+// The term grid and distribution come from the summary, which always covers every term;
+// "last two years" keeps the terms of the last two school years by the catalogue's order key.
 const charts = useAsync(async (signal) => {
-  if (range.value !== 'all') return undefined
   return (await api.summaries(props.kind, [props.targetId], true, signal)).items[0]
 })
 
-const recommendation = computed(() => recommendationLevel[charts.data.value?.recommendation ?? 'unrated'])
-const distribution = computed(() => (charts.data.value?.review_count ? charts.data.value.distribution?.[0] : undefined))
-const trendTerms = computed(() => {
+function termCutoff() {
+  const now = new Date()
+  const month = now.getMonth() + 1
+  return (now.getFullYear() - 2) * 10 + (month >= 9 ? 3 : month >= 7 ? 2 : 1)
+}
+// Terms newest first, each with its review count and all five ratings. A term the server
+// leaves unrated has too few reviews to summarise and says so instead.
+const terms = computed(() => {
   if (!charts.data.value?.review_count) return []
   const list = [...(charts.data.value.terms ?? [])]
   if (list.some((term) => typeof term.term_order_key === 'number')) {
-    list.sort((a, b) => (a.term_order_key || Number.MAX_SAFE_INTEGER) - (b.term_order_key || Number.MAX_SAFE_INTEGER) || a.term_id.localeCompare(b.term_id))
+    list.sort((a, b) => (b.term_order_key || 0) - (a.term_order_key || 0) || b.term_id.localeCompare(a.term_id))
   }
-  return list.map((term) => ({ name: term.term_name, level: recommendationLevel[term.recommendation], samples: term.review_count }))
+  const recent = range.value === 'all' ? list : list.filter((term) => (term.term_order_key ?? 0) >= termCutoff())
+  return recent.map((term) => ({ id: term.term_id, name: term.term_name, rated: recommendationLevel[term.recommendation] > 0, dimensions: term.dimensions, samples: term.review_count }))
 })
+const reviewCount = computed(() => summary.data.value?.dimensions[0]?.samples ?? 0)
+const ranges = [['730', 'academic.stats.rangeTwoYears'], ['all', 'academic.stats.rangeAll']] as const
 
 function refreshAll() {
   void summary.reload()
   void charts.reload()
 }
+const reviewCountLabel = computed(() => t('academic.stats.reviews', { count: format.value.number(reviewCount.value) }))
 
 async function more() {
   if (!next.value || loadingMore.value) return
@@ -90,8 +97,10 @@ async function more() {
   }
 }
 
-watch(range, refreshAll)
+watch(range, () => void summary.reload())
 watch(() => [props.kind, props.targetId], () => {
+  summary.clear()
+  charts.clear()
   range.value = 'all'
   refreshAll()
 })
@@ -100,69 +109,93 @@ defineExpose({ refresh: refreshAll })
 </script>
 
 <template>
-  <section class="section">
-    <div class="section-head">
+  <!-- One card: the five overall ratings as bars, then a grid of terms
+       with the same five bars each. The page stays short. -->
+  <section class="card stats">
+    <header class="stats-head">
       <h2>{{ t('academic.stats.title') }}</h2>
-      <label class="row small">
-        <span>{{ t('academic.stats.range') }}</span>
-        <AppSelect
-          v-model="range"
-          class="select range"
+      <span
+        v-if="reviewCount"
+        class="count"
+        :title="reviewCountLabel"
+        :aria-label="reviewCountLabel"
+      >{{ format.number(reviewCount) }}</span>
+      <div
+        class="segmented"
+        role="radiogroup"
+        :aria-label="t('academic.stats.range')"
+      >
+        <button
+          v-for="[value, label] in ranges"
+          :key="value"
+          type="button"
+          role="radio"
+          :aria-checked="range === value"
+          @click="range = value"
         >
-          <option value="all">{{ t('academic.stats.rangeAll') }}</option>
-          <option value="365">{{ t('academic.stats.rangeYear') }}</option>
-          <option value="30">{{ t('academic.stats.rangeMonth') }}</option>
-        </AppSelect>
-      </label>
-    </div>
-    <p class="small muted">
+          {{ t(label) }}
+        </button>
+      </div>
+    </header>
+    <p class="subtle scope">
       {{ t(kind === 'teacher' ? 'academic.stats.teacherScope' : 'academic.stats.courseScope') }}
+      <template v-if="summary.data.value?.from && summary.data.value?.until">
+        {{ t('academic.stats.period', { from: format.date(summary.data.value.from), until: format.date(summary.data.value.until) }) }}
+      </template>
     </p>
     <AsyncState
       skeleton="bands"
       :status="summary.status.value"
+      :refreshing="summary.status.value === 'loading' && !!summary.data.value"
       :error="summary.error.value"
       @retry="summary.reload"
     >
       <template v-if="summary.data.value">
-        <p
-          v-if="summary.data.value.from && summary.data.value.until"
-          class="subtle"
-        >
-          {{ t('academic.stats.period', { from: format.date(summary.data.value.from), until: format.date(summary.data.value.until) }) }}
-        </p>
         <RatingBands
+          bars
           :bands="summary.data.value.dimensions"
           :school-id="schoolId"
+          :samples="kind === 'teacher'"
           :show-courses="kind === 'teacher'"
         />
-        <div
-          v-if="range === 'all' && (distribution || trendTerms.length)"
-          class="stats-charts"
+
+        <section
+          v-if="terms.length"
+          class="stats-block"
         >
-          <section
-            v-if="distribution"
-            class="card stack-sm chart-card"
-          >
-            <h3 class="d-title">
-              {{ t('browse.recommendationDist') }}
-            </h3>
-            <RatingDistribution
-              :weights="distribution.weights"
-              :samples="distribution.samples"
-              :level="recommendation"
-            />
-          </section>
-          <section
-            v-if="trendTerms.length"
-            class="card stack-sm chart-card"
-          >
-            <h3 class="d-title">
-              {{ t('browse.trendByTerm') }}
-            </h3>
-            <RatingTrend :terms="trendTerms" />
-          </section>
-        </div>
+          <h3>
+            {{ t('academic.stats.byTerm') }}
+            <span class="subtle">{{ t('academic.stats.termsWithData', { count: format.number(terms.length) }) }}</span>
+          </h3>
+          <ul class="term-grid">
+            <li
+              v-for="term in terms"
+              :key="term.id"
+              class="term"
+              :class="{ sparse: !term.rated }"
+            >
+              <span class="term-name">{{ term.name }}</span>
+              <span
+                class="count"
+                :title="t('academic.stats.reviews', { count: format.number(term.samples) })"
+                :aria-label="t('academic.stats.reviews', { count: format.number(term.samples) })"
+              >{{ format.number(term.samples) }}</span>
+              <RatingBands
+                v-if="term.rated"
+                class="term-bands"
+                mini
+                :bands="term.dimensions"
+                :school-id="schoolId"
+                :samples="false"
+              />
+              <span
+                v-else
+                class="term-value muted"
+              >{{ t('academic.stats.fewData') }}</span>
+            </li>
+          </ul>
+        </section>
+
         <CollapseSection
           v-if="kind === 'teacher' && courses.length"
           :label="t('academic.stats.byCourse')"
@@ -207,10 +240,24 @@ defineExpose({ refresh: refreshAll })
 </template>
 
 <style scoped>
-.range { width: auto; min-height: 34px; }
-.stats-charts { display: grid; gap: .875rem; grid-template-columns: minmax(0, 1fr); }
-.chart-card { min-width: 0; overflow: hidden; }
-@media (min-width: 720px) {
-  .stats-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: start; }
-}
+.stats { display: grid; gap: .875rem; container-type: inline-size; }
+.stats-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.stats-head h2 { font-size: 1.125rem; }
+.count { display: inline-grid; place-items: center; min-width: 1.5rem; padding: 0 .375rem; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: .75rem; font-weight: 650; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+.segmented { display: inline-flex; margin-inline-start: auto; padding: 2px; border-radius: var(--pill); background: var(--fill); }
+.segmented button { min-height: 28px; padding: 0 .75rem; border: 0; border-radius: var(--pill); background: none; color: var(--label-2); font: inherit; font-size: .8125rem; cursor: pointer; }
+.segmented button[aria-checked="true"] { background: var(--surface); color: var(--label); font-weight: 600; box-shadow: var(--shadow-card); }
+.segmented button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
+.scope { margin: -.5rem 0 0; font-size: .75rem; }
+.stats-block { display: grid; gap: .5rem; padding-block-start: .875rem; border-block-start: .5px solid var(--separator); }
+.stats-block h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; font-size: .875rem; font-weight: 600; }
+.stats-block h3 .subtle { font-size: .75rem; font-weight: 400; }
+/* 学期网格：每格学期名和评价数，下面五项评分各占一行。 */
+.term-grid { display: grid; gap: .375rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); margin: 0; padding: 0; list-style: none; }
+.term { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: .375rem .5rem; padding: .5rem .625rem; border-radius: var(--radius-sm); background: var(--fill); }
+.term-name { font-size: .8125rem; font-weight: 600; }
+.term .count { background: var(--surface); }
+.term-bands, .term-value { grid-column: 1 / -1; }
+.term-value { font-size: .75rem; }
+.term.sparse .term-name { color: var(--label-2); }
 </style>
