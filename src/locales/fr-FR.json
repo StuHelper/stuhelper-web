@@ -592,7 +592,6 @@
       "teacher": "Équipe enseignante",
       "teacherHint": "Choisissez les enseignants que vous voulez évaluer. Si le cours a plusieurs enseignants et que votre avis ne vise personne en particulier, vous pouvez laisser ce champ vide.",
       "moreTerms": "Plus de semestres",
-      "ratingsRequired": "Notez les cinq critères pour publier.",
       "title": "Titre",
       "body": "Texte",
       "templateHint": "Les thèmes du modèle sont facultatifs ; modifiez-les ou supprimez-les librement.",

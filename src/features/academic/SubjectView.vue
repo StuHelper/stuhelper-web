@@ -397,5 +397,7 @@ function submitted(result: Result) {
 .compose-layout { display: grid; gap: 1rem; }
 .compose-layout .facts-card { position: static; order: -1; padding-block: 1rem; }
 .compose-layout .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
-.compose-layout .facts-card .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); gap: .75rem 1.25rem; }
+.compose-layout .facts-card .facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
+/* 每项按内容宽度排开，学院名等长值不被等宽列截断换行；放不下时整项换到下一行。 */
+.compose-layout .facts-card .facts > div { flex: 0 1 auto; min-width: 0; }
 </style>

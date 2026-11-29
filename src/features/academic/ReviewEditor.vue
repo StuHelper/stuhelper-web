@@ -495,12 +495,6 @@ async function cancel() {
               :school-id="schoolId"
               :disabled="locked"
             />
-            <p
-              v-if="ratingsMissing"
-              class="field-hint"
-            >
-              {{ t('academic.editor.ratingsRequired') }}
-            </p>
           </div>
         </div>
       </template>
