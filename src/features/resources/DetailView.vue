@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { coursePath } from '../academic/paths'
-import { Eye, Maximize2 } from 'lucide-vue-next'
+import { Download, Eye, Maximize2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
@@ -169,25 +169,39 @@ function accessReason(code: string) {
       v-if="entryValue && version"
       class="stack-lg"
     >
+      <!-- Right under the title, one line of facts (category · type · size · state · date · course)
+           replaces the eyebrow and the separate status row. Download leads the actions, so it is
+           the first full-width button on a phone; preview follows, then the quieter actions. -->
       <PageHeader
-        :eyebrow="localName(version.category.names ?? {}, locale)"
         back="/resources"
         :back-label="t('resources.detail.back')"
         :title="version.metadata.title ?? ''"
       >
-        <div class="row">
-          <StatusTag :tone="entryValue.state === 'published' ? 'success' : entryValue.state === 'blocked' ? 'danger' : 'warning'">
+        <p class="row-meta detail-facts">
+          <span>{{ localName(version.category.names ?? {}, locale) }}</span>
+          <span v-if="version.file">{{ typeLabel(version.file.content_type) }}</span>
+          <span v-if="version.file">{{ format.bytes(version.file.size) }}</span>
+          <span><StatusTag :tone="entryValue.state === 'published' ? 'success' : entryValue.state === 'blocked' ? 'danger' : 'warning'">
             {{ t(`resources.state.${entryValue.state}`) }}
-          </StatusTag>
-          <span class="subtle">{{ format.date(version.created_at ?? '') }}</span>
-        </div>
+          </StatusTag></span>
+          <span>{{ format.date(version.created_at ?? '') }}</span>
+          <RouterLink
+            v-if="version.metadata.associations.course_id"
+            :to="coursePath(version.metadata.associations.course_id ?? '')"
+          >
+            {{ t('resources.detail.course') }}
+          </RouterLink>
+        </p>
         <template #actions>
-          <FavoriteButton
-            v-if="capabilities.has(feature.favorites)"
-            :id="id"
-            kind="resource"
-            text
-          />
+          <button
+            v-if="entryValue.download_allowed && entryValue.current?.file"
+            class="btn btn-primary"
+            type="button"
+            :disabled="download.busy.value"
+            @click="void save()"
+          >
+            <Download aria-hidden="true" />{{ t('resources.detail.download') }}
+          </button>
           <button
             v-if="canPreview"
             class="btn"
@@ -197,15 +211,12 @@ function accessReason(code: string) {
           >
             <Eye aria-hidden="true" />{{ t(previewOpen ? 'resources.detail.hidePreview' : 'resources.detail.preview') }}
           </button>
-          <button
-            v-if="entryValue.download_allowed && entryValue.current?.file"
-            class="btn btn-primary"
-            type="button"
-            :disabled="download.busy.value"
-            @click="void save()"
-          >
-            {{ t('resources.detail.download') }}
-          </button>
+          <FavoriteButton
+            v-if="capabilities.has(feature.favorites)"
+            :id="id"
+            kind="resource"
+            text
+          />
           <RouterLink
             v-if="entryValue.owned"
             class="btn"
@@ -409,13 +420,6 @@ function accessReason(code: string) {
           >
             {{ t('resources.detail.previewTooLarge', { size: format.bytes(maxPreviewBytes) }) }}
           </p>
-          <RouterLink
-            v-if="version.metadata.associations.course_id"
-            class="btn btn-sm"
-            :to="coursePath(version.metadata.associations.course_id ?? '')"
-          >
-            {{ t('resources.detail.course') }}
-          </RouterLink>
         </aside>
       </div>
 
@@ -494,6 +498,13 @@ function accessReason(code: string) {
 
 <style scoped>
 .single { grid-template-columns: 1fr; }
+.detail-facts { gap: .25rem 0; font-size: .875rem; }
+.detail-facts :deep(.tag) { vertical-align: 1px; }
+/* Phones: the actions wrap in pairs below the facts; download takes the first, wider place. */
+@media (max-width: 640px) {
+  :deep(.page-actions) { gap: .5rem; }
+  :deep(.page-actions > .btn), :deep(.page-actions > a.btn) { flex: 1 1 auto; min-height: 44px; }
+}
 .preview-frame { width: 100%; height: min(72dvh, 42rem); border: .5px solid var(--separator); border-radius: var(--radius); background: var(--fill); }
 .preview-frame.fullscreen { height: min(78dvh, 52rem); }
 .preview-image { display: block; max-width: 100%; max-height: 70dvh; margin-inline: auto; border-radius: var(--radius); object-fit: contain; }

@@ -310,14 +310,24 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 .skeleton span[aria-hidden] { display: block; height: 4.5rem; border-radius: var(--radius-lg); background: linear-gradient(100deg, var(--fill) 30%, var(--fill-strong) 50%, var(--fill) 70%) 0 0 / 220% 100%; animation: shimmer 1.6s linear infinite; }
 .skeleton span[aria-hidden]:nth-of-type(2) { width: 88%; }
 .skeleton span[aria-hidden]:nth-of-type(3) { width: 72%; }
+.skeleton-group { display: grid; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); overflow: hidden; }
+.skeleton-row { display: flex; align-items: center; gap: .875rem; min-height: 56px; padding: .625rem 1.125rem; }
+.skeleton-row + .skeleton-row { border-block-start: .5px solid var(--separator); }
+.skeleton-row .sk-lines { display: grid; flex: 1; gap: .375rem; }
+.skeleton .skeleton-row span[aria-hidden] { border-radius: 6px; }
+.skeleton .skeleton-row span.sk-icon[aria-hidden] { flex: none; width: 30px; height: 30px; border-radius: 8px; }
+.skeleton .skeleton-row span.sk-title[aria-hidden] { width: min(16rem, 60%); height: .875rem; }
+.skeleton .skeleton-row span.sk-detail[aria-hidden] { width: min(10rem, 40%); height: .6875rem; }
 @media (prefers-reduced-motion: reduce) { .skeleton span[aria-hidden] { background: var(--fill); animation: none; } }
 .empty { padding: 2.5rem 1rem; color: var(--label-3); text-align: center; }
 /* Empty state with a symbol: says what is missing and, where one exists, offers the next step. */
-.empty-state { display: grid; justify-items: center; gap: .625rem; padding: 2.25rem 1rem; text-align: center; animation: panel-in .24s var(--ease-out); }
+/* One scale for every empty state: 24px symbol, 14px second line, 32px vertical room, 12px before actions. */
+.empty-state { display: grid; justify-items: center; gap: .625rem; padding: 2rem 1rem; text-align: center; animation: panel-in .24s var(--ease-out); }
 .empty-state .empty { padding: 0; color: var(--label-2); }
 .empty-state-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--fill); color: var(--label-3); }
 .empty-state-icon svg { width: 24px; height: 24px; }
 .empty-state-hint { max-width: 28rem; color: var(--label-3); font-size: .875rem; line-height: 1.45; }
+.empty-state > :is(.btn, .row) { margin-block-start: .125rem; }
 
 /* Route change */
 .page-enter-active { transition: opacity .32s var(--ease-out), transform .42s var(--ease-out); }
@@ -453,3 +463,39 @@ html { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
   :is(a, button):hover > .icon-tile, :is(a, button):hover > * > .icon-tile { transform: scale(1.08) rotate(-5deg); }
 }
 .tag { transition: background-color .2s, color .2s; }
+
+/*
+ * Compact list rows (information density): one record per row, the title on the first line and
+ * distinguishing details on the second, separated by "·". The title link covers the whole row
+ * (::after), while the actions at the logical end sit above it as sibling buttons, so a row opens
+ * with one tap and its buttons still work. Desktop rows are about 52–56px, phone rows 56–64px.
+ */
+.rows { display: grid; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.rows > li { position: relative; }
+.rows > li + li::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 1rem; border-block-start: .5px solid var(--separator); }
+.row-item { position: relative; display: flex; align-items: center; gap: .75rem; min-height: 56px; padding: .5rem .75rem .5rem 1rem; transition: background-color .15s; }
+.row-item:has(.row-title:hover) { background: color-mix(in srgb, var(--fill) 60%, transparent); }
+.row-main { display: grid; flex: 1; gap: .125rem; min-width: 0; }
+.row-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; color: var(--label); font-size: .9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+a.row-title { text-decoration: none; }
+a.row-title:hover { color: var(--accent); text-decoration: none; }
+a.row-title::after { content: ""; position: absolute; inset: 0; }
+a.row-title:focus-visible { outline: none; }
+a.row-title:focus-visible::after { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: -3px; border-radius: inherit; }
+.row-meta { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .375rem; margin: 0; color: var(--label-2); font-size: .8125rem; line-height: 1.35; }
+.row-meta > * { white-space: nowrap; }
+.row-meta > .wrap { white-space: normal; overflow-wrap: anywhere; }
+/* The dot closes the previous piece, so a wrapped line never starts with a stray separator. */
+.row-meta > :not(:last-child)::after { content: "·"; margin-inline-start: .375rem; color: var(--label-3); }
+.row-end { position: relative; z-index: 1; display: flex; flex: none; align-items: center; gap: .125rem; }
+.row-start { position: relative; z-index: 1; flex: none; }
+.row-rank { flex: none; min-inline-size: 1.75rem; color: var(--label-3); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+@media (max-width: 600px) {
+  .row-item { gap: .625rem; padding: .5rem .5rem .5rem .875rem; }
+  .row-meta { font-size: .75rem; }
+  /* Low-value trailing details (dates and the like) fold away first on narrow screens. */
+  .row-meta > .optional { display: none; }
+}
+@media (pointer: coarse) {
+  .row-end :is(.btn, a.btn) { min-width: 40px; min-height: 40px; }
+}

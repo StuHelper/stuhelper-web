@@ -206,6 +206,12 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
   .layout-aside { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Phones: a focused or scrolled-to control must not end up under the floating tab bar and the
+   write button, so scrolling keeps that much room at the bottom. */
+@media (max-width: 760px) {
+  html { scroll-padding-block-end: calc(var(--tab-height) + var(--safe-bottom) + 60px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     /* Delays go too: a 100ms skeleton or 240ms rating stagger would still be a wait with nothing moving. */

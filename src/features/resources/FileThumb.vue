@@ -5,7 +5,7 @@ import { categoryTone } from './categoryTone'
 
 // A small page-shaped mark for one file: an icon, the file extension and the tint of its
 // category (the seed), the same mapping the category filter uses.
-const props = withDefaults(defineProps<{ filename?: string; seed?: string; small?: boolean }>(), { filename: '', seed: '', small: false })
+const props = withDefaults(defineProps<{ filename?: string; seed?: string; small?: boolean; compact?: boolean }>(), { filename: '', seed: '', small: false, compact: false })
 const extension = computed(() => (props.filename.includes('.') ? props.filename.split('.').at(-1) ?? '' : '').slice(0, 5))
 const tint = computed(() => categoryTone(props.seed || undefined))
 </script>
@@ -13,7 +13,7 @@ const tint = computed(() => categoryTone(props.seed || undefined))
 <template>
   <span
     class="thumb"
-    :class="{ small }"
+    :class="{ small, compact }"
     :style="{ '--c': tint }"
     aria-hidden="true"
   ><FileType2 v-if="['doc', 'docx'].includes(extension.toLowerCase())" /><FileText v-else /><i v-if="extension">{{ extension }}</i></span>
@@ -26,5 +26,9 @@ const tint = computed(() => categoryTone(props.seed || undefined))
 .thumb.small { width: 38px; height: 46px; border-radius: 8px; }
 .thumb.small svg { width: 18px; height: 18px; }
 .thumb.small i { font-size: .5625rem; }
-@media (max-width: 640px) { .thumb { width: 38px; height: 48px; } .thumb svg { width: 18px; height: 18px; } }
+/* In a list row the mark is a 30px tile; the file type is already written in the row's details. */
+.thumb.compact { width: 30px; height: 36px; border-radius: 7px; }
+.thumb.compact svg { width: 16px; height: 16px; }
+.thumb.compact i { display: none; }
+@media (max-width: 640px) { .thumb:not(.compact) { width: 38px; height: 48px; } .thumb svg { width: 18px; height: 18px; } }
 </style>

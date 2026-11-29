@@ -902,7 +902,8 @@
     "addEvidence": "补充证据",
     "addEvidenceHint": "新证据将追加到这条待审复核申请。",
     "evidenceText": "补充证据内容",
-    "evidenceAdded": "证据已追加到原复核申请。"
+    "evidenceAdded": "证据已追加到原复核申请。",
+    "currentStillAvailable": "当前版本仍可下载"
   },
   "resources": {
     "eyebrow": "资料共享",
@@ -2530,7 +2531,8 @@
       "taughtCourses": "所授课程数",
       "ratedCourses": "计入统计课程数",
       "radar": "五项评分雷达图",
-      "radarEmpty": "所选项目暂无足够评价，无法绘制雷达图。"
+      "radarEmpty": "所选项目暂无足够评价，无法绘制雷达图。",
+      "scrollHint": "左右滑动查看其余内容，各行名称固定在行首。"
     }
   },
   "groups": {

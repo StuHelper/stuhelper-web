@@ -902,7 +902,8 @@
     "addEvidence": "Add evidence",
     "addEvidenceHint": "Add new evidence to this pending appeal.",
     "evidenceText": "Additional evidence",
-    "evidenceAdded": "Evidence added to the original appeal."
+    "evidenceAdded": "Evidence added to the original appeal.",
+    "currentStillAvailable": "Current version still downloadable"
   },
   "resources": {
     "eyebrow": "Resource sharing",
@@ -2530,7 +2531,8 @@
       "taughtCourses": "Courses taught",
       "ratedCourses": "Courses in rating",
       "radar": "Five-rating radar",
-      "radarEmpty": "None of these items has enough reviews for a radar chart yet."
+      "radarEmpty": "None of these items has enough reviews for a radar chart yet.",
+      "scrollHint": "Swipe sideways to see the other items; row names stay in place."
     }
   },
   "groups": {

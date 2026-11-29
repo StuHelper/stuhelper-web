@@ -2,7 +2,9 @@
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { Archive } from 'lucide-vue-next'
+import { RouterLink, useRouter } from 'vue-router'
+import RowMore from '../../shared/ui/RowMore.vue'
 import { useFormat } from '../../app/i18n'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
@@ -16,6 +18,7 @@ import { localName, typeExtension, useResourcesApi, type Reference, type Version
 const { t, locale } = useI18n()
 const format = useFormat()
 const api = useResourcesApi()
+const router = useRouter()
 const page = usePageFilters(['file_type', 'sort'] as const)
 const fileType = computed(() => (/^[a-z0-9]{1,12}$/.test(page.values.value.file_type) ? page.values.value.file_type : ''))
 const sort = computed<'newest' | 'id'>(() => (page.values.value.sort === 'id' ? 'id' : 'newest'))
@@ -44,8 +47,15 @@ const mine = usePaged(async (after, signal) => {
 })
 watch(page.signature, () => void mine.reload(), { immediate: true })
 
-function courseName(courseId: string | undefined) {
-  return courseId ? courses.value.get(courseId)?.name ?? '' : ''
+// A linked course whose name could not be resolved says so; a resource without a course omits the piece.
+function courseLabel(item: { proposal?: Version; current?: Version }) {
+  const id = (item.proposal ?? item.current)?.metadata.associations.course_id
+  if (!id) return ''
+  return courses.value.get(id)?.name ?? t('academic.launcher.missingCourse')
+}
+function extension(item: { proposal?: Version; current?: Version }) {
+  const name = (item.proposal ?? item.current)?.file?.filename ?? ''
+  return name.includes('.') ? name.split('.').at(-1)?.toUpperCase() ?? '' : ''
 }
 
 function tone(state: Version['state']) {
@@ -107,54 +117,56 @@ function tone(state: Version['state']) {
       @retry="mine.reload"
       @more="mine.loadMore"
     >
-      <ul class="list">
+      <!-- One resource per row: title and its state, then course · category · type · date, and the
+           pending version as its own word. Correcting stays at the row's end; asking for withdrawal
+           is in the row menu and still goes through the request form. -->
+      <ul class="rows">
         <li
           v-for="item in mine.items.value"
           :key="item.id"
-          class="card stack-sm"
         >
-          <div class="row-between">
-            <RouterLink
-              class="card-title"
-              :to="`/resources/items/${encodeURIComponent(item.id)}`"
-            >
-              {{ (item.proposal ?? item.current)?.metadata.title }}
-            </RouterLink>
-            <StatusTag :tone="item.state === 'published' ? 'success' : item.state === 'blocked' ? 'danger' : 'neutral'">
-              {{ t(`resources.state.${item.state}`) }}
-            </StatusTag>
-          </div>
-          <p class="row subtle">
-            <span v-if="courseName((item.proposal ?? item.current)?.metadata.associations.course_id)">{{ courseName((item.proposal ?? item.current)?.metadata.associations.course_id) }}</span>
-            <span>{{ localName((item.proposal ?? item.current)?.category.names ?? {}, locale) }}</span>
-            <span v-if="(item.proposal ?? item.current)?.created_at">{{ format.date((item.proposal ?? item.current)?.created_at ?? '') }}</span>
-          </p>
-          <p
-            v-if="item.proposal"
-            class="row small"
-          >
-            <span>{{ t('me.proposal') }}</span>
-            <StatusTag :tone="tone(item.proposal.state)">
-              {{ t(`resources.versionState.${item.proposal.state}`) }}
-            </StatusTag>
-            <span
-              v-if="item.current && item.proposal.state === 'pending'"
-              class="subtle"
-            >{{ t('resources.detail.pendingVersion') }}</span>
-          </p>
-          <div class="row">
-            <RouterLink
-              class="btn btn-sm"
-              :to="`/resources/items/${encodeURIComponent(item.id)}/edit`"
-            >
-              {{ t('me.correct') }}
-            </RouterLink>
-            <RouterLink
-              class="btn btn-sm btn-ghost"
-              :to="{ path: `/resources/items/${encodeURIComponent(item.id)}`, query: { action: 'withdraw' } }"
-            >
-              {{ t('me.requestWithdrawal') }}
-            </RouterLink>
+          <div class="row-item">
+            <div class="row-main">
+              <div class="title-line">
+                <RouterLink
+                  class="row-title ugc"
+                  dir="auto"
+                  :to="`/resources/items/${encodeURIComponent(item.id)}`"
+                >
+                  {{ (item.proposal ?? item.current)?.metadata.title }}
+                </RouterLink>
+                <StatusTag :tone="item.state === 'published' ? 'success' : item.state === 'blocked' ? 'danger' : 'neutral'">
+                  {{ t(`resources.state.${item.state}`) }}
+                </StatusTag>
+              </div>
+              <p class="row-meta">
+                <bdi
+                  v-if="courseLabel(item)"
+                  class="wrap"
+                >{{ courseLabel(item) }}</bdi>
+                <span>{{ localName((item.proposal ?? item.current)?.category.names ?? {}, locale) }}</span>
+                <span v-if="extension(item)">{{ extension(item) }}</span>
+                <span v-if="(item.proposal ?? item.current)?.created_at">{{ format.date((item.proposal ?? item.current)?.created_at ?? '') }}</span>
+                <span
+                  v-if="item.proposal"
+                  class="proposal"
+                  :class="`tone-${tone(item.proposal.state)}`"
+                >{{ t('me.proposal') }}{{ t(`resources.versionState.${item.proposal.state}`) }}</span>
+                <span v-if="item.current && item.proposal?.state === 'pending'">{{ t('me.currentStillAvailable') }}</span>
+              </p>
+            </div>
+            <div class="row-end">
+              <RouterLink
+                class="btn btn-sm"
+                :to="`/resources/items/${encodeURIComponent(item.id)}/edit`"
+              >
+                {{ t('me.correct') }}
+              </RouterLink>
+              <RowMore
+                :label="t('browse.moreActionsFor', { p0: (item.proposal ?? item.current)?.metadata.title ?? '' })"
+                :items="[{ label: t('me.requestWithdrawal'), icon: Archive, action: () => void router.push({ path: `/resources/items/${encodeURIComponent(item.id)}`, query: { action: 'withdraw' } }) }]"
+              />
+            </div>
           </div>
         </li>
       </ul>
@@ -163,8 +175,15 @@ function tone(state: Version['state']) {
 </template>
 
 <style scoped>
-.toolbar { gap: .75rem 1.25rem; }
+.toolbar { gap: .5rem 1.25rem; }
 .compact-select { width: auto; min-height: 34px; }
-.card-title { color: var(--label); text-decoration: none; }
-.card-title:hover { color: var(--accent); }
+@media (pointer: coarse) { .compact-select { min-height: 40px; } }
+.title-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; }
+.title-line .row-title { flex: 0 1 auto; min-width: 0; }
+/* The title link covers the row; the state tag sits above that layer only to stay readable. */
+.title-line :deep(.tag) { position: relative; z-index: 1; flex: none; }
+.proposal { font-weight: 550; }
+.proposal.tone-warning { color: var(--warning); }
+.proposal.tone-danger { color: var(--danger); }
+.proposal.tone-success { color: var(--success); }
 </style>

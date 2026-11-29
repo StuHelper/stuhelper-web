@@ -12,6 +12,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
 import { useResourcesApi, type Receipt } from './api'
 import RequestForm from './RequestForm.vue'
+import SideDrawer from '../../shared/ui/SideDrawer.vue'
 
 // Persistent receipts of withdrawal, complaint and appeal requests with the
 // current processing state read from the server.
@@ -87,31 +88,43 @@ function tone(state: Receipt['state']) {
         @retry="receipts.reload"
         @more="receipts.loadMore"
       >
-        <ul class="list">
+        <!-- One request per row: the resource (or, without one, the request type) first, then
+             type · time · state. "Check status" opens the details in a side panel (a sheet on
+             phones) next to the list instead of below it. -->
+        <ul class="rows">
           <li
             v-for="item in receipts.items.value"
             :key="item.id"
-            class="card row-between"
           >
-            <div class="stack-sm">
-              <strong>{{ t(`resources.request.kinds.${item.kind ?? 'complaint'}`) }}<template v-if="item.category"> · {{ t(`violation.categories.${item.category}.name`) }}</template></strong>
-              <span
-                v-if="item.resource_title"
-                class="small"
-              >{{ item.resource_title }}</span>
-              <span class="subtle">{{ format.dateTime(item.created_at) }}</span>
-            </div>
-            <div class="row">
-              <StatusTag :tone="tone(item.state)">
-                {{ t(`resources.request.state.${item.state}`) }}
-              </StatusTag>
-              <button
-                class="btn btn-sm"
-                type="button"
-                @click="show(item.id)"
-              >
-                {{ t('me.checkStatus') }}
-              </button>
+            <div class="row-item">
+              <div class="row-main">
+                <span
+                  class="row-title ugc"
+                  dir="auto"
+                >{{ item.resource_title || t(`resources.request.kinds.${item.kind ?? 'complaint'}`) }}</span>
+                <p class="row-meta">
+                  <span
+                    v-if="item.resource_title"
+                    class="wrap"
+                  >{{ t(`resources.request.kinds.${item.kind ?? 'complaint'}`) }}<template v-if="item.category"> · {{ t(`violation.categories.${item.category}.name`) }}</template></span>
+                  <span
+                    v-else-if="item.category"
+                    class="wrap"
+                  >{{ t(`violation.categories.${item.category}.name`) }}</span>
+                  <span>{{ format.dateTime(item.created_at) }}</span>
+                  <span><StatusTag :tone="tone(item.state)">{{ t(`resources.request.state.${item.state}`) }}</StatusTag></span>
+                </p>
+              </div>
+              <div class="row-end">
+                <button
+                  class="btn btn-sm status-button"
+                  type="button"
+                  :aria-label="`${t('me.checkStatus')} · ${item.resource_title || t(`resources.request.kinds.${item.kind ?? 'complaint'}`)}`"
+                  @click="show(item.id)"
+                >
+                  {{ t('me.checkStatus') }}
+                </button>
+              </div>
             </div>
           </li>
         </ul>
@@ -124,78 +137,85 @@ function tone(state: Receipt['state']) {
       >
         {{ errorText(openError) }}
       </p>
-      <section
-        v-if="open"
-        class="card stack"
-        aria-live="polite"
+      <SideDrawer
+        :open="!!open"
+        :title="open ? t(`resources.request.kinds.${open.kind ?? 'complaint'}`) : ''"
+        @close="open = undefined"
       >
-        <div class="row-between">
-          <h2>{{ t(`resources.request.kinds.${open.kind ?? 'complaint'}`) }}</h2>
+        <div
+          v-if="open"
+          class="stack"
+          aria-live="polite"
+        >
           <StatusTag :tone="tone(open.state)">
             {{ t(`resources.request.state.${open.state}`) }}
           </StatusTag>
+          <p
+            v-if="open.resource_title"
+            class="small"
+          >
+            {{ open.resource_title }}
+          </p>
+          <p
+            v-if="open.category"
+            class="small"
+          >
+            {{ t('violation.receipt', { name: t(`violation.categories.${open.category}.name`) }) }}
+          </p>
+          <p class="small muted">
+            {{ t(`resources.request.stateHint.${open.state}`) }}
+          </p>
+          <p
+            v-if="open.decision_reason"
+            class="notice notice-info"
+          >
+            {{ t('me.decisionReason', { reason: open.decision_reason }) }}
+          </p>
+          <MutationNotice
+            :busy="retrying.busy.value"
+            :error="retrying.error.value"
+            :uncertain="retrying.uncertain.value"
+            @retry="retryOriginal"
+          />
+          <div class="row">
+            <RouterLink
+              v-if="open.resource_id"
+              class="btn btn-sm btn-ghost"
+              :to="`/resources/items/${encodeURIComponent(open.resource_id)}`"
+            >
+              {{ t('me.viewContent') }}
+            </RouterLink>
+            <button
+              v-if="open.state === 'failed'"
+              class="btn btn-sm"
+              type="button"
+              :disabled="retrying.busy.value || retrying.uncertain.value"
+              @click="retry"
+            >
+              {{ t('me.retryRequest') }}
+            </button>
+            <button
+              v-if="open.can_appeal && open.resource_id && open.task_id"
+              class="btn btn-sm"
+              type="button"
+              @click="appealing = !appealing"
+            >
+              {{ t('me.appeal') }}
+            </button>
+          </div>
+          <RequestForm
+            v-if="appealing && open.resource_id && open.task_id"
+            :key="open.id"
+            :resource-id="open.resource_id"
+            :previous-task-id="open.task_id"
+            @saved="appealing = false; receipts.reload()"
+          />
         </div>
-        <p
-          v-if="open.resource_title"
-          class="small"
-        >
-          {{ open.resource_title }}
-        </p>
-        <p
-          v-if="open.category"
-          class="small"
-        >
-          {{ t('violation.receipt', { name: t(`violation.categories.${open.category}.name`) }) }}
-        </p>
-        <p class="small muted">
-          {{ t(`resources.request.stateHint.${open.state}`) }}
-        </p>
-        <p
-          v-if="open.decision_reason"
-          class="notice notice-info"
-        >
-          {{ t('me.decisionReason', { reason: open.decision_reason }) }}
-        </p>
-        <MutationNotice
-          :busy="retrying.busy.value"
-          :error="retrying.error.value"
-          :uncertain="retrying.uncertain.value"
-          @retry="retryOriginal"
-        />
-        <div class="row">
-          <RouterLink
-            v-if="open.resource_id"
-            class="btn btn-sm btn-ghost"
-            :to="`/resources/items/${encodeURIComponent(open.resource_id)}`"
-          >
-            {{ t('me.viewContent') }}
-          </RouterLink>
-          <button
-            v-if="open.state === 'failed'"
-            class="btn btn-sm"
-            type="button"
-            :disabled="retrying.busy.value || retrying.uncertain.value"
-            @click="retry"
-          >
-            {{ t('me.retryRequest') }}
-          </button>
-          <button
-            v-if="open.can_appeal && open.resource_id && open.task_id"
-            class="btn btn-sm"
-            type="button"
-            @click="appealing = !appealing"
-          >
-            {{ t('me.appeal') }}
-          </button>
-        </div>
-        <RequestForm
-          v-if="appealing && open.resource_id && open.task_id"
-          :key="open.id"
-          :resource-id="open.resource_id"
-          :previous-task-id="open.task_id"
-          @saved="appealing = false; receipts.reload()"
-        />
-      </section>
+      </SideDrawer>
     </div>
   </MeLayout>
 </template>
+
+<style scoped>
+@media (max-width: 600px) { .status-button { min-height: 44px; } }
+</style>

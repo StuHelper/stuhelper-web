@@ -653,7 +653,7 @@ async function retry() {
 .review-meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .3125rem; font-size: .8125rem; }
 /* Short pieces such as a date or a two- or three-character name never break inside; long ones still may. */
 .meta-piece { white-space: nowrap; }
-.meta-piece + .meta-piece::before { content: "·"; margin-inline-end: .3125rem; }
+.meta-piece:not(:last-child)::after { content: "·"; margin-inline-start: .3125rem; }
 .meta-piece.long { white-space: normal; }
 .review-corner { display: flex; flex: none; align-items: center; gap: .25rem; margin-block-start: -.125rem; margin-inline-end: -.375rem; }
 .corner-action { min-height: 30px; padding-inline: .5rem; color: var(--label-3); font-size: .8125rem; }

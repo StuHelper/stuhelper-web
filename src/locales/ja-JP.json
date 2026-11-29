@@ -902,7 +902,8 @@
     "addEvidence": "証拠を追加",
     "addEvidenceHint": "審査待ちの異議申立てに新しい証拠を追加します。",
     "evidenceText": "追加する証拠",
-    "evidenceAdded": "元の異議申立てに証拠を追加しました。"
+    "evidenceAdded": "元の異議申立てに証拠を追加しました。",
+    "currentStillAvailable": "現在の版は引き続きダウンロード可"
   },
   "resources": {
     "eyebrow": "資料共有",
@@ -2530,7 +2531,8 @@
       "taughtCourses": "担当授業数",
       "ratedCourses": "集計対象授業数",
       "radar": "5 項目評価のレーダーチャート",
-      "radarEmpty": "選択した項目には、レーダーチャートを描くのに十分な評価がまだありません。"
+      "radarEmpty": "選択した項目には、レーダーチャートを描くのに十分な評価がまだありません。",
+      "scrollHint": "左右にスクロールすると残りの項目を表示します。行の名前は固定されます。"
     }
   },
   "groups": {

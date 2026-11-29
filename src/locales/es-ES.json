@@ -902,7 +902,8 @@
     "addEvidence": "Añadir pruebas",
     "addEvidenceHint": "Añade nuevas pruebas a esta apelación pendiente.",
     "evidenceText": "Pruebas adicionales",
-    "evidenceAdded": "Se han añadido las pruebas a la apelación original."
+    "evidenceAdded": "Se han añadido las pruebas a la apelación original.",
+    "currentStillAvailable": "La versión actual sigue disponible"
   },
   "resources": {
     "eyebrow": "Materiales compartidos",
@@ -2530,7 +2531,8 @@
       "taughtCourses": "Cursos impartidos",
       "ratedCourses": "Cursos incluidos en el cálculo",
       "radar": "Radar de las cinco valoraciones",
-      "radarEmpty": "Ninguno de estos elementos tiene aún suficientes reseñas para un gráfico de radar."
+      "radarEmpty": "Ninguno de estos elementos tiene aún suficientes reseñas para un gráfico de radar.",
+      "scrollHint": "Desliza en horizontal para ver el resto; los nombres de las filas quedan fijos."
     }
   },
   "groups": {

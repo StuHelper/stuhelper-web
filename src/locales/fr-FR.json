@@ -902,7 +902,8 @@
     "addEvidence": "Ajouter des éléments",
     "addEvidenceHint": "Ajoutez des éléments à ce recours en attente.",
     "evidenceText": "Éléments supplémentaires",
-    "evidenceAdded": "Les éléments ont été ajoutés au recours initial."
+    "evidenceAdded": "Les éléments ont été ajoutés au recours initial.",
+    "currentStillAvailable": "La version actuelle reste téléchargeable"
   },
   "resources": {
     "eyebrow": "Partage de ressources",
@@ -2530,7 +2531,8 @@
       "taughtCourses": "Cours enseignés",
       "ratedCourses": "Cours pris en compte",
       "radar": "Radar des cinq notes",
-      "radarEmpty": "Aucun de ces éléments n’a encore assez d’avis pour un graphique radar."
+      "radarEmpty": "Aucun de ces éléments n’a encore assez d’avis pour un graphique radar.",
+      "scrollHint": "Faites défiler horizontalement pour voir la suite ; les noms des lignes restent fixes."
     }
   },
   "groups": {

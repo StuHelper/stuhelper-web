@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { coursePath } from '../academic/paths'
-import { ArrowRight, BookOpen, Bookmark, CalendarClock, FileText, Flame, FolderOpen, GraduationCap, MapPin, PenLine, Scale, ShieldCheck, Sparkles } from 'lucide-vue-next'
+import { ArrowRight, BookOpen, ChevronRight, Bookmark, CalendarClock, FileText, Flame, FolderOpen, GraduationCap, MapPin, PenLine, Scale, ShieldCheck, Sparkles } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
@@ -8,6 +8,7 @@ import { myCoursesEnabled, teacherDirectoryEnabled } from '../../app/features'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
 import { useAsync } from '../../shared/composables/async'
+import { useEdgeFade } from '../../shared/composables/edgeFade'
 import { withFilters } from '../../shared/pageFilters'
 import { recentPages } from '../../shared/recent'
 import { useSession } from '../../shared/session'
@@ -47,6 +48,8 @@ const greeting = computed(() => {
   const hour = new Date().getHours()
   return t(hour < 6 ? 'browse.lateNight' : hour < 12 ? 'browse.goodMorning' : hour < 18 ? 'browse.goodAfternoon' : 'browse.goodEvening', { name })
 })
+const shortcutRow = ref<HTMLElement>()
+const shortcutFade = useEdgeFade(shortcutRow)
 const shortcuts = [
   { to: '/courses', title: 'nav.courses', icon: BookOpen, tile: 'var(--c-blue)' },
   ...(teacherDirectoryEnabled ? [{ to: '/teachers', title: 'nav.teachers', icon: GraduationCap, tile: 'var(--c-purple)' }] : []),
@@ -103,7 +106,11 @@ const tints = ['var(--c-blue)', 'var(--c-orange)', 'var(--c-purple)', 'var(--c-g
 const hotDetail = (row: NonNullable<typeof hot.data.value>[number]) => {
   const credits = knownCredits(row.object)
   const difficulty = row.dimensions[2]?.level ?? 0
-  return [credits === undefined ? '' : t('academic.subject.credits', { credits: format.value.number(credits) }), difficulty ? t('browse.difficultyIs', { level: t(levelKeys.difficulty[difficulty]!) }) : ''].filter(Boolean).join(' · ')
+  // Second line of a hot course: code · credits · review count. Without reviews the difficulty
+  // stands in, so the line still says something about the course.
+  const code = typeof row.object.code === 'string' ? row.object.code : ''
+  const reviews = row.review_count ? t('academic.stats.reviews', { count: format.value.number(row.review_count) }) : difficulty ? t('browse.difficultyIs', { level: t(levelKeys.difficulty[difficulty]!) }) : ''
+  return [code, credits === undefined ? '' : t('academic.subject.credits', { credits: format.value.number(credits) }), reviews].filter(Boolean).join(' · ')
 }
 const kindLabel = (kind: string) => t(kind === 'course' ? 'nav.courses' : kind === 'teacher' ? 'nav.teachers' : 'browse.resourcesShort')
 function search() {
@@ -178,8 +185,11 @@ function search() {
     </header>
 
     <nav
+      ref="shortcutRow"
       class="shortcuts"
+      :class="{ 'fade-start': shortcutFade.start.value, 'fade-end': shortcutFade.end.value }"
       :aria-label="t('browse.shortcuts')"
+      @scroll.passive="shortcutFade.measure"
     >
       <RouterLink
         v-for="s in shortcuts.filter((entry) => available(entry.to))"
@@ -432,7 +442,7 @@ function search() {
                 :filename="row.current?.file?.filename"
                 :seed="row.current?.category.id"
               />
-              <span class="group-body"><span class="group-title clamp-2">{{ row.current?.metadata.title }}</span><span class="subtle">{{ [localName(row.current?.category.names ?? {}, locale), format.ago(row.current?.created_at)].filter(Boolean).join(' · ') }}</span></span>
+              <span class="group-body"><span class="group-title clamp-2">{{ row.current?.metadata.title }}</span><span class="subtle">{{ [localName(row.current?.category.names ?? {}, locale), row.current?.file ? format.bytes(row.current.file.size) : '', format.ago(row.current?.created_at)].filter(Boolean).join(' · ') }}</span></span>
             </RouterLink>
           </li>
         </ul>
@@ -481,16 +491,21 @@ function search() {
         >
           {{ t('browse.recentlyViewed') }}
         </h2>
-        <ul class="recent">
+        <!-- One list like the other blocks: title, then what kind of page it is. -->
+        <ul class="group recent">
           <li
             v-for="row in recent"
             :key="row.path"
           >
             <RouterLink
-              class="card card-link recent-card"
+              class="group-row recent-row"
               :to="row.path"
             >
-              <span class="card-title truncate">{{ row.title }}</span><span class="subtle">{{ kindLabel(row.kind) }}</span>
+              <span class="group-body"><span class="group-title truncate">{{ row.title }}</span><span class="subtle">{{ kindLabel(row.kind) }}</span></span>
+              <ChevronRight
+                class="chevron"
+                aria-hidden="true"
+              />
             </RouterLink>
           </li>
         </ul>
@@ -535,8 +550,27 @@ function search() {
 .todo b { font-weight: 550; font-size: .9375rem; }
 .flame { width: 1.125rem; height: 1.125rem; color: var(--c-flame); }
 .clamp-2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.recent { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
-.recent-card { padding: .875rem 1rem; }
+.recent-row { min-height: 52px; padding-block: .5rem; }
+@media (min-width: 901px) {
+  /* A full-width recent block lists two columns of rows instead of one long column. */
+  .d-span-12 > .recent { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .d-span-12 > .recent > li:nth-child(2) > .group-row::before { display: none; }
+}
+/* Shortcuts scroll sideways on phones; the edge that hides more entries fades out. */
+.shortcuts { --fade-start: right; --fade-end: left; }
+.shortcuts:dir(rtl) { --fade-start: left; --fade-end: right; }
+.shortcuts.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px); }
+.shortcuts.fade-start { mask-image: linear-gradient(to var(--fade-start), transparent, #000 24px); }
+.shortcuts.fade-start.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+/* Phones: greeting and search form one compact title group, blocks sit 12px apart, entries are 40px tall. */
+@media (max-width: 760px) {
+  .top { gap: .625rem; }
+  .hello { font-size: 1.5rem; }
+  .home-search { flex: 1 1 100%; }
+  .shortcut { min-height: 40px; }
+  .d-grid { gap: .75rem; }
+  .d-grid > section.stack { gap: .625rem; }
+}
 .rank { flex: none; width: 1.25rem; color: var(--label-3); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
 .rank.top { color: color-mix(in srgb, var(--c-flame) 72%, var(--label)); }
 @media (max-width: 480px) { .time { width: 4.25rem; } }
