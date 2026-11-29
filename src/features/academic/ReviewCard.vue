@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useMutation } from '../../shared/composables/async'
+import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
@@ -98,6 +99,10 @@ watch([() => props.review.id, () => props.review.can_edit, () => props.review.pu
 }, { immediate: true })
 // In a list a long body is folded to a few lines. The control appears only when text is actually cut off.
 const bodyElement = ref<HTMLElement>()
+// Review text cannot be copied out of the card, and is hidden while developer tools are open.
+const cardElement = ref<HTMLElement>()
+useCopyGuard(cardElement)
+const shielded = useDevtoolsShield()
 const expanded = ref(false)
 const overflowing = ref(false)
 let bodyObserver: ResizeObserver | undefined
@@ -202,6 +207,7 @@ async function retry() {
 <template>
   <article
     :id="`review-${review.id}`"
+    ref="cardElement"
     class="card review"
     :class="{ reply: !isRoot && !nested, nested, focused, disputed }"
   >
@@ -228,7 +234,7 @@ async function retry() {
           v-if="review.title"
           class="review-title"
         >
-          <span v-if="standalone">{{ review.title }}</span>
+          <span v-if="standalone || shielded">{{ shielded ? '' : review.title }}</span>
           <RouterLink
             v-else
             :to="reviewLink(review)"
@@ -315,6 +321,14 @@ async function retry() {
       {{ gradeText }}
     </p>
     <p
+      v-if="shielded"
+      class="review-shielded"
+      role="note"
+    >
+      {{ t('academic.protect.hidden') }}
+    </p>
+    <p
+      v-else
       ref="bodyElement"
       class="review-body prewrap"
       :class="{ clamped: compact && !expanded }"
@@ -322,7 +336,7 @@ async function retry() {
       {{ review.body }}
     </p>
     <section
-      v-for="item in review.appends"
+      v-for="item in shielded ? [] : review.appends"
       :key="item.id"
       class="stack-sm"
     >
@@ -602,7 +616,10 @@ async function retry() {
 </template>
 
 <style scoped>
-.review { display: grid; gap: .625rem; }
+.review { display: grid; gap: .625rem; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 输入框和行内回复编辑器保持正常选择与粘贴。 */
+.review :is(input, textarea, select, .editor) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.review-shielded { margin: 0; padding: .625rem .75rem; border-radius: var(--radius-sm); background: var(--fill); color: var(--label-2); font-size: .8125rem; }
 .review.reply { box-shadow: none; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .review-head { display: flex; align-items: flex-start; gap: .625rem; }
 .review-avatar { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--fill-strong); color: var(--label-2); font-size: .875rem; font-weight: 600; }

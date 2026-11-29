@@ -177,7 +177,8 @@
     "market_provider_paused": "第三方核验服务暂停或拒绝了本次服务请求，当前无法核验。",
     "market_result_unknown": "第三方核验超时或未返回可确认的结果。相同资料不会再次发送，不会因此重复扣费。你可稍后返回查看实名状态。",
     "market_identity_mismatch": "第三方核验显示姓名与身份证号不一致。请核对两项信息。",
-    "market_identity_no_record": "第三方认证库中没有查到该身份证的记录。请核对证件号码。"
+    "market_identity_no_record": "第三方认证库中没有查到该身份证的记录。请核对证件号码。",
+    "review_faq_confirmation_required": "第一次发布课程评价前，需要先阅读课程评价常见问题。"
   },
   "connection": {
     "label": "服务连接状态",
@@ -768,6 +769,20 @@
       "enable": "去开通",
       "recent": "最近浏览",
       "allCourses": "查看我的全部课程"
+    },
+    "faq": {
+      "title": "发布前请阅读课程评价常见问题",
+      "description": "第一次发布课程评价前，请完整阅读以下内容。阅读满 20 秒并滚动到底部后即可确认。",
+      "wait": "请继续阅读 {seconds} 秒",
+      "scroll": "请滚动到底部",
+      "confirm": "我已阅读，继续发布",
+      "confirming": "正在确认…",
+      "tooEarly": "阅读时间还不够，请稍候再确认。",
+      "changed": "常见问题刚刚更新，请阅读新版本。你填写的评价内容已保留。",
+      "link": "课程评价常见问题"
+    },
+    "protect": {
+      "hidden": "开发者工具打开时不显示评价内容。关闭开发者工具后即可继续阅读。"
     }
   },
   "me": {
@@ -2854,7 +2869,10 @@
     "contents": "目录",
     "print": "打印",
     "seal": "{version} · 发布于 {time}",
-    "digest": "文件指纹 SHA-256 {value}…"
+    "digest": "文件指纹 SHA-256 {value}…",
+    "authoritative": "本页为翻译版本。内容如有不一致，以简体中文版为准。",
+    "untranslated": "此文件暂无你所选语言的版本，下面显示简体中文版。",
+    "eyebrowHelp": "StuHelper 帮助"
   },
   "consent": {
     "title": "确认用户服务协议与隐私政策",
