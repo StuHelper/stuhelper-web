@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAsync } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
-import { ApiError } from '../../shared/api/errors'
 import { subjectPath, useAcademic } from './api'
 
 // Reviews have no page of their own: a discussion is read and answered inside its review's
@@ -20,8 +19,8 @@ const api = useAcademic()
 const resolved = useAsync(async (signal) => {
   const entry = await api.review(props.id, signal)
   const root = entry.root_id === entry.id ? entry : await api.review(entry.root_id, signal)
-  const target = (await api.lookup([root.target_id], signal)).get(root.target_id)
-  if (!target) throw new ApiError('not_found')
+  const kind = root.kind === 'mentor' ? 'teacher' : 'course'
+  const target = (await api.address(kind, root.target_id, signal)).object
   signal.throwIfAborted()
   const query: Record<string, string> = { review: root.id }
   if (typeof route.query.lang === 'string') query.lang = route.query.lang
