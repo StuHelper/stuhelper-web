@@ -104,43 +104,77 @@ test('course review lists the semester teachers, highlights own enrollment, take
 
 test('course choices distinguish selection from enrollment in both themes', async ({ page }, info) => {
   const a = catalogue(info).academic, locale = info.project.metadata.locale;
-  await academicFixture(page);
+  const teachers = ['李明', 'Méthodologie du deuxième semestre', 'Дополнительный практический курс', 'Camille Moreau', 'Александра Смирнова', 'Thomas Laurent', '王宁'];
+  await academicFixture(page, { teacherIds: teachers });
   await page.route('**/api/v1/reviews/compose*', route => {
     const term = new URL(route.request().url()).searchParams.get('term_id');
     return route.fulfill({ json: {
       allowed: !!term, state: term ? 'ready' : 'choose_term', requirements: [],
       terms: [{ id: 'spring', name: 'Spring semester', term_order_key: 2, enrolled: true }, { id: 'fall', name: 'Fall semester', term_order_key: 1, enrolled: false }],
-      teachers: term ? [{ id: 'teacher-a', enrolled: false }, { id: 'teacher-b', enrolled: true }] : [],
+      teachers: term ? teachers.map((id, index) => ({ id, enrolled: index === 0 || index === teachers.length - 1 })) : [],
       identity: 'choice', rule_version: 'fixture',
     } });
   });
   await page.goto(`/courses/course?lang=${locale}&write=1`);
   const basis = page.getByRole('region', { name: a.editor.sections.basis, exact: true });
-  await expect(basis.locator('input[value="teacher-b"]')).toBeChecked();
-  await pick(basis, 'teacher-a');
-  await pick(basis, 'teacher-b');
+  await expect(basis.locator('input[value="李明"]')).toBeChecked();
+  await pick(basis, 'Camille Moreau');
+  await pick(basis, '李明');
+  const group = basis.getByRole('group', { name: a.editor.teacher, exact: true });
+  const first = await group.locator('label').first().boundingBox();
+  const last = await group.locator('label').last().boundingBox();
+  expect(last.y).toBeGreaterThan(first.y + first.height);
+  await basis.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-    for (const [value, checked, marked] of [['spring', true, true], ['fall', false, false], ['teacher-a', true, false], ['teacher-b', false, true]]) {
+    for (const [value, checked, marked] of [['spring', true, true], ['fall', false, false], ['Camille Moreau', true, false], ['李明', false, true], ['王宁', true, true]]) {
       const choice = basis.locator(`label:has(input[value="${value}"])`);
       await expect(choice.locator('input')).toBeChecked({ checked });
       await expect(choice.locator('.check-icon')).toHaveCount(Number(checked));
       await expect(choice.getByText(a.editor.enrolledMark, { exact: true })).toHaveCount(Number(marked));
     }
-    const problems = await basis.locator('label.choice').evaluateAll(labels => labels.flatMap(label => {
-      const box = label.getBoundingClientRect();
-      const group = label.closest('fieldset').getBoundingClientRect();
-      if (box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1) return ['choice outside group'];
-      const tag = label.querySelector('.mark-tag');
-      if (!tag) return [];
-      const range = document.createRange();
-      range.selectNodeContents(tag);
-      const tagBox = tag.getBoundingClientRect(), name = tag.previousElementSibling.getBoundingClientRect();
-      const overlap = Math.min(tagBox.right, name.right) - Math.max(tagBox.left, name.left);
-      return range.getClientRects().length !== 1 || tagBox.left < box.left || tagBox.right > box.right || overlap > 1 ? ['tag wrapped, clipped or overlapping'] : [];
-    }));
-    expect(problems).toEqual([]);
+    const geometry = await basis.locator('label.choice').evaluateAll(labels => {
+      const problems = [];
+      const contrast = [];
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      function luminance(color) {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(channel => {
+          const n = channel / 255;
+          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+        });
+        return r * 0.2126 + g * 0.7152 + b * 0.0722;
+      }
+      function textContrast(node) {
+        const style = getComputedStyle(node), fg = luminance(style.color), bg = luminance(style.backgroundColor);
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      }
+      for (const label of labels) {
+        const box = label.getBoundingClientRect(), group = label.closest('fieldset').getBoundingClientRect();
+        if (box.left < Math.max(0, group.left) - 1 || box.right > Math.min(innerWidth, group.right) + 1) problems.push('choice outside group');
+        if (label.querySelector('input').checked) contrast.push(textContrast(label));
+        const tag = label.querySelector('.mark-tag');
+        if (!tag) continue;
+        contrast.push(textContrast(tag));
+        const badge = tag.getBoundingClientRect(), range = document.createRange();
+        range.selectNodeContents(tag);
+        if (range.getClientRects().length !== 1 || getComputedStyle(tag).position !== 'absolute') problems.push('badge wraps or takes up space');
+        if (badge.top >= box.top || Math.abs(document.dir === 'rtl' ? badge.right - box.right : badge.left - box.left) > 5) problems.push('wrong corner');
+        const area = label.parentElement.getBoundingClientRect();
+        if (badge.top < area.top - 1 || badge.left < Math.max(0, area.left) - 1 || badge.right > Math.min(innerWidth, area.right) + 1) problems.push('badge outside choices');
+        for (const name of label.parentElement.querySelectorAll('label > span:not(.mark-tag), .check-icon, .mark-tag')) {
+          if (name === tag) continue;
+          const rect = name.getBoundingClientRect();
+          if (Math.min(rect.bottom, badge.bottom) - Math.max(rect.top, badge.top) > 1 && Math.min(rect.right, badge.right) - Math.max(rect.left, badge.left) > 1) problems.push('badge overlaps name, check or another badge');
+        }
+      }
+      return { problems, minimumContrast: Math.min(...contrast) };
+    });
+    expect(geometry.problems).toEqual([]);
+    expect(geometry.minimumContrast).toBeGreaterThanOrEqual(4.5);
     if (process.env.CHOICE_SCREENSHOTS) {
       fs.mkdirSync(process.env.CHOICE_SCREENSHOTS, { recursive: true });
       await basis.screenshot({ path: path.join(process.env.CHOICE_SCREENSHOTS, `${info.project.name}-${scheme}.png`), animations: 'disabled' });
