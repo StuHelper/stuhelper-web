@@ -3,6 +3,7 @@ import AppSelect from '../../shared/ui/AppSelect.vue'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAsync, usePaged } from '../../shared/composables/async'
+import AsyncState from '../../shared/ui/AsyncState.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { listSize, useAcademic, type CatalogObject, type Review } from './api'
 import ReviewCard from './ReviewCard.vue'
@@ -20,9 +21,10 @@ const feed = usePaged(async (after, signal) => {
   // The list carries each review's reply count and first replies, so cards need no request of their own.
   const page = await api.reviews({ kind: props.kind, target_id: props.targetId, teacher_id: props.teacherId || teacher.value, term_id: term.value, sort: sort.value, after, limit: listSize, include_reply_preview: 'true' }, signal)
   const found = await api.lookup(page.items.flatMap((row) => [row.target_id, row.term_id, ...(row.teacher_ids ?? [])]), signal)
+  signal.throwIfAborted()
   names.value = new Map([...(after ? names.value : []), ...found])
   return page
-})
+}, { keepRows: true })
 
 const filters = useAsync(async (signal) => {
   if (!props.filterable || props.kind !== 'course' || !props.schoolId) return { terms: [], teachers: [] }
@@ -40,28 +42,28 @@ const pinned = useAsync(async (signal) => {
   if (!props.pinnedId) return undefined
   const review = await api.review(props.pinnedId, signal)
   const found = await api.lookup([review.target_id, review.term_id, ...(review.teacher_ids ?? [])], signal)
-  names.value = new Map([...names.value, ...found])
-  return review
+  return { review, names: found }
 })
 watch(() => props.pinnedId, () => void pinned.reload(), { immediate: true })
 // The pinned review comes into view once; a linked reply then takes over from the thread.
-watch(() => pinned.data.value?.id, async (id) => {
+watch(() => pinned.data.value?.review.id, async (id) => {
   if (!id || props.focusReply) return
   await nextTick()
   document.getElementById(`review-${id}`)?.scrollIntoView({ block: 'start' })
 })
-const listed = computed(() => feed.items.value.filter((row) => row.id !== pinned.data.value?.id))
+const listed = computed(() => feed.items.value.filter((row) => row.id !== pinned.data.value?.review.id))
 
 function update(review: Review) {
-  if (pinned.data.value?.id === review.id) pinned.data.value = review
+  if (pinned.data.value?.review.id === review.id) pinned.data.value = { ...pinned.data.value, review }
   feed.items.value = feed.items.value.map((row) => (row.id === review.id ? review : row))
 }
 function remove(id: string) {
-  if (pinned.data.value?.id === id) pinned.data.value = undefined
+  if (pinned.data.value?.review.id === id) pinned.data.value = undefined
   feed.items.value = feed.items.value.filter((row) => row.id !== id)
 }
 
 watch(() => [props.kind, props.targetId, props.teacherId, props.schoolId], () => {
+  feed.clear()
   term.value = ''
   teacher.value = ''
   void feed.reload()
@@ -128,10 +130,36 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
         </AppSelect>
       </label>
     </div>
+    <AsyncState
+      v-if="pinnedId"
+      :status="pinned.status.value"
+      :error="pinned.error.value"
+      @retry="pinned.reload"
+    >
+      <div
+        v-if="pinned.data.value"
+        class="pinned"
+      >
+        <p class="pinned-label">
+          {{ t('academic.replies.pinned') }}
+        </p>
+        <ReviewCard
+          :key="pinned.data.value.review.id"
+          compact
+          appendable
+          :hide-target="!!targetId"
+          :review="pinned.data.value.review"
+          :names="pinned.data.value.names"
+          :focus-reply="focusReply"
+          @updated="update"
+          @removed="remove"
+        />
+      </div>
+    </AsyncState>
     <PagedState
       :status="feed.status.value"
       :error="feed.error.value"
-      :count="feed.items.value.length"
+      :count="listed.length"
       :next="feed.next.value"
       :appending="feed.appending.value"
       :empty-text="t(kind === 'mentor' ? 'academic.feed.emptyMentor' : 'academic.feed.empty')"
@@ -139,23 +167,6 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
       @more="feed.loadMore"
     >
       <ul class="list">
-        <li
-          v-if="pinned.data.value"
-          class="pinned"
-        >
-          <p class="pinned-label">
-            {{ t('academic.replies.pinned') }}
-          </p>
-          <ReviewCard
-            compact
-            :hide-target="!!targetId"
-            :review="pinned.data.value"
-            :names="names"
-            :focus-reply="focusReply"
-            @updated="update"
-            @removed="remove"
-          />
-        </li>
         <li
           v-for="review in listed"
           :key="review.id"

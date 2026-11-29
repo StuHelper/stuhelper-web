@@ -21,6 +21,7 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
   if (courseMissing) for (const kind of ['course', 'term_course', 'class', 'schedule', 'term', 'category', 'nature']) objects[kind] = [];
   await page.route('**/api/v1/**',async route=>{
     const u=new URL(route.request().url()),p=u.pathname;
+    if (p === '/api/v1/verification/me/school-data') return fulfill(route, { state: 'inactive' });
     if (p === '/api/v1/verification/teacher-credentials') return fulfill(route, []);
     const homepage = /^\/api\/v1\/catalog\/objects\/([^/]+)\/teacher-homepage(\/media)?$/.exec(p);
     if (homepage) {

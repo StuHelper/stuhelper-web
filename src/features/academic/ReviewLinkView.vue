@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAsync } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import { ApiError } from '../../shared/api/errors'
@@ -13,6 +14,7 @@ import { subjectPath, useAcademic } from './api'
 const props = defineProps<{ id: string }>()
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const api = useAcademic()
 
 const resolved = useAsync(async (signal) => {
@@ -20,13 +22,15 @@ const resolved = useAsync(async (signal) => {
   const root = entry.root_id === entry.id ? entry : await api.review(entry.root_id, signal)
   const target = (await api.lookup([root.target_id], signal)).get(root.target_id)
   if (!target) throw new ApiError('not_found')
+  signal.throwIfAborted()
   const query: Record<string, string> = { review: root.id }
+  if (typeof route.query.lang === 'string') query.lang = route.query.lang
   if (entry.id !== root.id) query.reply = entry.id
   if (root.kind === 'mentor') query.tab = 'mentor'
   await router.replace({ path: subjectPath(target), query })
   return true
 })
-void resolved.reload()
+watch(() => props.id, () => void resolved.reload(), { immediate: true })
 </script>
 
 <template>

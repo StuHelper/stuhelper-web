@@ -108,7 +108,7 @@ test('disabled favorites and search send no list lookups or personal vote reques
   expect(sent).toEqual([]);
 });
 
-test('disabled academic modules block direct course and discussion requests', async ({ page }, info) => {
+test('disabled academic modules block direct course and review link requests', async ({ page }, info) => {
   await discovery(page, []);
   const sent = [];
   page.on('request', req => {

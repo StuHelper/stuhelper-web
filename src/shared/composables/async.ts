@@ -5,13 +5,10 @@ import { Mutation } from '../api/mutation'
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 /**
- * Load one value. A new load cancels the previous one. The old value stays on screen while
- * the new one loads, so switching a range or a filter does not flash a skeleton; it is
- * cleared if the load fails, so a value the server no longer confirms never stays.
- * `keepData: false` clears it as soon as a load starts.
+ * Load one value. A new load cancels the previous one and clears the old value.
+ * With keepData the old value stays during refresh and is cleared if the refresh fails.
  */
 export function useAsync<T>(loader: (signal: AbortSignal) => Promise<T>, options: { keepData?: boolean } = {}) {
-  const keepData = options.keepData ?? true
   const data = shallowRef<T>()
   const status = ref<LoadStatus>('idle')
   const error = ref('')
@@ -23,7 +20,7 @@ export function useAsync<T>(loader: (signal: AbortSignal) => Promise<T>, options
     current = controller
     status.value = 'loading'
     error.value = ''
-    if (!keepData) data.value = undefined
+    if (!options.keepData) data.value = undefined
     try {
       const value = await loader(controller.signal)
       if (current !== controller) return
@@ -31,7 +28,7 @@ export function useAsync<T>(loader: (signal: AbortSignal) => Promise<T>, options
       status.value = 'ready'
     } catch (failure) {
       if (current !== controller) return
-      data.value = undefined
+      if (options.keepData) data.value = undefined
       error.value = errorCode(failure)
       status.value = 'error'
     }
@@ -58,10 +55,10 @@ export interface PageResult<T> {
  * Cursor pagination that appends pages. Reloading starts again from the first
  * page; a failed "load more" keeps the rows that were already shown.
  *
- * A reload leaves the rows of the previous result on screen, marked by `refreshing`,
- * until the first page of the new result arrives, so changing a filter does not flash
- * an empty list. Any failure of that reload clears them, so rows the server no longer
- * confirms never stay. `keepRows: false` empties the list as soon as a reload starts.
+ * With `keepRows` a reload leaves the rows of the previous result on screen, marked
+ * by `refreshing`, until the first page of the new result arrives, so changing a
+ * filter does not flash an empty list. Any failure of that reload clears them, so
+ * rows the server no longer confirms never stay.
  */
 export function usePaged<T>(loader: (cursor: string, signal: AbortSignal) => Promise<PageResult<T>>, options: { resetOnConflict?: boolean; keepRows?: boolean } = {}) {
   const items = shallowRef<T[]>([])
@@ -79,7 +76,7 @@ export function usePaged<T>(loader: (cursor: string, signal: AbortSignal) => Pro
     status.value = 'loading'
     error.value = ''
     appending.value = cursor !== ''
-    const kept = !cursor && (options.keepRows ?? true) && items.value.length > 0
+    const kept = !cursor && !!options.keepRows && items.value.length > 0
     refreshing.value = kept
     if (!cursor) {
       if (!kept) items.value = []

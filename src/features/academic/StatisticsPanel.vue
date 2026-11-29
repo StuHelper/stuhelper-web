@@ -44,7 +44,7 @@ const summary = useAsync(async (signal) => {
   courses.value = stats.courses
   next.value = stats.next
   return stats
-})
+}, { keepData: true })
 
 // The term grid and distribution come from the summary, which always covers every term;
 // "last two years" keeps the terms of the last two school years by the catalogue's order key.
@@ -99,6 +99,8 @@ async function more() {
 
 watch(range, () => void summary.reload())
 watch(() => [props.kind, props.targetId], () => {
+  summary.clear()
+  charts.clear()
   range.value = 'all'
   refreshAll()
 })
@@ -144,6 +146,7 @@ defineExpose({ refresh: refreshAll })
     <AsyncState
       skeleton="bands"
       :status="summary.status.value"
+      :refreshing="summary.status.value === 'loading' && !!summary.data.value"
       :error="summary.error.value"
       @retry="summary.reload"
     >

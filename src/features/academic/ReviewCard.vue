@@ -575,7 +575,7 @@ async function retry() {
 
     <ReviewThread
       v-if="compact && isRoot && published"
-      :key="threadKey"
+      :key="`${threadKey}:${focusReply ?? ''}`"
       :root="review"
       :preview="review.reply_preview"
       :count="review.reply_count"

@@ -24,6 +24,7 @@ const pageSize = 20
 
 const element = ref<HTMLElement>()
 const replies = shallowRef<Review[]>([])
+const linkedReply = shallowRef<Review>()
 const next = ref('')
 const expanded = ref(false)
 const loading = ref(false)
@@ -67,10 +68,21 @@ async function expand(after = '') {
 
 onMounted(() => {
   if (props.focusId) {
-    // A link to a reply opens the discussion and brings that reply into view.
+    const id = props.focusId
+    // A linked reply can be outside the first page. Fetch it directly after loading the page.
     void expand().then(async () => {
+      if (!replies.value.some((reply) => reply.id === id)) {
+        try {
+          const linked = await api.review(id, controller.signal)
+          if (linked.root_id === props.root.id && linked.kind === 'reply') {
+            linkedReply.value = linked
+          }
+        } catch {
+          // A reply hidden since the redirect does not prevent reading the remaining thread.
+        }
+      }
       await nextTick()
-      document.getElementById(`review-${props.focusId}`)?.scrollIntoView({ block: 'center' })
+      document.getElementById(`review-${id}`)?.scrollIntoView({ block: 'center' })
     })
     return
   }
@@ -98,7 +110,9 @@ onBeforeUnmount(() => {
 // Each reply joins the group of the first reply in its chain. A parent that is not loaded
 // yet (or was removed) leaves the reply at the top level rather than hiding it.
 const groups = computed(() => {
-  const byId = new Map(replies.value.map((row) => [row.id, row]))
+  const linked = linkedReply.value
+  const visible = linked && !replies.value.some((row) => row.id === linked.id) ? [...replies.value, linked] : replies.value
+  const byId = new Map(visible.map((row) => [row.id, row]))
   const top = (row: Review): Review => {
     let current = row
     for (let depth = 0; depth < 50; depth++) {
@@ -109,7 +123,7 @@ const groups = computed(() => {
     return current
   }
   const result = new Map<string, { head: Review; children: Review[] }>()
-  for (const row of replies.value) {
+  for (const row of visible) {
     const head = top(row)
     const group = result.get(head.id) ?? { head, children: [] }
     if (head.id !== row.id) group.children.push(row)
@@ -138,9 +152,11 @@ async function submitted(result: { state: string }) {
   await expand()
 }
 function update(row: Review) {
+  if (linkedReply.value?.id === row.id) linkedReply.value = row
   replies.value = replies.value.map((item) => (item.id === row.id ? row : item))
 }
 function remove(id: string) {
+  if (linkedReply.value?.id === id) linkedReply.value = undefined
   replies.value = replies.value.filter((item) => item.id !== id)
 }
 </script>
@@ -149,11 +165,11 @@ function remove(id: string) {
   <section
     ref="element"
     class="thread"
-    :class="{ filled: replies.length || composing }"
+    :class="{ filled: groups.length || composing }"
     :aria-label="t('academic.replies.title')"
   >
     <ol
-      v-if="replies.length"
+      v-if="groups.length"
       class="thread-groups"
     >
       <li
