@@ -60,6 +60,28 @@ watch([() => replies.status.value, () => route.hash], async () => {
   document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'center' })
 })
 
+// A list opens the discussion with ?reply=<id> after a click on a card or one of its
+// replies. Once the page is loaded the form is aimed at that review, and the parameter is
+// dropped so a reload does not move the page again.
+watch([() => root.status.value, () => replies.status.value, () => route.query.reply], async () => {
+  const wanted = typeof route.query.reply === 'string' ? route.query.reply : ''
+  const entry = root.data.value?.entry
+  if (!wanted || !entry || root.status.value !== 'ready' || replies.status.value === 'loading' || replies.status.value === 'idle') return
+  const query = { ...route.query }
+  delete query.reply
+  await router.replace({ query, hash: route.hash })
+  let target = wanted === entry.id ? entry : visibleReplies.value.find((row) => row.id === wanted)
+  if (!target) {
+    try {
+      const found = await api.review(wanted)
+      if (found.root_id === entry.id) target = found
+    } catch {
+      // The reply could not be read; the form answers the review itself.
+    }
+  }
+  await reply(target ?? entry)
+})
+
 async function reply(review: Review) {
   replyTo.value = review.id === props.id ? undefined : review
   await nextTick()

@@ -549,7 +549,6 @@
       "upvote": "D’accord {count}",
       "downvote": "Pas d’accord {count}",
       "reply": "Répondre",
-      "openDiscussion": "Voir la discussion",
       "report": "Signaler",
       "withdraw": "Retirer et modifier",
       "delete": "Supprimer",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "Le retrait masque la discussion. La republication conserve la date initiale, les réponses et les votes. Les brouillons expirés sont supprimés.",
       "expand": "Afficher plus",
       "collapse": "Afficher moins",
-      "editWindowRemaining": "Retrait ou suppression directe : {time} restantes"
+      "editWindowRemaining": "Retrait ou suppression directe : {time} restantes",
+      "votes": "Approbations et désapprobations",
+      "score": "Solde des votes : {count}"
     },
     "replies": {
       "title": "Réponses",
       "empty": "Pas encore de réponse.",
       "replyingTo": "Répondre à {name}",
-      "cancelTarget": "Annuler le destinataire"
+      "cancelTarget": "Annuler le destinataire",
+      "expand": "Afficher",
+      "viewAll": "Voir les {count} réponses"
     },
     "editor": {
       "heading": {

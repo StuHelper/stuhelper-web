@@ -549,7 +549,6 @@
       "upvote": "공감 {count}",
       "downvote": "비공감 {count}",
       "reply": "답글",
-      "openDiscussion": "토론 보기",
       "report": "신고",
       "withdraw": "철회 후 수정",
       "delete": "삭제",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "철회하면 토론이 숨겨집니다. 재게시 시 최초 게시 시각, 답글, 투표를 유지합니다. 만료된 초안은 삭제됩니다.",
       "expand": "전체 보기",
       "collapse": "접기",
-      "editWindowRemaining": "직접 철회·삭제 남은 시간 {time}"
+      "editWindowRemaining": "직접 철회·삭제 남은 시간 {time}",
+      "votes": "공감과 비공감",
+      "score": "공감 수에서 비공감 수를 뺀 값: {count}"
     },
     "replies": {
       "title": "답글 목록",
       "empty": "아직 답글이 없습니다.",
       "replyingTo": "{name}에게 답글",
-      "cancelTarget": "답글 대상 취소"
+      "cancelTarget": "답글 대상 취소",
+      "expand": "펼치기",
+      "viewAll": "답글 {count}개 모두 보기"
     },
     "editor": {
       "heading": {

@@ -2,7 +2,7 @@
 import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
-import { MessageCircle, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
+import { Flag, MessageCircle, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
@@ -139,6 +139,18 @@ async function acted(action: ReviewAction, result: { state: string }) {
   }
 }
 
+// Votes show as one number: agreements minus disagreements, which can be negative.
+const score = computed(() => props.review.upvotes - props.review.downvotes)
+// In a list, a click on the card itself (not on a link, button or selected text) opens the
+// discussion with the reply form ready, the same as choosing "reply" there.
+function openReply(event: MouseEvent) {
+  if (!props.compact || !isRoot.value || !published.value) return
+  const element = event.target instanceof Element ? event.target : null
+  if (element?.closest('a, button, input, textarea, select, label, summary, [role="button"], .review-panel')) return
+  if (window.getSelection()?.toString()) return
+  void router.push({ path: reviewLink(props.review), query: { reply: props.review.id } })
+}
+
 const popped = ref(0)
 function vote(value: 1 | -1) {
   popped.value = props.review.my_vote === value ? 0 : value
@@ -189,68 +201,83 @@ async function retry() {
   <article
     :id="`review-${review.id}`"
     class="card review"
-    :class="{ reply: !isRoot }"
+    :class="{ reply: !isRoot, clickable: compact && isRoot && published }"
+    @click="openReply"
   >
+    <!-- Author, time, term and teachers share one line and wrap only when they do not fit.
+         The corner holds the author's own state or the report action. -->
     <header class="review-head">
-      <div class="review-author">
-        <img
-          v-if="avatar"
-          :src="avatar"
-          alt=""
-          width="32"
-          height="32"
-          loading="lazy"
-          referrerpolicy="no-referrer"
-        >
-        <span
-          v-else
-          class="review-avatar"
-          aria-hidden="true"
-        >{{ [...authorName(review)][0] }}</span>
-        <div class="stack-sm review-byline">
-          <span class="review-name">{{ authorName(review) }}
-            <StatusTag
-              v-if="!isRoot && review.author.handle === 'author'"
-              tone="info"
-            >{{ t('academic.author.op') }}</StatusTag>
-            <StatusTag
-              v-if="review.featured"
-              tone="success"
-            >{{ t('academic.review.featured') }}</StatusTag>
-          </span>
-          <span class="subtle">
-            <time
-              v-if="review.published_at"
-              :datetime="review.published_at"
-            >{{ format.dateTime(review.published_at) }}</time>
-            <template v-if="term"> · {{ term.name }}</template>
-          </span>
-          <EnrollmentBadge
-            v-if="review.kind === 'course' && isRoot && review.enrollment_status"
-            :status="review.enrollment_status"
-          />
-        </div>
-      </div>
-      <StatusTag
-        v-if="review.mine"
-        :tone="stateTone(review.state)"
+      <img
+        v-if="avatar"
+        class="review-avatar"
+        :src="avatar"
+        alt=""
+        width="32"
+        height="32"
+        loading="lazy"
+        referrerpolicy="no-referrer"
       >
-        {{ t(`academic.state.${review.state}`) }}
-      </StatusTag>
+      <span
+        v-else
+        class="review-avatar"
+        aria-hidden="true"
+      >{{ [...authorName(review)][0] }}</span>
+      <p class="review-byline">
+        <span class="review-name">{{ authorName(review) }}</span>
+        <StatusTag
+          v-if="!isRoot && review.author.handle === 'author'"
+          tone="info"
+        >
+          {{ t('academic.author.op') }}
+        </StatusTag>
+        <StatusTag
+          v-if="review.featured"
+          tone="success"
+        >
+          {{ t('academic.review.featured') }}
+        </StatusTag>
+        <span class="subtle review-meta">
+          <time
+            v-if="review.published_at"
+            :datetime="review.published_at"
+          >{{ format.dateTime(review.published_at) }}</time>
+          <template v-if="term"> · {{ term.name }}</template>
+          <template v-if="hideTarget && review.kind === 'course' && isRoot"> · {{ teacherText }}</template>
+        </span>
+        <EnrollmentBadge
+          v-if="review.kind === 'course' && isRoot && review.enrollment_status"
+          :status="review.enrollment_status"
+        />
+      </p>
+      <div class="review-corner">
+        <StatusTag
+          v-if="review.mine"
+          :tone="stateTone(review.state)"
+        >
+          {{ t(`academic.state.${review.state}`) }}
+        </StatusTag>
+        <button
+          v-else-if="published"
+          class="btn btn-sm btn-ghost corner-action"
+          type="button"
+          :disabled="locked"
+          :aria-expanded="panel === 'report'"
+          @click="openPanel('report')"
+        >
+          <Flag aria-hidden="true" /><span>{{ t('academic.review.report') }}</span>
+        </button>
+      </div>
     </header>
 
     <p
-      v-if="target && !standalone && isRoot && !(hideTarget && review.kind !== 'course')"
+      v-if="target && !standalone && isRoot && !hideTarget"
       class="review-context small"
     >
-      <RouterLink
-        v-if="!hideTarget"
-        :to="subjectPath(target)"
-      >
+      <RouterLink :to="subjectPath(target)">
         {{ target.name }}
       </RouterLink>
       <template v-if="review.kind === 'course'">
-        {{ hideTarget ? '' : '·' }} {{ teacherText }}
+        · {{ teacherText }}
       </template>
     </p>
 
@@ -334,14 +361,6 @@ async function retry() {
     >
       {{ t(expanded ? 'academic.review.collapse' : 'academic.review.expand') }}
     </button>
-    <RatingBands
-      v-if="review.kind === 'course' && review.ratings.some((level) => level > 0)"
-      :bands="review.ratings.map((level) => ({ level, samples: 1, courses: 1 }))"
-      inline
-      :school-id="review.school_id"
-      :samples="false"
-      compact
-    />
 
     <ul
       v-if="shownDisclosures.length"
@@ -359,107 +378,110 @@ async function retry() {
       </li>
     </ul>
 
-    <div class="row review-actions">
-      <template v-if="published">
-        <!-- On a narrow phone the two votes show the thumb and the number; the full wording stays the button's name. -->
+    <!-- The ratings, replies and the author's own actions start the row; the vote sits at its end as one
+         control: agree, the difference, disagree. Each button's name carries its own count. -->
+    <footer class="review-foot">
+      <RatingBands
+        v-if="review.kind === 'course' && review.ratings.some((level) => level > 0)"
+        class="review-bands"
+        :bands="review.ratings.map((level) => ({ level, samples: 1, courses: 1 }))"
+        inline
+        :school-id="review.school_id"
+        :samples="false"
+        compact
+      />
+      <div class="row review-actions">
         <button
-          class="btn btn-sm vote"
-          type="button"
-          :aria-pressed="review.my_vote === 1"
-          :disabled="locked"
-          :data-pop="popped === 1 || undefined"
-          @click="vote(1)"
-          @animationend="popped = 0"
-        >
-          <ThumbsUp aria-hidden="true" /><span class="vote-word">{{ t('academic.review.upvote', { count: format.number(review.upvotes) }) }}</span><span
-            class="vote-count"
-            aria-hidden="true"
-          >{{ format.number(review.upvotes) }}</span>
-        </button>
-        <button
-          class="btn btn-sm vote"
-          type="button"
-          :aria-pressed="review.my_vote === -1"
-          :disabled="locked"
-          :data-pop="popped === -1 || undefined"
-          @click="vote(-1)"
-          @animationend="popped = 0"
-        >
-          <ThumbsDown aria-hidden="true" /><span class="vote-word">{{ t('academic.review.downvote', { count: format.number(review.downvotes) }) }}</span><span
-            class="vote-count"
-            aria-hidden="true"
-          >{{ format.number(review.downvotes) }}</span>
-        </button>
-        <button
-          v-if="replyEnabled"
-          class="btn btn-sm"
+          v-if="replyEnabled && published"
+          class="btn btn-sm btn-ghost"
           type="button"
           :disabled="locked"
           @click="emit('reply', review)"
         >
           <MessageCircle aria-hidden="true" />{{ t('academic.review.reply') }}
         </button>
-        <RouterLink
-          v-if="!standalone && isRoot"
-          class="btn btn-sm btn-ghost"
-          :to="reviewLink(review)"
-        >
-          {{ t('academic.review.openDiscussion') }}
-        </RouterLink>
+        <template v-if="review.can_edit">
+          <span
+            v-if="editCountdownText"
+            class="subtle mono"
+          >{{ editCountdownText }}</span>
+          <button
+            class="btn btn-sm"
+            type="button"
+            :disabled="locked"
+            @click="confirming = 'withdraw'"
+          >
+            {{ t('academic.review.withdraw') }}
+          </button>
+          <button
+            class="btn btn-sm btn-danger"
+            type="button"
+            :disabled="locked"
+            @click="confirming = 'delete'"
+          >
+            {{ t('academic.review.delete') }}
+          </button>
+        </template>
+        <template v-else-if="review.mine && review.state !== 'deleted'">
+          <button
+            class="btn btn-sm btn-ghost"
+            type="button"
+            :disabled="locked"
+            :aria-expanded="panel === 'edit_request'"
+            @click="openPanel('edit_request')"
+          >
+            {{ t('academic.review.requestEdit') }}
+          </button>
+          <button
+            class="btn btn-sm btn-ghost"
+            type="button"
+            :disabled="locked"
+            :aria-expanded="panel === 'delete_request'"
+            @click="openPanel('delete_request')"
+          >
+            {{ t('academic.review.requestDelete') }}
+          </button>
+        </template>
+      </div>
+      <div
+        v-if="published"
+        class="vote-pill"
+        role="group"
+        :aria-label="t('academic.review.votes')"
+      >
         <button
-          v-if="!review.mine"
-          class="btn btn-sm btn-ghost"
+          class="vote up"
           type="button"
+          :aria-pressed="review.my_vote === 1"
+          :aria-label="t('academic.review.upvote', { count: format.number(review.upvotes) })"
+          :title="t('academic.review.upvote', { count: format.number(review.upvotes) })"
           :disabled="locked"
-          :aria-expanded="panel === 'report'"
-          @click="openPanel('report')"
+          :data-pop="popped === 1 || undefined"
+          @click="vote(1)"
+          @animationend="popped = 0"
         >
-          {{ t('academic.review.report') }}
+          <ThumbsUp aria-hidden="true" />
         </button>
-      </template>
-      <template v-if="review.can_edit">
         <span
-          v-if="editCountdownText"
-          class="subtle mono"
-        >{{ editCountdownText }}</span>
+          class="vote-score"
+          :class="{ negative: score < 0, positive: score > 0 }"
+          :aria-label="t('academic.review.score', { count: format.number(score) })"
+        >{{ format.number(score) }}</span>
         <button
-          class="btn btn-sm"
+          class="vote down"
           type="button"
+          :aria-pressed="review.my_vote === -1"
+          :aria-label="t('academic.review.downvote', { count: format.number(review.downvotes) })"
+          :title="t('academic.review.downvote', { count: format.number(review.downvotes) })"
           :disabled="locked"
-          @click="confirming = 'withdraw'"
+          :data-pop="popped === -1 || undefined"
+          @click="vote(-1)"
+          @animationend="popped = 0"
         >
-          {{ t('academic.review.withdraw') }}
+          <ThumbsDown aria-hidden="true" />
         </button>
-        <button
-          class="btn btn-sm btn-danger"
-          type="button"
-          :disabled="locked"
-          @click="confirming = 'delete'"
-        >
-          {{ t('academic.review.delete') }}
-        </button>
-      </template>
-      <template v-else-if="review.mine && review.state !== 'deleted'">
-        <button
-          class="btn btn-sm btn-ghost"
-          type="button"
-          :disabled="locked"
-          :aria-expanded="panel === 'edit_request'"
-          @click="openPanel('edit_request')"
-        >
-          {{ t('academic.review.requestEdit') }}
-        </button>
-        <button
-          class="btn btn-sm btn-ghost"
-          type="button"
-          :disabled="locked"
-          :aria-expanded="panel === 'delete_request'"
-          @click="openPanel('delete_request')"
-        >
-          {{ t('academic.review.requestDelete') }}
-        </button>
-      </template>
-    </div>
+      </div>
+    </footer>
 
     <form
       v-if="panel"
@@ -559,31 +581,43 @@ async function retry() {
 </template>
 
 <style scoped>
-.review { display: grid; gap: .75rem; }
+.review { display: grid; gap: .625rem; }
 .review.reply { box-shadow: none; background: color-mix(in srgb, var(--surface) 60%, transparent); }
-.review-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
-.review-author { display: flex; align-items: center; gap: .625rem; min-width: 0; }
-.review-author img, .review-avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
-.review-avatar { display: grid; place-items: center; background: var(--fill-strong); color: var(--label-2); font-weight: 600; }
-.review-byline { gap: 0; }
-.review-byline .enrollment { margin-block-start: .3125rem; }
-.review-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .375rem; font-size: .9375rem; font-weight: 600; }
-.review-title { font-size: 1.1875rem; font-weight: 650; letter-spacing: var(--tracking-title); }
+.review.clickable { cursor: pointer; transition: box-shadow .3s; }
+.review.clickable:hover { box-shadow: var(--shadow-lift); }
+.review-head { display: flex; align-items: flex-start; gap: .625rem; }
+.review-avatar { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--fill-strong); color: var(--label-2); font-size: .875rem; font-weight: 600; }
+.review-byline { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; min-height: 32px; margin: 0; }
+.review-name { font-size: .9375rem; font-weight: 600; }
+.review-meta { font-size: .8125rem; }
+.review-corner { display: flex; flex: none; align-items: center; gap: .25rem; margin-block-start: -.125rem; margin-inline-end: -.375rem; }
+.corner-action { min-height: 30px; padding-inline: .5rem; color: var(--label-3); font-size: .8125rem; }
+.corner-action:hover { color: var(--label); }
+.corner-action svg { width: 14px; height: 14px; }
+.review-title { font-size: 1.125rem; font-weight: 650; letter-spacing: var(--tracking-title); }
 .review-title a { color: inherit; }
 .review-title a:hover { color: var(--accent); text-decoration: none; }
 .review-context { color: var(--label-2); }
 .review-body.clamped { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; }
 .review-more { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .875rem; font-weight: 550; cursor: pointer; }
 .review-more:hover { text-decoration: underline; text-underline-offset: .15em; }
-.review-actions { gap: .25rem .375rem; margin-block-start: .25rem; }
-/* The quiet actions take less room, so the four actions of a review fit one line on phones. */
+.review-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.review-actions { gap: .25rem .375rem; }
+.review-actions:empty { display: none; }
+.review-bands { flex: 1 1 24rem; min-width: 0; }
 .review-actions .btn-ghost { padding-inline: .625rem; }
-.vote { position: relative; }
-.vote-count { display: none; font-variant-numeric: tabular-nums; }
-@media (max-width: 480px) {
-  .vote-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .vote-count { display: inline; }
-}
-.review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); }
+.vote-pill { display: inline-flex; align-items: center; margin-inline-start: auto; border-radius: var(--pill); background: var(--fill); }
+.vote { position: relative; display: grid; place-items: center; width: 34px; height: 32px; border: 0; border-radius: var(--pill); background: transparent; color: var(--label-2); cursor: pointer; transition: background-color .15s, color .15s; }
+.vote svg { width: 16px; height: 16px; }
+.vote:hover:not(:disabled) { background: var(--fill-strong); color: var(--label); }
+.vote:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
+.vote.up[aria-pressed="true"] { color: var(--accent); }
+.vote.down[aria-pressed="true"] { color: var(--danger); }
+.vote:disabled { opacity: .5; cursor: default; }
+.vote-score { min-width: 2ch; padding-inline: .125rem; color: var(--label); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.vote-score.positive { color: var(--accent); }
+.vote-score.negative { color: var(--danger); }
+@media (max-width: 480px) { .corner-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }
 </style>

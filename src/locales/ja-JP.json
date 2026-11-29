@@ -549,7 +549,6 @@
       "upvote": "賛成 {count}",
       "downvote": "反対 {count}",
       "reply": "返信",
-      "openDiscussion": "スレッドを表示",
       "report": "報告",
       "withdraw": "取り下げて編集",
       "delete": "削除",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "取り下げるとスレッドを非公開にします。再投稿時も初回投稿日時、返信、投票を保持します。期限切れの下書きは削除されます。",
       "expand": "全文を表示",
       "collapse": "折りたたむ",
-      "editWindowRemaining": "直接取り下げ・削除残り {time}"
+      "editWindowRemaining": "直接取り下げ・削除残り {time}",
+      "votes": "賛成と反対",
+      "score": "賛成から反対を引いた数：{count}"
     },
     "replies": {
       "title": "返信一覧",
       "empty": "返信はまだありません。",
       "replyingTo": "{name} に返信",
-      "cancelTarget": "返信先を解除"
+      "cancelTarget": "返信先を解除",
+      "expand": "展開",
+      "viewAll": "{count} 件の返信をすべて表示"
     },
     "editor": {
       "heading": {

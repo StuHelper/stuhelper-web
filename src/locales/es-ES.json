@@ -549,7 +549,6 @@
       "upvote": "De acuerdo {count}",
       "downvote": "En desacuerdo {count}",
       "reply": "Responder",
-      "openDiscussion": "Ver discusión",
       "report": "Denunciar",
       "withdraw": "Retirar y editar",
       "delete": "Eliminar",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "Retirar oculta la discusión. Republicar conserva la fecha original, respuestas y votos. Los borradores caducados se eliminan.",
       "expand": "Ver más",
       "collapse": "Ver menos",
-      "editWindowRemaining": "Retirada o eliminación directa: quedan {time}"
+      "editWindowRemaining": "Retirada o eliminación directa: quedan {time}",
+      "votes": "Votos",
+      "score": "Balance de votos: {count}"
     },
     "replies": {
       "title": "Respuestas",
       "empty": "Aún no hay respuestas.",
       "replyingTo": "Responder a {name}",
-      "cancelTarget": "Cancelar respuesta dirigida"
+      "cancelTarget": "Cancelar respuesta dirigida",
+      "expand": "Mostrar",
+      "viewAll": "Ver las {count} respuestas"
     },
     "editor": {
       "heading": {

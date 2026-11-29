@@ -549,7 +549,6 @@
       "upvote": "赞同 {count}",
       "downvote": "不赞同 {count}",
       "reply": "回复",
-      "openDiscussion": "查看讨论",
       "report": "举报",
       "withdraw": "撤回并编辑",
       "delete": "删除",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "撤回后整条讨论暂时隐藏，重新发布保留原发布时间、回复和投票。草稿到期会自动删除。",
       "expand": "展开全文",
       "collapse": "收起",
-      "editWindowRemaining": "可撤回或删除剩余 {time}"
+      "editWindowRemaining": "可撤回或删除剩余 {time}",
+      "votes": "赞同与不赞同",
+      "score": "赞同减不赞同：{count}"
     },
     "replies": {
       "title": "讨论回复",
       "empty": "暂无回复。",
       "replyingTo": "回复 {name}",
-      "cancelTarget": "取消指定回复"
+      "cancelTarget": "取消指定回复",
+      "expand": "展开",
+      "viewAll": "查看全部 {count} 条回复"
     },
     "editor": {
       "heading": {

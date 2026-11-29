@@ -549,7 +549,6 @@
       "upvote": "Agree {count}",
       "downvote": "Disagree {count}",
       "reply": "Reply",
-      "openDiscussion": "View discussion",
       "report": "Report",
       "withdraw": "Withdraw and edit",
       "delete": "Delete",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "Withdrawal hides the discussion. Republishing preserves the original publication time, replies and votes. Expired drafts are deleted.",
       "expand": "Show more",
       "collapse": "Show less",
-      "editWindowRemaining": "Direct edit/delete ends in {time}"
+      "editWindowRemaining": "Direct edit/delete ends in {time}",
+      "votes": "Votes",
+      "score": "Net votes: {count}"
     },
     "replies": {
       "title": "Replies",
       "empty": "No replies yet.",
       "replyingTo": "Reply to {name}",
-      "cancelTarget": "Cancel targeted reply"
+      "cancelTarget": "Cancel targeted reply",
+      "expand": "Expand",
+      "viewAll": "View all {count} replies"
     },
     "editor": {
       "heading": {

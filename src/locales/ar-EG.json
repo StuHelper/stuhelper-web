@@ -549,7 +549,6 @@
       "upvote": "أوافق {count}",
       "downvote": "لا أوافق {count}",
       "reply": "رد",
-      "openDiscussion": "عرض النقاش",
       "report": "إبلاغ",
       "withdraw": "سحب وتعديل",
       "delete": "حذف",
@@ -571,13 +570,17 @@
       "withdrawConfirm": "يخفي السحب النقاش. تحتفظ إعادة النشر بوقت النشر الأصلي والردود والأصوات. تُحذف المسودات المنتهية.",
       "expand": "عرض المزيد",
       "collapse": "عرض أقل",
-      "editWindowRemaining": "متبقٍّ للسحب أو الحذف المباشر {time}"
+      "editWindowRemaining": "متبقٍّ للسحب أو الحذف المباشر {time}",
+      "votes": "التأييد وعدم التأييد",
+      "score": "صافي الأصوات: {count}"
     },
     "replies": {
       "title": "الردود",
       "empty": "لا توجد ردود بعد.",
       "replyingTo": "الرد على {name}",
-      "cancelTarget": "إلغاء تحديد الرد"
+      "cancelTarget": "إلغاء تحديد الرد",
+      "expand": "توسيع",
+      "viewAll": "عرض كل الردود ({count})"
     },
     "editor": {
       "heading": {
