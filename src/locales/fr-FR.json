@@ -622,8 +622,8 @@
       "courseTemplate": "Ressenti des cours :\nDevoirs et charge de travail :\nÀ propos des examens :",
       "courseTemplateHint": "Exprimez-vous librement. Le modèle par défaut peut être modifié.",
       "courseWritingTip": "Un bon avis est factuel et complet. Si un cours est bien enseigné mais que l’examen est difficile, mentionner les deux aide vos camarades à faire un choix éclairé. Les plus jeunes (et les aînés qui galèrent) vous remercient.",
-      "enrolledMark": "inscrit",
-      "enrolledLegend": "Les semestres et enseignants marqués en vert proviennent de votre propre inscription.",
+      "enrolledMark": "Inscrit",
+      "enrolledLegend": "Les semestres et enseignants portant le badge vert « Inscrit » proviennent de votre propre inscription. Les options bleues cochées sont sélectionnées.",
       "noTerms": "Aucun semestre n’est encore disponible pour ce cours.",
       "enrollmentActiveThrough": "L’autorisation des données scolaires couvre jusqu’au {term}. Pour ce semestre et les précédents, votre inscription est vérifiée à la publication ; les semestres suivants affichent « Inscription inconnue ».",
       "enrollmentHistorical": "Les revérifications sont arrêtées. Les cours jusqu’au {term} sont encore vérifiés d’après vos inscriptions ; les semestres suivants affichent « Inscription inconnue ».",
@@ -741,6 +741,7 @@
       "withdrawnDisplay": "Cours abandonné"
     },
     "launcher": {
+      "courseUnavailable": "Fiche de cours indisponible",
       "missingCourse": "Informations sur le cours temporairement indisponibles",
       "title": "Choisir un cours à évaluer",
       "search": "Rechercher par nom ou code de cours",
@@ -1759,7 +1760,6 @@
     "kindCourse": "Cours",
     "kindTeacher": "Enseignants",
     "kindResource": "Ressources",
-    "mine": "Moi",
     "defaultFolder": "Par défaut",
     "unknown": "Impossible de vérifier le favori pour le moment",
     "untitled": "Contenu indisponible",

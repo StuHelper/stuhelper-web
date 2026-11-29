@@ -46,7 +46,6 @@ const shownError = computed(() => (cooldownSeconds.value > 0 && flow.error.value
 const { form, removal } = flow
 const session = useSession()
 watch(() => session.state.value, state => { if (state === 'member') void flow.reload() }, { immediate: true })
-useLeaveGuard(() => (flow.busy.value || Object.entries(form).some(([field, value]) => field !== 'material_type' && value) || flow.smsCode.value ? t('common.leaveUnsaved') : ''))
 if (props.scope === 'identity') flow.selectMode('identity')
 // 实名认证通过后不再需要表单。实名提交只更新状态，不产生认证申请，所以申请和学习经历只在学生认证页显示。
 // 状态确认前不显示实名表单，否则已实名的用户会先看到待实名的页面。
@@ -103,6 +102,19 @@ const openRequests = computed(() => flow.requests.value.filter((item) => item.st
 const pastRequests = computed(() => flow.requests.value.filter((item) => item.state !== 'pending'))
 const applicationTone = (state: string) => (state === 'approved' ? 'success' : state === 'rejected' ? 'danger' : openApplicationStates.includes(state) ? 'warning' : 'neutral')
 const showSteps = computed(() => props.scope === 'student' && !!flow.summary.value && (adding.value || !!flow.active.value || !['verified', 'review'].includes(flow.standing.value)))
+// 认证方式切换后保留可复用的输入。离页时只检查当前步骤实际显示的字段。
+const hasVisibleInput = computed(() => {
+  if (showIdentityForm.value) return form.name || form.document_number || (!external.value && form.student_id)
+  if (!showSteps.value) return false
+  if (step.value === 2) {
+    if (flow.selectedMethod.value === 'school_sso') return form.student_id || form.password
+    return form.student_id || form.name
+      || (flow.selectedMethod.value === 'real_name_identity_check' && form.document_number)
+      || (flow.manual.value && (form.department || form.email))
+  }
+  return (codeStep.value && form.code) || (step.value === 3 && flow.active.value?.school_challenge?.state === 'waiting_sms' && flow.smsCode.value)
+})
+useLeaveGuard(() => (flow.busy.value || hasVisibleInput.value ? t('common.leaveUnsaved') : ''))
 const activeCredential = computed(() => flow.credentials.value.find((row) => row.state === 'active'))
 // While the person is working through the steps, the unfinished application is the one on screen; the status does not point at it again.
 const shownStanding = computed(() => (flow.active.value && flow.standing.value === 'draft' ? 'none' : flow.standing.value))

@@ -276,6 +276,14 @@ export function useVerificationFlow() {
   }
 
   // Leave the draft on the server for a later visit.
+  /** Clears what the person typed once the outcome no longer needs it, so nothing is left to warn about. */
+  function clearInputs() {
+    Object.assign(form, { student_id: '', name: '', document_number: '', password: '', department: '', email: '', code: '' })
+    smsCode.value = ''
+  }
+  // An approved application has used its inputs; the identity facts are not kept in the page afterwards.
+  watch(() => active.value?.state, (state) => { if (state === 'approved') clearInputs() }, { flush: 'sync' })
+
   function backToMethod() {
     const keep = { school: selectedSchool.value, method: selectedMethod.value, consent: consent.value }
     reset()
@@ -367,7 +375,7 @@ export function useVerificationFlow() {
       if (!external && school.value) Object.assign(body, { student_id: form.student_id, school_id: school.value.id, notice_version: school.value.notice_version, password: '' })
       if (marketConsent) body.market_consent = marketConsent
       await check(async () => { summary.value = await api.write('Summary', '/api/v1/verification/identity', body) })
-      form.document_number = ''
+      clearInputs()
       await reload()
       notice.value = 'identityDone'
       return

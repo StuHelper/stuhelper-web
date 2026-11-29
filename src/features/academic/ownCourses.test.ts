@@ -46,6 +46,18 @@ describe('own courses', () => {
     expect(spies.api.enrollmentReferences).toHaveBeenCalledWith(['hidden', 'missing'], undefined)
   })
 
+  it('requests projected review courses and leaves hidden course names without a link', async () => {
+    const { api, verification, spies } = fakes('active', [
+      enrollment('c1', 't1', 1, ['p1']), enrollment('c1', 't1', 1, ['p1', 'p2']), enrollment('hidden', 't1', 1, []),
+    ])
+    const { groups } = await loadOwnCourses(api, verification, '课程信息暂缺', undefined, true)
+    expect(spies.api.myEnrollments).toHaveBeenCalledWith(undefined, true)
+    expect(groups[0]?.rows[0]?.teacherIds).toEqual(['p1', 'p2'])
+    expect(groups[0]?.rows.map(row => [row.name, row.address])).toEqual([
+      ['操作系统', 'B3I06302'], ['体育来源课程', ''],
+    ])
+  })
+
   it('finds the latest term in which the person took a course', async () => {
     const { api, verification } = fakes('active', [enrollment('c1', 't1', 1, ['p1']), enrollment('c1', 't2', 2, ['p2'])])
     const { groups } = await loadOwnCourses(api, verification, '课程信息暂缺')
