@@ -59,7 +59,7 @@ test('course review lists the semester teachers, highlights own enrollment, take
   });
   await page.goto(`http://127.0.0.1:18787/courses/course?lang=${locale}`);
   await page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true }).click();
-  await expect(page.getByText(a.composer.choose_term, { exact: true })).toBeVisible();
+  await expect(page.getByText(a.editor.teachersPending, { exact: true })).toBeVisible();
   const editor = page.locator('form').filter({ has: page.getByRole('heading', { name: a.editor.heading.course, exact: true }) });
   const termGroup = editor.getByRole('group', { name: a.editor.term, exact: true });
   await expect(termGroup.locator('label.marked')).toHaveCount(1);
@@ -99,6 +99,49 @@ test('course review lists the semester teachers, highlights own enrollment, take
   // Teachers keep the listed order, whatever the click order.
   expect(posts[0].body).toMatchObject({ kind: 'course', target_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], grade: { scale: 'percent', value: 92 }, signed: false, ratings: [4, 4, 4, 4, 4] });
   expect(errors).toEqual([]);
+});
+
+test('course review sections stack in reading order and additional teachers expand in place', async ({ page }, info) => {
+  const locale = info.project.metadata.locale, all = catalogue(info), a = all.academic;
+  const teacherIds = Array.from({ length: 13 }, (_, index) => `Instructor ${index + 1}`);
+  await academicFixture(page, { teacherIds });
+  await page.route('**/api/v1/reviews/compose*', route => {
+    if (!new URL(route.request().url()).searchParams.get('term_id')) return route.fallback();
+    return route.fulfill({ json: {
+      allowed: true, state: 'ready', requirements: [], identity: 'choice', rule_version: 'fixture',
+      terms: [{ id: 'spring', name: 'Spring semester', term_order_key: 1, enrolled: false }],
+      teachers: teacherIds.map(id => ({ id, enrolled: false })),
+    } });
+  });
+  await page.goto(`/courses/course?lang=${locale}`);
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toBeVisible();
+  const open = page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true });
+  await open.click();
+  const editor = page.locator('form.editor');
+  const names = ['basis', 'ratings', 'content', 'identity'].map(key => a.editor.sections[key]);
+  const sections = editor.locator('section[aria-labelledby]');
+  await expect(sections.getByRole('heading', { level: 3 })).toHaveText(names);
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
+  const boxes = await sections.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  for (const [index, box] of boxes.entries()) {
+    expect(box.width).toBeGreaterThan(0);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(page.viewportSize().width + 1);
+    if (index) expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1].bottom - 1);
+  }
+  await expect(editor.getByText(a.editor.teachersPending, { exact: true })).toBeVisible();
+  await pick(editor, 'spring');
+  const teachers = editor.getByRole('group', { name: a.editor.teacher, exact: true });
+  await expect(teachers.getByRole('checkbox')).toHaveCount(12);
+  await teachers.getByRole('button', { name: a.editor.moreTeachers, exact: true }).click();
+  await expect(teachers.getByRole('checkbox')).toHaveCount(13);
+  await expect(teachers.getByText(teacherIds[12], { exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: all.common.cancel, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(panel).toBeVisible();
 });
 
 test('a missing phone at publication preserves the review and links to account settings', async ({ page }, info) => {
@@ -167,10 +210,10 @@ test('publish conditions only appear when the author does not meet them', async 
   await page.goto(`http://127.0.0.1:18787/courses/course?lang=${locale}`);
   await page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true }).click();
   const editor = page.locator('form').filter({ has: page.getByRole('heading', { name: a.editor.heading.course, exact: true }) });
-  await expect(page.getByText(a.composer.choose_term, { exact: true })).toBeVisible();
+  await expect(page.getByText(a.editor.teachersPending, { exact: true })).toBeVisible();
   await expect(conditions).toHaveCount(0);
   await pick(editor, 'spring');
-  await expect(page.getByText(a.composer.choose_term, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(a.editor.teachersPending, { exact: true })).toHaveCount(0);
   await expect(conditions).toHaveCount(0);
   await page.route('**/api/v1/reviews/compose*', (route) => route.fulfill({ json: { allowed: false, state: 'forbidden', requirements: [{ key: 'login', state: 'satisfied' }, { key: 'phone_bound', state: 'missing' }], terms: [], teachers: [], identity: 'choice', rule_version: 'fixture' } }));
   await pick(editor, 'fall');

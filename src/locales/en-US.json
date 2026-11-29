@@ -627,7 +627,20 @@
       "noTerms": "No terms are available for this course yet.",
       "enrollmentActiveThrough": "School data authorization is on through {term}. For that term and earlier, your enrollment is checked when you publish; later terms show “Enrollment unknown”.",
       "enrollmentHistorical": "School data rechecks have stopped. Courses through {term} are still checked against your enrollment; later terms show “Enrollment unknown”.",
-      "enrollmentReopen": "Turn on again"
+      "enrollmentReopen": "Turn on again",
+      "sections": {
+        "basis": "Course and teachers",
+        "ratings": "Ratings",
+        "content": "Your review",
+        "identity": "Name and public details"
+      },
+      "termsLoading": "Loading terms…",
+      "termsUnavailable": "Terms could not be loaded. Retry above.",
+      "teachersPending": "Choose a term to see its teachers.",
+      "teachersLoading": "Loading teachers…",
+      "teachersUnavailable": "Teachers could not be loaded. Retry above.",
+      "noTeachers": "No teachers are recorded for this term. You can leave the teacher empty.",
+      "moreTeachers": "More teachers"
     },
     "disclosure": {
       "title": "Verified information to display",

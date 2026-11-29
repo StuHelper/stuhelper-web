@@ -627,7 +627,20 @@
       "noTerms": "这门课暂时没有可选的开课学期。",
       "enrollmentActiveThrough": "已开通学校数据认证，授权截至{term}。该学期及之前的课程，发布时会自动核对你本人的选课记录；之后的学期显示“选课记录未知”。",
       "enrollmentHistorical": "学校数据认证已停止重验。截至{term}的课程仍会核对你本人的选课记录；之后的学期显示“选课记录未知”。",
-      "enrollmentReopen": "重新开通"
+      "enrollmentReopen": "重新开通",
+      "sections": {
+        "basis": "课程与教师",
+        "ratings": "评分",
+        "content": "评价内容",
+        "identity": "署名与公开"
+      },
+      "termsLoading": "正在加载开课学期…",
+      "termsUnavailable": "开课学期暂时无法加载，请在上方重试。",
+      "teachersPending": "选择评课学期后显示任课教师。",
+      "teachersLoading": "正在加载任课教师…",
+      "teachersUnavailable": "任课教师暂时无法加载，请在上方重试。",
+      "noTeachers": "该学期没有任课教师记录，可以不指定教师。",
+      "moreTeachers": "更多教师"
     },
     "disclosure": {
       "title": "公开的认证信息",
