@@ -46,7 +46,7 @@ export const courseSeeds: Seed[] = [
   ['c28', '大学生职业发展', 'B1S00601', 'd-hum', 'c-sy', 'n-req', 1, 48, [3, 3, 1, 1, 5]],
   ['c29', '创新创业基础', 'B1S00602', 'd-cs', 'c-sy', 'n-opt', 2, 53, [4, 3, 2, 3, 4]],
 ]
-export const courses: any[] = courseSeeds.map(([id, name, code, department_id, category_id, nature_id, credits]) => obj(id, 'course', name, { code, address_id: code, department_id, category_id, nature_id, credits }))
+export const courses: any[] = courseSeeds.map(([id, name, code, department_id, category_id, nature_id, credits]) => obj(id, 'course', name, { code, address_id: code, department_id, category_id, nature_id, credits, hours: credits * 16, ...(id === 'c3' ? { english_name: 'Data Structures and Algorithms', former_codes: ['B3I062110'], former_names: ['数据结构'] } : {}) }))
 
 const teacherSeeds = [
   ['p1', '林知远', 'd-math', '主讲高等数学十余年，板书细致，讲义逐年更新。'], ['p2', '周清和', 'd-math', '研究方向为数值代数，课堂喜欢用几何直观解释概念。'],
