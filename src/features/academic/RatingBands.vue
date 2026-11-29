@@ -12,9 +12,13 @@ const text = useRatingText(toRef(props, 'schoolId'))
 // The meter takes the colour of the verdict. Difficulty and workload are not good or bad,
 // so they share one neutral tone, as their icons do.
 const meterTones = ['var(--danger)', 'var(--warning)', 'var(--c-gray)', 'var(--success)', 'var(--success)']
-// The bar is one continuous length. It follows the level until the statistics carry the
-// mean as a share of the scale; the share is drawn, never printed as a number.
-const fill = (band: Band | undefined) => Math.max(0, Math.min(100, (band?.level ?? 0) * 20))
+// The bar is one continuous length on a 0–4 scale (the lowest rating is 0). A short fixed
+// stub marks the starting point, so a 0 still shows a bar. Until the statistics carry the
+// mean as a share of the scale, the level stands in for it; the share is drawn, never
+// printed as a number.
+const stub = 6
+const share = (band: Band | undefined) => Math.max(0, Math.min(1, ((band?.level ?? 1) - 1) / 4))
+const fill = (band: Band | undefined) => stub + share(band) * (100 - stub)
 const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions[index] ?? '') ? 'var(--c-indigo)' : meterTones[(props.bands[index]?.level ?? 1) - 1])
 </script>
 
@@ -110,6 +114,8 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .band-bar { display: block; height: 6px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
 .band-bar i { display: block; height: 100%; border-radius: inherit; background: var(--meter, var(--accent-fill)); transform-origin: left; animation: band-fill .5s var(--ease-out) both; }
 [dir="rtl"] .band-bar i { transform-origin: right; }
+/* 切换统计范围时进度条平滑伸缩到新长度。 */
+.band-bar i { transition: inline-size .35s var(--ease-out), background-color .35s; }
 .bars .band small { grid-column: 2; font-size: .6875rem; }
 .mini .band dt { font-size: .75rem; }
 .mini .band-bar { height: 4px; background: var(--surface); }
