@@ -190,6 +190,8 @@ watch(composer, (value) => {
 })
 watch(() => props.parentId, () => {
   if (!textOnly.value && props.kind === 'reply') void context.reload()
+  // Switching the reply target in a card keeps the text and returns to the field.
+  if (props.inline) bodyField.value?.focus({ preventScroll: true })
 })
 watch(() => composer.value?.identity, (mode) => {
   if (!withdrawn && mode && mode !== 'choice') applyDefaults(() => { signed.value = mode === 'signed' })

@@ -465,8 +465,9 @@ async function retry() {
           </button>
         </template>
       </div>
+      <!-- Replies are answered, not voted on; only reviews carry a vote. -->
       <div
-        v-if="published"
+        v-if="published && !nested"
         class="vote-pill"
         role="group"
         :aria-label="t('academic.review.votes')"
@@ -666,10 +667,12 @@ async function retry() {
 .review.nested > .review-foot { grid-column: 2; grid-row: 1; flex-wrap: nowrap; align-self: start; }
 .review.nested .corner-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .review.nested .review-actions .btn { min-height: 26px; padding-inline: .375rem; font-size: .75rem; }
-.review.nested .vote { width: 28px; height: 26px; }
-.review.nested .vote svg { width: 14px; height: 14px; }
-.review.nested .vote-score { font-size: .75rem; }
 .review.nested .corner-action { min-height: 26px; }
+/* The report flag and the reply button share one height and centre on the name line. */
+.review.nested .review-head { align-items: center; }
+.review.nested .review-corner { margin-block-start: 0; margin-inline-end: 0; }
+.review.nested > .review-foot { align-self: center; }
+.review.nested .review-actions .btn, .review.nested .corner-action { height: 26px; min-height: 26px; }
 .review.focused { margin: -.375rem; padding: .375rem; border-radius: calc(var(--radius) - 4px); background: color-mix(in srgb, var(--accent-fill) 10%, transparent); }
 .review-answers { color: var(--label-2); font-size: .75rem; }
 .reply-action svg { width: 14px; height: 14px; }

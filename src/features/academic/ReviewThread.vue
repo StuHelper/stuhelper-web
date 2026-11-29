@@ -225,8 +225,9 @@ function remove(id: string) {
           {{ t('academic.replies.cancelTarget') }}
         </button>
       </p>
+      <!-- One editor for the whole thread: choosing another reply only changes whom it
+           answers, so text already typed stays. -->
       <ReviewEditor
-        :key="target?.id ?? root.id"
         inline
         kind="reply"
         :target-id="root.target_id"
