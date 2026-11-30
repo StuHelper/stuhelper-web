@@ -1136,7 +1136,8 @@
         "decided": "Décision prise, en cours d’application ; l’état suivra le résultat.",
         "applied": "Le résultat est effectif.",
         "failed": "L’application a échoué ; vous pouvez relancer la demande initiale."
-      }
+      },
+      "appealClosed": "Ce reçu ne peut plus faire l’objet d’un recours, le brouillon ne sera donc pas envoyé."
     },
     "unlock": {
       "title": "Acheter l’accès",

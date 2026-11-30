@@ -2,7 +2,7 @@
 import { coursePath } from './paths'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
 import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
@@ -91,27 +91,42 @@ const rows = usePaged<Row>(async (after, signal) => {
   return { items, next }
 })
 
-// Going back from an entry restores the pages that were open and the scroll position. The
-// progress is kept per history entry (sessionStorage, no review text), so a fresh visit or the
-// replace after deleting an entry starts from the first page with current data.
-type Progress = { tab: string; pages: number; top: number }
-const progressKey = () => `stuhelper.my-reviews.${(window.history.state as { position?: number } | null)?.position ?? ''}`
-let restoring: Progress | undefined
-try {
-  const value: unknown = JSON.parse(sessionStorage.getItem(progressKey()) ?? 'null')
-  if (value && typeof value === 'object' && 'tab' in value && 'pages' in value && 'top' in value) restoring = value as Progress
-  sessionStorage.removeItem(progressKey())
-} catch {
-  restoring = undefined
+// Going back from an entry restores the pages that were open and the scroll position. The page
+// count lives in the state of this page's own browser history entry, next to the scroll position
+// Vue Router saves there when another page is pushed. A link that opens this page again pushes a
+// new entry with empty state, so it starts from the first page even when the browser reuses the
+// old entry's position number. The state holds a tab name and a number only, no review text.
+const PROGRESS = 'myReviews'
+type Progress = { tab: Tab; pages: number }
+function entryState(): Record<string, unknown> {
+  const state: unknown = window.history.state
+  return typeof state === 'object' && state !== null ? state as Record<string, unknown> : {}
 }
+function readProgress(): (Progress & { top: number }) | undefined {
+  // history.state is also written by Vue Router and other pages, so every value is checked.
+  const state = entryState()
+  const raw = state[PROGRESS]
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const { tab: savedTab, pages: savedPages } = raw as Record<string, unknown>
+  const scroll = state.scroll
+  const top = typeof scroll === 'object' && scroll !== null && typeof (scroll as { top?: unknown }).top === 'number' ? (scroll as { top: number }).top : 0
+  const known = tabNames.find((value) => value === savedTab)
+  if (!known || typeof savedPages !== 'number' || !Number.isInteger(savedPages) || savedPages < 1) return undefined
+  return { tab: known, pages: savedPages, top }
+}
+const ownPath = route.path
+function writeProgress() {
+  // history.state belongs to the current entry; once the router has left this page it is another page's.
+  if (router.currentRoute.value.path !== ownPath) return
+  window.history.replaceState({ ...entryState(), [PROGRESS]: { tab: tab.value, pages } satisfies Progress }, '')
+}
+let restoring = readProgress()
 let pages = 1
 async function more() {
   await rows.loadMore()
   if (rows.status.value === 'ready') pages++
+  writeProgress()
 }
-onBeforeRouteLeave(() => {
-  try { sessionStorage.setItem(progressKey(), JSON.stringify({ tab: tab.value, pages, top: window.scrollY })) } catch { /* private mode: no restore */ }
-})
 
 watch(tab, async () => {
   editing.value = undefined
@@ -121,8 +136,11 @@ watch(tab, async () => {
   await rows.reload()
   const saved = restoring
   restoring = undefined
-  if (!saved || saved.tab !== tab.value) return
-  for (let page = 1; page < Math.min(saved.pages, 20) && rows.next.value && rows.status.value === 'ready'; page++) await more()
+  if (!saved || saved.tab !== tab.value) {
+    writeProgress()
+    return
+  }
+  for (let loaded = 1; loaded < Math.min(saved.pages, 20) && rows.next.value && rows.status.value === 'ready'; loaded++) await more()
   await nextTick()
   window.scrollTo({ top: saved.top })
 }, { immediate: true })

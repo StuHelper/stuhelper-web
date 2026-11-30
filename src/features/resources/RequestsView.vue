@@ -12,7 +12,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
 import { useResourcesApi, type Receipt } from './api'
 import RequestForm from './RequestForm.vue'
-import { hasRequestDraft } from './requestDrafts'
+import { forgetRequestDraft, hasRequestDraft, requestDraftPending } from './requestDrafts'
 import SideDrawer from '../../shared/ui/SideDrawer.vue'
 
 // Persistent receipts of withdrawal, complaint and appeal requests with the
@@ -55,8 +55,11 @@ async function show(id: string) {
     const receipt = await api.request(id)
     if (token !== reading) return
     open.value = receipt
-    // A form with text or an unsettled write reopens as it was left.
-    appealing.value = hasRequestDraft(appealKey(receipt))
+    // A form with text reopens as it was left while the receipt may still be appealed. When the
+    // latest receipt no longer allows an appeal, only a write of unknown outcome brings the form
+    // back, so its original request can be retried; it sends nothing new (allowNew below).
+    const key = appealKey(receipt)
+    appealing.value = hasRequestDraft(key) && (!!receipt.can_appeal || requestDraftPending(key))
     panelOpen.value = true
   } catch (failure) {
     if (token !== reading) return
@@ -83,6 +86,11 @@ async function retryOriginal() {
   const current = open.value
   if (!current) return
   settle(current.id, await retrying.value.retry() as Receipt | undefined)
+}
+
+function appealSaved(receipt: Receipt) {
+  forgetRequestDraft(appealKey(receipt))
+  void receipts.reload()
 }
 
 function tone(state: Receipt['state']) {
@@ -241,7 +249,8 @@ function tone(state: Receipt['state']) {
             :resource-id="open.resource_id"
             :previous-task-id="open.task_id"
             :draft-key="appealKey(open)"
-            @saved="receipts.reload()"
+            :allow-new="!!open.can_appeal"
+            @saved="appealSaved(open)"
           />
         </div>
       </SideDrawer>

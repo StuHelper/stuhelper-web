@@ -14,7 +14,10 @@ import { requestDraft } from './requestDrafts'
 // a previous decision. Submitting a request never changes the resource itself.
 // `draftKey` keeps the form's input and its pending write across unmounts (see requestDrafts.ts),
 // for forms inside a panel the reader can close.
-const props = withDefaults(defineProps<{ resourceId?: string; owned?: boolean; previousTaskId?: string; draftKey?: string }>(), { resourceId: undefined, owned: false, previousTaskId: undefined, draftKey: undefined })
+// `allowNew` follows the server's current eligibility (for appeals, the receipt's latest
+// `can_appeal`). When it is false the form sends no new request; a write of unknown outcome may
+// still be retried, because that retry repeats the original request with its original key.
+const props = withDefaults(defineProps<{ resourceId?: string; owned?: boolean; previousTaskId?: string; draftKey?: string; allowNew?: boolean }>(), { resourceId: undefined, owned: false, previousTaskId: undefined, draftKey: undefined, allowNew: true })
 const emit = defineEmits<{ saved: [receipt: Receipt] }>()
 const { t } = useI18n()
 const api = useResourcesApi()
@@ -40,7 +43,7 @@ const locked = computed(() => write.busy.value || write.uncertain.value || !!rec
 
 async function submit() {
   const id = resource.value
-  if (!id) return
+  if (!id || !props.allowNew) return
   if (!reasonText.value || reasonTooLong.value || evidenceInvalid.value || (complaint.value && !category.value)) return
   const body: RequestInput = {
     kind: kind.value,
@@ -159,6 +162,12 @@ async function retry() {
       :success="receipt ? t('resources.request.received') : ''"
       @retry="retry"
     />
+    <p
+      v-if="!allowNew && !receipt"
+      class="notice notice-info"
+    >
+      {{ t('resources.request.appealClosed') }}
+    </p>
     <div
       v-if="!receipt"
       class="form-actions"
@@ -166,7 +175,7 @@ async function retry() {
       <button
         class="btn btn-primary"
         type="submit"
-        :disabled="locked || !reasonText || reasonTooLong || evidenceInvalid || (complaint && !category)"
+        :disabled="!allowNew || locked || !reasonText || reasonTooLong || evidenceInvalid || (complaint && !category)"
       >
         {{ t('common.submit') }}
       </button>

@@ -353,8 +353,30 @@ test('going back from an own entry restores the second page of my reviews, and a
   // Both pages come back without another click.
   await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toBeVisible();
   await expect.poll(() => pages).toEqual(['', 'page-2', '', 'page-2']);
-  // A new visit (not a return) shows the first page only.
+  // A new visit (a new history entry, not a return or a reload) shows the first page only.
+  await page.goto(`${base}/me?lang=${locale}`);
   await page.goto(`${base}/me/reviews?lang=${locale}`);
   await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
+
+  // The progress belongs to the history entry, not to its position number. Personal center →
+  // my reviews (second page) → entry, then two steps back at once to the personal center, then
+  // the link again: the new entry reuses the old one's position number, but the list starts on
+  // the first page.
+  pages.length = 0;
+  await page.goto(`${base}/me?lang=${locale}`);
+  await page.locator('main a[href="/me/reviews"]:visible').first().click();
+  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: all.common.loadMore, exact: true }).click();
+  await page.getByRole('link', { name: 'Own review 3', exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/reviews\/entries\/own-3/);
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(/\/me\?/);
+  pages.length = 0;
+  await page.locator('main a[href="/me/reviews"]:visible').first().click();
+  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
+  expect(pages).toEqual(['']);
 });

@@ -227,6 +227,55 @@ test('current denial clears resource data and request receipts survive navigatio
   await layout(page, errors, locale);
 });
 
+test('a kept appeal follows the latest receipt eligibility and only the original lost request may be resent', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/requests');
+  const checkStatus = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  const submit = page.getByRole('button', { name: all.common.submit, exact: true });
+  const posts = () => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
+  await checkStatus.click();
+  await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
+  await reason.fill('Typed before eligibility ended');
+  await page.keyboard.press('Escape');
+  // The receipt is read again and no longer allows an appeal: the unsent draft stays closed and
+  // there is no way to send it.
+  s.appealClosed = true;
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toHaveCount(0);
+  await expect(reason).toHaveCount(0);
+  await expect(submit).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Eligible again: the draft comes back as typed. Its send loses the answer, and then the
+  // receipt stops allowing appeals while the outcome is unknown.
+  s.appealClosed = false;
+  await checkStatus.click();
+  await expect(reason).toHaveValue('Typed before eligibility ended');
+  s.lose = true;
+  await submit.click();
+  await expect.poll(() => posts().length).toBe(1);
+  await page.keyboard.press('Escape');
+  s.appealClosed = true;
+  await checkStatus.click();
+  // The form returns for the original request only: no new submission, a retry of the same one.
+  await expect(reason).toHaveValue('Typed before eligibility ended');
+  await expect(page.getByText(m.request.appealClosed, { exact: true })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(posts()).toHaveLength(1);
+  await page.getByRole('button', { name: all.common.retryOriginal, exact: true }).click();
+  await expect.poll(() => posts().length).toBe(2);
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  expect(posts()[1].key).toBe(posts()[0].key);
+  expect(posts()[1].body).toEqual(posts()[0].body);
+  // Once received, the form is not kept: reopening shows the receipt without the old draft.
+  await page.keyboard.press('Escape');
+  s.appealClosed = false;
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(reason).toHaveCount(0);
+  await layout(page, errors, locale);
+});
+
 test('folder packages list every part and allow individual retry', async ({ page }, info) => {
   const { m, s, errors, locale } = await setup(page, info);
   await page.getByRole('button', { name: fixtureName(locale, '资料目录', 'Resource folder'), exact: true }).click();

@@ -8,7 +8,9 @@ import type { Receipt, RequestInput } from './api'
  * button) keep their state here, keyed by the receipt they belong to. Reopening the same receipt
  * shows what was typed, and a write whose outcome is unknown keeps its original body and
  * idempotency key, so sending the same request again reuses that key instead of making a new one.
- * The state lives for the page session only and holds no credentials.
+ * A record is dropped once its request is received (forgetRequestDraft) and all records go when
+ * the signed-in account changes or signs out (clearRequestDrafts, called by the session store).
+ * The state lives in memory only and holds no credentials.
  */
 export interface RequestDraft {
   fields: { kind: RequestInput['kind']; enteredId: string; reason: string; category: ViolationCategory | ''; contact: string; evidence: string; receipt?: Receipt }
@@ -34,7 +36,18 @@ export function hasRequestDraft(key: string): boolean {
   return !fields.receipt && (write.busy.value || write.uncertain.value || !!(fields.reason.trim() || fields.contact.trim() || fields.evidence.trim() || fields.category))
 }
 
-/** For tests: forget every kept form. */
+/** Whether the kept form has a write in flight or of unknown outcome, which only the original request may settle. */
+export function requestDraftPending(key: string): boolean {
+  const write = drafts.get(key)?.write
+  return !!write && (write.busy.value || write.uncertain.value)
+}
+
+/** The request was received: the form no longer needs to come back. */
+export function forgetRequestDraft(key: string) {
+  drafts.delete(key)
+}
+
+/** Forget every kept form (account change, sign-out, tests). */
 export function clearRequestDrafts() {
   drafts.clear()
 }

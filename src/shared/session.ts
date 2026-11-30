@@ -10,6 +10,7 @@ import { setUnread } from '../features/notifications/unread'
 import { resetFavorites } from '../features/favorites/state'
 import { clearCompare } from '../features/search/compare'
 import { forgetTrails } from '../features/resources/browseState'
+import { clearRequestDrafts } from '../features/resources/requestDrafts'
 import { forgetPages } from './recent'
 import { schemaOf } from './api/schema'
 import { sessionFetch, useHostFetch } from './api/transport'
@@ -116,6 +117,7 @@ export function createSessionStore(fetcher: typeof fetch) {
     clearCompare('teacher')
     forgetPages()
     forgetTrails()
+    clearRequestDrafts()
   }
 
   function invalidate() {

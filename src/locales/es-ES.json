@@ -1136,7 +1136,8 @@
         "decided": "Decisión tomada y en aplicación; el estado seguirá al resultado.",
         "applied": "El resultado ya está vigente.",
         "failed": "Falló la aplicación; puedes volver a procesar la solicitud original."
-      }
+      },
+      "appealClosed": "Este recibo ya no admite apelación, así que el borrador no se enviará."
     },
     "unlock": {
       "title": "Comprar acceso",

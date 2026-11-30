@@ -126,6 +126,8 @@ export function fixture() {
     task,
     calls: [],
     lose: false,
+    // The latest receipt read no longer allows an appeal.
+    appealClosed: false,
     reject: false,
     grants: [],
     directory: {
@@ -274,7 +276,7 @@ export async function routes(page, s) {
           ...s.receipt,
           state: 'applied',
           task_id: 'previous-task',
-          can_appeal: true,
+          can_appeal: !s.appealClosed,
           decision_reason: 'Processed decision',
         },
       });

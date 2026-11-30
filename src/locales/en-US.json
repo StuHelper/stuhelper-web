@@ -1136,7 +1136,8 @@
         "decided": "A decision was made and is being applied; the resource status follows the result.",
         "applied": "The outcome is in effect.",
         "failed": "Applying the outcome failed; you can process the original request again."
-      }
+      },
+      "appealClosed": "This receipt can no longer be appealed, so the draft will not be sent."
     },
     "unlock": {
       "title": "Buy access",
