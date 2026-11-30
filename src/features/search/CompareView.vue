@@ -10,10 +10,12 @@ import AppSelect from '../../shared/ui/AppSelect.vue'
 import { ApiError } from '../../shared/api/errors'
 import { useErrorText } from '../../shared/ui/messages'
 import AsyncState from '../../shared/ui/AsyncState.vue'
+import EmptyState from '../../shared/ui/EmptyState.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import SearchField from '../../shared/ui/SearchField.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
+import { useEdgeFade } from '../../shared/composables/edgeFade'
 import { useCampusId } from '../account/access'
 import CourseCardLine from '../academic/CourseCardLine.vue'
 import { cardFromDirectory, type CourseCard } from '../academic/courseCard'
@@ -36,6 +38,8 @@ type CompareColumn = {
 }
 
 const { t } = useI18n()
+const scroller = ref<HTMLElement>()
+const fade = useEdgeFade(scroller)
 const format = useFormat()
 const errorText = useErrorText()
 const route = useRoute()
@@ -280,22 +284,22 @@ const subjectPath = (id: string) => pathOf(kind.value, id)
       role="tabpanel"
       :aria-labelledby="`compare-tab-${kind}`"
     >
-      <div
+      <!-- The shared empty state (symbol, title, hint and the next step), in a card like the table. -->
+      <EmptyState
         v-if="!ids.length"
-        class="card empty"
+        class="card"
+        heading
+        :icon="Scale"
+        :text="t('search.compare.emptyTitle')"
+        :hint="t('search.compare.emptyHint')"
       >
-        <Scale aria-hidden="true" />
-        <h2>{{ t('search.compare.emptyTitle') }}</h2>
-        <p class="muted small">
-          {{ t('search.compare.emptyHint') }}
-        </p>
         <RouterLink
-          class="btn"
+          class="btn btn-sm"
           :to="kind === 'course' ? '/courses' : '/teachers'"
         >
           {{ t(kind === 'course' ? 'search.compare.browseCourses' : 'search.compare.browseTeachers') }}
         </RouterLink>
-      </div>
+      </EmptyState>
       <AsyncState
         v-else
         :status="data.status.value"
@@ -330,7 +334,23 @@ const subjectPath = (id: string) => pathOf(kind.value, id)
           v-if="data.data.value"
           class="card flush"
         >
-          <div class="scroll">
+          <!-- A named, focusable scroll region: keyboard users can scroll it with the arrow keys,
+               and the end fade plus the hint line tell touch users that more courses follow. -->
+          <p
+            v-if="fade.end.value || fade.start.value"
+            class="scroll-hint subtle"
+          >
+            {{ t('search.compare.scrollHint') }}
+          </p>
+          <div
+            ref="scroller"
+            class="scroll"
+            :class="{ 'fade-start': fade.start.value, 'fade-end': fade.end.value }"
+            role="region"
+            tabindex="0"
+            :aria-label="t('search.compare.title')"
+            @scroll.passive="fade.measure"
+          >
             <table>
               <thead>
                 <tr>
@@ -536,10 +556,16 @@ const subjectPath = (id: string) => pathOf(kind.value, id)
 <style scoped>
 .range { width: auto; min-height: 34px; }
 .picker { padding: .875rem 1rem; }
-.empty { display: grid; justify-items: center; gap: .5rem; padding-block: 2.5rem; text-align: center; }
-.empty > svg { width: 2rem; height: 2rem; color: var(--label-3); }
 .flush { padding: 0; overflow: hidden; }
-.scroll { overflow-x: auto; }
+/* The first column (the row names) stays in place while the courses scroll beneath it. */
+.scroll { overflow-x: auto; --fade-end: left; }
+.scroll:dir(rtl) { --fade-end: right; }
+.scroll.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px); }
+/* Only the end fades: the start holds the sticky row names, which must stay readable. */
+.scroll:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.scroll-hint { padding: .5rem 1rem 0; font-size: .75rem; }
+.dim { position: sticky; inset-inline-start: 0; z-index: 1; min-inline-size: 5.5rem; background: var(--surface); }
+.best.dim { background: var(--surface); }
 table { width: 100%; min-width: 34rem; border-collapse: collapse; }
 th, td { padding: .75rem 1rem; border-block-end: .5px solid var(--separator); text-align: start; font-weight: 400; vertical-align: middle; }
 tr:last-child > * { border-block-end: 0; }
@@ -550,4 +576,10 @@ tr:last-child > * { border-block-end: 0; }
 .level { display: inline-flex; align-items: center; gap: .375rem; }
 .teacher-links { display: flex; flex-wrap: wrap; gap: .25rem .625rem; }
 .best { background: var(--accent-soft); }
+/* Narrow screens: after the base rules so they win. Course columns keep 8rem, cells are 8×12px. */
+@media (max-width: 600px) {
+  table { min-width: 0; table-layout: auto; }
+  th:not(.dim), td { min-width: 8rem; width: 8rem; }
+  th, td { padding: 8px 12px; }
+}
 </style>

@@ -68,7 +68,7 @@ export const schedules = classes.map((k, i) => obj(`s-${k.id}`, 'schedule', '教
 export const catalogByKind: Record<string, ReturnType<typeof obj>[]> = { school: [school], department: departments, category: categories, nature: natures, term: terms, course: courses, teacher: teachers, term_course: offerings, class: classes, schedule: schedules }
 export const allObjects = Object.values(catalogByKind).flat()
 
-const termOrder: Record<string, number> = { 't-25f': 20253, 't-26s': 20261, 't-26f': 20263 }
+export const termOrder: Record<string, number> = { 't-25f': 20253, 't-26s': 20261, 't-26f': 20263 }
 const enrolled = (prefix: string, term: string, courses: string[]) => courses.map((c, i) => ({ id: `${prefix}-${i}`, subject: 'demo', school_id: SCHOOL, course_id: c, term_id: term, class_id: `k-${c}-${links.find((l) => l[0] === c)![1]}-${term}`, teacher_ids: links.filter((l) => l[0] === c).map((l) => l[1]), active: true, term_order_key: termOrder[term] }))
 export const enrollments = [
   // 接口按学期先后返回选课记录，课表和首页以最后一个学期作为当前学期。
@@ -83,7 +83,7 @@ let aliasAt = 0
 const author = (name?: string) => (name ? { anonymous: false, handle: name, profile: { name } } : { anonymous: true, handle: aliases[aliasAt++ % aliases.length]! })
 type Row = [id: string, target: string, term: string, teacher: string, title: string, body: string, ratings: number[], up: number, down: number, days: number, who?: string, featured?: boolean]
 const rows: Row[] = [
-  ['r1', 'c3', 't-26s', 'p3', '实验很硬核，但学完真的会写代码', '许老师讲课节奏偏快，建议提前看一遍讲义。五次上机实验难度递增，最后的图算法实验花了我整整一个周末。考试题目和作业风格一致，只要把实验自己做完，分数不会差。\n\n如果你已经刷过一些题，这门课会很舒服。零基础的同学前四周要多花时间，助教答疑很及时，别不好意思问。', [5, 5, 4, 5, 3], 128, 4, 3, undefined, true],
+  ['r1', 'c3', 't-26s', 'p3', '实验很硬核，但学完真的会写代码', '许老师讲课节奏偏快，建议提前看一遍讲义。五次上机实验难度递增，最后的图算法实验花了我整整一个周末。考试题目和作业风格一致，只要把实验自己做完，分数不会差。\n\n如果你已经刷过一些题，这门课会很舒服。零基础的同学前四周要多花时间，助教答疑很及时，别不好意思问。\n\n期末复习时把每次实验报告里的复杂度分析再过一遍，大题基本都是这个思路。', [5, 5, 4, 5, 3], 128, 4, 3, undefined, true],
   ['r2', 'c3', 't-25f', 'p3', '作业量大，收获也大', '每周一次书面作业加一次上机。推荐配合课本习题复习，期末重点在树和图。', [4, 4, 4, 5, 4], 64, 2, 40, '航小北'],
   ['r2b', 'c3', 't-25f', 'p3', '老师完全不会讲课', '听不懂，别选。', [1, 1, 5, 5, 1], 3, 19, 70],
   ['r3', 'c1', 't-26s', 'p1', '板书清楚，跟上就不会掉队', '林老师每节课都从上节内容带着回顾，推导过程写得很全。习题课非常值得去，期中前把极限和微分练熟，后面会轻松很多。', [5, 5, 4, 4, 3], 212, 6, 20, undefined, true],

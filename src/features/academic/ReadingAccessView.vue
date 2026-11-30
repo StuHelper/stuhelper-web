@@ -6,6 +6,7 @@ import { useAsync, useMutation } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import MeLayout from '../account/MeLayout.vue'
+import { ShieldAlert, ShieldCheck } from 'lucide-vue-next'
 import { useAcademic, type ReadingAppealReceipt } from './api'
 
 // The reader's own access to community reviews. A restriction shows when it ends and
@@ -61,85 +62,135 @@ async function retry() {
       :error="status.error.value"
       @retry="status.reload"
     >
-      <section
+      <!-- The normal state is one status block without an extra card. A restriction keeps its
+           status (with the end time) apart from the appeal, and the appeal receipt stays in the
+           appeal group, so a sent appeal is not mistaken for the restriction being lifted. -->
+      <div
         v-if="status.data.value"
-        class="card stack"
+        class="reading stack"
       >
-        <p
-          v-if="status.data.value.state === 'clear'"
-          class="notice notice-success"
+        <section
+          class="reading-status"
+          :class="status.data.value.state === 'clear' ? 'is-clear' : 'is-limited'"
         >
-          {{ t('academic.readingAccess.clear') }}
-        </p>
-        <template v-else>
+          <span
+            class="reading-icon"
+            aria-hidden="true"
+          ><ShieldCheck v-if="status.data.value.state === 'clear'" /><ShieldAlert v-else /></span>
+          <div class="reading-copy">
+            <h2 class="reading-title">
+              {{ t(status.data.value.state === 'clear' ? 'academic.readingAccess.clearTitle' : 'academic.readingAccess.limitedTitle') }}
+            </h2>
+            <p
+              v-if="status.data.value.state === 'clear'"
+              class="reading-text"
+            >
+              {{ t('academic.readingAccess.clear') }}
+            </p>
+            <template v-else>
+              <p
+                class="reading-text"
+                role="status"
+              >
+                {{ status.data.value.state === 'temporary' && until
+                  ? t('academic.readingAccess.temporary', { time: format.dateTime(until) })
+                  : t('academic.readingAccess.permanent') }}
+              </p>
+              <p class="subtle small">
+                {{ t('academic.readingAccess.reason') }}
+              </p>
+            </template>
+            <p
+              v-if="caseId"
+              class="reading-case"
+            >
+              {{ t('academic.readingAccess.case', { id: caseId }) }}
+            </p>
+          </div>
+        </section>
+
+        <section
+          v-if="caseId"
+          class="reading-appeal card"
+          aria-labelledby="reading-appeal-title"
+        >
+          <h2
+            id="reading-appeal-title"
+            class="reading-appeal-title"
+          >
+            {{ t('academic.readingAccess.appealTitle') }}
+          </h2>
+          <form
+            v-if="!receipt"
+            class="reading-form"
+            novalidate
+            @submit.prevent="appeal"
+          >
+            <div class="reading-field-head">
+              <label
+                class="field-label"
+                for="reading-appeal"
+              >{{ t('academic.readingAccess.appealLabel') }}</label>
+              <small
+                id="reading-appeal-count"
+                class="subtle reading-count"
+              >{{ t('academic.readingAccess.count', { count: format.number([...message].length), max: format.number(appealLimit) }) }}</small>
+            </div>
+            <textarea
+              id="reading-appeal"
+              v-model="message"
+              class="input"
+              rows="5"
+              :maxlength="appealLimit"
+              :placeholder="t('academic.readingAccess.appealPlaceholder')"
+              :aria-invalid="tooLong || undefined"
+              aria-describedby="reading-appeal-count"
+            />
+            <MutationNotice
+              :busy="write.busy.value"
+              :error="write.error.value"
+              :uncertain="write.uncertain.value"
+              success=""
+              @retry="retry"
+            />
+            <div class="row">
+              <button
+                class="btn btn-primary reading-submit"
+                type="submit"
+                :disabled="!message.trim() || tooLong || write.busy.value || write.uncertain.value"
+              >
+                {{ t('academic.readingAccess.appeal') }}
+              </button>
+            </div>
+          </form>
           <p
-            class="notice notice-warning"
+            v-else
+            class="notice notice-success"
             role="status"
           >
-            {{ status.data.value.state === 'temporary' && until
-              ? t('academic.readingAccess.temporary', { time: format.dateTime(until) })
-              : t('academic.readingAccess.permanent') }}
+            {{ t('academic.readingAccess.appealed', { time: format.dateTime(receipt.submitted_at) }) }}
           </p>
-          <p class="subtle small">
-            {{ t('academic.readingAccess.reason') }}
-          </p>
-        </template>
-        <p
-          v-if="caseId"
-          class="subtle small"
-        >
-          {{ t('academic.readingAccess.case', { id: caseId }) }}
-        </p>
-
-        <form
-          v-if="caseId && !receipt"
-          class="stack-sm"
-          novalidate
-          @submit.prevent="appeal"
-        >
-          <label
-            class="field-label"
-            for="reading-appeal"
-          >{{ t('academic.readingAccess.appealLabel') }}</label>
-          <textarea
-            id="reading-appeal"
-            v-model="message"
-            class="input"
-            rows="5"
-            :maxlength="appealLimit"
-            :placeholder="t('academic.readingAccess.appealPlaceholder')"
-            :aria-invalid="tooLong || undefined"
-            aria-describedby="reading-appeal-count"
-          />
-          <small
-            id="reading-appeal-count"
-            class="subtle"
-          >{{ t('academic.readingAccess.count', { count: format.number([...message].length), max: format.number(appealLimit) }) }}</small>
-          <MutationNotice
-            :busy="write.busy.value"
-            :error="write.error.value"
-            :uncertain="write.uncertain.value"
-            success=""
-            @retry="retry"
-          />
-          <div class="row">
-            <button
-              class="btn btn-primary"
-              type="submit"
-              :disabled="!message.trim() || tooLong || write.busy.value || write.uncertain.value"
-            >
-              {{ t('academic.readingAccess.appeal') }}
-            </button>
-          </div>
-        </form>
-        <p
-          v-if="receipt"
-          class="notice notice-success"
-          role="status"
-        >
-          {{ t('academic.readingAccess.appealed', { time: format.dateTime(receipt.submitted_at) }) }}
-        </p>
-      </section>
+        </section>
+      </div>
     </AsyncState>
   </MeLayout>
 </template>
+
+<style scoped>
+.reading-status { display: flex; align-items: flex-start; gap: .875rem; padding: 1rem 1.125rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.reading-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.reading-icon svg { width: 22px; height: 22px; }
+.is-clear .reading-icon { background: var(--success-soft); color: var(--success); }
+.is-limited .reading-icon { background: var(--warning-soft); color: var(--warning); }
+.reading-copy { display: grid; gap: .25rem; min-inline-size: 0; }
+.reading-title { font-size: 1rem; font-weight: 650; line-height: 1.4; }
+.reading-text { font-size: 1rem; line-height: 1.4; }
+.reading-case { color: var(--label-3); font-size: .8125rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.reading-appeal { display: grid; gap: 12px; }
+.reading-appeal-title { font-size: 1rem; font-weight: 650; }
+.reading-form { display: grid; gap: 12px; padding-block-start: 4px; }
+.reading-field-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.reading-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.reading-submit { min-block-size: 44px; }
+@media (max-width: 600px) { .reading-form .row > .reading-submit { flex: 1 1 100%; } }
+</style>

@@ -948,10 +948,10 @@ function uploadMessage(state: string) {
 /* The course field takes the whole row: course names are long and the choices show their facts. */
 .picker-wide { grid-column: 1 / -1; }
 .chip { min-height: 32px; padding: .25rem .75rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font: inherit; font-size: .8125rem; cursor: pointer; }
-.chip[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
+.chip[aria-pressed="true"] { background: var(--button-fill); color: var(--on-accent); font-weight: 550; }
 .stepper { display: flex; flex-wrap: wrap; gap: .375rem; }
 .stepper-item { min-height: 36px; padding: .25rem .875rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font: inherit; font-size: .875rem; cursor: pointer; }
-.stepper-item[aria-current="step"] { background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
+.stepper-item[aria-current="step"] { background: var(--button-fill); color: var(--on-accent); font-weight: 550; }
 .stepper-item[data-done]::before { content: "✓ "; color: var(--c-green); }
 .stepper-item:disabled { opacity: .5; cursor: default; }
 .origin-choice { justify-content: flex-start; gap: .5rem; padding: .375rem .875rem; border-radius: var(--pill); background: var(--fill); }

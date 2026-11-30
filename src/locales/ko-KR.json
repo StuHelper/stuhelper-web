@@ -381,7 +381,11 @@
     "menu": {
       "favorites": "내 즐겨찾기",
       "settings": "계정 설정",
-      "signOut": "로그아웃"
+      "signOut": "로그아웃",
+      "appearance": "화면 모드",
+      "themeSystem": "시스템 설정",
+      "themeLight": "라이트",
+      "themeDark": "다크"
     },
     "status": {
       "verified": "인증됨",
@@ -459,7 +463,12 @@
       "englishName": "영문명",
       "formerCodes": "이전 과목 번호",
       "formerNames": "이전 이름",
-      "hours": "수업 시간"
+      "hours": "수업 시간",
+      "courseMissing": "강의를 찾을 수 없습니다",
+      "teacherMissing": "교수를 찾을 수 없습니다",
+      "missingHint": "주소가 잘못되었거나 내용이 삭제되었거나 현재 볼 수 없습니다.",
+      "browseCourses": "강의 목록 보기",
+      "browseTeachers": "교수 목록 보기"
     },
     "offerings": {
       "title": "개설 이력",
@@ -771,7 +780,8 @@
       "needSchoolData": "학교 데이터 인증을 켜면 수강한 강의가 여기에 표시됩니다.",
       "enable": "켜기",
       "recent": "최근 본 강의",
-      "allCourses": "내 강의 전체 보기"
+      "allCourses": "내 강의 전체 보기",
+      "pick": "다른 강의 평가"
     },
     "faq": {
       "title": "게시 전에 강의 평가 자주 묻는 질문을 읽어 주세요",
@@ -782,7 +792,8 @@
       "confirming": "확인하는 중…",
       "tooEarly": "읽은 시간이 아직 부족합니다. 잠시 후 다시 확인해 주세요.",
       "changed": "자주 묻는 질문이 방금 업데이트되었습니다. 새 버전을 읽어 주세요. 작성한 평가는 그대로 남아 있습니다.",
-      "link": "강의 평가 자주 묻는 질문"
+      "link": "강의 평가 자주 묻는 질문",
+      "ready": "다 읽었습니다. 이제 게시할 수 있습니다"
     },
     "protect": {
       "hidden": "개발자 도구가 열려 있는 동안에는 평가 내용을 표시하지 않습니다. 닫으면 계속 읽을 수 있습니다."
@@ -799,7 +810,10 @@
       "appealPlaceholder": "사용하는 기기와 브라우저, 당시 하던 작업 등 이용 상황을 적어 주세요.",
       "count": "{count} / {max}자",
       "appeal": "이의 신청 제출",
-      "appealed": "이의 신청이 {time}에 제출되었습니다. 곧 검토하겠습니다."
+      "appealed": "이의 신청이 {time}에 제출되었습니다. 곧 검토하겠습니다.",
+      "clearTitle": "평가를 읽을 수 있습니다",
+      "limitedTitle": "평가 읽기가 제한되었습니다",
+      "appealTitle": "이의 신청"
     }
   },
   "me": {
@@ -873,7 +887,7 @@
       "manageIdentity": "본인 인증 관리"
     },
     "sessions": {
-      "title": "로그인 기기",
+      "title": "로그아웃",
       "hint": "로그아웃은 StuHelper 세션만 종료하며 다른 앱은 로그인 상태로 유지됩니다.",
       "deviceConfirm": "이 기기에서 StuHelper 로그아웃할까요?",
       "allConfirm": "모든 기기에서 StuHelper 로그아웃할까요? 다른 기기는 다시 로그인해야 합니다."
@@ -888,7 +902,8 @@
     "addEvidence": "증거 추가",
     "addEvidenceHint": "심사 대기 중인 이의 신청에 새 증거를 추가합니다.",
     "evidenceText": "추가할 증거",
-    "evidenceAdded": "기존 이의 신청에 증거를 추가했습니다."
+    "evidenceAdded": "기존 이의 신청에 증거를 추가했습니다.",
+    "currentStillAvailable": "현재 버전은 계속 다운로드 가능"
   },
   "resources": {
     "eyebrow": "자료 공유",
@@ -1121,7 +1136,8 @@
         "decided": "결정이 내려져 적용 중이며 자료 상태는 결과를 따릅니다.",
         "applied": "처리 결과가 적용되었습니다.",
         "failed": "적용에 실패했습니다. 원래 신청을 다시 처리할 수 있습니다."
-      }
+      },
+      "appealClosed": "이 접수 건은 현재 이의를 제기할 수 없으므로 초안은 전송되지 않습니다."
     },
     "unlock": {
       "title": "접근 권한 구매",
@@ -2516,7 +2532,8 @@
       "taughtCourses": "담당 강의 수",
       "ratedCourses": "집계 포함 강의 수",
       "radar": "5개 항목 평가 레이더 차트",
-      "radarEmpty": "선택한 항목에 레이더 차트를 그릴 만큼의 평가가 아직 없습니다."
+      "radarEmpty": "선택한 항목에 레이더 차트를 그릴 만큼의 평가가 아직 없습니다.",
+      "scrollHint": "옆으로 밀어 나머지 항목을 보세요. 행 이름은 고정됩니다."
     }
   },
   "groups": {

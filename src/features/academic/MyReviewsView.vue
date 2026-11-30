@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
 import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode } from '../../shared/api/errors'
@@ -14,9 +15,12 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { useAccess, useCampusId } from '../account/access'
+import { useSession } from '../../shared/session'
 import MeLayout from '../account/MeLayout.vue'
 import { arrayCursor, listSize, useAcademic, type Draft, type OwnOverview, type Reference, type Result, type Review, type Task } from './api'
-import ReviewCard from './ReviewCard.vue'
+import RowMore from '../../shared/ui/RowMore.vue'
+import { ChevronRight, Trash2 } from 'lucide-vue-next'
+import { stateTone } from './presentation'
 import ReviewEditor from './ReviewEditor.vue'
 
 // The author's own reviews, drafts, votes and requests. Names come from own-record references,
@@ -45,6 +49,12 @@ const editingSchool = computed(() => access.state.value === 'verified' ? access.
 const editing = shallowRef<Draft>()
 const composingPending = shallowRef<{ courseId: string; termId: string; schoolId: string }>()
 const errorText = useErrorText()
+// The own-review list shows titles only, never review text: the full text stays behind the
+// entry page's ReviewCard with its watermark and copy guard. Titles follow the same rules here:
+// no copying, and hidden while developer tools are open.
+const listElement = ref<HTMLElement>()
+useCopyGuard(listElement)
+const shielded = useDevtoolsShield()
 const editError = ref('')
 const removing = shallowRef<{ kind: 'draft'; draft: Draft }>()
 const appealing = shallowRef<Task>()
@@ -82,11 +92,75 @@ const rows = usePaged<Row>(async (after, signal) => {
   return { items, next }
 })
 
-watch(tab, () => {
+// Going back from an entry restores the pages that were open and the scroll position. The page
+// count lives in the state of this page's own browser history entry, next to the scroll position
+// Vue Router saves there when another page is pushed. A link that opens this page again pushes a
+// new entry with empty state, so it starts from the first page even when the browser reuses the
+// old entry's position number. The state holds a tab name, a number and the profile ID of the
+// account it belongs to, no review text: another account on the same entry starts on page one.
+const PROGRESS = 'myReviews'
+type Progress = { tab: Tab; pages: number; account: string }
+const session = useSession()
+const account = session.session.value?.profile.id ?? ''
+function entryState(): Record<string, unknown> {
+  const state: unknown = window.history.state
+  return typeof state === 'object' && state !== null ? state as Record<string, unknown> : {}
+}
+function readProgress(): (Omit<Progress, 'account'> & { top: number }) | undefined {
+  // history.state is also written by Vue Router and other pages, so every value is checked.
+  const state = entryState()
+  const raw = state[PROGRESS]
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const { tab: savedTab, pages: savedPages, account: savedAccount } = raw as Record<string, unknown>
+  if (!account || savedAccount !== account) return undefined
+  const scroll = state.scroll
+  const top = typeof scroll === 'object' && scroll !== null && typeof (scroll as { top?: unknown }).top === 'number' ? (scroll as { top: number }).top : 0
+  const known = tabNames.find((value) => value === savedTab)
+  if (!known || typeof savedPages !== 'number' || !Number.isInteger(savedPages) || savedPages < 1) return undefined
+  return { tab: known, pages: savedPages, top }
+}
+// Each visit marks its own history entry, and only the page instance that is still shown writes,
+// and only into the entry it marked. A late answer of an earlier visit (for example a delete that
+// returns after the reader left and opened this page again) leaves the newer entry alone.
+const ENTRY = 'myReviewsEntry'
+const ownEntry = typeof entryState()[ENTRY] === 'string' ? entryState()[ENTRY] as string : crypto.randomUUID()
+window.history.replaceState({ ...entryState(), [ENTRY]: ownEntry }, '')
+let shown = true
+onBeforeUnmount(() => { shown = false })
+function writeProgress() {
+  if (!shown || entryState()[ENTRY] !== ownEntry) return
+  window.history.replaceState({ ...entryState(), [PROGRESS]: { tab: tab.value, pages, account } satisfies Progress }, '')
+}
+let restoring = readProgress()
+let pages = 1
+// Reading the list again from the first page (after a delete, an edit or an appeal) also resets
+// the saved page count, so a reload does not bring back pages that are no longer shown.
+async function reloadRows() {
+  pages = 1
+  writeProgress()
+  await rows.reload()
+}
+async function more() {
+  await rows.loadMore()
+  if (rows.status.value === 'ready') pages++
+  writeProgress()
+}
+
+watch(tab, async () => {
   editing.value = undefined
   composingPending.value = undefined
   success.value = ''
-  void rows.reload()
+  pages = 1
+  await rows.reload()
+  const saved = restoring
+  restoring = undefined
+  if (!saved || saved.tab !== tab.value) {
+    writeProgress()
+    return
+  }
+  for (let loaded = 1; loaded < Math.min(saved.pages, 20) && rows.next.value && rows.status.value === 'ready'; loaded++) await more()
+  await nextTick()
+  window.scrollTo({ top: saved.top })
 }, { immediate: true })
 onMounted(() => void overview.reload())
 
@@ -136,7 +210,7 @@ function edited(result: Result) {
   composingPending.value = undefined
   success.value = t(result.state === 'pending' ? 'academic.editor.pending' : 'academic.editor.published')
   void overview.reload()
-  void rows.reload()
+  void reloadRows()
 }
 
 async function confirmRemove() {
@@ -145,7 +219,7 @@ async function confirmRemove() {
   const result = await write.run(`draft:${target.draft.id}:delete`, { revision: target.draft.revision }, (body, key) => api.deleteDraft(target.draft.id, body, key))
   if (!result) return
   removing.value = undefined
-  void rows.reload()
+  void reloadRows()
 }
 
 function waitingAppeal(task: Task) {
@@ -176,25 +250,19 @@ async function appeal() {
   const result = await write.run(`appeal:${task.id}`, submission, (body, key) => api.submitTask(body, key))
   if (!result) return
   finishAppeal()
-  void rows.reload()
+  void reloadRows()
 }
 
 async function retry() {
   if (await write.retry()) {
     if (appealing.value) finishAppeal()
     removing.value = undefined
-    void rows.reload()
+    void reloadRows()
   }
 }
 
 function taskState(state: string) {
   return te(`academic.taskState.${state}`) ? t(`academic.taskState.${state}`) : t('academic.taskState.waiting')
-}
-function updateReview(review: Review) {
-  rows.items.value = rows.items.value.map((row) => (row.kind === 'review' && row.review.id === review.id ? { kind: 'review', review } : row))
-}
-function removeReview(id: string) {
-  rows.items.value = rows.items.value.filter((row) => !(row.kind === 'review' && row.review.id === id))
 }
 </script>
 
@@ -212,6 +280,7 @@ function removeReview(id: string) {
       />
       <div
         id="my-reviews-panel"
+        ref="listElement"
         role="tabpanel"
         :aria-labelledby="`my-reviews-tab-${tab}`"
         class="stack"
@@ -315,44 +384,64 @@ function removeReview(id: string) {
             :next="rows.next.value"
             :appending="rows.appending.value"
             :empty-text="t(`me.reviewEmpty.${tab}`)"
-            @retry="rows.reload"
-            @more="rows.loadMore"
+            @retry="reloadRows"
+            @more="more"
           >
-            <ul class="list">
+            <!-- One record per row in all three tabs. A review opens its own page (with the full text,
+                 ratings, edit, withdraw and delete); a draft keeps "continue editing" at the row's end
+                 and deletion in the row menu; a request shows its state and opens the content. -->
+            <ul class="rows own-rows">
               <li
                 v-for="row in rows.items.value"
                 :key="key(row)"
               >
-                <ReviewCard
+                <div
                   v-if="row.kind === 'review'"
-                  :review="row.review"
-                  :names="names"
-                  @updated="updateReview"
-                  @removed="removeReview"
-                />
-                <article
-                  v-else-if="row.kind === 'draft'"
-                  class="card stack-sm"
+                  class="row-item"
                 >
-                  <div class="row-between">
-                    <h3>{{ row.draft.input.title || t('academic.editor.untitled') }}</h3>
-                    <StatusTag :tone="row.draft.withdrawn ? 'warning' : 'neutral'">
-                      {{ t(row.draft.withdrawn ? 'me.draftWithdrawn' : 'me.draftNormal') }}
-                    </StatusTag>
+                  <div class="row-main">
+                    <RouterLink
+                      class="row-title ugc"
+                      dir="auto"
+                      :to="`/me/reviews/entries/${encodeURIComponent(row.review.id)}`"
+                    >
+                      {{ shielded ? t('academic.protect.hidden') : row.review.title || t('academic.editor.untitled') }}
+                    </RouterLink>
+                    <p class="row-meta">
+                      <bdi class="wrap">{{ names.get(row.review.target_id)?.name ?? t('common.unknown') }}</bdi>
+                      <bdi v-if="row.review.term_id && names.get(row.review.term_id)">{{ names.get(row.review.term_id)?.name }}</bdi>
+                      <span
+                        v-if="row.review.published_at"
+                        class="optional"
+                      >{{ format.date(row.review.published_at) }}</span>
+                      <span><StatusTag :tone="stateTone(row.review.state)">{{ t(`academic.state.${row.review.state}`) }}</StatusTag></span>
+                    </p>
                   </div>
-                  <p class="small muted">
-                    {{ names.get(row.draft.input.target_id)?.name ?? t('common.unknown') }} · {{ t(`academic.kind.${row.draft.input.kind}`) }}
-                  </p>
-                  <p class="small truncate">
-                    {{ row.draft.input.body }}
-                  </p>
-                  <p
-                    v-if="row.draft.withdrawn && row.draft.expires_at"
-                    class="small notice notice-warning"
-                  >
-                    {{ remaining(row.draft.expires_at) }}
-                  </p>
-                  <div class="row">
+                  <ChevronRight
+                    class="chevron"
+                    aria-hidden="true"
+                  />
+                </div>
+                <div
+                  v-else-if="row.kind === 'draft'"
+                  class="row-item"
+                >
+                  <div class="row-main">
+                    <span
+                      class="row-title ugc"
+                      dir="auto"
+                    >{{ row.draft.input.title || t('academic.editor.untitled') }}</span>
+                    <p class="row-meta">
+                      <bdi class="wrap">{{ names.get(row.draft.input.target_id)?.name ?? t('common.unknown') }}</bdi>
+                      <span>{{ t(`academic.kind.${row.draft.input.kind}`) }}</span>
+                      <span :class="{ urgent: row.draft.withdrawn }">{{ t(row.draft.withdrawn ? 'me.draftWithdrawn' : 'me.draftNormal') }}</span>
+                      <span
+                        v-if="row.draft.withdrawn && row.draft.expires_at"
+                        class="urgent wrap"
+                      >{{ remaining(row.draft.expires_at) }}</span>
+                    </p>
+                  </div>
+                  <div class="row-end">
                     <button
                       class="btn btn-sm btn-primary"
                       type="button"
@@ -361,60 +450,52 @@ function removeReview(id: string) {
                     >
                       {{ t('me.continueEditing') }}
                     </button>
-                    <button
+                    <RowMore
                       v-if="!row.draft.withdrawn"
-                      class="btn btn-sm btn-danger"
-                      type="button"
-                      :disabled="write.busy.value || write.uncertain.value"
-                      @click="removing = { kind: 'draft', draft: row.draft }"
-                    >
-                      {{ t('me.deleteDraft') }}
-                    </button>
+                      :label="t('browse.moreActionsFor', { p0: row.draft.input.title || t('academic.editor.untitled') })"
+                      :items="[{ label: t('me.deleteDraft'), icon: Trash2, action: () => { if (!write.busy.value && !write.uncertain.value) removing = { kind: 'draft', draft: row.draft } } }]"
+                    />
                   </div>
-                </article>
-                <article
+                </div>
+                <div
                   v-else
-                  class="card stack-sm"
+                  class="row-item task-row"
                 >
-                  <div class="row-between">
-                    <h3>{{ t(`academic.taskKind.${row.task.submission.kind}`) }}</h3>
-                    <StatusTag :tone="row.task.state === 'applied' ? 'success' : row.task.state === 'failed' ? 'danger' : 'warning'">
-                      {{ taskState(row.task.state) }}
-                    </StatusTag>
+                  <div class="row-main">
+                    <span class="row-title">{{ t(`academic.taskKind.${row.task.submission.kind}`) }}</span>
+                    <p class="row-meta">
+                      <span>{{ t('me.updatedAt', { time: format.dateTime(row.task.updated_at) }) }}</span>
+                      <span><StatusTag :tone="row.task.state === 'applied' ? 'success' : row.task.state === 'failed' ? 'danger' : 'warning'">{{ taskState(row.task.state) }}</StatusTag></span>
+                    </p>
+                    <!-- Only content the author must act on or read now takes a third line. -->
+                    <p
+                      v-if="row.task.submission.reason && row.task.submission.reason !== 'content_review'"
+                      class="task-extra prewrap ugc"
+                      dir="auto"
+                    >
+                      {{ row.task.submission.reason }}
+                    </p>
+                    <ul
+                      v-if="row.task.submission.kind === 'appeal' && row.task.submission.evidence.length"
+                      class="task-extra"
+                      :aria-label="t('me.evidenceText')"
+                    >
+                      <li
+                        v-for="(item, index) in row.task.submission.evidence"
+                        :key="index"
+                        dir="auto"
+                      >
+                        {{ item }}
+                      </li>
+                    </ul>
+                    <p
+                      v-if="row.task.decision?.reason"
+                      class="task-extra decision"
+                    >
+                      {{ t('me.decisionReason', { reason: row.task.decision.reason }) }}
+                    </p>
                   </div>
-                  <p
-                    v-if="row.task.submission.reason && row.task.submission.reason !== 'content_review'"
-                    class="small prewrap"
-                  >
-                    {{ row.task.submission.reason }}
-                  </p>
-                  <p class="subtle">
-                    {{ t('me.updatedAt', { time: format.dateTime(row.task.updated_at) }) }}
-                  </p>
-                  <ul
-                    v-if="row.task.submission.kind === 'appeal' && row.task.submission.evidence.length"
-                    :aria-label="t('me.evidenceText')"
-                  >
-                    <li
-                      v-for="(item, index) in row.task.submission.evidence"
-                      :key="index"
-                    >
-                      {{ item }}
-                    </li>
-                  </ul>
-                  <p
-                    v-if="row.task.decision?.reason"
-                    class="small notice notice-info"
-                  >
-                    {{ t('me.decisionReason', { reason: row.task.decision.reason }) }}
-                  </p>
-                  <div class="row">
-                    <RouterLink
-                      class="btn btn-sm btn-ghost"
-                      :to="`${row.task.submission.kind === 'report' ? '/reviews' : '/me/reviews/entries'}/${encodeURIComponent(row.task.submission.object_id)}`"
-                    >
-                      {{ t('me.viewContent') }}
-                    </RouterLink>
+                  <div class="row-end">
                     <button
                       v-if="row.task.can_appeal || waitingAppeal(row.task)"
                       class="btn btn-sm"
@@ -424,8 +505,14 @@ function removeReview(id: string) {
                     >
                       {{ t(waitingAppeal(row.task) ? 'me.addEvidence' : 'me.appeal') }}
                     </button>
+                    <RouterLink
+                      class="btn btn-sm btn-ghost"
+                      :to="`${row.task.submission.kind === 'report' ? '/reviews' : '/me/reviews/entries'}/${encodeURIComponent(row.task.submission.object_id)}`"
+                    >
+                      {{ t('me.viewContent') }}
+                    </RouterLink>
                   </div>
-                </article>
+                </div>
               </li>
             </ul>
           </PagedState>
@@ -470,3 +557,15 @@ function removeReview(id: string) {
     </ConfirmDialog>
   </MeLayout>
 </template>
+
+<style scoped>
+.urgent { color: var(--warning); font-weight: 550; }
+.own-rows { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.task-row { align-items: flex-start; padding-block: .625rem; }
+.task-extra { margin: .25rem 0 0; color: var(--label-2); font-size: .8125rem; line-height: 1.45; }
+.task-extra.decision { color: var(--info); }
+@media (max-width: 600px) {
+  .task-row { flex-wrap: wrap; }
+  .task-row .row-end { flex-basis: 100%; justify-content: flex-end; }
+}
+</style>

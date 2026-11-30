@@ -39,6 +39,13 @@
   --accent-fill-hover: light-dark(#4a72ff, #6485ff);
   --accent-soft: light-dark(rgb(45 91 255 / 10%), rgb(110 140 255 / 18%));
   --on-accent: #ffffff;
+  /* Filled buttons carry white text, so they use their own darker blue: 4.5:1 or more in both
+     appearances and on hover. --accent-fill stays the brighter tone for charts and highlights. */
+  --button-fill: light-dark(#2448d8, #3352d6);
+  --button-fill-hover: light-dark(#1f3fc2, #2e4bc8);
+  /* Focus ring of the new list rows and scroll regions: the full accent, 3:1 or more against the
+     card surface in both appearances (a non-text indicator). */
+  --focus-ring: var(--accent);
   /* A pressed filter chip: white text stays at 5:1 or more in both appearances and on hover. */
   --chip-on: light-dark(#2448d8, #3352d6);
   --chip-on-hover: light-dark(#1f47e0, #2e4bc8);
@@ -59,6 +66,10 @@
   --radius-lg: 26px;
   --radius: 18px;
   --radius-sm: 14px;
+  /* Control heights: compact on desktop, compact for touch, and the main action. */
+  --control-compact: 34px;
+  --control-touch: 40px;
+  --control-main: 44px;
   --pill: 980px;
   /* Wide screens use most of their width: content-heavy pages such as course reviews need the room. */
   --content: 96rem;
@@ -89,12 +100,17 @@
 
 /* Each product area has its own accent; everything else is shared. */
 [data-product="api"] {
+  /* White text on the purple button keeps 4.5:1 at rest, on hover and under the 8% highlight. */
+  --button-fill: light-dark(#6335d4, #6a3fd8);
+  --button-fill-hover: light-dark(#5528c4, #5a32c8);
   --accent: light-dark(#6335d4, #c6b0ff);
   --accent-fill: light-dark(#7a4de8, #8a61ee);
   --accent-fill-hover: #8a61ee;
   --accent-soft: light-dark(rgb(122 77 232 / 11%), rgb(160 125 255 / 18%));
 }
 [data-product="store"] {
+  --button-fill: light-dark(#0a7a55, #0a7a55);
+  --button-fill-hover: light-dark(#086447, #086447);
   --accent: light-dark(#0a7a55, #84dcb6);
   --accent-fill: light-dark(#0d9467, #10a674);
   --accent-fill-hover: #10a674;
@@ -168,6 +184,10 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
 .small { font-size: .9375rem; line-height: 1.45; }
 .caption { color: var(--label-3); font-size: .8125rem; font-weight: 500; }
 .prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* User-written text (reviews, replies, resource titles) pairs with dir="auto": each paragraph takes the
+   direction of its own first strong letter, so a Chinese sentence in the Arabic interface keeps its
+   full stop at the end instead of being reordered by the page's RTL direction. */
+.ugc { unicode-bidi: plaintext; text-align: start; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -190,8 +210,17 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
   .layout-aside { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Phones: a focused or scrolled-to control must not end up under the floating tab bar and the
+   write button, so scrolling keeps that much room at the bottom. */
+@media (max-width: 760px) {
+  html { scroll-padding-block-end: calc(var(--tab-height) + var(--safe-bottom) + 60px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
+    /* Delays go too: a 100ms skeleton or 240ms rating stagger would still be a wait with nothing moving. */
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { BookOpen, FileText, Folder, FolderPlus, Layers, MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -13,6 +13,8 @@ import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import SearchField from '../../shared/ui/SearchField.vue'
+import EmptyState from '../../shared/ui/EmptyState.vue'
+import { useEdgeFade } from '../../shared/composables/edgeFade'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
@@ -73,6 +75,7 @@ watch(q, (value) => {
   clearTimeout(typing)
   typing = setTimeout(() => { query.value = value.trim() }, 300)
 })
+onBeforeUnmount(() => clearTimeout(typing))
 
 const tabs = computed(() => ([['all', 'kindAll'], ['course', 'kindCourse'], ['teacher', 'kindTeacher'], ['resource', 'kindResource']] as const).map(([value, label]) => ({ value, label: t(`favorites.${label}`) })))
 const links: Record<FavoriteKind, string> = { course: 'courses', teacher: 'teachers', resource: 'resources/items' }
@@ -85,6 +88,7 @@ const folderOf = (id: string) => folderRows.value.find((row) => row.id === id)
 
 // Creating and renaming use the same inline field in the folder list.
 const folderNav = ref<HTMLElement>()
+const folderFade = useEdgeFade(folderNav)
 const allButton = ref<HTMLButtonElement>()
 const editing = ref<'new' | 'rename' | ''>('')
 const name = ref('')
@@ -248,10 +252,13 @@ function replace(row: Favorite, next: Favorite | undefined) {
       <div class="favorites">
         <div class="layout">
           <aside class="side">
+            <!-- On narrow screens the folders scroll sideways; the hidden edge fades out. -->
             <nav
               ref="folderNav"
               class="folders"
+              :class="{ 'fade-start': folderFade.start.value, 'fade-end': folderFade.end.value }"
               :aria-label="t('favorites.folders')"
+              @scroll.passive="folderFade.measure"
             >
               <button
                 ref="allButton"
@@ -418,46 +425,47 @@ function replace(row: Favorite, next: Favorite | undefined) {
                 @more="rows.loadMore()"
               >
                 <template #empty>
-                  <div class="card empty stack">
-                    <Folder
-                      class="empty-icon"
-                      aria-hidden="true"
-                    />
-                    <template v-if="query">
-                      <p>{{ t('favorites.noMatch', { p0: query }) }}</p>
-                      <button
-                        class="btn btn-sm center"
-                        type="button"
-                        @click="q = ''; query = ''"
-                      >
-                        {{ t('favorites.clearSearch') }}
-                      </button>
-                    </template>
-                    <template v-else>
-                      <p>{{ selected ? t('favorites.folderEmpty', { p0: heading }) : t('favorites.empty') }}</p>
-                      <p class="subtle">
-                        {{ t('favorites.emptyHint') }}
-                      </p>
-                      <RouterLink
-                        class="btn btn-sm btn-primary center"
-                        to="/courses"
-                      >
-                        {{ t('favorites.browseCourses') }}
-                      </RouterLink>
-                    </template>
-                  </div>
+                  <EmptyState
+                    v-if="query"
+                    class="card"
+                    tone="search"
+                    :text="t('favorites.noMatch', { p0: query })"
+                  >
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      @click="q = ''; query = ''"
+                    >
+                      {{ t('favorites.clearSearch') }}
+                    </button>
+                  </EmptyState>
+                  <EmptyState
+                    v-else
+                    class="card"
+                    :icon="Folder"
+                    :text="selected ? t('favorites.folderEmpty', { p0: heading }) : t('favorites.empty')"
+                    :hint="t('favorites.emptyHint')"
+                  >
+                    <RouterLink
+                      class="btn btn-sm btn-primary"
+                      to="/courses"
+                    >
+                      {{ t('favorites.browseCourses') }}
+                    </RouterLink>
+                  </EmptyState>
                 </template>
+                <!-- One saved item per row: the title opens it directly, the second line says what it is,
+                     which folder holds it and when it was saved. Moving and removing are in the row menu. -->
                 <TransitionGroup
                   tag="ul"
                   name="fav"
-                  class="cards"
+                  class="rows"
                 >
                   <li
                     v-for="f in rows.items.value"
                     :key="f.id"
-                    class="card fav"
                   >
-                    <div class="head">
+                    <div class="row-item fav">
                       <span
                         class="icon-tile"
                         :style="{ '--tile': tiles[f.kind] }"
@@ -465,59 +473,60 @@ function replace(row: Favorite, next: Favorite | undefined) {
                         :is="icons[f.kind]"
                         aria-hidden="true"
                       /></span>
-                      <div class="group-body">
+                      <div class="row-main">
                         <RouterLink
-                          class="card-title"
+                          class="row-title ugc"
+                          dir="auto"
                           :to="target(f)"
                         >
                           {{ title(f) }}
                         </RouterLink>
-                        <span class="subtle truncate">{{ kindLabel(f.kind) }}</span>
+                        <p class="row-meta">
+                          <span>{{ kindLabel(f.kind) }}</span>
+                          <bdi
+                            v-if="!folder && folderOf(f.folder_id)"
+                            class="wrap"
+                          >{{ folderName(folderOf(f.folder_id)!) }}</bdi>
+                          <span class="optional">{{ t('favorites.savedAt', { p0: format.ago(f.created_at) }) }}</span>
+                        </p>
                       </div>
-                      <DropdownMenuRoot :modal="false">
-                        <DropdownMenuTrigger
-                          class="btn btn-sm btn-icon plain"
-                          :aria-label="t('favorites.manageItem', { p0: title(f) })"
-                          :disabled="working.has(f.id)"
-                        >
-                          <MoreHorizontal aria-hidden="true" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuPortal>
-                          <DropdownMenuContent
-                            class="menu"
-                            align="end"
-                            :side-offset="6"
+                      <div class="row-end">
+                        <DropdownMenuRoot :modal="false">
+                          <DropdownMenuTrigger
+                            class="btn btn-sm btn-icon plain row-menu"
+                            :aria-label="t('favorites.manageItem', { p0: title(f) })"
+                            :disabled="working.has(f.id)"
                           >
-                            <DropdownMenuLabel class="menu-label">
-                              {{ t('favorites.moveTo') }}
-                            </DropdownMenuLabel>
-                            <DropdownMenuItem
-                              v-for="x in folderRows.filter((y) => y.id !== f.folder_id)"
-                              :key="x.id"
-                              class="menu-item"
-                              @select="move(f, x)"
+                            <MoreHorizontal aria-hidden="true" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuPortal>
+                            <DropdownMenuContent
+                              class="menu"
+                              align="end"
+                              :side-offset="6"
                             >
-                              <Folder aria-hidden="true" />{{ folderName(x) }}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator class="menu-sep" />
-                            <DropdownMenuItem
-                              class="menu-item"
-                              @select="remove(f)"
-                            >
-                              <Trash2 aria-hidden="true" />{{ t('favorites.remove') }}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenuPortal>
-                      </DropdownMenuRoot>
-                    </div>
-                    <div class="foot">
-                      <span class="subtle truncate"><template v-if="!folder && folderOf(f.folder_id)">{{ folderName(folderOf(f.folder_id)!) }} · </template>{{ t('favorites.savedAt', { p0: format.ago(f.created_at) }) }}</span>
-                      <RouterLink
-                        class="btn btn-sm"
-                        :to="target(f)"
-                      >
-                        {{ t('favorites.viewDetails') }}
-                      </RouterLink>
+                              <DropdownMenuLabel class="menu-label">
+                                {{ t('favorites.moveTo') }}
+                              </DropdownMenuLabel>
+                              <DropdownMenuItem
+                                v-for="x in folderRows.filter((y) => y.id !== f.folder_id)"
+                                :key="x.id"
+                                class="menu-item"
+                                @select="move(f, x)"
+                              >
+                                <Folder aria-hidden="true" />{{ folderName(x) }}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator class="menu-sep" />
+                              <DropdownMenuItem
+                                class="menu-item"
+                                @select="remove(f)"
+                              >
+                                <Trash2 aria-hidden="true" />{{ t('favorites.remove') }}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenuPortal>
+                        </DropdownMenuRoot>
+                      </div>
                     </div>
                   </li>
                 </TransitionGroup>
@@ -571,14 +580,15 @@ function replace(row: Favorite, next: Favorite | undefined) {
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .toolbar .d-search { flex: 1 1 12rem; }
 .toolbar .d-search :deep(input) { height: 38px; font-size: .9375rem; }
-.cards { position: relative; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
-.fav { display: grid; gap: .75rem; grid-template-rows: 1fr auto; padding: 1rem; transition: box-shadow .3s; }
-.fav:hover { box-shadow: var(--shadow-lift); }
-.head { display: flex; align-items: flex-start; gap: .75rem; min-width: 0; }
-.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.foot > .subtle { flex: 1 1 6rem; min-width: 0; }
-.empty-icon { justify-self: center; width: 2rem; height: 2rem; color: var(--label-3); }
-.center { justify-self: center; }
+.rows { position: relative; }
+.fav .icon-tile { width: 28px; height: 28px; }
+.fav .icon-tile svg { width: 16px; height: 16px; }
+@media (pointer: coarse) { .row-menu { width: 40px; min-height: 40px; } }
+.folders { --fade-start: right; --fade-end: left; }
+.folders:dir(rtl) { --fade-start: left; --fade-end: right; }
+.folders.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px); }
+.folders.fade-start { mask-image: linear-gradient(to var(--fade-start), transparent, #000 24px); }
+.folders.fade-start.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 .fav-move { transition: transform .35s var(--ease-out); }
 .fav-enter-active { transition: opacity .25s, transform .25s; }
 .fav-leave-active { position: absolute; opacity: 0; transition: opacity .15s; }
@@ -587,7 +597,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
 @container (min-width: 44rem) {
   .layout { grid-template-columns: 12rem minmax(0, 1fr); gap: 1.5rem; }
   .side { position: sticky; inset-block-start: calc(var(--nav-height) + 1rem); align-self: start; }
-  .folders { flex-direction: column; overflow: visible; }
+  .folders { flex-direction: column; overflow: visible; mask-image: none; }
   .folder-row { display: flex; width: 100%; }
   .folder { width: 100%; background: transparent; border-radius: var(--radius-sm); }
   .folder span { flex: 1; }
