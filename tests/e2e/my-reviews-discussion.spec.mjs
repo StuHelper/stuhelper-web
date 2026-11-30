@@ -380,3 +380,46 @@ test('going back from an own entry restores the second page of my reviews, and a
   await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
   expect(pages).toEqual(['']);
 });
+
+test('deleting a draft on the second page returns the list to the first page, and a reload keeps it there', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const draft = (n) => ({ id: `d${n}`, revision: 1, input: { kind: 'course', target_id: 'course', term_id: 'fall', teacher_ids: [], title: `Draft ${n}`, body: 'Notes', ratings: [3, 3, 3, 3, 3], signed: false }, withdrawn: false, reference_ids: ['course'], reference_state: 'verified' });
+  let drafts = Array.from({ length: 22 }, (_, index) => draft(index + 1));
+  const cursors = [];
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/drafts**', (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'DELETE') {
+      const id = url.pathname.split('/').at(-1);
+      drafts = drafts.filter((row) => row.id !== id);
+      return route.fulfill({ json: { id, state: 'deleted', revision: 2 } });
+    }
+    const after = url.searchParams.get('after') ?? '';
+    cursors.push(after);
+    const start = after ? drafts.findIndex((row) => row.id === after) + 1 : 0;
+    return route.fulfill({ json: drafts.slice(start, start + 20) });
+  });
+  await page.goto(`${base}/me/reviews?tab=drafts&lang=${locale}`);
+  const loadMore = page.getByRole('button', { name: all.common.loadMore, exact: true });
+  await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+  await loadMore.click();
+  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  expect(cursors).toEqual(['', 'd20']);
+
+  // Deleting reads the list again from the first page: the other second-page draft is not shown.
+  await page.getByRole('button', { name: fill(all.browse.moreActionsFor, { p0: 'Draft 21' }), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Draft 22', { exact: true })).toHaveCount(0);
+  await expect(loadMore).toBeVisible();
+  await expect.poll(() => cursors).toEqual(['', 'd20', '']);
+
+  // A reload of the same history entry restores the one page that is open now.
+  await page.reload();
+  await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+  await expect(loadMore).toBeVisible();
+  await expect(page.getByText('Draft 22', { exact: true })).toHaveCount(0);
+  expect(cursors).toEqual(['', 'd20', '', '']);
+});

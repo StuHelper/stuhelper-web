@@ -267,12 +267,61 @@ test('a kept appeal follows the latest receipt eligibility and only the original
   await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
   expect(posts()[1].key).toBe(posts()[0].key);
   expect(posts()[1].body).toEqual(posts()[0].body);
-  // Once received, the form is not kept: reopening shows the receipt without the old draft.
+  // Once received, reopening shows the accepted appeal even when the receipt allows appeals
+  // again, and offers no new submission.
   await page.keyboard.press('Escape');
   s.appealClosed = false;
   await checkStatus.click();
   await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toHaveCount(0);
+  expect(posts()).toHaveLength(2);
+  await layout(page, errors, locale);
+});
+
+test('an accepted appeal is not sent again while the receipt still allows appeals, and a late answer updates the list', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/requests');
+  const statusButtons = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
+  const checkStatus = statusButtons.first();
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  const submit = page.getByRole('button', { name: all.common.submit, exact: true });
+  const appeal = page.getByRole('button', { name: all.me.appeal, exact: true });
+  const received = page.getByText(m.request.received, { exact: true });
+  const posts = () => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
+  const lists = () => s.calls.filter((x) => x.path === '/requests' && x.method === 'GET');
+  await expect(statusButtons).toHaveCount(1);
+
+  // The answer arrives only after the panel was closed: the list still shows the new receipt.
+  let release;
+  s.hold = new Promise((resolve) => { release = resolve; });
+  await checkStatus.click();
+  await appeal.click();
+  await reason.fill('Licence attached');
+  await submit.click();
+  await expect.poll(() => posts().length).toBe(1);
+  await page.keyboard.press('Escape');
   await expect(reason).toHaveCount(0);
+  const listed = lists().length;
+  release();
+  await expect.poll(() => lists().length).toBeGreaterThan(listed);
+  await expect(statusButtons).toHaveCount(2);
+
+  // The resources service accepts the appeal before moderation picks it up, so the original
+  // receipt can still read can_appeal=true. The accepted appeal is shown, and nothing can send
+  // the same appeal again with a new key.
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(received).toBeVisible();
+  await expect(reason).toHaveValue('Licence attached');
+  await expect(appeal).toHaveCount(0);
+  await expect(submit).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await checkStatus.click();
+  await expect(received).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  expect(posts()).toHaveLength(1);
+  expect(posts()[0].body.previous_task_id).toBe('previous-task');
   await layout(page, errors, locale);
 });
 

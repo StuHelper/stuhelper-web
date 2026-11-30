@@ -43,7 +43,8 @@ const locked = computed(() => write.busy.value || write.uncertain.value || !!rec
 
 async function submit() {
   const id = resource.value
-  if (!id || !props.allowNew) return
+  // A received request is final for this form; sending it again would use a new key.
+  if (!id || !props.allowNew || receipt.value) return
   if (!reasonText.value || reasonTooLong.value || evidenceInvalid.value || (complaint.value && !category.value)) return
   const body: RequestInput = {
     kind: kind.value,

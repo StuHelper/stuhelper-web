@@ -128,6 +128,10 @@ export function fixture() {
     lose: false,
     // The latest receipt read no longer allows an appeal.
     appealClosed: false,
+    // A promise the next write waits for before it is answered (a response that arrives late).
+    hold: undefined,
+    // Receipts created by requests in this test, listed after the original one.
+    received: [],
     reject: false,
     grants: [],
     directory: {
@@ -241,6 +245,11 @@ export async function routes(page, s) {
       s.lose = false;
       return route.abort();
     }
+    if (mutation && s.hold) {
+      const hold = s.hold;
+      s.hold = undefined;
+      await hold;
+    }
     if (path === '/capabilities')
       return route.fulfill({ json: s.capabilities });
     if (path === '/categories')
@@ -269,7 +278,7 @@ export async function routes(page, s) {
       return route.fulfill({ json: s.directory });
     }
     if (path === '/requests')
-      return route.fulfill({ json: { items: [s.receipt], next_cursor: '' } });
+      return route.fulfill({ json: { items: [s.receipt, ...s.received], next_cursor: '' } });
     if (path.startsWith('/requests/'))
       return route.fulfill({
         json: {
@@ -280,15 +289,16 @@ export async function routes(page, s) {
           decision_reason: 'Processed decision',
         },
       });
-    if (path.endsWith('/requests'))
-      return route.fulfill({
-        json: {
-          ...s.receipt,
-          id: 'new-receipt',
-          state: 'pending',
-          kind: body.kind,
-        },
-      });
+    if (path.endsWith('/requests')) {
+      const created = {
+        ...s.receipt,
+        id: `new-receipt-${s.received.length + 1}`,
+        state: 'pending',
+        kind: body.kind,
+      };
+      s.received.push(created);
+      return route.fulfill({ json: created });
+    }
     if (path.endsWith('/grants'))
       return route.fulfill({ json: { items: s.grants, next_cursor: '' } });
     if (path.includes('/grants/')) {

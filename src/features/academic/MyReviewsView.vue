@@ -122,6 +122,13 @@ function writeProgress() {
 }
 let restoring = readProgress()
 let pages = 1
+// Reading the list again from the first page (after a delete, an edit or an appeal) also resets
+// the saved page count, so a reload does not bring back pages that are no longer shown.
+async function reloadRows() {
+  pages = 1
+  writeProgress()
+  await rows.reload()
+}
 async function more() {
   await rows.loadMore()
   if (rows.status.value === 'ready') pages++
@@ -192,7 +199,7 @@ function edited(result: Result) {
   composingPending.value = undefined
   success.value = t(result.state === 'pending' ? 'academic.editor.pending' : 'academic.editor.published')
   void overview.reload()
-  void rows.reload()
+  void reloadRows()
 }
 
 async function confirmRemove() {
@@ -201,7 +208,7 @@ async function confirmRemove() {
   const result = await write.run(`draft:${target.draft.id}:delete`, { revision: target.draft.revision }, (body, key) => api.deleteDraft(target.draft.id, body, key))
   if (!result) return
   removing.value = undefined
-  void rows.reload()
+  void reloadRows()
 }
 
 function waitingAppeal(task: Task) {
@@ -232,14 +239,14 @@ async function appeal() {
   const result = await write.run(`appeal:${task.id}`, submission, (body, key) => api.submitTask(body, key))
   if (!result) return
   finishAppeal()
-  void rows.reload()
+  void reloadRows()
 }
 
 async function retry() {
   if (await write.retry()) {
     if (appealing.value) finishAppeal()
     removing.value = undefined
-    void rows.reload()
+    void reloadRows()
   }
 }
 
@@ -366,7 +373,7 @@ function taskState(state: string) {
             :next="rows.next.value"
             :appending="rows.appending.value"
             :empty-text="t(`me.reviewEmpty.${tab}`)"
-            @retry="rows.reload"
+            @retry="reloadRows"
             @more="more"
           >
             <!-- One record per row in all three tabs. A review opens its own page (with the full text,

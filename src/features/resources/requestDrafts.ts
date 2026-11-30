@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { reactive, shallowReactive } from 'vue'
 import { useMutation } from '../../shared/composables/async'
 import type { ViolationCategory } from '../moderation/categories'
 import type { Receipt, RequestInput } from './api'
@@ -8,16 +8,20 @@ import type { Receipt, RequestInput } from './api'
  * button) keep their state here, keyed by the receipt they belong to. Reopening the same receipt
  * shows what was typed, and a write whose outcome is unknown keeps its original body and
  * idempotency key, so sending the same request again reuses that key instead of making a new one.
- * A record is dropped once its request is received (forgetRequestDraft) and all records go when
- * the signed-in account changes or signs out (clearRequestDrafts, called by the session store).
- * The state lives in memory only and holds no credentials.
+ * Once the request is received the record keeps that receipt as an "accepted" mark. The resources
+ * service answers before moderation picks the request up, so the original receipt may still read
+ * can_appeal=true for a while; the mark keeps the same appeal from being sent again with a new key.
+ * A new decision has a new task ID and therefore a new record. All records go when the signed-in
+ * account changes or signs out (clearRequestDrafts, called by the session store). The state lives
+ * in memory only and holds no credentials.
  */
 export interface RequestDraft {
   fields: { kind: RequestInput['kind']; enteredId: string; reason: string; category: ViolationCategory | ''; contact: string; evidence: string; receipt?: Receipt }
   write: ReturnType<typeof useMutation>
 }
 
-const drafts = new Map<string, RequestDraft>()
+// shallowReactive: templates that ask for a record before it exists update once it is created.
+const drafts = shallowReactive(new Map<string, RequestDraft>())
 
 export function requestDraft(key: string, kind: RequestInput['kind']): RequestDraft {
   let draft = drafts.get(key)
@@ -42,9 +46,9 @@ export function requestDraftPending(key: string): boolean {
   return !!write && (write.busy.value || write.uncertain.value)
 }
 
-/** The request was received: the form no longer needs to come back. */
-export function forgetRequestDraft(key: string) {
-  drafts.delete(key)
+/** The receipt of a request this form already sent and the service received, if any. */
+export function acceptedRequest(key: string): Receipt | undefined {
+  return drafts.get(key)?.fields.receipt
 }
 
 /** Forget every kept form (account change, sign-out, tests). */

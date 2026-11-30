@@ -4,7 +4,7 @@ import { createApp, h, nextTick, type App } from 'vue'
 import { i18n } from '../../app/i18n'
 import { ApiError } from '../../shared/api/errors'
 import RequestForm from './RequestForm.vue'
-import { clearRequestDrafts, forgetRequestDraft, hasRequestDraft, requestDraft, requestDraftPending } from './requestDrafts'
+import { acceptedRequest, clearRequestDrafts, hasRequestDraft, requestDraft, requestDraftPending } from './requestDrafts'
 
 const api = vi.hoisted(() => ({ createRequest: vi.fn() }))
 vi.mock('./api', () => ({ useResourcesApi: () => api }))
@@ -85,13 +85,48 @@ it('retries a write of unknown outcome with its original body and key after elig
   expect(host.textContent).toContain(t('resources.request.received'))
 })
 
-it('drops a kept form once received and forgets every form on an account change', () => {
-  requestDraft(key, 'appeal').fields.reason = 'Typed'
-  requestDraft('appeal:receipt-9:task-9', 'appeal').fields.reason = 'Other'
-  expect(hasRequestDraft(key)).toBe(true)
-  forgetRequestDraft(key)
+it('keeps a received appeal as accepted, so the form cannot send it again with a new key', async () => {
+  api.createRequest.mockResolvedValue(receipt)
+  await mount(true)
+  await type('Licence attached.')
+  submitButton().click()
+  await flush()
+  expect(api.createRequest).toHaveBeenCalledTimes(1)
+  expect(acceptedRequest(key)).toEqual(receipt)
   expect(hasRequestDraft(key)).toBe(false)
-  expect(requestDraft(key, 'appeal').fields.reason).toBe('')
+
+  // Moderation has not picked the appeal up yet, so the receipt may still allow one: the form
+  // comes back showing the accepted request, without a submit button.
+  await mount(true)
+  expect(host.textContent).toContain(t('resources.request.received'))
+  expect(host.querySelector('button[type="submit"]')).toBeNull()
+  host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+  await flush()
+  expect(api.createRequest).toHaveBeenCalledTimes(1)
+})
+
+it('records an answer that arrives after the form was closed', async () => {
+  let answer: (value: unknown) => void = () => undefined
+  api.createRequest.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  await mount(true)
+  await type('Sent just before closing.')
+  submitButton().click()
+  await flush()
+  app!.unmount()
+  app = undefined
+  expect(acceptedRequest(key)).toBeUndefined()
+  answer(receipt)
+  await flush()
+  expect(acceptedRequest(key)).toEqual(receipt)
+  expect(requestDraftPending(key)).toBe(false)
+})
+
+it('forgets every kept form, accepted ones included, on an account change', () => {
+  requestDraft(key, 'appeal').fields.receipt = receipt as never
+  requestDraft('appeal:receipt-9:task-9', 'appeal').fields.reason = 'Other'
+  expect(acceptedRequest(key)).toEqual(receipt)
+  expect(hasRequestDraft('appeal:receipt-9:task-9')).toBe(true)
   clearRequestDrafts()
+  expect(acceptedRequest(key)).toBeUndefined()
   expect(hasRequestDraft('appeal:receipt-9:task-9')).toBe(false)
 })
