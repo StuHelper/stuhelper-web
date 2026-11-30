@@ -3,11 +3,12 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { Flag, MessageCircle, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-vue-next'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useMutation } from '../../shared/composables/async'
+import { useOverflow } from '../../shared/composables/overflow'
 import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
 import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -108,27 +109,9 @@ const session = useSession()
 // The reader's short account code, repeated faintly over the review text.
 const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
 const expanded = ref(false)
-const overflowing = ref(false)
-// The body is measured only where the browser has just finished layout: in the ResizeObserver
-// callback, which also runs once right after the body is first laid out. Reading scrollHeight
-// during mount instead forced a synchronous whole-page layout for every card in a list. Only a
-// reactive flag is written, and Vue applies it later, so reads and writes never interleave.
-let bodyObserver: ResizeObserver | undefined
-let fallbackFrame = 0
-const measureBody = () => { if (bodyElement.value && !expanded.value) overflowing.value = bodyElement.value.scrollHeight > bodyElement.value.clientHeight + 1 }
-onMounted(() => {
-  if (!props.compact || !bodyElement.value) return
-  if (typeof ResizeObserver === 'undefined') {
-    fallbackFrame = requestAnimationFrame(measureBody)
-    return
-  }
-  bodyObserver = new ResizeObserver(measureBody)
-  bodyObserver.observe(bodyElement.value)
-})
-onBeforeUnmount(() => {
-  bodyObserver?.disconnect()
-  cancelAnimationFrame(fallbackFrame)
-})
+// The body is measured where the browser has just laid it out, and the measurement follows the
+// node: the reading protection removes the body and creates a new one when it lifts (see useOverflow).
+const overflowing = useOverflow(bodyElement, { observe: () => props.compact, measure: () => !expanded.value })
 
 // What the pending write does once it succeeds, so a retry of the original request finishes it too.
 let finish: (result: never) => void | Promise<void> = () => {}
