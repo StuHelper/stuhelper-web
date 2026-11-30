@@ -797,7 +797,8 @@
       "readyWrite": "Lectura completada: ya puedes empezar a escribir",
       "confirmRead": "Lo he leído, empezar a escribir",
       "descriptionWrite": "Antes de escribir una reseña de asignatura, lee completas las preguntas frecuentes. Podrás confirmar tras 20 segundos y al llegar al final.",
-      "titleWrite": "Lee las preguntas frecuentes sobre reseñas antes de escribir"
+      "titleWrite": "Lee las preguntas frecuentes sobre reseñas antes de escribir",
+      "contents": "Preguntas"
     },
     "protect": {
       "hidden": "El texto de las reseñas se oculta mientras las herramientas de desarrollo están abiertas. Ciérralas para seguir leyendo."

@@ -268,6 +268,11 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 .sheet { position: fixed; inset-block-start: 50%; inset-inline-start: 50%; z-index: 61; display: grid; gap: 1rem; width: min(calc(100vw - 2rem), 30rem); max-height: calc(100dvh - 3rem); padding: 1.75rem; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius-xl); background: var(--glass-strong); box-shadow: var(--glass-edge), var(--shadow-float); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); translate: -50% -50%; }
 [dir="rtl"] .sheet { translate: 50% -50%; }
 .sheet-wide { width: min(calc(100vw - 2rem), 42rem); }
+/* Long text read in full (SheetDialog reading): wide enough for a contents rail beside a comfortable
+   text column, and most of the screen height. Short screens keep the automatic height, so the
+   sheet scrolls as a whole there (see .sheet-fixed). */
+.sheet.sheet-reading { width: min(92vw, 64rem); padding-inline: 1.5rem; }
+@media (min-height: 561px) { .sheet-reading { block-size: min(88dvh, 60rem); } }
 .sheet[data-state="open"] { animation: sheet-in .42s var(--ease-out); }
 .sheet[data-state="closed"] { animation: sheet-out .2s ease-in forwards; }
 .sheet-title { font-size: 1.3125rem; font-weight: 650; line-height: 1.2; }
@@ -291,6 +296,9 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
   .sheet-head { grid-template-columns: minmax(0, 1fr) 44px; }
   .sheet-head .sheet-title { padding-block-start: .625rem; }
   .sheet-fixed { max-block-size: calc(100dvh - 16px - var(--safe-bottom)); }
+  /* A long text fills the screen between the top and bottom margins in both directions (the RTL
+     rule above would otherwise cap it at 90dvh). */
+  .sheet.sheet-reading { inset-block-start: max(.5rem, env(safe-area-inset-top)); width: auto; block-size: auto; max-block-size: none; padding-inline: 1rem; }
 }
 
 /* Popover menu */
