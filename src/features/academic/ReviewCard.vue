@@ -109,17 +109,25 @@ const session = useSession()
 const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
 const expanded = ref(false)
 const overflowing = ref(false)
+// The body is measured only where the browser has just finished layout: in the ResizeObserver
+// callback, which also runs once right after the body is first laid out. Reading scrollHeight
+// during mount instead forced a synchronous whole-page layout for every card in a list. Only a
+// reactive flag is written, and Vue applies it later, so reads and writes never interleave.
 let bodyObserver: ResizeObserver | undefined
+let fallbackFrame = 0
 const measureBody = () => { if (bodyElement.value && !expanded.value) overflowing.value = bodyElement.value.scrollHeight > bodyElement.value.clientHeight + 1 }
 onMounted(() => {
   if (!props.compact || !bodyElement.value) return
-  measureBody()
-  if (typeof ResizeObserver === 'undefined') return
+  if (typeof ResizeObserver === 'undefined') {
+    fallbackFrame = requestAnimationFrame(measureBody)
+    return
+  }
   bodyObserver = new ResizeObserver(measureBody)
   bodyObserver.observe(bodyElement.value)
 })
 onBeforeUnmount(() => {
   bodyObserver?.disconnect()
+  cancelAnimationFrame(fallbackFrame)
 })
 
 // What the pending write does once it succeeds, so a retry of the original request finishes it too.
