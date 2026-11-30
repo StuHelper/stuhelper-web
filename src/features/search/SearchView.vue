@@ -4,6 +4,7 @@ import { Building2, BookOpen, FileText, FolderOpen, GraduationCap, Search, Thumb
 import { computed, ref, shallowRef, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import EmptyState from '../../shared/ui/EmptyState.vue'
 import { usePageFilters } from '../../shared/pageFilters'
 import { usePaged } from '../../shared/composables/async'
 import PageHeader from '../../shared/ui/PageHeader.vue'
@@ -162,9 +163,26 @@ function submit() {
         :next="list.next.value"
         :appending="list.appending.value"
         :empty-text="t('search.noMatch')"
+        filtered
         @retry="list.reload"
         @more="list.loadMore"
       >
+        <!-- No match: the query stays in the field above; a type filter can be cleared right here. -->
+        <template #empty>
+          <EmptyState
+            :text="t('search.noMatch')"
+            tone="search"
+          >
+            <button
+              v-if="kind"
+              class="btn btn-sm"
+              type="button"
+              @click="filter = 'all'"
+            >
+              {{ t('common.clearFilters') }}
+            </button>
+          </EmptyState>
+        </template>
         <ul
           class="group"
           :aria-label="t('search.results')"

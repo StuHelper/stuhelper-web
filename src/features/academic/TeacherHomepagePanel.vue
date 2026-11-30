@@ -367,11 +367,23 @@ const complaining = ref(false)
 .d-title { display: flex; align-items: center; gap: .5rem; }
 .d-title svg { width: 20px; height: 20px; color: var(--accent); }
 .homepage-head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+/* The text column beside the photo takes the remaining width, so the facts grid gets several
+   columns on a wide page instead of one narrow column beside the photo. */
+.homepage-head > .stack-sm { flex: 1 1 22rem; min-inline-size: 0; }
 .homepage-photo { flex: none; width: 112px; height: auto; max-height: 150px; object-fit: cover; border-radius: var(--radius); background: var(--fill); }
 .homepage-name { font-size: 1.125rem; font-weight: 620; }
 .homepage .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
 .homepage-section { border-block-start: 1px solid var(--separator); padding-block-start: .75rem; }
-.homepage-section summary { cursor: pointer; font-weight: 600; }
+/* The disclosure keeps native details/summary keyboard behaviour but draws the same end-side chevron
+   as CollapseSection instead of the browser's triangle. */
+.homepage-section summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 40px; cursor: pointer; font-weight: 600; list-style: none; }
+.homepage-section summary::-webkit-details-marker { display: none; }
+.homepage-section summary::after { content: ""; flex: none; width: 1.125rem; height: 1.125rem; background: var(--label-3); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s; }
+.homepage-section[open] summary::after { transform: rotate(180deg); }
 .homepage-section p { margin-block-start: .5rem; }
 .homepage h3 { font-size: 1rem; font-weight: 600; }
+/* In the facts the contact reveal is a quiet secondary button with a touch-sized target. */
+.facts :deep(.contact-reveal) { display: inline-flex; align-items: center; min-block-size: 32px; padding: .125rem .75rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font-size: .875rem; font-weight: 550; }
+.facts :deep(.contact-reveal:hover) { background: var(--fill-strong); }
+@media (pointer: coarse) { .facts :deep(.contact-reveal) { min-block-size: 40px; } }
 </style>

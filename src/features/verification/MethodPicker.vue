@@ -111,7 +111,7 @@ const icons: Record<Method, Component> = {
 .method:not(.off):active { transform: scale(.985); }
 .method.chosen { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent-fill); }
 .method-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--fill); color: var(--label-2); transition: background-color .2s, color .2s; }
-.method.chosen .method-icon { background: var(--accent-fill); color: var(--on-accent); }
+.method.chosen .method-icon { background: var(--button-fill); color: var(--on-accent); }
 .method-icon svg { width: 20px; height: 20px; }
 .method-copy { display: grid; gap: .125rem; flex: 1; min-width: 0; line-height: 1.35; }
 .method-copy b { font-weight: 600; }

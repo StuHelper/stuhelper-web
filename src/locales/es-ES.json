@@ -381,7 +381,11 @@
     "menu": {
       "favorites": "Mis favoritos",
       "settings": "Ajustes de la cuenta",
-      "signOut": "Cerrar sesión"
+      "signOut": "Cerrar sesión",
+      "appearance": "Apariencia",
+      "themeSystem": "Según el sistema",
+      "themeLight": "Claro",
+      "themeDark": "Oscuro"
     },
     "status": {
       "verified": "Verificado",
@@ -459,7 +463,12 @@
       "englishName": "Nombre en inglés",
       "formerCodes": "Códigos anteriores",
       "formerNames": "Nombres anteriores",
-      "hours": "Horas lectivas"
+      "hours": "Horas lectivas",
+      "courseMissing": "No se encontró la asignatura",
+      "teacherMissing": "No se encontró al profesor",
+      "missingHint": "Puede que la dirección sea incorrecta o que el contenido se haya retirado o no esté visible ahora.",
+      "browseCourses": "Ver asignaturas",
+      "browseTeachers": "Ver profesores"
     },
     "offerings": {
       "title": "Ediciones del curso",
@@ -771,7 +780,8 @@
       "needSchoolData": "Activa la autorización de datos del centro para ver aquí los cursos que hiciste.",
       "enable": "Activar",
       "recent": "Vistos recientemente",
-      "allCourses": "Ver todos mis cursos"
+      "allCourses": "Ver todos mis cursos",
+      "pick": "Valorar otra asignatura"
     },
     "faq": {
       "title": "Lee las preguntas frecuentes sobre reseñas antes de publicar",
@@ -782,7 +792,8 @@
       "confirming": "Confirmando…",
       "tooEarly": "Aún no ha pasado el tiempo de lectura. Vuelve a confirmar en un momento.",
       "changed": "Las preguntas frecuentes se acaban de actualizar. Lee la nueva versión. Tu reseña se conserva.",
-      "link": "Preguntas frecuentes sobre reseñas"
+      "link": "Preguntas frecuentes sobre reseñas",
+      "ready": "Lectura completada: ya puedes publicar"
     },
     "protect": {
       "hidden": "El texto de las reseñas se oculta mientras las herramientas de desarrollo están abiertas. Ciérralas para seguir leyendo."
@@ -799,7 +810,10 @@
       "appealPlaceholder": "Describe cómo usas el sitio, por ejemplo el dispositivo y el navegador que usas y qué estabas haciendo.",
       "count": "{count} / {max} caracteres",
       "appeal": "Enviar apelación",
-      "appealed": "Apelación enviada el {time}. La revisaremos pronto."
+      "appealed": "Apelación enviada el {time}. La revisaremos pronto.",
+      "clearTitle": "Puedes leer las valoraciones",
+      "limitedTitle": "La lectura de valoraciones está restringida",
+      "appealTitle": "Recurso"
     }
   },
   "me": {
@@ -873,7 +887,7 @@
       "manageIdentity": "Gestionar verificación de identidad"
     },
     "sessions": {
-      "title": "Dispositivos con sesión",
+      "title": "Cerrar sesión",
       "hint": "Cerrar sesión termina solo la sesión de StuHelper; las demás aplicaciones siguen conectadas.",
       "deviceConfirm": "¿Cerrar sesión de StuHelper en este dispositivo?",
       "allConfirm": "¿Cerrar sesión de StuHelper en todos los dispositivos? Los demás deberán volver a entrar."
@@ -888,7 +902,8 @@
     "addEvidence": "Añadir pruebas",
     "addEvidenceHint": "Añade nuevas pruebas a esta apelación pendiente.",
     "evidenceText": "Pruebas adicionales",
-    "evidenceAdded": "Se han añadido las pruebas a la apelación original."
+    "evidenceAdded": "Se han añadido las pruebas a la apelación original.",
+    "currentStillAvailable": "La versión actual sigue disponible"
   },
   "resources": {
     "eyebrow": "Materiales compartidos",
@@ -1121,7 +1136,8 @@
         "decided": "Decisión tomada y en aplicación; el estado seguirá al resultado.",
         "applied": "El resultado ya está vigente.",
         "failed": "Falló la aplicación; puedes volver a procesar la solicitud original."
-      }
+      },
+      "appealClosed": "Este recibo ya no admite apelación, así que el borrador no se enviará."
     },
     "unlock": {
       "title": "Comprar acceso",
@@ -2516,7 +2532,8 @@
       "taughtCourses": "Cursos impartidos",
       "ratedCourses": "Cursos incluidos en el cálculo",
       "radar": "Radar de las cinco valoraciones",
-      "radarEmpty": "Ninguno de estos elementos tiene aún suficientes reseñas para un gráfico de radar."
+      "radarEmpty": "Ninguno de estos elementos tiene aún suficientes reseñas para un gráfico de radar.",
+      "scrollHint": "Desliza en horizontal para ver el resto; los nombres de las filas quedan fijos."
     }
   },
   "groups": {

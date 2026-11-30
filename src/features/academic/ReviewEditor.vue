@@ -18,6 +18,7 @@ import ChoiceGroup from './ChoiceGroup.vue'
 import EnrollmentBadge from './EnrollmentBadge.vue'
 import GradeInput from './GradeInput.vue'
 import RatingInput from './RatingInput.vue'
+import { useWritingPresence } from './writing'
 
 /**
  * Write a course review, a mentor review or a reply. The server's composer
@@ -29,6 +30,8 @@ import RatingInput from './RatingInput.vue'
  */
 const props = withDefaults(defineProps<{ kind: ReviewKind; targetId: string; schoolId: string; parentId?: string; draft?: Draft; initialTermId?: string; initialTeacherIds?: readonly string[]; leaveQuery?: readonly string[]; inline?: boolean; placeholder?: string }>(), { parentId: undefined, draft: undefined, initialTermId: undefined, initialTeacherIds: undefined, leaveQuery: undefined, inline: false, placeholder: undefined })
 const emit = defineEmits<{ submitted: [result: Result]; cancel: [] }>()
+// A full review form hides the shell's global write entries; an inline reply editor does not.
+if (!props.inline && !props.parentId) useWritingPresence()
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
@@ -675,9 +678,11 @@ async function cancel() {
       </div>
     </fieldset>
 
+    <!-- The first-review FAQ requirement is explained by its own dialog, so the form does not
+         repeat it as a red error; every other failure still shows here. -->
     <MutationNotice
       :busy="write.busy.value"
-      :error="write.error.value"
+      :error="write.error.value === 'review_faq_confirmation_required' ? '' : write.error.value"
       :uncertain="write.uncertain.value"
       :success="success"
       @retry="retry"
@@ -832,6 +837,18 @@ async function cancel() {
 @container (max-width: 36rem) {
   .form-row { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .row-label { padding-block-start: 0; text-align: start; }
+}
+/* The full form keeps one reading column (label column + 46rem) instead of spanning a wide card,
+   and its fields sit on the card's surface with a hairline edge rather than a heavy grey block. */
+.editor:not(.inline) .editor-body { max-inline-size: calc(6.5rem + 1.25rem + var(--reading)); }
+.editor:not(.inline) :is(.input, .textarea) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--separator); }
+.editor:not(.inline) :is(.input, .textarea):hover:not(:disabled) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--fill-strong), inset 0 0 0 1px var(--separator); }
+.editor:not(.inline) :is(.input, .textarea):focus { box-shadow: 0 0 0 1.5px var(--accent-fill), 0 0 0 5px var(--accent-soft); }
+.editor:not(.inline) .input[aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--danger); }
+/* Narrow: the count stays in the flow on its own short line at the end, and the hint takes the full width below. */
+@container (max-width: 36rem) {
+  .field-foot { flex-direction: column-reverse; gap: .25rem; }
+  .field-foot .counter { align-self: flex-end; padding-block-start: 0; }
 }
 .field-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
 .counter { color: var(--label-3); font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 400; }

@@ -3,11 +3,12 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { Flag, MessageCircle, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-vue-next'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useMutation } from '../../shared/composables/async'
+import { useOverflow } from '../../shared/composables/overflow'
 import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
 import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -108,19 +109,9 @@ const session = useSession()
 // The reader's short account code, repeated faintly over the review text.
 const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
 const expanded = ref(false)
-const overflowing = ref(false)
-let bodyObserver: ResizeObserver | undefined
-const measureBody = () => { if (bodyElement.value && !expanded.value) overflowing.value = bodyElement.value.scrollHeight > bodyElement.value.clientHeight + 1 }
-onMounted(() => {
-  if (!props.compact || !bodyElement.value) return
-  measureBody()
-  if (typeof ResizeObserver === 'undefined') return
-  bodyObserver = new ResizeObserver(measureBody)
-  bodyObserver.observe(bodyElement.value)
-})
-onBeforeUnmount(() => {
-  bodyObserver?.disconnect()
-})
+// The body is measured where the browser has just laid it out, and the measurement follows the
+// node: the reading protection removes the body and creates a new one when it lifts (see useOverflow).
+const overflowing = useOverflow(bodyElement, { observe: () => props.compact, measure: () => !expanded.value })
 
 // What the pending write does once it succeeds, so a retry of the original request finishes it too.
 let finish: (result: never) => void | Promise<void> = () => {}
@@ -238,6 +229,7 @@ async function retry() {
         <h3
           v-if="review.title"
           class="review-title"
+          dir="auto"
         >
           <span v-if="standalone || shielded">{{ shielded ? '' : review.title }}</span>
           <RouterLink
@@ -265,13 +257,23 @@ async function retry() {
             v-if="answers"
             class="review-answers"
           >{{ t('academic.replies.answers', { name: answers }) }}</span>
+          <!-- Date, term and teacher are isolated pieces: each keeps its own direction (a Chinese name
+               inside an Arabic page) and stays on one line, while the list may wrap between them.
+               The separators are drawn by CSS so they follow the interface direction. -->
           <span class="subtle review-meta">
-            <time
+            <bdi
               v-if="review.published_at"
-              :datetime="review.published_at"
-            >{{ format.dateTime(review.published_at) }}</time>
-            <template v-if="term"> · {{ term.name }}</template>
-            <template v-if="hideTarget && review.kind === 'course' && isRoot"> · {{ teacherText }}</template>
+              class="meta-piece"
+            ><time :datetime="review.published_at">{{ format.dateTime(review.published_at) }}</time></bdi>
+            <bdi
+              v-if="term"
+              class="meta-piece"
+            >{{ term.name }}</bdi>
+            <bdi
+              v-if="hideTarget && review.kind === 'course' && isRoot"
+              class="meta-piece"
+              :class="{ long: teacherText.length > 12 }"
+            >{{ teacherText }}</bdi>
           </span>
           <EnrollmentBadge
             v-if="review.kind === 'course' && isRoot && review.enrollment_status"
@@ -304,10 +306,10 @@ async function retry() {
       class="review-context small"
     >
       <RouterLink :to="subjectPath(target)">
-        {{ target.name }}
+        <bdi>{{ target.name }}</bdi>
       </RouterLink>
       <template v-if="review.kind === 'course'">
-        · {{ teacherText }}
+        · <bdi>{{ teacherText }}</bdi>
       </template>
     </p>
 
@@ -335,7 +337,8 @@ async function retry() {
     <p
       v-else
       ref="bodyElement"
-      class="review-body prewrap"
+      class="review-body prewrap ugc"
+      dir="auto"
       :class="{ clamped: compact && !expanded }"
     >
       {{ review.body }}
@@ -346,7 +349,10 @@ async function retry() {
       class="stack-sm"
     >
       <strong>{{ t('academic.followUp') }}</strong>
-      <p class="prewrap">
+      <p
+        class="prewrap ugc review-append"
+        dir="auto"
+      >
         {{ item.body }}
       </p>
       <small v-if="review.mine && item.review_requested">{{ t('verification.states.pending_review') }}</small>
@@ -635,7 +641,11 @@ async function retry() {
 .review-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; margin: 0; }
 .review-name { font-size: .875rem; font-weight: 550; }
 .review-title + .review-byline .review-name { color: var(--label-2); font-size: .8125rem; }
-.review-meta { font-size: .8125rem; }
+.review-meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .3125rem; font-size: .8125rem; }
+/* Short pieces such as a date or a two- or three-character name never break inside; long ones still may. */
+.meta-piece { white-space: nowrap; }
+.meta-piece:not(:last-child)::after { content: "·"; margin-inline-start: .3125rem; }
+.meta-piece.long { white-space: normal; }
 .review-corner { display: flex; flex: none; align-items: center; gap: .25rem; margin-block-start: -.125rem; margin-inline-end: -.375rem; }
 .corner-action { min-height: 30px; padding-inline: .5rem; color: var(--label-3); font-size: .8125rem; }
 .corner-action:hover { color: var(--label); }
@@ -644,6 +654,11 @@ async function retry() {
 .review-title a { color: inherit; }
 .review-title a:hover { color: var(--accent); text-decoration: none; }
 .review-context { color: var(--label-2); }
+/* Long text reads at about 40 Chinese characters a line; the card and its action row stay full width. */
+.review-body, .review-append { max-inline-size: var(--reading); }
+/* A title is one short line: it keeps its own direction (dir="auto") but lines up with the
+   interface's start edge beside the byline, so a Chinese title sits on the right in Arabic. */
+.review-title { text-align: match-parent; }
 .review-body.clamped { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; }
 .review-more { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .875rem; font-weight: 550; cursor: pointer; }
 .review-more:hover { text-decoration: underline; text-underline-offset: .15em; }
@@ -659,12 +674,13 @@ async function retry() {
 .vote svg { width: 15px; height: 15px; }
 .vote:hover:not(:disabled) { border-color: var(--vote); background: color-mix(in srgb, var(--vote) 12%, transparent); }
 .vote:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
-.vote[aria-pressed="true"] { border-color: var(--vote); background: var(--vote); color: #fff; }
+/* In dark mode the selected fill is the bright green or red, so the label turns dark to keep 4.5:1. */
+.vote[aria-pressed="true"] { border-color: var(--vote); background: var(--vote); color: light-dark(#fff, #161617); }
 .vote[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--vote) 88%, #000); }
 .vote[aria-pressed="true"] svg { fill: currentColor; stroke-width: 1.75; }
 .vote:disabled { opacity: .5; cursor: default; }
 .vote-count { min-width: 1ch; }
-.vote-score { min-width: 2ch; color: var(--label); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.vote-score { min-width: 2ch; color: var(--label); font-size: .875rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 .vote-score.zero { color: var(--label-3); }
 .vote-score.positive { color: var(--success); }
 .vote-score.negative { color: var(--danger); }
@@ -714,6 +730,19 @@ async function retry() {
   .review-foot { gap: .375rem; }
   .review-actions .btn-ghost { min-height: 30px; padding-inline: .375rem; font-size: .8125rem; }
   .vote { height: 28px; padding-inline: .4375rem; }
+}
+/* Touch screens: every vote, reply and report target is at least 40px tall, 44px where controls crowd,
+   with 8px between groups. The real button grows rather than a pseudo-element, so neighbouring
+   targets never overlap. A nested reply moves its actions to a second line, at the logical end. */
+@media (pointer: coarse) {
+  .vote-pill { gap: .5rem; }
+  .vote { height: auto; min-block-size: 40px; padding-inline: .625rem; border-radius: 10px; }
+  .review-foot { gap: .5rem; }
+  .review-actions { gap: .5rem; }
+  .review-actions .btn-ghost, .review.nested .review-actions .btn { height: auto; min-block-size: 40px; padding-inline: .625rem; }
+  .corner-action, .review.nested .corner-action { height: auto; min-block-size: 44px; min-inline-size: 44px; }
+  .review-more { min-block-size: 40px; padding-inline: .75rem; margin-inline-start: -.75rem; }
+  .review.nested > .review-foot { grid-column: 1 / -1; grid-row: auto; justify-content: flex-end; }
 }
 .review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }

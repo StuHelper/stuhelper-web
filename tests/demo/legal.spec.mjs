@@ -13,7 +13,8 @@ test('the demo opens published legal text and fetches the next history page', as
   await expect(article.getByText('版本 SH-TOS-2026.11.01')).toHaveCount(0);
   await expect(article.getByRole('table').getByRole('cell', { name: '学习资料' })).toBeVisible();
   await main.getByRole('navigation', { name: c.legal.contents }).getByRole('link', { name: '第二条 账号与安全' }).click();
-  await expect(page).toHaveURL(/#section-2$/);
+  // layoutDocument numbers the chapters as article-N (the stable anchor of an article link).
+  await expect(page).toHaveURL(/#article-2$/);
   await main.getByRole('link', { name: c.legal.history }).click();
   const history = page.getByRole('main').getByRole('list');
   await expect(history.getByRole('listitem')).toHaveCount(50);

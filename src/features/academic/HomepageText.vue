@@ -60,14 +60,17 @@ const parts = computed(() => (props.plain ? [{ text: props.text }] : linked(prop
 </template>
 
 <style scoped>
+/* Inside running text the button keeps the line height: a soft capsule, no dashed outline, so it
+   no longer reads as both a link and a chip. The facts list styles it as a full button. */
 .contact-reveal {
   display: inline;
-  padding: 0 .25em;
-  border: 1px dashed var(--separator);
-  border-radius: var(--radius);
-  background: var(--fill);
+  padding: 0 .5em;
+  border: 0;
+  border-radius: var(--pill);
+  background: var(--accent-soft);
   color: var(--accent);
   font: inherit;
+  font-weight: 550;
   cursor: pointer;
 }
 .contact-reveal:disabled { cursor: progress; opacity: .7; }
