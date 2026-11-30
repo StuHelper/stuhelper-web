@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, readonly, ref, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, readonly, ref, watch, type Ref } from 'vue'
 
 /**
  * Light reading protection for review content. Text inside a protected element cannot be
@@ -31,39 +31,97 @@ export function useCopyGuard(element: Ref<HTMLElement | undefined>) {
 }
 
 // Developer tools detection uses disable-devtool, the open-source library the PKU course
-// review site uses, with all its detectors except the window-size one (browser sidebars and
-// zoom trigger it for ordinary readers). Where that site redirects away, this page only
-// hides review text and brings it back when the tools close. The library's own copy and
+// review site uses. The size and timing heuristics can trigger for ordinary readers when
+// the browser viewport changes or the main thread is busy. This page hides review text and
+// brings it back when the tools close. The library's own copy and
 // selection blocking stays off: it covers the whole page, and the scoped guard above keeps
 // the reply editor usable. It also clears the console on every check, as that site does.
 // Checking is suspended whenever no protected content is on the page.
 const shielded = ref(false)
 let users = 0
-let started = false
+const readers = ref(0)
+const readable = ref(false)
+export const readingPaused = computed(() => readers.value > 0 && shielded.value)
+const detectionOff = import.meta.env.MODE === 'test' || import.meta.env.VITE_REVIEW_SHIELD === '0'
+let suspended = true
+let roundGeneration = 0
+let closedRounds = 0
 
-// Browser automation that listens to the console (Playwright, DevTools Protocol clients)
-// looks exactly like open developer tools, so end-to-end builds turn detection off with
-// VITE_REVIEW_SHIELD=0. Production builds never set it.
-async function startDetection() {
-  if (started || import.meta.env.MODE === 'test' || import.meta.env.VITE_REVIEW_SHIELD === '0') return
-  started = true
-  const { default: detect } = await import('disable-devtool')
-  const types = detect.DetectorType
-  detect({
-    detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.Performance, types.DebugLib],
-    interval: 500,
-    clearLog: true,
-    disableMenu: false,
-    disableSelect: false,
-    disableCopy: false,
-    disableCut: false,
-    disablePaste: false,
-    disableIframeParents: false,
-    ondevtoolopen: () => { shielded.value = true },
-    ondevtoolclose: () => { shielded.value = false },
-  })
-  detect.isSuspend = users === 0
-  suspend = (value) => { detect.isSuspend = value }
+function invalidateReadingCheck() {
+  roundGeneration++
+  closedRounds = 0
+  readable.value = false
+}
+
+function completeRound(open: boolean) {
+  if (open) {
+    invalidateReadingCheck()
+    shielded.value = true
+  } else if (closedRounds < 2 && ++closedRounds === 2) {
+    shielded.value = false
+    readable.value = true
+  }
+}
+
+// Browser automation can inspect console objects like developer tools, so end-to-end
+// builds normally turn detection off with VITE_REVIEW_SHIELD=0.
+let installed: Promise<boolean> | undefined
+function startDetection(): Promise<boolean> {
+  if (detectionOff) return Promise.resolve(false)
+  installed ??= (async () => {
+    try {
+      const { default: detect } = await import('disable-devtool')
+      const types = detect.DetectorType
+      // disable-devtool 0.3.9 captures console.clear during installation and calls it
+      // from a scan. Restore the global immediately. A microtask samples once after
+      // the synchronous scan, including the detectors that clear the console early.
+      const clear = console.clear
+      let queued = false
+      console.clear = () => {
+        if (!queued) {
+          queued = true
+          const generation = roundGeneration
+          queueMicrotask(() => {
+            queued = false
+            if (!suspended && !document.hidden && generation === roundGeneration) {
+              completeRound(detect.isDevToolOpened())
+            }
+          })
+        }
+        clear.call(console)
+      }
+      try {
+        const { success } = detect({
+          detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.DebugLib],
+          interval: 300,
+          // The library's five-second mobile stop would strand reads waiting for a
+          // scan after a route change. Idle monitoring is already suspended here.
+          stopIntervalTime: 2_147_483_647,
+          clearLog: true,
+          disableMenu: false,
+          disableSelect: false,
+          disableCopy: false,
+          disableCut: false,
+          disablePaste: false,
+          disableIframeParents: false,
+          ondevtoolopen: () => {
+            if (!suspended && !document.hidden) completeRound(true)
+          },
+        })
+        if (!success) return false
+      } finally {
+        console.clear = clear
+      }
+      detect.isSuspend = suspended
+      suspend = (value) => { detect.isSuspend = value }
+      document.addEventListener('visibilitychange', invalidateReadingCheck)
+      return true
+    } catch {
+      // Without the detector the page behaves as before: text is shown and reads go ahead.
+      return false
+    }
+  })()
+  return installed
 }
 // Replaced by the library's switch once detection has started.
 let suspend: (value: boolean) => void = () => undefined
@@ -76,18 +134,30 @@ function shortcut(event: KeyboardEvent) {
   }
 }
 
+// Detection runs while protected text is shown or a review read is waiting on it.
+function activate() {
+  suspended = false
+  suspend(false)
+  return startDetection()
+}
+function settle() {
+  if (users + readers.value > 0) return
+  suspended = true
+  suspend(true)
+  invalidateReadingCheck()
+  shielded.value = false
+}
+
 function retain() {
   if (users++ > 0) return
   window.addEventListener('keydown', shortcut, true)
-  suspend(false)
-  void startDetection()
+  void activate()
 }
 
 function release() {
   if (--users > 0) return
   window.removeEventListener('keydown', shortcut, true)
-  suspend(true)
-  shielded.value = false
+  settle()
 }
 
 /** Whether protected text is hidden because developer tools are open. */
@@ -95,6 +165,68 @@ export function useDevtoolsShield() {
   onMounted(retain)
   onBeforeUnmount(release)
   return readonly(shielded)
+}
+
+/**
+ * Start a read after two consecutive completed scans report closed. Opening the
+ * tools invalidates the result immediately. The detector is a best-effort UI measure.
+ */
+export async function whenUnobserved<T>(signal: AbortSignal | undefined, read: () => Promise<T>): Promise<T> {
+  signal?.throwIfAborted()
+  if (detectionOff) return read()
+  readers.value++
+  try {
+    if (await waitForInstallation(activate(), signal)) {
+      while (!readable.value) {
+        await waitForReadable(signal)
+      }
+    }
+    signal?.throwIfAborted()
+    return read()
+  } finally {
+    readers.value--
+    settle()
+  }
+}
+
+function waitForInstallation(installation: Promise<boolean>, signal?: AbortSignal): Promise<boolean> {
+  if (!signal) return installation
+  signal.throwIfAborted()
+  return new Promise<boolean>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', abort)
+    function abort() {
+      cleanup()
+      reject(signal?.reason)
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    installation.then((available) => {
+      cleanup()
+      resolve(available)
+    }, (error) => {
+      cleanup()
+      reject(error)
+    })
+  })
+}
+
+function waitForReadable(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted()
+  return new Promise((resolve, reject) => {
+    const stop = watch(readable, (ready) => {
+      if (!ready) return
+      cleanup()
+      resolve()
+    })
+    function cleanup() {
+      stop()
+      signal?.removeEventListener('abort', abort)
+    }
+    function abort() {
+      cleanup()
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+  })
 }
 
 /**

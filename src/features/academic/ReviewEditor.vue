@@ -295,8 +295,25 @@ async function checkFaqOnOpen() {
 }
 onMounted(() => void checkFaqOnOpen())
 onBeforeUnmount(() => faqCheck.abort())
+// Where focus goes when the FAQ closes. The FAQ that opens with the editor was not opened from
+// anything in the form: its opener is the "write" button the editor replaced, or the page's main
+// region that took focus after a route change (?write=1). Focus goes straight to the first field
+// of the form, so the next Tab continues in the editor. The FAQ that a refused publication
+// opened returns focus to the publish button itself; only when that has left the page does
+// focus go to the first field. The dialog restores focus in a timeout after it leaves the page,
+// so this runs after that one.
+const form = ref<HTMLFormElement>()
+function focusFormAfterFaq(forPublish: boolean) {
+  void nextTick(() => setTimeout(() => {
+    const active = document.activeElement
+    if (forPublish && active instanceof HTMLElement && active !== document.body && active.isConnected) return
+    form.value?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')?.focus()
+  }))
+}
+
 async function faqConfirmed() {
   faqOpen.value = false
+  focusFormAfterFaq(faqForPublish.value)
   if (!faqForPublish.value) return
   faqForPublish.value = false
   write.dismiss()
@@ -305,6 +322,7 @@ async function faqConfirmed() {
 
 function closeFaq() {
   faqOpen.value = false
+  focusFormAfterFaq(faqForPublish.value)
   faqForPublish.value = false
   write.dismiss()
 }
@@ -376,6 +394,7 @@ async function cancel() {
   <!-- An inline editor sits inside a review card (a reply under it): no card of its own,
        no heading, the text field first and the actions on one line. -->
   <form
+    ref="form"
     class="editor stack"
     :class="inline ? 'inline' : 'card'"
     novalidate

@@ -10,7 +10,9 @@ import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRo
 // `fixedActions`: the sheet itself does not scroll; one region inside it does (the content marks it
 // with flex: 1 and min-block-size: 0) and the last row of actions stays in view, as for a long text
 // that must be read before confirming.
-const props = withDefaults(defineProps<{ open: boolean; title: string; description?: string; wide?: boolean; fixedActions?: boolean }>(), { description: '', wide: false, fixedActions: false })
+// `reading`: a long text read in full, such as the course review FAQ. The sheet is wider than
+// `wide` and takes most of the screen height; on phones it fills the screen.
+const props = withDefaults(defineProps<{ open: boolean; title: string; description?: string; wide?: boolean; reading?: boolean; fixedActions?: boolean }>(), { description: '', wide: false, reading: false, fixedActions: false })
 const { t } = useI18n()
 let opener: HTMLElement | undefined
 watch(() => props.open, open => {
@@ -58,7 +60,7 @@ watch(() => props.open, open => {
       <DialogOverlay class="sheet-overlay" />
       <DialogContent
         class="sheet"
-        :class="{ 'sheet-wide': wide, 'sheet-fixed': fixedActions }"
+        :class="{ 'sheet-wide': wide, 'sheet-reading': reading, 'sheet-fixed': fixedActions }"
         v-bind="description ? {} : { 'aria-describedby': undefined }"
         :inert="!open || undefined"
         @close-auto-focus="restoreFocus"
@@ -95,7 +97,7 @@ watch(() => props.open, open => {
           </div>
           <DialogDescription
             v-if="description"
-            class="small muted"
+            class="sheet-description small muted"
           >
             {{ description }}
           </DialogDescription>

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAsync } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
+import { readingPaused } from '../../shared/protection'
 import { subjectPath, useAcademic } from './api'
 
 // Reviews have no page of their own: a discussion is read and answered inside its review's
@@ -33,14 +34,23 @@ watch(() => props.id, () => void resolved.reload(), { immediate: true })
 </script>
 
 <template>
-  <AsyncState
-    skeleton="detail"
-    :status="resolved.status.value"
-    :error="resolved.error.value"
-    @retry="resolved.reload"
-  >
-    <p class="muted">
-      {{ t('common.loading') }}
+  <div class="stack">
+    <p
+      v-if="readingPaused"
+      class="notice notice-warning"
+      role="status"
+    >
+      {{ t('academic.protect.hidden') }}
     </p>
-  </AsyncState>
+    <AsyncState
+      skeleton="detail"
+      :status="resolved.status.value"
+      :error="resolved.error.value"
+      @retry="resolved.reload"
+    >
+      <p class="muted">
+        {{ t('common.loading') }}
+      </p>
+    </AsyncState>
+  </div>
 </template>
