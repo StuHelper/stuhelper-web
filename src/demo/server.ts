@@ -9,6 +9,7 @@ import { notificationsRoute } from './notifications'
 import { teacherApplications, teacherCaptured, teacherMaterialDeleted, teacherRoute } from './teacher'
 import { teacherHomepageRoute } from './teacher-homepage'
 import { myCoursesEnabled } from '../app/features'
+import { encodeReviewResponse, freshNonce, textEncodingHeader, textEncodingVersion } from '../features/academic/text-encoding'
 import { schoolDataActive, studentCaptured, studentMaterialDeleted, verificationRoute } from './verification'
 
 
@@ -419,6 +420,17 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   return nope('not_found', 404)
 }
 
+// Like the Reviews service, community review reads that ask for text encoding v1 get it.
+const encodedReads = /^\/api\/v1\/reviews(\/me\/entries)?(\/[^/]+)?$/
+async function encodeReviewText(u: URL, method: string, init: RequestInit | undefined, response: Response) {
+  const asked = new Headers(init?.headers).get(textEncodingHeader) === textEncodingVersion
+  const reserved = ['statistics', 'summaries', 'compose', 'presentation', 'overview', 'drafts', 'votes', 'reading-restriction']
+  const last = u.pathname.split('/').at(-1) ?? ''
+  if (!asked || method !== 'GET' || response.status !== 200 || !encodedReads.test(u.pathname) || reserved.includes(last)) return response
+  const value: unknown = await response.json()
+  return new Response(JSON.stringify(encodeReviewResponse(value, freshNonce())), { status: 200, headers: { 'Content-Type': 'application/vnd.stuhelper.review-text.v1+json' } })
+}
+
 export function installDemoFetch() {
   window.fetch = async (input, init) => {
     const u = new URL(input instanceof Request ? input.url : String(input), window.location.href)
@@ -427,7 +439,7 @@ export function installDemoFetch() {
     // 一小段延迟让加载状态和过渡动画可以被看到。
     await new Promise((resolve) => setTimeout(resolve, 120 + Math.random() * 180))
     if (init?.signal?.aborted) throw new DOMException('aborted', 'AbortError')
-    const response = await route(u, method, init)
+    const response = await encodeReviewText(u, method, init, await route(u, method, init))
     if (response.status >= 400 && import.meta.env.DEV) console.warn('[demo]', method, u.pathname, response.status)
     return response
   }

@@ -44,6 +44,12 @@
       "src/features/academic/FaqReadingDialog.test.ts#does not start an attempt when the status requires no reading",
       "src/features/academic/FaqReadingDialog.test.ts#does not continue publication when the dialog closes during confirmation"
     ],
+    "REVIEWENC-01": [
+      "src/features/academic/text-encoding.test.ts#decodes and encodes the shared vector %#",
+      "src/features/academic/text-encoding.test.ts#decodes a page with reply previews and appends, and drops the root marker",
+      "src/features/academic/text-encoding.test.ts#decodes a detail and passes an unmarked response through unchanged",
+      "src/features/academic/text-encoding.test.ts#rejects an unknown marker, a bad nonce and undecodable text"
+    ],
     "REVIEWFAQ-04": [
       "src/shared/protection.test.ts#blocks copying review text and preserves copy and paste in the inline editor"
     ],

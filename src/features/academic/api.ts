@@ -7,6 +7,7 @@ import type { components as Reviews } from '../../api/reviews.gen'
 import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
+import { decodeReviewResponse, textEncodingHeader, textEncodingVersion } from './text-encoding'
 import { whenUnobserved } from '../../shared/protection'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
@@ -56,6 +57,12 @@ export type NamedObject = { id: string; kind: string; name: string }
 const catalog = catalogContract.components.schemas
 const reviews = reviewsContract.components.schemas
 const moderation = moderationContract.components.schemas
+
+// Community review reads carry title and body in text encoding v1; see text-encoding.ts.
+const encodedText = { [textEncodingHeader]: textEncodingVersion }
+function encoded<T>(validate: (value: unknown) => T) {
+  return (value: unknown) => validate(decodeReviewResponse(value))
+}
 
 const parse = {
   object: schemaOf<CatalogObject>(catalog, 'Object'),
@@ -253,11 +260,11 @@ export class AcademicApi {
 
   // Wait while the client-side detector reports that developer tools are open.
   reviews(query: Query, signal?: AbortSignal) {
-    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal }))
+    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: encodedText }))
   }
 
   review(id: string, signal?: AbortSignal) {
-    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal }))
+    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: encodedText }))
   }
 
   statistics(query: Query, signal?: AbortSignal) {
@@ -296,11 +303,11 @@ export class AcademicApi {
   }
 
   myEntries(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews/me/entries', parse.reviewPage, { query, signal })
+    return this.http.json('/api/v1/reviews/me/entries', encoded(parse.reviewPage), { query, signal, headers: encodedText })
   }
 
   myEntry(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
+    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: encodedText })
   }
 
   myDrafts(query: Query, signal?: AbortSignal) {
