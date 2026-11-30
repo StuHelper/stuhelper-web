@@ -2,19 +2,17 @@
 import { FileText, FileType2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 
-// A small page-shaped mark for one file: an icon, the file extension and a tint that is
-// stable for the seed (the category), so files of one kind share a colour across pages.
-const props = withDefaults(defineProps<{ filename?: string; seed?: string; small?: boolean }>(), { filename: '', seed: '', small: false })
-const tints = ['var(--c-red)', 'var(--c-orange)', 'var(--c-blue)', 'var(--c-green)', 'var(--c-purple)', 'var(--c-indigo)']
+// A small page-shaped mark for one file: an icon, the file extension and the tint of its
+// category, which the caller computes with categoryTone from the current category list.
+const props = withDefaults(defineProps<{ filename?: string; tone?: string; small?: boolean; compact?: boolean }>(), { filename: '', tone: 'var(--c-gray)', small: false, compact: false })
 const extension = computed(() => (props.filename.includes('.') ? props.filename.split('.').at(-1) ?? '' : '').slice(0, 5))
-const tint = computed(() => tints[[...props.seed].reduce((sum, char) => sum + char.charCodeAt(0), 0) % tints.length])
 </script>
 
 <template>
   <span
     class="thumb"
-    :class="{ small }"
-    :style="{ '--c': tint }"
+    :class="{ small, compact }"
+    :style="{ '--c': tone }"
     aria-hidden="true"
   ><FileType2 v-if="['doc', 'docx'].includes(extension.toLowerCase())" /><FileText v-else /><i v-if="extension">{{ extension }}</i></span>
 </template>
@@ -26,5 +24,9 @@ const tint = computed(() => tints[[...props.seed].reduce((sum, char) => sum + ch
 .thumb.small { width: 38px; height: 46px; border-radius: 8px; }
 .thumb.small svg { width: 18px; height: 18px; }
 .thumb.small i { font-size: .5625rem; }
-@media (max-width: 640px) { .thumb { width: 38px; height: 48px; } .thumb svg { width: 18px; height: 18px; } }
+/* In a list row the mark is a 30px tile; the file type is already written in the row's details. */
+.thumb.compact { width: 30px; height: 36px; border-radius: 7px; }
+.thumb.compact svg { width: 16px; height: 16px; }
+.thumb.compact i { display: none; }
+@media (max-width: 640px) { .thumb:not(.compact) { width: 38px; height: 48px; } .thumb svg { width: 18px; height: 18px; } }
 </style>

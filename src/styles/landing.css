@@ -40,7 +40,7 @@
 @keyframes lp-float { 50% { transform: translateY(-8px) rotate(-2deg); } }
 
 .lp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; width: 100%; margin-block-start: clamp(2.5rem, 6vw, 4.5rem); text-align: start; }
-.lp-tile { position: relative; overflow: hidden; animation: lp-rise .7s var(--ease-out) both; animation-delay: calc(.55s + var(--i, 0) * 70ms); display: flex; flex-direction: column; gap: .375rem; padding: 1.375rem; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-card); color: inherit; transition: transform .45s var(--ease-out), box-shadow .45s var(--ease-out); }
+.lp-tile { position: relative; overflow: hidden; animation: lp-rise .7s var(--ease-out) both; animation-delay: calc(.55s + var(--i, 0) * 70ms); display: flex; flex-direction: column; gap: .375rem; padding: 1.375rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); color: inherit; transition: transform .45s var(--ease-out), box-shadow .45s var(--ease-out); }
 .lp-tile:hover { color: inherit; text-decoration: none; box-shadow: var(--shadow-lift); transform: translateY(-3px); }
 .lp-tile:active { transform: scale(.985); transition-duration: .12s; }
 .lp-tile::before { content: ""; position: absolute; inset: 0; background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--pc) 13%, transparent), transparent 70%); opacity: 0; transition: opacity .35s; pointer-events: none; }
@@ -58,7 +58,7 @@
 
 .lp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
 .lp-split.flip > :first-child { order: 2; }
-.lp-art { perspective: 1100px; display: grid; place-items: center; min-height: 420px; padding: 3rem 2rem; overflow: hidden; border-radius: 32px; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--pc, var(--accent-fill)) 16%, var(--surface)), var(--surface) 70%); box-shadow: var(--shadow-card); }
+.lp-art { perspective: 1100px; display: grid; place-items: center; min-height: 420px; padding: 3rem 2rem; overflow: hidden; border-radius: var(--radius-xl); background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--pc, var(--accent-fill)) 16%, var(--surface)), var(--surface) 70%); box-shadow: var(--shadow-card); }
 
 .lp-points { display: grid; gap: 1.125rem; margin-block-start: 1.875rem; }
 .lp-point { display: grid; grid-template-columns: 26px 1fr; gap: .75rem; align-items: start; }
@@ -68,7 +68,7 @@
 
 .lp-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .lp-cards.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-block-start: 3rem; }
-.lp-card { padding: 1.75rem 1.625rem; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); transition: transform .45s var(--ease-out), box-shadow .45s var(--ease-out); }
+.lp-card { padding: 1.75rem 1.625rem; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); transition: transform .45s var(--ease-out), box-shadow .45s var(--ease-out); }
 .lp-card:hover { box-shadow: var(--shadow-lift); transform: translateY(-3px); }
 .lp-card svg { transition: transform .5s var(--spring); }
 .lp-card:hover svg { transform: scale(1.12) rotate(-6deg); }
@@ -105,9 +105,9 @@
 @media (max-width: 900px) {
   .lp-split { grid-template-columns: minmax(0, 1fr); }
   .lp-split.flip > :first-child { order: 0; }
-  .lp-art { min-height: 0; padding: 1.75rem 1rem; border-radius: 24px; }
+  .lp-art { min-height: 0; padding: 1.75rem 1rem; border-radius: var(--radius-lg); }
   .lp-tiles, .lp-cards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-  .lp-tile { padding: 1rem; border-radius: 18px; }
+  .lp-tile { padding: 1rem; border-radius: var(--radius); }
   .lp-cards { grid-template-columns: minmax(0, 1fr); }
   .lp-cards.four { margin-block-start: 2rem; }
 }

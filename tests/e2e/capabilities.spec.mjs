@@ -121,3 +121,17 @@ test('disabled academic modules block direct course and review link requests', a
   }
   expect(sent).toEqual([]);
 });
+
+test('a missing course offers search only while the search module runs', async ({ page }, info) => {
+  const all = messages(info), locale = info.project.metadata.locale;
+  await academicFixture(page, { courseMissing: true });
+  for (const [capabilities, searchLinks] of [[['catalog.read', 'reviews.read'], 0], [['catalog.read', 'reviews.read', 'search.query'], 1]]) {
+    await discovery(page, capabilities);
+    await page.goto(`${base}/courses/course?lang=${locale}`);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: all.academic.subject.courseMissing, exact: true })).toBeVisible();
+    // The directory stays the way back; search appears only when its module is enabled (CAP-01).
+    await expect(main.getByRole('link', { name: all.academic.subject.browseCourses, exact: true })).toBeVisible();
+    await expect(main.locator('a[href="/search"]')).toHaveCount(searchLinks);
+  }
+});

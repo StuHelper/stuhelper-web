@@ -268,6 +268,8 @@ function remove(id: string) {
 .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .8125rem; font-weight: 550; cursor: pointer; }
 .link-button:hover { text-decoration: underline; text-underline-offset: .15em; }
 .link-button:disabled { opacity: .6; cursor: default; }
+/* Touch: "more replies" and similar text buttons get a 40px target with 12px side room. */
+@media (pointer: coarse) { .link-button { min-block-size: 40px; padding-inline: 12px; margin-inline-start: -12px; } }
 .thread-composer { display: grid; gap: .375rem; padding-block-start: .25rem; }
  @media (max-width: 600px) { .thread.filled { padding: .625rem .75rem; } .thread-children { margin-inline-start: .25rem; padding-inline-start: .625rem; } }
 .thread-target { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0; color: var(--label-2); font-size: .8125rem; }

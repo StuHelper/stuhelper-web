@@ -71,7 +71,7 @@ export function trend(id: string, level: number) {
   return terms.map((term, i) => {
     const samples = (seed(id + term.id) % 28) + (i === terms.length - 1 ? 6 : 0)
     const shift = i === terms.length - 1 ? 0 : (seed(id + i) % 3) - 1
-    return { term: term.name.replace(/^20(\d\d) (.)季学期$/, '$1$2'), name: term.name, samples, level: samples < 5 ? 0 : Math.max(1, Math.min(5, level + shift)) }
+    return { id: term.id, term: term.name.replace(/^20(\d\d) (.)季学期$/, '$1$2'), name: term.name, samples, level: samples < 5 ? 0 : Math.max(1, Math.min(5, level + shift)) }
   })
 }
 const taughtBy = (id: string) => teachesIn.filter(([, p]) => p === id).map(([c]) => courseSeeds.find((row) => row[0] === c)!)

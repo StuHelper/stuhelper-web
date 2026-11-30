@@ -6,6 +6,7 @@ import { useAsync } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import { useAcademic } from './api'
 import { subjectPath } from './paths'
+import SubjectNotFound from './SubjectNotFound.vue'
 import SubjectView from './SubjectView.vue'
 
 /**
@@ -52,6 +53,10 @@ const id = computed(() => target.data.value)
     v-if="id"
     :id="id"
     :key="`${kind}:${id}`"
+    :kind="kind"
+  />
+  <SubjectNotFound
+    v-else-if="target.status.value === 'error' && target.error.value === 'not_found'"
     :kind="kind"
   />
   <AsyncState

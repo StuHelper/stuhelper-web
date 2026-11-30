@@ -76,7 +76,12 @@ onBeforeUnmount(release)
 </template>
 
 <style scoped>
-.homepage-image { display: grid; gap: .25rem; max-width: 100%; }
+/* Block layout, not grid: a grid figure with an aspect-ratio child nested in the page's grids made
+   the browser size it in several intrinsic passes, and each review card measurement then paid for
+   a whole-page layout (seconds on the teacher page). The slot keeps the image's ratio in a plain
+   block, and the caption is spaced with a margin instead of a grid gap. */
+.homepage-image { display: block; max-width: 100%; }
 .homepage-image img, .homepage-image-slot { display: block; width: 100%; max-width: min(100%, 40rem); height: auto; border-radius: var(--radius); background: var(--fill); }
-.homepage-image-slot { display: grid; place-items: center; max-height: 24rem; color: var(--label-2); font-size: .875rem; }
+.homepage-image-slot { display: flex; align-items: center; justify-content: center; max-height: 24rem; color: var(--label-2); font-size: .875rem; }
+.homepage-image figcaption { margin-block-start: .25rem; }
 </style>

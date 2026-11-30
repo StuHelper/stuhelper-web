@@ -178,7 +178,8 @@ function summaries(u: URL) {
         target_id: id, kind, review_count: dist.reduce((a, b) => a + b, 0), dimensions: bands(levels), recommendation: recommendationOf(levels[0] ?? 0),
         ...(charts ? {
           distribution: levels.map(() => ({ samples: dist.reduce((a, b) => a + b, 0), weights: dist.map((n) => Math.round((n / max) * 20)) })),
-          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
+          // Real structured order keys, so the panel sorts newest first and the two-year range filters as in production.
+          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: row.id, term_order_key: d.termOrder[row.id] ?? 0, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
         } : {}),
       }
     }),
@@ -259,6 +260,12 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   const homepage = await teacherHomepageRoute(p, method, u.searchParams, who === 'verified', init, (task) => tasks.unshift(task))
   if (homepage) return homepage
   // Own-record names need only a session, so they stay readable after content admission lapses.
+  // The uploader's own course names, as the real /resources/me/references returns them.
+  if (p === '/resources/me/references') {
+    const ids = (u.searchParams.get('ids') ?? '').split(',').filter(Boolean)
+    const items = d.allObjects.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, kind: o.kind, name: o.name }))
+    return json({ items, missing_ids: ids.filter((id) => !items.some((o) => o.id === id)) })
+  }
   if (p === '/reviews/me/references') {
     const ids = (u.searchParams.get('ids') ?? '').split(',')
     const items = d.allObjects.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, kind: o.kind, name: o.name }))
@@ -471,7 +478,9 @@ function search(u: URL, popular: boolean) {
   const objects = d.allObjects.filter((o) => (o.kind === 'course' || o.kind === 'teacher') && (!kind || o.kind === kind))
   if (popular) {
     const count = (id: string) => d.reviews.filter((r) => r.target_id === id || (r.teacher_ids ?? []).includes(id)).length
-    return objects.sort((a, b) => count(b.id) - count(a.id)).slice(0, 20).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL }))
+    // Like the real popular list, course rows carry the current code and English name when known.
+    const facts = (o: Record<string, unknown>) => (o.kind === 'course' ? { ...(typeof o.code === 'string' && o.code ? { code: o.code } : {}), ...(typeof o.english_name === 'string' && o.english_name ? { english_name: o.english_name } : {}) } : {})
+    return objects.sort((a, b) => count(b.id) - count(a.id)).slice(0, 20).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL, ...facts(o as Record<string, unknown>) }))
   }
   const found = objects.filter((o) => o.name.toLowerCase().includes(q)).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL }))
   const reviews = !kind || kind === 'review' ? d.reviews.filter((r) => r.title.toLowerCase().includes(q)).map((r) => ({ target: { source: 'reviews', id: r.id, kind: 'review' }, title: r.title, school_id: d.SCHOOL })) : []

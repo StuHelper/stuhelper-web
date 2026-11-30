@@ -381,7 +381,11 @@
     "menu": {
       "favorites": "お気に入り",
       "settings": "アカウント設定",
-      "signOut": "ログアウト"
+      "signOut": "ログアウト",
+      "appearance": "外観",
+      "themeSystem": "システムに合わせる",
+      "themeLight": "ライト",
+      "themeDark": "ダーク"
     },
     "status": {
       "verified": "認証済み",
@@ -459,7 +463,12 @@
       "englishName": "英語名",
       "formerCodes": "旧科目番号",
       "formerNames": "旧名称",
-      "hours": "時間数"
+      "hours": "時間数",
+      "courseMissing": "この科目は見つかりません",
+      "teacherMissing": "この教員は見つかりません",
+      "missingHint": "アドレスが誤っているか、内容が削除されたか、現在表示できません。",
+      "browseCourses": "科目一覧を見る",
+      "browseTeachers": "教員一覧を見る"
     },
     "offerings": {
       "title": "開講履歴",
@@ -771,7 +780,8 @@
       "needSchoolData": "学校データ認証を有効にすると、履修した授業がここに表示されます。",
       "enable": "有効にする",
       "recent": "最近見た授業",
-      "allCourses": "履修した授業をすべて見る"
+      "allCourses": "履修した授業をすべて見る",
+      "pick": "科目を選んで評価"
     },
     "faq": {
       "title": "投稿前に授業レビューのよくある質問をお読みください",
@@ -782,7 +792,8 @@
       "confirming": "確認しています…",
       "tooEarly": "読んだ時間がまだ足りません。少し待ってから確認してください。",
       "changed": "よくある質問が更新されました。新しい版をお読みください。入力したレビューは残っています。",
-      "link": "授業レビューのよくある質問"
+      "link": "授業レビューのよくある質問",
+      "ready": "読み終わりました。投稿を続けられます"
     },
     "protect": {
       "hidden": "開発者ツールを開いている間はレビュー本文を表示しません。閉じると引き続き読めます。"
@@ -799,7 +810,10 @@
       "appealPlaceholder": "使用している端末やブラウザ、そのとき何をしていたかなど、利用状況をお書きください。",
       "count": "{count} / {max} 文字",
       "appeal": "申し立てを送信",
-      "appealed": "申し立ては {time} に送信されました。できるだけ早く確認します。"
+      "appealed": "申し立ては {time} に送信されました。できるだけ早く確認します。",
+      "clearTitle": "評価を閲覧できます",
+      "limitedTitle": "評価の閲覧が制限されています",
+      "appealTitle": "異議申し立て"
     }
   },
   "me": {
@@ -873,7 +887,7 @@
       "manageIdentity": "本人確認を管理"
     },
     "sessions": {
-      "title": "ログイン中の端末",
+      "title": "ログアウト",
       "hint": "ログアウトで終了するのは StuHelper のセッションだけです。他のアプリはログインしたままです。",
       "deviceConfirm": "この端末の StuHelper からログアウトしますか？",
       "allConfirm": "すべての端末の StuHelper からログアウトしますか？他の端末は再ログインが必要です。"
@@ -888,7 +902,8 @@
     "addEvidence": "証拠を追加",
     "addEvidenceHint": "審査待ちの異議申立てに新しい証拠を追加します。",
     "evidenceText": "追加する証拠",
-    "evidenceAdded": "元の異議申立てに証拠を追加しました。"
+    "evidenceAdded": "元の異議申立てに証拠を追加しました。",
+    "currentStillAvailable": "現在の版は引き続きダウンロード可"
   },
   "resources": {
     "eyebrow": "資料共有",
@@ -1121,7 +1136,8 @@
         "decided": "決定済みで実行中です。資料の状態は実行結果に従います。",
         "applied": "処理結果が反映されました。",
         "failed": "実行に失敗しました。元の申請を再処理できます。"
-      }
+      },
+      "appealClosed": "この受付には現在異議を申し立てられないため、下書きは送信されません。"
     },
     "unlock": {
       "title": "アクセス権を購入",
@@ -2516,7 +2532,8 @@
       "taughtCourses": "担当授業数",
       "ratedCourses": "集計対象授業数",
       "radar": "5 項目評価のレーダーチャート",
-      "radarEmpty": "選択した項目には、レーダーチャートを描くのに十分な評価がまだありません。"
+      "radarEmpty": "選択した項目には、レーダーチャートを描くのに十分な評価がまだありません。",
+      "scrollHint": "左右にスクロールすると残りの項目を表示します。行の名前は固定されます。"
     }
   },
   "groups": {

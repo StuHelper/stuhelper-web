@@ -7,7 +7,10 @@ import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRo
 // Modal surface for confirmations and short forms. Reka keeps focus inside and
 // returns it to the opener. Closing goes through `close` so that a page can
 // refuse while a write is in flight.
-const props = withDefaults(defineProps<{ open: boolean; title: string; description?: string; wide?: boolean }>(), { description: '', wide: false })
+// `fixedActions`: the sheet itself does not scroll; one region inside it does (the content marks it
+// with flex: 1 and min-block-size: 0) and the last row of actions stays in view, as for a long text
+// that must be read before confirming.
+const props = withDefaults(defineProps<{ open: boolean; title: string; description?: string; wide?: boolean; fixedActions?: boolean }>(), { description: '', wide: false, fixedActions: false })
 const { t } = useI18n()
 let opener: HTMLElement | undefined
 watch(() => props.open, open => {
@@ -55,7 +58,7 @@ watch(() => props.open, open => {
       <DialogOverlay class="sheet-overlay" />
       <DialogContent
         class="sheet"
-        :class="{ 'sheet-wide': wide }"
+        :class="{ 'sheet-wide': wide, 'sheet-fixed': fixedActions }"
         v-bind="description ? {} : { 'aria-describedby': undefined }"
         :inert="!open || undefined"
         @close-auto-focus="restoreFocus"
@@ -75,12 +78,14 @@ watch(() => props.open, open => {
             class="sheet-grabber"
             aria-hidden="true"
           />
-          <div class="row-between">
+          <!-- The title takes the remaining width and wraps; the close button keeps its own column
+               so it never drops to a line of its own on a narrow phone. -->
+          <div class="sheet-head">
             <DialogTitle class="sheet-title">
               {{ title }}
             </DialogTitle>
             <button
-              class="btn btn-icon"
+              class="btn btn-icon sheet-close"
               type="button"
               :aria-label="t('common.close')"
               @click="emit('close')"

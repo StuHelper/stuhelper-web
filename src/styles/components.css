@@ -4,7 +4,7 @@
   align-items: center;
   justify-content: center;
   gap: .375rem;
-  min-height: 44px;
+  min-height: var(--control-main);
   padding: .5rem 1.25rem;
   border: 0;
   border-radius: var(--pill);
@@ -26,10 +26,11 @@
 .btn:active:not(:disabled) { transform: scale(.965); transition-duration: .1s, .1s, .1s, .1s, .1s; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .42; cursor: default; }
 .btn svg { flex: none; width: 1.125em; height: 1.125em; }
-.btn-primary { background: var(--accent-fill) linear-gradient(180deg, rgb(255 255 255 / 18%), transparent 62%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), inset 0 0 0 .5px rgb(255 255 255 / 16%); color: var(--on-accent); }
-.btn-primary:hover { background-color: var(--accent-fill-hover); color: var(--on-accent); }
+/* The highlight gradient peaks at 8% so white text keeps 4.5:1 at the top edge too. */
+.btn-primary { background: var(--button-fill) linear-gradient(180deg, rgb(255 255 255 / 8%), transparent 62%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 0 0 .5px rgb(255 255 255 / 12%); color: var(--on-accent); }
+.btn-primary:hover { background-color: var(--button-fill-hover); color: var(--on-accent); }
 @media (hover: hover) {
-  .btn-primary:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), inset 0 0 0 .5px rgb(255 255 255 / 16%), 0 8px 20px -10px color-mix(in srgb, var(--accent-fill) 85%, transparent); }
+  .btn-primary:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 0 0 .5px rgb(255 255 255 / 12%), 0 8px 20px -10px color-mix(in srgb, var(--button-fill) 85%, transparent); }
 }
 .btn-danger { background: var(--danger-soft); color: var(--danger); }
 .btn-danger:hover { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
@@ -47,11 +48,11 @@
 .btn[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; width: 1.125rem; height: 1.125rem; margin: auto; border: 2px solid var(--label-2); border-inline-end-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 .btn-primary[aria-busy="true"]::after { border-color: var(--on-accent); border-inline-end-color: transparent; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.btn-sm { min-height: 34px; padding: .3125rem .875rem; font-size: .875rem; }
+.btn-sm { min-height: var(--control-compact); padding: .3125rem .875rem; font-size: .875rem; }
 .btn-icon { width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
 .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 @media (pointer: coarse) {
-  .btn-sm { min-height: 40px; }
+  .btn-sm { min-height: var(--control-touch); }
   .btn-icon { width: 44px; min-height: 44px; }
 }
 
@@ -198,7 +199,8 @@ a.card-title:hover { color: var(--accent); text-decoration: none; }
 /* Inset grouped list, as in Settings. */
 .group { overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
 .group-row { position: relative; display: flex; align-items: center; gap: .875rem; min-height: 52px; padding: .75rem 1.125rem; color: inherit; text-decoration: none; }
-.group > li + li > .group-row::before, .group > .group-row + .group-row::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 1.125rem 0; border-block-start: .5px solid var(--separator); }
+.group > li + li > .group-row::before, .group > .group-row + .group-row::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 1.125rem 1rem; border-block-start: .5px solid var(--separator); }
+/* Separators are inset at both ends: the start lines up with the text (past the icon on icon rows), the end keeps 16px. */
 .group-row.has-icon + .group-row.has-icon::before, .group > li + li > .group-row.has-icon::before { inset-inline-start: 3.75rem; }
 a.group-row, button.group-row { width: 100%; border: 0; background: transparent; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; transition: background-color .15s; }
 a.group-row:hover, button.group-row:hover { background: var(--fill); color: inherit; text-decoration: none; }
@@ -241,10 +243,17 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 .tabs { position: relative; display: inline-flex; justify-self: start; width: fit-content; max-width: 100%; padding: 3px; overflow-x: auto; border-radius: var(--pill); background: var(--fill); scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab-thumb { position: absolute; inset-block: 3px; inset-inline-start: 0; border-radius: var(--pill); background: var(--surface-raised); box-shadow: var(--glass-edge), 0 1px 3px rgb(0 0 0 / 10%), 0 4px 12px -2px rgb(0 0 0 / 12%); transition: transform .42s var(--ease), width .42s var(--ease); }
-.tab { position: relative; flex: none; min-height: 34px; padding: .3125rem 1.125rem; border: 0; border-radius: var(--pill); background: transparent; color: var(--label); font: inherit; font-size: .875rem; font-weight: 500; letter-spacing: inherit; white-space: nowrap; cursor: pointer; transition: opacity .2s; }
+.tab { position: relative; flex: none; min-height: var(--control-compact); padding: .3125rem 1.125rem; border: 0; border-radius: var(--pill); background: transparent; color: var(--label); font: inherit; font-size: .875rem; font-weight: 500; letter-spacing: inherit; white-space: nowrap; cursor: pointer; transition: opacity .2s; }
 .tab:hover { opacity: .68; }
 .tab[aria-selected="true"] { font-weight: 600; opacity: 1; }
-@media (pointer: coarse) { .tab { min-height: 40px; } }
+@media (pointer: coarse) { .tab { min-height: var(--control-touch); } }
+/* A bar wider than its space fades out at the edge where more tabs wait (TabBar measures it). */
+.tabs { --tabs-start: right; --tabs-end: left; }
+.tabs:dir(rtl) { --tabs-start: left; --tabs-end: right; }
+.tabs.fade-end { mask-image: linear-gradient(to var(--tabs-end), transparent, #000 24px); }
+.tabs.fade-start { mask-image: linear-gradient(to var(--tabs-start), transparent, #000 24px); }
+.tabs.fade-start.fade-end { mask-image: linear-gradient(to var(--tabs-end), transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+@media (max-width: 480px) { .tab { padding-inline: .75rem; } }
 
 /* Table */
 .table-wrap { overflow-x: auto; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
@@ -262,6 +271,12 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 .sheet[data-state="open"] { animation: sheet-in .42s var(--ease-out); }
 .sheet[data-state="closed"] { animation: sheet-out .2s ease-in forwards; }
 .sheet-title { font-size: 1.3125rem; font-weight: 650; line-height: 1.2; }
+.sheet-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.sheet-head .sheet-title { padding-block-start: .3125rem; overflow-wrap: break-word; }
+/* One scrolling region inside, actions fixed at the bottom (SheetDialog fixedActions). */
+/* The inner region shrinks first. On a very short screen (320×360) the fixed parts no longer fit
+   even then, so the sheet itself scrolls as a fallback and the content keeps its last row reachable. */
+.sheet-fixed { display: flex; flex-direction: column; overflow-y: auto; }
 .sheet-grabber { display: none; }
 /* Wrappers inside the sheet keep the grid layout of their children. */
 .sheet-body { display: contents; }
@@ -272,6 +287,10 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
   .sheet[data-state="open"] { animation: sheet-up .48s var(--ease); }
   .sheet[data-state="closed"] { animation: sheet-down .26s ease-in forwards; }
   .sheet .form-actions { flex-direction: column-reverse; align-items: stretch; }
+  .sheet-title { font-size: 1.125rem; }
+  .sheet-head { grid-template-columns: minmax(0, 1fr) 44px; }
+  .sheet-head .sheet-title { padding-block-start: .625rem; }
+  .sheet-fixed { max-block-size: calc(100dvh - 16px - var(--safe-bottom)); }
 }
 
 /* Popover menu */
@@ -288,18 +307,30 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 
 /* Loading and empty */
 /* Fast responses finish inside the delay, so the placeholder never flashes. */
-.skeleton { display: grid; gap: .75rem; animation: skeleton-in .2s .22s both; }
+.skeleton { display: grid; gap: .75rem; animation: skeleton-in .2s .1s both; }
 @keyframes skeleton-in { from { opacity: 0; } }
 .skeleton span[aria-hidden] { display: block; height: 4.5rem; border-radius: var(--radius-lg); background: linear-gradient(100deg, var(--fill) 30%, var(--fill-strong) 50%, var(--fill) 70%) 0 0 / 220% 100%; animation: shimmer 1.6s linear infinite; }
 .skeleton span[aria-hidden]:nth-of-type(2) { width: 88%; }
 .skeleton span[aria-hidden]:nth-of-type(3) { width: 72%; }
+.skeleton-group { display: grid; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); overflow: hidden; }
+.skeleton-row { display: flex; align-items: center; gap: .875rem; min-height: 56px; padding: .625rem 1.125rem; }
+.skeleton-row + .skeleton-row { border-block-start: .5px solid var(--separator); }
+.skeleton-row .sk-lines { display: grid; flex: 1; gap: .375rem; }
+.skeleton .skeleton-row span[aria-hidden] { border-radius: 6px; }
+.skeleton .skeleton-row span.sk-icon[aria-hidden] { flex: none; width: 30px; height: 30px; border-radius: 8px; }
+.skeleton .skeleton-row span.sk-title[aria-hidden] { width: min(16rem, 60%); height: .875rem; }
+.skeleton .skeleton-row span.sk-detail[aria-hidden] { width: min(10rem, 40%); height: .6875rem; }
+@media (prefers-reduced-motion: reduce) { .skeleton span[aria-hidden] { background: var(--fill); animation: none; } }
 .empty { padding: 2.5rem 1rem; color: var(--label-3); text-align: center; }
 /* Empty state with a symbol: says what is missing and, where one exists, offers the next step. */
-.empty-state { display: grid; justify-items: center; gap: .625rem; padding: 2.25rem 1rem; text-align: center; animation: panel-in .24s var(--ease-out); }
+/* One scale for every empty state: 24px symbol, 14px second line, 32px vertical room, 12px before actions. */
+.empty-state { display: grid; justify-items: center; gap: .625rem; padding: 2rem 1rem; text-align: center; animation: panel-in .24s var(--ease-out); }
 .empty-state .empty { padding: 0; color: var(--label-2); }
+h2.empty { color: var(--label); font-size: 1.0625rem; font-weight: 600; }
 .empty-state-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--fill); color: var(--label-3); }
 .empty-state-icon svg { width: 24px; height: 24px; }
 .empty-state-hint { max-width: 28rem; color: var(--label-3); font-size: .875rem; line-height: 1.45; }
+.empty-state > :is(.btn, .row) { margin-block-start: .125rem; }
 
 /* Route change */
 .page-enter-active { transition: opacity .32s var(--ease-out), transform .42s var(--ease-out); }
@@ -359,10 +390,9 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
 .app-calendar-week { padding-block: .25rem; color: var(--label-3); font-size: .75rem; text-align: center; }
 .app-calendar-day { aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--label); font: inherit; font-size: .875rem; font-variant-numeric: tabular-nums; cursor: pointer; }
 .app-calendar-day:hover { background: var(--fill); }
-.app-calendar-day[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.app-calendar-day[aria-pressed="true"] { background: var(--button-fill); color: var(--on-accent); font-weight: 600; }
 .app-calendar-day:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); }
 .app-calendar-time { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: .375rem; }
-[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
 .app-file { position: relative; }
 .app-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .app-file-row { display: flex; align-items: center; gap: .625rem; min-width: 0; cursor: pointer; }
@@ -382,7 +412,6 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; }
 html { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
 
 /* 骨架屏变体。标题直接显示列表里点击的名称。 */
-.skeleton { animation-delay: .1s; }
 .skeleton .bar-title, .skeleton .bar-line, .skeleton .block-tall { display: block; }
 .skeleton span.bar-title[aria-hidden] { width: min(22rem, 70%); height: 2.5rem; }
 .skeleton span.bar-line[aria-hidden] { width: min(14rem, 45%); height: 1.125rem; }
@@ -437,3 +466,40 @@ html { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent; }
   :is(a, button):hover > .icon-tile, :is(a, button):hover > * > .icon-tile { transform: scale(1.08) rotate(-5deg); }
 }
 .tag { transition: background-color .2s, color .2s; }
+
+/*
+ * Compact list rows (information density): one record per row, the title on the first line and
+ * distinguishing details on the second, separated by "·". The title link covers the whole row
+ * (::after), while the actions at the logical end sit above it as sibling buttons, so a row opens
+ * with one tap and its buttons still work. Desktop rows are about 52–56px, phone rows 56–64px.
+ */
+.rows { display: grid; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.rows > li { position: relative; }
+.rows > li + li::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 1rem; border-block-start: .5px solid var(--separator); }
+.row-item { position: relative; display: flex; align-items: center; gap: .75rem; min-height: 56px; padding-block: .5rem; padding-inline: 1rem .75rem; transition: background-color .15s; }
+.row-item:has(.row-title:hover) { background: color-mix(in srgb, var(--fill) 60%, transparent); }
+.row-main { display: grid; flex: 1; gap: .125rem; min-width: 0; }
+.row-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; color: var(--label); font-size: .9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+a.row-title { text-decoration: none; }
+a.row-title:hover { color: var(--accent); text-decoration: none; }
+a.row-title::after { content: ""; position: absolute; inset: 0; }
+a.row-title:focus-visible { outline: none; }
+a.row-title:focus-visible::after { outline: 3px solid var(--focus-ring); outline-offset: -3px; border-radius: inherit; }
+.row-meta { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .375rem; margin: 0; color: var(--label-2); font-size: .8125rem; line-height: 1.35; }
+.row-meta > * { white-space: nowrap; }
+.row-meta > .wrap { white-space: normal; overflow-wrap: anywhere; }
+/* The dot closes the previous piece, so a wrapped line never starts with a stray separator. */
+.row-meta > :not(:last-child)::after { content: "·"; margin-inline-start: .375rem; color: var(--label-3); }
+.row-end { position: relative; z-index: 1; display: flex; flex: none; align-items: center; gap: .125rem; }
+.row-start { position: relative; z-index: 1; flex: none; }
+@media (max-width: 600px) {
+  .row-item { gap: .625rem; padding-block: .5rem; padding-inline: .875rem .5rem; }
+  .row-meta { font-size: .75rem; }
+  /* Low-value trailing details (dates and the like) fold away first on narrow screens. */
+  .row-meta > .optional { display: none; }
+  /* A piece followed only by folded pieces is now the last one shown, so it drops its dot. */
+  .row-meta > :not(:has(~ :not(.optional)))::after { content: none; }
+}
+@media (pointer: coarse) {
+  .row-end :is(.btn, a.btn) { min-width: 40px; min-height: 40px; }
+}

@@ -1279,7 +1279,7 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
 .steps li.done + li::before, .steps li.current::before { background: var(--accent-fill); }
 .step-dot { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 650; font-variant-numeric: tabular-nums; transition: background-color .3s, color .3s; }
 .steps .current { color: var(--label); font-weight: 600; }
-.steps .current .step-dot { background: var(--accent-fill); color: var(--on-accent); }
+.steps .current .step-dot { background: var(--button-fill); color: var(--on-accent); }
 .steps .done .step-dot { background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%232d5bff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7.5 2.8 2.8L11 4.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
 .step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-title { font-size: clamp(1.25rem, 1.1rem + .6vw, 1.5rem); }

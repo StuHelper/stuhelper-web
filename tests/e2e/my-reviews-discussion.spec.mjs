@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 import { fixture as academicFixture } from './academic-fixture.mjs';
+import { member } from './demo-fixture.mjs';
 
 const base = 'http://127.0.0.1:18787';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -95,6 +96,8 @@ test('my-reviews covers own entries, withdrawn countdown, uncertain draft delete
 
   await page.goto(`${base}/me/reviews?lang=${locale}`);
   await expect(page.getByText('Pending own review', { exact: true })).toBeVisible();
+  // The list row carries the title and facts only; the review text stays on the protected entry page.
+  await expect(page.getByText('Waiting for moderation.')).toHaveCount(0);
   await page.getByRole('link', { name: 'Pending own review', exact: true }).click();
   await expect(page).toHaveURL(/\/me\/reviews\/entries\/own-pending/);
   await expect(page.getByRole('heading', { name: all.me.ownEntry, exact: true })).toBeVisible();
@@ -103,7 +106,9 @@ test('my-reviews covers own entries, withdrawn countdown, uncertain draft delete
   await page.getByRole('tab', { name: all.me.reviewTabs.drafts, exact: true }).click();
   const fmt = new Intl.NumberFormat(locale);
   await expect(page.getByText(fill(all.academic.editor.remaining, { hours: fmt.format(2), minutes: fmt.format(30) }), { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: all.me.deleteDraft, exact: true }).click();
+  // Deleting a draft sits in the draft row's menu at every width; it still asks for confirmation.
+  await page.getByRole('button', { name: fill(all.browse.moreActionsFor, { p0: 'Normal draft' }), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
   const confirmation = page.getByRole('dialog');
   await expect(confirmation.getByRole('alert')).toContainText(all.common.uncertain);
@@ -325,4 +330,229 @@ test('a pending appeal receipt appends evidence to its original request after a 
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0].body).toEqual({kind:'appeal',object_id:'review',previous_task_id:'original-decision',reason:'Original grounds',evidence:['New witness statement']});
   expect(task.submission.evidence).toEqual(['First submission','New witness statement']);
+});
+
+test('going back from an own entry restores the second page of my reviews, and a fresh visit starts over', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const entry = (n) => ({ id: `own-${n}`, root_id: `own-${n}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Own review ${n}`, body: `Body ${n}`, ratings: [4, 4, 3, 3, 4], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-18T11:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false });
+  const pages = [];
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }, { id: 'fall', kind: 'term', name: 'Fall semester' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.split('/').at(-1);
+    if (id?.startsWith('own-')) return route.fulfill({ json: entry(Number(id.slice(4))) });
+    const after = url.searchParams.get('after') ?? '';
+    pages.push(after);
+    return route.fulfill({ json: after ? { items: [entry(3)], next: '' } : { items: [entry(1), entry(2)], next: 'page-2' } });
+  });
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  await page.getByRole('button', { name: all.common.loadMore, exact: true }).click();
+  await page.getByRole('link', { name: 'Own review 3', exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/reviews\/entries\/own-3/);
+  await page.goBack();
+  // Both pages come back without another click.
+  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toBeVisible();
+  await expect.poll(() => pages).toEqual(['', 'page-2', '', 'page-2']);
+  // A new visit (a new history entry, not a return or a reload) shows the first page only.
+  await page.goto(`${base}/me?lang=${locale}`);
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
+
+  // The progress belongs to the history entry, not to its position number. Personal center →
+  // my reviews (second page) → entry, then two steps back at once to the personal center, then
+  // the link again: the new entry reuses the old one's position number, but the list starts on
+  // the first page.
+  pages.length = 0;
+  await page.goto(`${base}/me?lang=${locale}`);
+  await page.locator('main a[href="/me/reviews"]:visible').first().click();
+  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: all.common.loadMore, exact: true }).click();
+  await page.getByRole('link', { name: 'Own review 3', exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/reviews\/entries\/own-3/);
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(/\/me\?/);
+  pages.length = 0;
+  await page.locator('main a[href="/me/reviews"]:visible').first().click();
+  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
+  expect(pages).toEqual(['']);
+});
+
+test('deleting a draft on the second page returns the list to the first page, and a reload keeps it there', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const draft = (n) => ({ id: `d${n}`, revision: 1, input: { kind: 'course', target_id: 'course', term_id: 'fall', teacher_ids: [], title: `Draft ${n}`, body: 'Notes', ratings: [3, 3, 3, 3, 3], signed: false }, withdrawn: false, reference_ids: ['course'], reference_state: 'verified' });
+  let drafts = Array.from({ length: 22 }, (_, index) => draft(index + 1));
+  const cursors = [];
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/drafts**', (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'DELETE') {
+      const id = url.pathname.split('/').at(-1);
+      drafts = drafts.filter((row) => row.id !== id);
+      return route.fulfill({ json: { id, state: 'deleted', revision: 2 } });
+    }
+    const after = url.searchParams.get('after') ?? '';
+    cursors.push(after);
+    const start = after ? drafts.findIndex((row) => row.id === after) + 1 : 0;
+    return route.fulfill({ json: drafts.slice(start, start + 20) });
+  });
+  await page.goto(`${base}/me/reviews?tab=drafts&lang=${locale}`);
+  const loadMore = page.getByRole('button', { name: all.common.loadMore, exact: true });
+  await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+  await loadMore.click();
+  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  expect(cursors).toEqual(['', 'd20']);
+
+  // Deleting reads the list again from the first page: the other second-page draft is not shown.
+  await page.getByRole('button', { name: fill(all.browse.moreActionsFor, { p0: 'Draft 21' }), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Draft 22', { exact: true })).toHaveCount(0);
+  await expect(loadMore).toBeVisible();
+  await expect.poll(() => cursors).toEqual(['', 'd20', '']);
+
+  // A reload of the same history entry restores the one page that is open now.
+  await page.reload();
+  await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+  await expect(loadMore).toBeVisible();
+  await expect(page.getByText('Draft 22', { exact: true })).toHaveCount(0);
+  expect(cursors).toEqual(['', 'd20', '', '']);
+});
+
+test('a delete answered after leaving my reviews does not change the page count of a newer visit', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const draft = (n) => ({ id: `d${n}`, revision: 1, input: { kind: 'course', target_id: 'course', term_id: 'fall', teacher_ids: [], title: `Draft ${n}`, body: 'Notes', ratings: [3, 3, 3, 3, 3], signed: false }, withdrawn: false, reference_ids: ['course'], reference_state: 'verified' });
+  let drafts = Array.from({ length: 22 }, (_, index) => draft(index + 1));
+  const cursors = [];
+  let release, deleting = 0;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/drafts**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'DELETE') {
+      deleting++;
+      await held;
+      const id = url.pathname.split('/').at(-1);
+      drafts = drafts.filter((row) => row.id !== id);
+      return route.fulfill({ json: { id, state: 'deleted', revision: 2 } });
+    }
+    const after = url.searchParams.get('after') ?? '';
+    cursors.push(after);
+    const start = after ? drafts.findIndex((row) => row.id === after) + 1 : 0;
+    return route.fulfill({ json: drafts.slice(start, start + 20) });
+  });
+  const loadMore = page.getByRole('button', { name: all.common.loadMore, exact: true });
+  // Both visits open from the personal center inside the app, so the first page instance is still
+  // running when its delete is answered.
+  const enter = async () => {
+    await page.locator('main a[href="/me/reviews"]:visible').first().click();
+    await page.getByRole('tab', { name: all.me.reviewTabs.drafts, exact: true }).click();
+    await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+    await loadMore.click();
+    await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  };
+  await page.goto(`${base}/me?lang=${locale}`);
+  await enter();
+  await page.getByRole('button', { name: fill(all.browse.moreActionsFor, { p0: 'Draft 21' }), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect.poll(() => deleting).toBe(1);
+  // Leave while the delete is still out, then open my reviews again as a new visit with two pages.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/me\?/);
+  await enter();
+  // The old page's delete answer arrives now. Its own list read may still run, but it must not
+  // reset this visit's saved pages.
+  const reads = cursors.length;
+  release();
+  await expect.poll(() => drafts.length).toBe(21);
+  await expect.poll(() => cursors.length).toBeGreaterThan(reads);
+  await expect.poll(() => page.evaluate(() => history.state?.myReviews?.pages)).toBe(2);
+  cursors.length = 0;
+  await page.reload();
+  await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+  // Two pages come back on reload.
+  await expect.poll(() => cursors).toEqual(['', 'd20']);
+  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+});
+
+test('another account on the same page replaces my reviews and closes an open appeal with its typed reason', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  // The clock lets the bell's unread count go stale, so the next refresh asks the server again.
+  await page.clock.install();
+  await academicFixture(page);
+  let account = 'A';
+  const entry = (who) => ({ id: `own-${who}`, root_id: `own-${who}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Account ${who} review`, body: 'Body', ratings: [4, 4, 3, 3, 4], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-18T11:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false });
+  const task = (who) => ({ id: `task-${who}`, school_id: 'school', content_kind: 'review', submission: { object_id: `own-${who}`, kind: 'edit_request', reason: 'Fix typo', evidence: [] }, object_revision: 1, revision: 2, state: 'rejected', can_appeal: true, decision: { id: `dec-${who}`, object_id: `own-${who}`, revision: 1, action: 'dismiss', reason: `Decision for account ${who}` }, created_at: '2026-11-18T09:00:00Z', updated_at: '2026-11-18T10:00:00Z' });
+  const reads = { A: 0, B: 0 };
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => { reads[account]++; return route.fulfill({ json: { items: [entry(account)], next: '' } }); });
+  await page.route('**/api/v1/moderation/tasks**', (route) => route.fulfill({ json: [task(account)] }));
+
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  await expect(page.getByText('Account A review', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: all.me.reviewTabs.requests, exact: true }).click();
+  await expect(page.getByText(fill(all.me.decisionReason, { reason: 'Decision for account A' }), { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
+  await page.getByRole('dialog').getByLabel(all.academic.review.reason, { exact: true }).fill('Account A unsent appeal');
+
+  // The session turns out to be account B: the bell's 403 makes the session check again.
+  account = 'B';
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+
+  // The appeal dialog and A's records are gone; the page reads B's records.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Account A unsent appeal')).toHaveCount(0);
+  await expect(page.getByText(fill(all.me.decisionReason, { reason: 'Decision for account A' }), { exact: true })).toHaveCount(0);
+  await expect(page.getByText(fill(all.me.decisionReason, { reason: 'Decision for account B' }), { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => [...document.querySelectorAll('input, textarea')].map((field) => field.value).join('\n'))).not.toContain('Account A');
+  await page.getByRole('tab', { name: all.me.reviewTabs.entries, exact: true }).click();
+  await expect(page.getByText('Account B review', { exact: true })).toBeVisible();
+  await expect(page.getByText('Account A review', { exact: true })).toHaveCount(0);
+  expect(reads.B).toBeGreaterThan(0);
+});
+
+test('another account starts my reviews on the first page instead of the pages the previous account had open', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await page.clock.install();
+  await academicFixture(page);
+  let account = 'A';
+  const entry = (who, n) => ({ id: `own-${who}-${n}`, root_id: `own-${who}-${n}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Account ${who} review ${n}`, body: 'Body', ratings: [4, 4, 3, 3, 4], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-18T11:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false });
+  const reads = [];
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after') ?? '';
+    reads.push(`${account}:${after}`);
+    return route.fulfill({ json: after ? { items: [entry(account, 2)], next: '' } : { items: [entry(account, 1)], next: 'page-2' } });
+  });
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  const loadMore = page.getByRole('button', { name: all.common.loadMore, exact: true });
+  await loadMore.click();
+  await expect(page.getByText('Account A review 2', { exact: true })).toBeVisible();
+  expect(reads).toEqual(['A:', 'A:page-2']);
+
+  account = 'B';
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  // B sees its first page only, with "load more" offered.
+  await expect(page.getByText('Account B review 1', { exact: true })).toBeVisible();
+  await expect(loadMore).toBeVisible();
+  await expect(page.getByText('Account B review 2', { exact: true })).toHaveCount(0);
+  expect(reads.filter((read) => read.startsWith('B:'))).toEqual(['B:']);
 });
