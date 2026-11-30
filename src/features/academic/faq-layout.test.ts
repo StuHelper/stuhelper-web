@@ -52,3 +52,12 @@ it('treats h2 headings as the questions when the text has no h3', () => {
   expect(layout.headings.map(({ kind, number }) => [kind, number])).toEqual([['question', 1], ['question', 2]])
   expect(layout.html).toContain('<section class="faq-question" aria-labelledby="faq-question-2"><h2 id="faq-question-2" tabindex="-1" class="faq-question-title">第二问</h2><p>答。</p></section>')
 })
+
+it('drops the colon between a card lead and its text, in either position', () => {
+  const html = `<h2>组</h2><h3>题</h3><ul><li><strong>饱含事实</strong>： “A 课很无聊”不算好评价。</li><li><strong>Facts:</strong> keep them.</li><li><strong>إنصاف</strong>: نص</li></ul><p><strong>不是。</strong>：正文冒号保留</p>`
+  const page = document.createElement('div')
+  page.innerHTML = layoutFaq(html, 'v').html
+  expect([...page.querySelectorAll('.faq-points > li')].map((item) => item.textContent)).toEqual(['饱含事实“A 课很无聊”不算好评价。', 'Facts keep them.', 'إنصافنص'])
+  // Outside the cards the text keeps every character.
+  expect(page.querySelector('p')?.textContent).toBe('不是。：正文冒号保留')
+})

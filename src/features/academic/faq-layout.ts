@@ -60,10 +60,25 @@ export function layoutFaq(html: string, version: string): FaqLayout {
 
   for (const list of root.querySelectorAll('ul, ol')) {
     const items = [...list.children]
-    if (items.length > 0 && items.every(leadsWithStrong)) list.classList.add('faq-points')
+    if (items.length > 0 && items.every(leadsWithStrong)) {
+      list.classList.add('faq-points')
+      for (const item of items) dropLeadColon(item)
+    }
   }
   markQuotes(page, root)
   return { html: root.innerHTML, headings }
+}
+
+// A card shows its bold lead on its own line, so the colon that joined it to the sentence in
+// the source text ("**饱含事实：** …" or "**Facts**: …") would dangle; drop it on either side.
+const colon = /^[\s\u00a0]*[:：][\s\u00a0]*/
+function dropLeadColon(item: Element) {
+  const lead = item.querySelector(':scope > strong')
+  if (!lead) return
+  const last = lead.lastChild
+  if (last?.nodeType === Node.TEXT_NODE) last.textContent = last.textContent!.replace(/[\s\u00a0]*[:：][\s\u00a0]*$/, '')
+  const next = lead.nextSibling
+  if (next?.nodeType === Node.TEXT_NODE) next.textContent = next.textContent!.replace(colon, '')
 }
 
 function leadsWithStrong(item: Element) {
