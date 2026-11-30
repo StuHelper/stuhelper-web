@@ -251,16 +251,13 @@ export class AcademicApi {
     saveBlob(await this.http.blob('/api/v1/catalog/me/schedule/calendar', 1 << 20, { query: { term_id: termId }, signal }), 'stuhelper-schedule.ics')
   }
 
-  // Community review text is requested only while the developer tools are closed, so it
-  // never shows up in their network panel (see whenUnobserved).
-  async reviews(query: Query, signal?: AbortSignal) {
-    await whenUnobserved(signal)
-    return this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal })
+  // Wait while the client-side detector reports that developer tools are open.
+  reviews(query: Query, signal?: AbortSignal) {
+    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal }))
   }
 
-  async review(id: string, signal?: AbortSignal) {
-    await whenUnobserved(signal)
-    return this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
+  review(id: string, signal?: AbortSignal) {
+    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal }))
   }
 
   statistics(query: Query, signal?: AbortSignal) {

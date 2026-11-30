@@ -11,7 +11,20 @@ const catalogue = (locale) => JSON.parse(fs.readFileSync(`src/locales/${locale}.
 async function stubDetector(page) {
   await page.route((url) => url.pathname.includes('/disable-devtool'), (route) => route.fulfill({
     contentType: 'application/javascript',
-    body: 'export default function detect(config) { window.fixtureShield = config } detect.DetectorType = {}',
+    body: `
+      let open = false;
+      export default function detect(config) {
+        const completeRound = console.clear;
+        window.fixtureShield = {
+          ondevtoolopen: () => { open = true; completeRound(); },
+          ondevtoolclose: () => { open = false; completeRound(); },
+        };
+        setInterval(() => { if (!detect.isSuspend) completeRound(); }, config.interval);
+        return { success: true, reason: '' };
+      }
+      detect.DetectorType = {};
+      detect.isDevToolOpened = () => open;
+    `,
   }));
   await page.addInitScript(() => {
     const Native = window.ResizeObserver;
