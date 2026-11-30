@@ -794,6 +794,7 @@
       "changed": "The FAQ was just updated. Please read the new version. Your review is kept.",
       "link": "Course review FAQ",
       "ready": "Done reading — you can publish now",
+      "readyWrite": "Done reading — you can start writing",
       "confirmRead": "I have read it, start writing",
       "descriptionWrite": "Before writing a course review, please read the FAQ below in full. You can confirm after 20 seconds once you reach the end.",
       "titleWrite": "Read the course review FAQ before writing"

@@ -794,6 +794,7 @@
       "changed": "La FAQ vient d’être mise à jour. Lisez la nouvelle version. Votre avis est conservé.",
       "link": "FAQ des avis de cours",
       "ready": "Lecture terminée : vous pouvez publier",
+      "readyWrite": "Lecture terminée : vous pouvez commencer à rédiger",
       "confirmRead": "J’ai lu, commencer à écrire",
       "descriptionWrite": "Avant d’écrire un avis de cours, lisez entièrement la FAQ ci-dessous. Vous pourrez confirmer après 20 secondes, une fois arrivé en bas.",
       "titleWrite": "Lisez la FAQ des avis de cours avant d’écrire"

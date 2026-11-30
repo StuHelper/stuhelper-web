@@ -274,16 +274,18 @@ async function submit(saveDraft: boolean) {
 const legal = useLegalApi()
 const faqOpen = ref(false)
 const faqForPublish = ref(false)
+const faqCheck = new AbortController()
 watch(() => write.error.value, (code) => {
   if (code !== 'review_faq_confirmation_required') return
+  faqCheck.abort()
   faqForPublish.value = true
   faqOpen.value = true
 })
 async function checkFaqOnOpen() {
   if (props.kind !== 'course' || props.inline || textOnly.value || session.state.value !== 'member') return
   try {
-    const status = await legal.readingStatus(reviewFaqSlug, locale.value)
-    if (status.required && !faqOpen.value) {
+    const status = await legal.readingStatus(reviewFaqSlug, locale.value, faqCheck.signal)
+    if (status.required && !faqCheck.signal.aborted) {
       faqForPublish.value = false
       faqOpen.value = true
     }
@@ -292,6 +294,7 @@ async function checkFaqOnOpen() {
   }
 }
 onMounted(() => void checkFaqOnOpen())
+onBeforeUnmount(() => faqCheck.abort())
 async function faqConfirmed() {
   faqOpen.value = false
   if (!faqForPublish.value) return

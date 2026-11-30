@@ -211,7 +211,7 @@ onBeforeUnmount(stop)
           >
             <span v-if="secondsLeft">{{ t('academic.faq.wait', { seconds: secondsLeft }) }}</span>
             <span v-if="!reachedEnd">{{ t('academic.faq.scroll') }}</span>
-            <span v-if="ready">{{ t('academic.faq.ready') }}</span>
+            <span v-if="ready">{{ t(publish ? 'academic.faq.ready' : 'academic.faq.readyWrite') }}</span>
           </p>
         </div>
         <button
