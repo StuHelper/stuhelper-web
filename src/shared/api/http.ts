@@ -20,6 +20,8 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** Milliseconds before the request is abandoned. */
   timeout?: number
+  /** Maximum response bytes when a JSON endpoint needs more than the default. */
+  jsonMaxBytes?: number
   /** JSON endpoints never redirect; downloads may follow a signed delivery URL. */
   redirect?: RequestRedirect
   /** Upload byte progress callback for binary transfers. */
@@ -162,7 +164,7 @@ export class Http {
     const { response } = opened
     let bytes: Uint8Array<ArrayBuffer>
     try {
-      bytes = await readLimited(response, jsonLimit, opened.signal)
+      bytes = await readLimited(response, options.jsonMaxBytes ?? jsonLimit, opened.signal)
     } catch (failure) {
       if (failure instanceof ApiError) throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
       // The body stopped arriving: a write may already have taken effect.

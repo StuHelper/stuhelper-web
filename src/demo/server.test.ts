@@ -4,10 +4,26 @@ import { installDemoFetch, setPersona } from './server'
 import { teacherLevels } from './store'
 import { Http } from '../shared/api/http'
 import { AcademicApi } from '../features/academic/api'
+import { decodeReviewResponse, textEncodingHeader } from '../features/academic/text-encoding'
 import { LegalApi } from '../features/legal/api'
 import { boxes, boxOf, NotificationsApi } from '../features/notifications/api'
 import { ResourcesApi } from '../features/resources/api'
 import { createSessionStore } from '../shared/session'
+
+it('negotiates demo review encoding from Request headers on all four read endpoints', async () => {
+  installDemoFetch()
+  for (const path of ['/reviews?kind=course&target_id=c3', '/reviews/r1', '/reviews/me/entries', '/reviews/me/entries/r16']) {
+    const url = '/api/v1' + path
+    const plain = await (await window.fetch(url)).json()
+    const response = await window.fetch(new Request(new URL(url, window.location.href), { headers: { [textEncodingHeader]: 'v1' } }))
+    expect(response.headers.get('Content-Type')).toBe('application/vnd.stuhelper.review-text.v1+json')
+    const encoded = await response.json()
+    expect(encoded).toMatchObject({ text_encoding: 'v1', nonce: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/) })
+    expect(decodeReviewResponse(encoded)).toEqual(plain)
+  }
+  const draft = await window.fetch('/api/v1/reviews/me/drafts', { headers: { [textEncodingHeader]: 'v1' } })
+  expect(await draft.json()).toEqual(expect.any(Array))
+})
 
 it('keeps directory bands separate from review ratings in demo mode', async () => {
   installDemoFetch()
