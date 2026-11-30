@@ -3,7 +3,7 @@ import { fixture as academicFixture } from './academic-fixture.mjs';
 import { member } from './demo-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 
-test('first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation', async ({ page }, info) => {
+async function mockFaq(page, info, requiredOnOpen = false) {
   const { locale } = info.project.metadata;
   const { academic, common } = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
   await page.clock.install({ time: new Date('2026-11-30T12:00:00Z') });
@@ -18,30 +18,43 @@ test('first course publication waits for the FAQ and sends unchanged content wit
     digest: 'a'.repeat(64), html: paragraphs.join(''), kind: 'help', locale, available_locales: [locale],
   };
   const reading = [];
+  const publications = [];
   let confirmed = false;
+  let required = requiredOnOpen;
   await page.route('**/api/v1/legal/documents/review-faq/reading-confirmation**', route => {
     const req = route.request();
     const method = req.method();
     const language = new URL(req.url()).searchParams.get('locale');
     reading.push({ method, language, body: req.postDataJSON(), csrf: !!req.headers()['x-csrf-token'] });
-    if (method === 'GET') return route.fulfill({ json: { required: !confirmed, document } });
+    if (method === 'GET') return route.fulfill({ json: { required: required && !confirmed, document } });
     if (method === 'POST') {
       return route.fulfill({ json: { document, available_at: '2026-11-30T12:00:00Z' } });
     }
     confirmed = true;
     return route.fulfill({ json: { slug: document.slug, version: document.version, locale, digest: document.digest, confirmed_at: '2026-11-30T12:01:00Z' } });
   });
-  const publications = [];
   await page.route('**/api/v1/reviews', route => {
     const req = route.request();
     if (req.method() !== 'POST') return route.fallback();
     publications.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() });
-    if (!confirmed) return route.fulfill({ status: 409, json: { code: 'conflict', subcode: 'review_faq_confirmation_required' } });
+    if (!confirmed) {
+      required = true;
+      return route.fulfill({ status: 409, json: { code: 'conflict', subcode: 'review_faq_confirmation_required' } });
+    }
     return route.fulfill({ json: { id: 'first-review', state: 'published', revision: 1 } });
   });
 
-  await page.goto(`/courses/course?lang=${locale}`);
-  await page.getByRole('main').getByRole('button', { name: academic.subject.writeCourse, exact: true }).click();
+  function requireNewVersion() {
+    document.version = 'SH-REVIEW-FAQ-2';
+    document.digest = 'b'.repeat(64);
+    required = true;
+    confirmed = false;
+  }
+
+  return { academic, common, document, locale, publications, reading, requireNewVersion };
+}
+
+async function fillReview(page, academic) {
   const editor = page.locator('form.editor');
   const title = editor.getByLabel(academic.editor.title, { exact: true });
   const body = editor.getByLabel(academic.editor.body, { exact: true });
@@ -52,6 +65,14 @@ test('first course publication waits for the FAQ and sends unchanged content wit
   }
   await title.fill('My first review');
   await body.fill('Useful exercises throughout the course.');
+  return { title, body, publish };
+}
+
+test('first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation', async ({ page }, info) => {
+  const { academic, common, document, locale, publications, reading } = await mockFaq(page, info);
+  await page.goto(`/courses/course?lang=${locale}`);
+  await page.getByRole('main').getByRole('button', { name: academic.subject.writeCourse, exact: true }).click();
+  const { title, body, publish } = await fillReview(page, academic);
   await publish.click();
 
   const dialog = page.getByRole('dialog', { name: academic.faq.title });
@@ -62,10 +83,11 @@ test('first course publication waits for the FAQ and sends unchanged content wit
   await expect(title).toHaveValue('My first review');
   await expect(body).toHaveValue('Useful exercises throughout the course.');
   expect(publications).toHaveLength(1);
-  expect(reading.map(({ method }) => method)).toEqual(['GET', 'POST']);
+  expect(reading.map(({ method }) => method)).toEqual(['GET', 'GET', 'POST']);
 
   await publish.click();
   const scroller = dialog.locator('.faq-text');
+  await expect(scroller).toBeVisible();
   await expect(scroller).toHaveAttribute('lang', locale);
   await expect(scroller).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   await expect(confirmation).toBeDisabled();
@@ -77,8 +99,8 @@ test('first course publication waits for the FAQ and sends unchanged content wit
   await confirmation.click();
   await expect(page.getByText(academic.editor.published, { exact: true })).toBeVisible();
 
-  expect(reading.map(({ method }) => method)).toEqual(['GET', 'POST', 'GET', 'POST', 'PUT']);
-  expect(reading.slice(0, 4).every(({ language }) => language === locale)).toBe(true);
+  expect(reading.map(({ method }) => method)).toEqual(['GET', 'GET', 'POST', 'GET', 'POST', 'PUT']);
+  expect(reading.slice(0, -1).every(({ language }) => language === locale)).toBe(true);
   expect(reading.filter(({ method }) => method !== 'GET').every(({ csrf }) => csrf)).toBe(true);
   expect(reading.at(-1).body).toEqual({ version: document.version, locale, digest: document.digest, scrolled_to_end: true });
   expect(publications).toHaveLength(3);
@@ -88,41 +110,13 @@ test('first course publication waits for the FAQ and sends unchanged content wit
 });
 
 test('on a 320×360 screen the enabled FAQ confirmation stays inside the sheet and takes a real pointer press', async ({ page }, info) => {
-  const { locale } = info.project.metadata;
-  const { academic } = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
   await page.setViewportSize({ width: 320, height: 360 });
-  await page.clock.install({ time: new Date('2026-11-30T12:00:00Z') });
-  await academicFixture(page);
-  await page.context().addCookies([{ name: 'stuhelper_csrf', value: member.csrf_token, url: info.project.use.baseURL }]);
-  await page.route('**/api/v1/verification/me/school-data', route => route.fulfill({ json: { state: 'inactive' } }));
-  const html = Array.from({ length: 24 }, (_, index) => `<p>Paragraph ${index + 1} of the course review FAQ.</p>`).join('');
-  const document = { slug: 'review-faq', title: 'Course review FAQ', version: 'SH-REVIEW-FAQ-1', effective_date: '2026-11-30', published_at: '2026-11-30T00:00:00Z', digest: 'a'.repeat(64), html, kind: 'help', locale, available_locales: [locale] };
-  let confirmed = false;
-  await page.route('**/api/v1/legal/documents/review-faq/reading-confirmation**', route => {
-    const method = route.request().method();
-    if (method === 'GET') return route.fulfill({ json: { required: !confirmed, document } });
-    if (method === 'POST') return route.fulfill({ json: { document, available_at: '2026-11-30T12:00:00Z' } });
-    confirmed = true;
-    return route.fulfill({ json: { slug: document.slug, version: document.version, locale, digest: document.digest, confirmed_at: '2026-11-30T12:01:00Z' } });
-  });
-  const publications = [];
-  await page.route('**/api/v1/reviews', route => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    publications.push(route.request().headers()['idempotency-key']);
-    if (!confirmed) return route.fulfill({ status: 409, json: { code: 'conflict', subcode: 'review_faq_confirmation_required' } });
-    return route.fulfill({ json: { id: 'first-review', state: 'published', revision: 1 } });
-  });
+  const { academic, locale, publications } = await mockFaq(page, info);
 
   await page.goto(`/courses/course?lang=${locale}`);
   await page.getByRole('main').getByRole('button', { name: academic.subject.writeCourse, exact: true }).click();
-  const editor = page.locator('form.editor');
-  await editor.locator('label:has(input[value="fall"])').click();
-  for (const dimension of ['recommendation', 'quality', 'difficulty', 'workload', 'grading']) {
-    await editor.locator(`label:has(input[name="rating-${dimension}"][value="4"])`).click();
-  }
-  await editor.getByLabel(academic.editor.title, { exact: true }).fill('My first review');
-  await editor.getByLabel(academic.editor.body, { exact: true }).fill('Useful exercises throughout the course.');
-  await editor.getByRole('button', { name: academic.editor.publish, exact: true }).click();
+  const { publish } = await fillReview(page, academic);
+  await publish.click();
 
   const dialog = page.getByRole('dialog', { name: academic.faq.title });
   const confirmation = dialog.getByRole('button', { name: academic.faq.confirm, exact: true });
@@ -145,4 +139,40 @@ test('on a 320×360 screen the enabled FAQ confirmation stays inside the sheet a
   await page.mouse.click(x, y);
   await expect(page.getByText(academic.editor.published, { exact: true })).toBeVisible();
   expect(publications).toHaveLength(2);
+});
+
+test('opening the course editor asks for FAQ confirmation without publishing', async ({ page }, info) => {
+  const { academic, common, locale, publications, reading, requireNewVersion } = await mockFaq(page, info, true);
+  const editorUrl = `/courses/course?write=1&lang=${locale}`;
+  const writeDialog = page.getByRole('dialog', { name: academic.faq.titleWrite });
+  const scroller = writeDialog.locator('.faq-text');
+  const confirmReading = writeDialog.getByRole('button', { name: academic.faq.confirmRead, exact: true });
+
+  await page.goto(editorUrl);
+  await expect(scroller).toBeVisible();
+  await expect(scroller).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
+  await expect(confirmReading).toBeDisabled();
+  expect(publications).toHaveLength(0);
+  await page.clock.fastForward(20_000);
+  await scroller.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(writeDialog.getByText(academic.faq.readyWrite, { exact: true })).toBeVisible();
+  await confirmReading.click();
+  await expect(writeDialog).toHaveCount(0);
+  await expect(page.locator('form.editor')).toBeVisible();
+  expect(reading.map(({ method }) => method)).toEqual(['GET', 'GET', 'POST', 'PUT']);
+  expect(publications).toHaveLength(0);
+
+  requireNewVersion();
+  await page.goto(editorUrl);
+  await writeDialog.getByRole('button', { name: common.cancel, exact: true }).click();
+  await expect(writeDialog).toHaveCount(0);
+  const { title, body, publish } = await fillReview(page, academic);
+  const rejected = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/reviews' && response.request().method() === 'POST' && response.status() === 409);
+  await publish.click();
+  expect(await (await rejected).json()).toEqual({ code: 'conflict', subcode: 'review_faq_confirmation_required' });
+  const publishDialog = page.getByRole('dialog', { name: academic.faq.title, exact: true });
+  await expect(publishDialog.getByRole('button', { name: academic.faq.confirm, exact: true })).toBeDisabled();
+  await expect(title).toHaveValue('My first review');
+  await expect(body).toHaveValue('Useful exercises throughout the course.');
+  expect(publications).toHaveLength(1);
 });

@@ -13,6 +13,8 @@ vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')
   publish,
   lookup: async (ids: string[]) => new Map(ids.map(id => [id, { name: id }])),
 }) }))
+const readingStatus = vi.fn(async () => ({ required: false }))
+vi.mock('../legal/api', async (original) => ({ ...await original<typeof import('../legal/api')>(), useLegalApi: () => ({ readingStatus }) }))
 vi.mock('./FaqReadingDialog.vue', () => ({
   default: {
     emits: ['close'],
@@ -25,7 +27,7 @@ vi.mock('../../shared/session', () => ({ useSession: () => ({ state: { value: 'm
 vi.mock('../../shared/composables/leave', () => ({ useLeaveGuard: () => {} }))
 
 let app: App
-afterEach(() => { app.unmount(); composer.mockReset(); publish.mockReset(); vi.restoreAllMocks() })
+afterEach(() => { app.unmount(); composer.mockReset(); publish.mockReset(); readingStatus.mockReset(); readingStatus.mockImplementation(async () => ({ required: false })); vi.restoreAllMocks() })
 
 function answer(term = ''): Composer {
   return {
@@ -143,4 +145,26 @@ it('closing the FAQ retains the evaluation text, term and ratings', async () => 
   expect(ratings).toHaveLength(5)
   expect(ratings.every(rating => rating.checked)).toBe(true)
   expect(publish).toHaveBeenCalledOnce()
+})
+
+it('opens the FAQ as soon as a course review editor opens for an author who has not read it', async () => {
+  readingStatus.mockImplementation(async () => ({ required: true }))
+  const choice = mount()
+  await vi.waitFor(() => expect(choice('autumn')).toBeTruthy())
+  const form = choice('autumn')!.closest('form')!
+  await vi.waitFor(() => expect(form.querySelector('[data-close-faq]')).toBeTruthy())
+  expect(readingStatus).toHaveBeenCalledOnce()
+  // Closing it unread leaves the editor usable and sends nothing.
+  form.querySelector<HTMLButtonElement>('[data-close-faq]')!.click()
+  await nextTick()
+  expect(form.querySelector('[data-close-faq]')).toBeNull()
+  expect(publish).not.toHaveBeenCalled()
+})
+
+it('does not open the FAQ on open for an author who has already read it', async () => {
+  const choice = mount()
+  await vi.waitFor(() => expect(choice('autumn')).toBeTruthy())
+  await vi.waitFor(() => expect(readingStatus).toHaveBeenCalledOnce())
+  await nextTick()
+  expect(choice('autumn')!.closest('form')!.querySelector('[data-close-faq]')).toBeNull()
 })
