@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, readonly, ref, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, readonly, ref, watch, type Ref } from 'vue'
 
 /**
  * Light reading protection for review content. Text inside a protected element cannot be
@@ -39,13 +39,16 @@ export function useCopyGuard(element: Ref<HTMLElement | undefined>) {
 // Checking is suspended whenever no protected content is on the page.
 const shielded = ref(false)
 let users = 0
+// Review reads waiting for the first check also keep detection running.
+let readers = 0
 let started = false
+const detectionOff = import.meta.env.MODE === 'test' || import.meta.env.VITE_REVIEW_SHIELD === '0'
 
 // Browser automation that listens to the console (Playwright, DevTools Protocol clients)
 // looks exactly like open developer tools, so end-to-end builds turn detection off with
 // VITE_REVIEW_SHIELD=0. Production builds never set it.
 async function startDetection() {
-  if (started || import.meta.env.MODE === 'test' || import.meta.env.VITE_REVIEW_SHIELD === '0') return
+  if (started || detectionOff) return
   started = true
   const { default: detect } = await import('disable-devtool')
   const types = detect.DetectorType
@@ -62,7 +65,7 @@ async function startDetection() {
     ondevtoolopen: () => { shielded.value = true },
     ondevtoolclose: () => { shielded.value = false },
   })
-  detect.isSuspend = users === 0
+  detect.isSuspend = users + readers === 0
   suspend = (value) => { detect.isSuspend = value }
 }
 // Replaced by the library's switch once detection has started.
@@ -76,18 +79,71 @@ function shortcut(event: KeyboardEvent) {
   }
 }
 
+// Detection runs while protected text is shown or a review read is waiting on it.
+function activate() {
+  suspend(false)
+  void startDetection()
+}
+function settle() {
+  if (users + readers > 0) return
+  suspend(true)
+  shielded.value = false
+}
+
 function retain() {
   if (users++ > 0) return
   window.addEventListener('keydown', shortcut, true)
-  suspend(false)
-  void startDetection()
+  activate()
 }
 
 function release() {
   if (--users > 0) return
   window.removeEventListener('keydown', shortcut, true)
-  suspend(true)
-  shielded.value = false
+  settle()
+}
+
+// The library checks on a 500 ms timer; a read waits one full round after detection starts,
+// so tools that were already open are seen before any review text is requested.
+const firstRound = 600
+let firstCheck: Promise<void> | undefined
+
+function abortable<T>(work: Promise<T>, signal?: AbortSignal) {
+  if (!signal) return work
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+/**
+ * Resolve once the developer tools are known to be closed. Review text is requested only
+ * after this, so with the tools open the network panel never receives it; the read
+ * continues by itself when they close. The first read of a page waits for one detection
+ * round, later ones only while the tools are open. Like the rest of this module, this
+ * discourages casual copying and is not access control.
+ */
+export async function whenUnobserved(signal?: AbortSignal): Promise<void> {
+  if (detectionOff) return
+  readers++
+  activate()
+  try {
+    firstCheck ??= new Promise((resolve) => setTimeout(resolve, firstRound))
+    await abortable(firstCheck, signal)
+    if (shielded.value) {
+      await abortable(new Promise<void>((resolve) => {
+        const stop = watch(shielded, (open) => {
+          if (open) return
+          stop()
+          resolve()
+        })
+      }), signal)
+    }
+  } finally {
+    readers--
+    settle()
+  }
 }
 
 /** Whether protected text is hidden because developer tools are open. */

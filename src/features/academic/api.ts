@@ -7,6 +7,7 @@ import type { components as Reviews } from '../../api/reviews.gen'
 import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
+import { whenUnobserved } from '../../shared/protection'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
 
@@ -250,11 +251,15 @@ export class AcademicApi {
     saveBlob(await this.http.blob('/api/v1/catalog/me/schedule/calendar', 1 << 20, { query: { term_id: termId }, signal }), 'stuhelper-schedule.ics')
   }
 
-  reviews(query: Query, signal?: AbortSignal) {
+  // Community review text is requested only while the developer tools are closed, so it
+  // never shows up in their network panel (see whenUnobserved).
+  async reviews(query: Query, signal?: AbortSignal) {
+    await whenUnobserved(signal)
     return this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal })
   }
 
-  review(id: string, signal?: AbortSignal) {
+  async review(id: string, signal?: AbortSignal) {
+    await whenUnobserved(signal)
     return this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
   }
 
