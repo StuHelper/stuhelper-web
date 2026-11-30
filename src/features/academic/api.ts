@@ -7,6 +7,7 @@ import type { components as Reviews } from '../../api/reviews.gen'
 import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
+import { whenUnobserved } from '../../shared/protection'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
 
@@ -250,12 +251,13 @@ export class AcademicApi {
     saveBlob(await this.http.blob('/api/v1/catalog/me/schedule/calendar', 1 << 20, { query: { term_id: termId }, signal }), 'stuhelper-schedule.ics')
   }
 
+  // Wait while the client-side detector reports that developer tools are open.
   reviews(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal })
+    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal }))
   }
 
   review(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
+    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal }))
   }
 
   statistics(query: Query, signal?: AbortSignal) {

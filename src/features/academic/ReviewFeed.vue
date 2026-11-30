@@ -7,6 +7,7 @@ import { useAsync, usePaged } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { listSize, useAcademic, type CatalogObject, type Review } from './api'
+import { readingPaused } from '../../shared/protection'
 import ReviewCard from './ReviewCard.vue'
 
 // Course reviews of one course or one teacher, or mentor reviews of a teacher.
@@ -140,6 +141,13 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
         </AppSelect>
       </label>
     </div>
+    <p
+      v-if="readingPaused"
+      class="notice notice-warning"
+      role="status"
+    >
+      {{ t('academic.protect.hidden') }}
+    </p>
     <AsyncState
       v-if="pinnedId"
       :status="pinned.status.value"
