@@ -12,7 +12,9 @@ import { reviewFaqSlug, useLegalApi, type ReadingAttempt } from '../legal/api'
 // least 20 seconds and to the end of the text. The server starts the timer when the text
 // is handed out and checks time, version, language and digest on confirmation; reaching
 // the end is detected here. Closing the dialog keeps the review as typed.
-const props = defineProps<{ open: boolean }>()
+// `publish` when a refused publication opened it (confirming sends the review); otherwise it
+// opened with the editor and confirming only lets the author write.
+const props = withDefaults(defineProps<{ open: boolean; publish?: boolean }>(), { publish: true })
 const emit = defineEmits<{ confirmed: []; close: [] }>()
 const { t, locale } = useI18n()
 const api = useLegalApi()
@@ -149,8 +151,8 @@ onBeforeUnmount(stop)
     :open="open"
     wide
     fixed-actions
-    :title="t('academic.faq.title')"
-    :description="t('academic.faq.description')"
+    :title="t(publish ? 'academic.faq.title' : 'academic.faq.titleWrite')"
+    :description="t(publish ? 'academic.faq.description' : 'academic.faq.descriptionWrite')"
     @close="emit('close')"
   >
     <div class="faq-reading stack-sm">
@@ -209,7 +211,7 @@ onBeforeUnmount(stop)
           >
             <span v-if="secondsLeft">{{ t('academic.faq.wait', { seconds: secondsLeft }) }}</span>
             <span v-if="!reachedEnd">{{ t('academic.faq.scroll') }}</span>
-            <span v-if="ready">{{ t('academic.faq.ready') }}</span>
+            <span v-if="ready">{{ t(publish ? 'academic.faq.ready' : 'academic.faq.readyWrite') }}</span>
           </p>
         </div>
         <button
@@ -226,7 +228,7 @@ onBeforeUnmount(stop)
           :aria-busy="busy || undefined"
           @click="confirm"
         >
-          {{ busy ? t('academic.faq.confirming') : t('academic.faq.confirm') }}
+          {{ busy ? t('academic.faq.confirming') : t(publish ? 'academic.faq.confirm' : 'academic.faq.confirmRead') }}
         </button>
       </div>
     </div>
