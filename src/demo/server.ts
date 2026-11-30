@@ -422,8 +422,8 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
 
 // Like the Reviews service, community review reads that ask for text encoding v1 get it.
 const encodedReads = /^\/api\/v1\/reviews(\/me\/entries)?(\/[^/]+)?$/
-async function encodeReviewText(u: URL, method: string, init: RequestInit | undefined, response: Response) {
-  const asked = new Headers(init?.headers).get(textEncodingHeader) === textEncodingVersion
+async function encodeReviewText(u: URL, method: string, headers: HeadersInit | undefined, response: Response) {
+  const asked = new Headers(headers).get(textEncodingHeader) === textEncodingVersion
   const reserved = ['statistics', 'summaries', 'compose', 'presentation', 'overview', 'drafts', 'votes', 'reading-restriction']
   const last = u.pathname.split('/').at(-1) ?? ''
   if (!asked || method !== 'GET' || response.status !== 200 || !encodedReads.test(u.pathname) || reserved.includes(last)) return response
@@ -439,7 +439,8 @@ export function installDemoFetch() {
     // 一小段延迟让加载状态和过渡动画可以被看到。
     await new Promise((resolve) => setTimeout(resolve, 120 + Math.random() * 180))
     if (init?.signal?.aborted) throw new DOMException('aborted', 'AbortError')
-    const response = await encodeReviewText(u, method, init, await route(u, method, init))
+    const headers = init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    const response = await encodeReviewText(u, method, headers, await route(u, method, init))
     if (response.status >= 400 && import.meta.env.DEV) console.warn('[demo]', method, u.pathname, response.status)
     return response
   }

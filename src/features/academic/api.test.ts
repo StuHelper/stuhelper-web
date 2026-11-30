@@ -1,8 +1,56 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Http } from '../../shared/api/http'
 import { AcademicApi, knownCredits } from './api'
+import { encodeReviewResponse, textEncodingHeader } from './text-encoding'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const nonce = 'AAECAwQFBgcICQoLDA0ODw'
+const reviewFixture = {
+  id: 'review', root_id: 'review', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'term',
+  title: '编码测试标题', body: '评价正文 العربية 🧪', ratings: [3, 3, 3, 3, 3],
+  author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-11-30T00:00:00Z',
+  upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false,
+}
+
+it('negotiates review encoding at all four read endpoints and accepts legacy plaintext', async () => {
+  const detail = { ...reviewFixture, appends: [{ id: 'append', body: '追评 👩🏽‍💻', created_at: reviewFixture.published_at, state: 'published' }] }
+  const reply = { ...reviewFixture, id: 'reply', kind: 'reply', parent_id: 'review', title: '', body: '回复', ratings: [0, 0, 0, 0, 0] }
+  const page = { items: [{ ...reviewFixture, reply_count: 1, reply_preview: [reply] }], next: '' }
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(encodeReviewResponse(page, nonce)))
+    .mockResolvedValueOnce(json(encodeReviewResponse(detail, nonce)))
+    .mockResolvedValueOnce(json(page))
+    .mockResolvedValueOnce(json(detail))
+    .mockResolvedValueOnce(json({ code: 'forbidden' }, 403))
+    .mockResolvedValueOnce(json({ ...detail, text_encoding: 'v2', nonce }))
+  const api = new AcademicApi(new Http(fetcher))
+  await expect(api.reviews({ include_reply_preview: true })).resolves.toEqual(page)
+  await expect(api.review('review')).resolves.toEqual(detail)
+  await expect(api.myEntries({})).resolves.toEqual(page)
+  await expect(api.myEntry('review')).resolves.toEqual(detail)
+  await expect(api.review('review')).rejects.toMatchObject({ code: 'forbidden', status: 403 })
+  await expect(api.myEntry('review')).rejects.toMatchObject({ code: 'incompatible', status: 200 })
+  expect(fetcher.mock.calls.slice(0, 4).map(([url]) => String(url).split('?')[0])).toEqual([
+    '/api/v1/reviews', '/api/v1/reviews/review', '/api/v1/reviews/me/entries', '/api/v1/reviews/me/entries/review',
+  ])
+  expect(fetcher.mock.calls.every(([, init]) => new Headers(init?.headers).get(textEncodingHeader) === 'v1')).toBe(true)
+})
+
+it('reads a full page of long reviews and reply previews with encoding enabled', async () => {
+  const body = '🧪'.repeat(16_000)
+  const page = { next: '', items: Array.from({ length: 20 }, (_, index) => {
+    const id = `review-${index}`
+    const reply_preview = Array.from({ length: 2 }, (_, reply) => ({
+      ...reviewFixture, id: `${id}-reply-${reply}`, root_id: id, parent_id: id, kind: 'reply', title: '', body, ratings: [0, 0, 0, 0, 0],
+    }))
+    return { ...reviewFixture, id, root_id: id, body, reply_count: 2, reply_preview }
+  }) }
+  const encoded = JSON.stringify(encodeReviewResponse(page, nonce))
+  const previousLimit = 4 * 1024 * 1024
+  expect(new TextEncoder().encode(JSON.stringify(page)).byteLength).toBeLessThan(previousLimit)
+  expect(encoded.length).toBeGreaterThan(previousLimit)
+  const api = new AcademicApi(new Http(async () => new Response(encoded)))
+  await expect(api.reviews({ include_reply_preview: true, limit: 20 })).resolves.toEqual(page)
+})
 
 describe('academic boundary', () => {
   it('loads nonzero options for the requested directory without selected filters', async () => {

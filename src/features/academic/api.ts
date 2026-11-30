@@ -59,7 +59,10 @@ const reviews = reviewsContract.components.schemas
 const moderation = moderationContract.components.schemas
 
 // Community review reads carry title and body in text encoding v1; see text-encoding.ts.
-const encodedText = { [textEncodingHeader]: textEncodingVersion }
+const reviewTextHeaders = { [textEncodingHeader]: textEncodingVersion }
+// Base64url expands UTF-8. A page can contain 20 roots with three replies each,
+// or up to 100 own entries. Details and other endpoints use the default limit.
+const reviewPageBytes = 10 * 1024 * 1024
 function encoded<T>(validate: (value: unknown) => T) {
   return (value: unknown) => validate(decodeReviewResponse(value))
 }
@@ -260,11 +263,11 @@ export class AcademicApi {
 
   // Wait while the client-side detector reports that developer tools are open.
   reviews(query: Query, signal?: AbortSignal) {
-    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: encodedText }))
+    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes }))
   }
 
   review(id: string, signal?: AbortSignal) {
-    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: encodedText }))
+    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders }))
   }
 
   statistics(query: Query, signal?: AbortSignal) {
@@ -303,11 +306,11 @@ export class AcademicApi {
   }
 
   myEntries(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews/me/entries', encoded(parse.reviewPage), { query, signal, headers: encodedText })
+    return this.http.json('/api/v1/reviews/me/entries', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes })
   }
 
   myEntry(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: encodedText })
+    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders })
   }
 
   myDrafts(query: Query, signal?: AbortSignal) {
