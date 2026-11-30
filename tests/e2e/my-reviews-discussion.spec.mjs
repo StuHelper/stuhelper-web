@@ -423,3 +423,61 @@ test('deleting a draft on the second page returns the list to the first page, an
   await expect(page.getByText('Draft 22', { exact: true })).toHaveCount(0);
   expect(cursors).toEqual(['', 'd20', '', '']);
 });
+
+test('a delete answered after leaving my reviews does not change the page count of a newer visit', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const draft = (n) => ({ id: `d${n}`, revision: 1, input: { kind: 'course', target_id: 'course', term_id: 'fall', teacher_ids: [], title: `Draft ${n}`, body: 'Notes', ratings: [3, 3, 3, 3, 3], signed: false }, withdrawn: false, reference_ids: ['course'], reference_state: 'verified' });
+  let drafts = Array.from({ length: 22 }, (_, index) => draft(index + 1));
+  const cursors = [];
+  let release, deleting = 0;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/drafts**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'DELETE') {
+      deleting++;
+      await held;
+      const id = url.pathname.split('/').at(-1);
+      drafts = drafts.filter((row) => row.id !== id);
+      return route.fulfill({ json: { id, state: 'deleted', revision: 2 } });
+    }
+    const after = url.searchParams.get('after') ?? '';
+    cursors.push(after);
+    const start = after ? drafts.findIndex((row) => row.id === after) + 1 : 0;
+    return route.fulfill({ json: drafts.slice(start, start + 20) });
+  });
+  const loadMore = page.getByRole('button', { name: all.common.loadMore, exact: true });
+  // Both visits open from the personal center inside the app, so the first page instance is still
+  // running when its delete is answered.
+  const enter = async () => {
+    await page.locator('main a[href="/me/reviews"]:visible').first().click();
+    await page.getByRole('tab', { name: all.me.reviewTabs.drafts, exact: true }).click();
+    await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+    await loadMore.click();
+    await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  };
+  await page.goto(`${base}/me?lang=${locale}`);
+  await enter();
+  await page.getByRole('button', { name: fill(all.browse.moreActionsFor, { p0: 'Draft 21' }), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect.poll(() => deleting).toBe(1);
+  // Leave while the delete is still out, then open my reviews again as a new visit with two pages.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/me\?/);
+  await enter();
+  // The old page's delete answer arrives now. Its own list read may still run, but it must not
+  // reset this visit's saved pages.
+  const reads = cursors.length;
+  release();
+  await expect.poll(() => drafts.length).toBe(21);
+  await expect.poll(() => cursors.length).toBeGreaterThan(reads);
+  await expect.poll(() => page.evaluate(() => history.state?.myReviews?.pages)).toBe(2);
+  cursors.length = 0;
+  await page.reload();
+  await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
+  // Two pages come back on reload.
+  await expect.poll(() => cursors).toEqual(['', 'd20']);
+  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+});

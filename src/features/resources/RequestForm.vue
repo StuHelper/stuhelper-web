@@ -8,7 +8,7 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { useResourcesApi, type Receipt, type RequestInput } from './api'
-import { requestDraft } from './requestDrafts'
+import { markAccepted, requestDraft } from './requestDrafts'
 
 // Withdrawal requests (owner), infringement complaints (anyone) and appeals of
 // a previous decision. Submitting a request never changes the resource itself.
@@ -55,18 +55,23 @@ async function submit() {
     ...(props.previousTaskId ? { previous_task_id: props.previousTaskId } : {}),
   }
   const result = await write.run(`request:${id}:${kind.value}`, body, (value, key) => api.createRequest(id, value, key))
-  if (result) {
-    receipt.value = result
-    emit('saved', result)
-  }
+  if (result) accepted(result)
 }
 async function retry() {
+  // The retried request returns the original receipt.
   const result = await write.retry()
-  if (result) {
-    // The retried request returns the original receipt.
-    receipt.value = result as Receipt
-    emit('saved', receipt.value)
+  if (result) accepted(result as Receipt)
+}
+// A kept form keeps only the receipt once received; the typed text is released (also when the
+// answer arrives after the form was closed, since this runs on the kept record).
+function accepted(result: Receipt) {
+  if (kept) {
+    markAccepted(kept, result)
+    reason.value = ''
+  } else {
+    receipt.value = result
   }
+  emit('saved', result)
 }
 </script>
 
@@ -77,6 +82,7 @@ async function retry() {
   >
     <h2>{{ t(previousTaskId ? 'resources.request.appealTitle' : 'resources.request.title') }}</h2>
     <fieldset
+      v-if="!(kept && receipt)"
       class="stack"
       :disabled="locked"
     >

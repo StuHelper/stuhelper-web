@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 import { fixture, routes } from './resource-fixture.mjs';
+import { member } from './demo-fixture.mjs';
 
 async function setup(page, info, target = '/resources?school_id=school&course_id=course') {
   const locale = info.project.metadata.locale;
@@ -310,10 +311,12 @@ test('an accepted appeal is not sent again while the receipt still allows appeal
   // The resources service accepts the appeal before moderation picks it up, so the original
   // receipt can still read can_appeal=true. The accepted appeal is shown, and nothing can send
   // the same appeal again with a new key.
+  // The accepted form keeps only the receipt: the typed reason is released.
+  const settled = lists().length;
   await checkStatus.click();
   await expect(page.getByText('Processed decision')).toBeVisible();
   await expect(received).toBeVisible();
-  await expect(reason).toHaveValue('Licence attached');
+  await expect(reason).toHaveCount(0);
   await expect(appeal).toHaveCount(0);
   await expect(submit).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -321,7 +324,57 @@ test('an accepted appeal is not sent again while the receipt still allows appeal
   await expect(received).toBeVisible();
   await expect(submit).toHaveCount(0);
   expect(posts()).toHaveLength(1);
+  // Reopening an already accepted receipt does not read the list again (which would jump back to
+  // its first page).
+  expect(lists().length).toBe(settled);
   expect(posts()[0].body.previous_task_id).toBe('previous-task');
+  await layout(page, errors, locale);
+});
+
+test('an account change closes the request panel and leaves nothing the previous account typed', async ({ page }, info) => {
+  // The clock lets the bell's unread count go stale, so the next refresh asks the server again.
+  await page.clock.install();
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/requests');
+  const checkStatus = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  const values = () => page.evaluate(() => [...document.querySelectorAll('input, textarea')].map((field) => field.value).join('\n'));
+  const lists = () => s.calls.filter((x) => x.path === '/requests' && x.method === 'GET');
+  await checkStatus.click();
+  await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
+  await page.getByLabel(m.request.reason, { exact: true }).fill('Account A reason');
+  await page.getByLabel(m.request.contact, { exact: true }).fill('Account A contact');
+  await page.getByLabel(m.request.evidence, { exact: true }).fill('Account A evidence');
+  await page.getByRole('button', { name: all.common.submit, exact: true }).click();
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  // Once received, the form holds the receipt only, not what was typed.
+  expect(await values()).not.toContain('Account A');
+
+  // A second, unsent draft stays in the open panel while the session turns out to be account B.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: m.detail.complain, exact: true }).click();
+  await page.getByLabel(m.request.reason, { exact: true }).first().fill('Account A complaint');
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  const accountB = { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } };
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: accountB }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  const listed = lists().length;
+  // The bell refreshes when the page becomes visible; its 403 makes the session check again.
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  // The panel closes, the old forms are gone, and the list is read again for account B.
+  await expect(page.getByText('Processed decision')).toHaveCount(0);
+  await expect(page.getByText(m.request.received, { exact: true })).toHaveCount(0);
+  await expect.poll(() => lists().length).toBeGreaterThan(listed);
+  expect(await values()).not.toContain('Account A');
+  // Account B opens the same receipt with a fresh form.
+  await page.unroute('**/api/v1/notifications/unread-count');
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(page.getByText(m.request.received, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toBeVisible();
+  expect(await values()).not.toContain('Account A');
   await layout(page, errors, locale);
 });
 

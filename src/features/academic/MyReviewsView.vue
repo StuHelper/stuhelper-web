@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
@@ -114,10 +114,16 @@ function readProgress(): (Progress & { top: number }) | undefined {
   if (!known || typeof savedPages !== 'number' || !Number.isInteger(savedPages) || savedPages < 1) return undefined
   return { tab: known, pages: savedPages, top }
 }
-const ownPath = route.path
+// Each visit marks its own history entry, and only the page instance that is still shown writes,
+// and only into the entry it marked. A late answer of an earlier visit (for example a delete that
+// returns after the reader left and opened this page again) leaves the newer entry alone.
+const ENTRY = 'myReviewsEntry'
+const ownEntry = typeof entryState()[ENTRY] === 'string' ? entryState()[ENTRY] as string : crypto.randomUUID()
+window.history.replaceState({ ...entryState(), [ENTRY]: ownEntry }, '')
+let shown = true
+onBeforeUnmount(() => { shown = false })
 function writeProgress() {
-  // history.state belongs to the current entry; once the router has left this page it is another page's.
-  if (router.currentRoute.value.path !== ownPath) return
+  if (!shown || entryState()[ENTRY] !== ownEntry) return
   window.history.replaceState({ ...entryState(), [PROGRESS]: { tab: tab.value, pages } satisfies Progress }, '')
 }
 let restoring = readProgress()

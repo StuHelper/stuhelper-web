@@ -46,6 +46,14 @@ export function requestDraftPending(key: string): boolean {
   return !!write && (write.busy.value || write.uncertain.value)
 }
 
+/**
+ * The service received the request: keep its receipt as the accepted mark and release what was
+ * typed (reason, contact, evidence, category), which the form no longer needs.
+ */
+export function markAccepted(draft: RequestDraft, receipt: Receipt) {
+  Object.assign(draft.fields, { receipt, enteredId: '', reason: '', category: '', contact: '', evidence: '' })
+}
+
 /** The receipt of a request this form already sent and the service received, if any. */
 export function acceptedRequest(key: string): Receipt | undefined {
   return drafts.get(key)?.fields.receipt

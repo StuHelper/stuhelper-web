@@ -10,6 +10,7 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
+import { useSession } from '../../shared/session'
 import { useResourcesApi, type Receipt } from './api'
 import RequestForm from './RequestForm.vue'
 import { acceptedRequest, hasRequestDraft, requestDraft, requestDraftPending } from './requestDrafts'
@@ -92,14 +93,42 @@ async function retryOriginal() {
 // An appeal may be answered after its panel was closed and the form unmounted. The kept record
 // receives the receipt either way, so the list follows the records of the forms opened here
 // instead of the form's `saved` event.
+// Only a change from "not accepted" to accepted reloads the list: following a receipt that was
+// already accepted earlier leaves the list (and its loaded pages) as it is.
 const followed = ref<string[]>([])
+const seen = new Map<string, string>()
 watch(() => (appealing.value && open.value?.resource_id && open.value.task_id ? appealKey(open.value) : ''), (key) => {
   if (!key || followed.value.includes(key)) return
   requestDraft(key, 'appeal')
+  seen.set(key, acceptedRequest(key)?.id ?? '')
   followed.value = [...followed.value, key]
 })
-watch(() => followed.value.map((key) => acceptedRequest(key)?.id ?? ''), (now, before) => {
-  if (now.some((id, index) => id && id !== before[index])) void receipts.reload()
+watch(() => followed.value.map((key) => acceptedRequest(key)?.id ?? ''), (now) => {
+  let changed = false
+  followed.value.forEach((key, index) => {
+    const id = now[index] ?? ''
+    if (id && seen.get(key) !== id) changed = true
+    seen.set(key, id)
+  })
+  if (changed) void receipts.reload()
+})
+
+// Another account (sign-out, or the session turning out to be someone else): close the panel and
+// the forms, drop what this page read or is still reading for the old account, and read the list
+// again. The session store has already cleared the kept forms (clearRequestDrafts).
+const session = useSession()
+watch(() => session.session.value?.profile.id, (id, previous) => {
+  if (id === previous) return
+  reading++
+  panelOpen.value = false
+  open.value = undefined
+  openError.value = ''
+  appealing.value = false
+  complaining.value = false
+  retries.clear()
+  followed.value = []
+  seen.clear()
+  if (id) void receipts.reload()
 })
 
 function tone(state: Receipt['state']) {

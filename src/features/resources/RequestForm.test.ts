@@ -94,6 +94,9 @@ it('keeps a received appeal as accepted, so the form cannot send it again with a
   expect(api.createRequest).toHaveBeenCalledTimes(1)
   expect(acceptedRequest(key)).toEqual(receipt)
   expect(hasRequestDraft(key)).toBe(false)
+  // Only the receipt stays: the typed text is released and no field shows it.
+  expect(requestDraft(key, 'appeal').fields).toMatchObject({ reason: '', contact: '', evidence: '', category: '', enteredId: '' })
+  expect(host.querySelector('textarea, input')).toBeNull()
 
   // Moderation has not picked the appeal up yet, so the receipt may still allow one: the form
   // comes back showing the accepted request, without a submit button.
@@ -119,6 +122,7 @@ it('records an answer that arrives after the form was closed', async () => {
   await flush()
   expect(acceptedRequest(key)).toEqual(receipt)
   expect(requestDraftPending(key)).toBe(false)
+  expect(requestDraft(key, 'appeal').fields.reason).toBe('')
 })
 
 it('forgets every kept form, accepted ones included, on an account change', () => {
