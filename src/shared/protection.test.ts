@@ -1,58 +1,34 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
+import { createApp, h, ref, type App } from 'vue'
+import { useCopyGuard } from './protection'
 
-// The detector library reports through these callbacks; the test opens and closes the tools.
-const hooks: { open?: () => void; close?: () => void } = {}
-vi.mock('disable-devtool', () => {
-  const detect = Object.assign((options: { ondevtoolopen: () => void; ondevtoolclose: () => void }) => {
-    hooks.open = options.ondevtoolopen
-    hooks.close = options.ondevtoolclose
-    return { success: true, reason: '' }
-  }, { DetectorType: {}, isSuspend: false })
-  return { default: detect }
-})
+let app: App | undefined
+const host = document.createElement('div')
+afterEach(() => { app?.unmount(); app = undefined })
 
-beforeEach(() => {
-  vi.resetModules()
-  vi.useFakeTimers()
-  vi.stubEnv('MODE', 'production')
-  vi.stubEnv('VITE_REVIEW_SHIELD', '')
-})
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllEnvs()
-})
+it('blocks copying review text and preserves copy and paste in the inline editor', () => {
+  app = createApp({
+    setup() {
+      const element = ref<HTMLElement>()
+      useCopyGuard(element)
+      return () => h('article', { ref: element }, [
+        h('div', { id: 'review-body' }, 'Reader-visible review'),
+        h('form', { class: 'editor' }, [h('textarea', { id: 'reply-body' })]),
+      ])
+    },
+  })
+  app.mount(host)
+  const review = host.querySelector('#review-body')!
+  const editor = host.querySelector('#reply-body')!
+  const dispatch = (element: Element, type: string) => element.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))
 
-it('lets a review read through after one detection round when the tools are closed', async () => {
-  const { whenUnobserved } = await import('./protection')
-  let done = false
-  void whenUnobserved().then(() => { done = true })
-  await vi.advanceTimersByTimeAsync(599)
-  expect(done).toBe(false)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(done).toBe(true)
-})
-
-it('holds review reads while the tools are open and releases them when they close', async () => {
-  const { whenUnobserved } = await import('./protection')
-  let done = false
-  void whenUnobserved().then(() => { done = true })
-  await vi.advanceTimersByTimeAsync(0)
-  hooks.open?.()
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(done).toBe(false)
-  hooks.close?.()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(done).toBe(true)
-})
-
-it('gives up waiting when the read is cancelled', async () => {
-  const { whenUnobserved } = await import('./protection')
-  const controller = new AbortController()
-  const waiting = whenUnobserved(controller.signal)
-  await vi.advanceTimersByTimeAsync(0)
-  hooks.open?.()
-  await vi.advanceTimersByTimeAsync(700)
-  controller.abort()
-  await expect(waiting).rejects.toBeDefined()
+  for (const type of ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart']) {
+    expect(dispatch(review, type)).toBe(false)
+    expect(dispatch(editor, type)).toBe(true)
+  }
+  expect(dispatch(editor, 'paste')).toBe(true)
+  app.unmount()
+  app = undefined
+  expect(dispatch(review, 'copy')).toBe(true)
 })

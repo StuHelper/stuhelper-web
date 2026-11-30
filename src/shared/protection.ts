@@ -41,32 +41,40 @@ const shielded = ref(false)
 let users = 0
 // Review reads waiting for the first check also keep detection running.
 let readers = 0
-let started = false
 const detectionOff = import.meta.env.MODE === 'test' || import.meta.env.VITE_REVIEW_SHIELD === '0'
 
 // Browser automation that listens to the console (Playwright, DevTools Protocol clients)
 // looks exactly like open developer tools, so end-to-end builds turn detection off with
 // VITE_REVIEW_SHIELD=0. Production builds never set it.
-async function startDetection() {
-  if (started || detectionOff) return
-  started = true
-  const { default: detect } = await import('disable-devtool')
-  const types = detect.DetectorType
-  detect({
-    detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.Performance, types.DebugLib],
-    interval: 500,
-    clearLog: true,
-    disableMenu: false,
-    disableSelect: false,
-    disableCopy: false,
-    disableCut: false,
-    disablePaste: false,
-    disableIframeParents: false,
-    ondevtoolopen: () => { shielded.value = true },
-    ondevtoolclose: () => { shielded.value = false },
-  })
-  detect.isSuspend = users + readers === 0
-  suspend = (value) => { detect.isSuspend = value }
+let installed: Promise<boolean> | undefined
+function startDetection(): Promise<boolean> {
+  if (detectionOff) return Promise.resolve(false)
+  installed ??= (async () => {
+    try {
+      const { default: detect } = await import('disable-devtool')
+      const types = detect.DetectorType
+      detect({
+        detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.Performance, types.DebugLib],
+        interval: 500,
+        clearLog: true,
+        disableMenu: false,
+        disableSelect: false,
+        disableCopy: false,
+        disableCut: false,
+        disablePaste: false,
+        disableIframeParents: false,
+        ondevtoolopen: () => { shielded.value = true },
+        ondevtoolclose: () => { shielded.value = false },
+      })
+      detect.isSuspend = users + readers === 0
+      suspend = (value) => { detect.isSuspend = value }
+      return true
+    } catch {
+      // Without the detector the page behaves as before: text is shown and reads go ahead.
+      return false
+    }
+  })()
+  return installed
 }
 // Replaced by the library's switch once detection has started.
 let suspend: (value: boolean) => void = () => undefined
@@ -79,13 +87,21 @@ function shortcut(event: KeyboardEvent) {
   }
 }
 
-// Detection runs while protected text is shown or a review read is waiting on it.
+// Detection runs while protected text is shown or a review read is waiting on it. While it is
+// suspended its last answer goes stale, so after resuming a read waits for a fresh round.
+let suspended = true
+let resumedAt = 0
 function activate() {
+  if (suspended) {
+    suspended = false
+    resumedAt = performance.now()
+  }
   suspend(false)
   void startDetection()
 }
 function settle() {
   if (users + readers > 0) return
+  suspended = true
   suspend(true)
   shielded.value = false
 }
@@ -102,55 +118,66 @@ function release() {
   settle()
 }
 
-// The library checks on a 500 ms timer; a read waits one full round after detection starts,
-// so tools that were already open are seen before any review text is requested.
-const firstRound = 600
-let firstCheck: Promise<void> | undefined
-
-function abortable<T>(work: Promise<T>, signal?: AbortSignal) {
-  if (!signal) return work
-  if (signal.aborted) return Promise.reject(signal.reason)
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason)
-    signal.addEventListener('abort', abort, { once: true })
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
-  })
-}
-
-/**
- * Resolve once the developer tools are known to be closed. Review text is requested only
- * after this, so with the tools open the network panel never receives it; the read
- * continues by itself when they close. The first read of a page waits for one detection
- * round, later ones only while the tools are open. Like the rest of this module, this
- * discourages casual copying and is not access control.
- */
-export async function whenUnobserved(signal?: AbortSignal): Promise<void> {
-  if (detectionOff) return
-  readers++
-  activate()
-  try {
-    firstCheck ??= new Promise((resolve) => setTimeout(resolve, firstRound))
-    await abortable(firstCheck, signal)
-    if (shielded.value) {
-      await abortable(new Promise<void>((resolve) => {
-        const stop = watch(shielded, (open) => {
-          if (open) return
-          stop()
-          resolve()
-        })
-      }), signal)
-    }
-  } finally {
-    readers--
-    settle()
-  }
-}
-
 /** Whether protected text is hidden because developer tools are open. */
 export function useDevtoolsShield() {
   onMounted(retain)
   onBeforeUnmount(release)
   return readonly(shielded)
+}
+
+// The library checks on a 500 ms timer. A read waits until the detector is installed and has
+// run one full round, so tools that were already open are seen before any review text is
+// requested. The round is counted from installation, not from the first call.
+const firstRound = 600
+let firstCheck: Promise<boolean> | undefined
+/** True while a review read is held back because the tools are open; pages show a notice. */
+const paused = ref(false)
+export const readingPaused = readonly(paused)
+
+/**
+ * Resolve once the developer tools are known to be closed. Review text is requested only
+ * after this, so with the tools open the network panel never receives it; the read
+ * continues by itself when they close. Like the rest of this module, this discourages
+ * casual copying and is not access control.
+ */
+export async function whenUnobserved(signal?: AbortSignal): Promise<void> {
+  if (detectionOff) return
+  signal?.throwIfAborted()
+  readers++
+  activate()
+  const cleanups: (() => void)[] = []
+  try {
+    firstCheck ??= startDetection().then(async (available) => {
+      if (available) await new Promise((resolve) => setTimeout(resolve, firstRound))
+      return available
+    })
+    const available = await raceAbort(firstCheck, signal, cleanups)
+    if (!available) return
+    const fresh = resumedAt + firstRound - performance.now()
+    if (fresh > 0) await raceAbort(new Promise((resolve) => setTimeout(resolve, fresh)), signal, cleanups)
+    if (!shielded.value) return
+    paused.value = true
+    await raceAbort(new Promise<void>((resolve) => {
+      const stop = watch(shielded, (open) => { if (!open) resolve() })
+      cleanups.push(stop)
+    }), signal, cleanups)
+  } finally {
+    for (const cleanup of cleanups) cleanup()
+    readers--
+    if (readers === 0) paused.value = false
+    settle()
+  }
+}
+
+// Wait for `work`, or reject when the read is cancelled; the abort listener is removed either way.
+function raceAbort<T>(work: Promise<T>, signal: AbortSignal | undefined, cleanups: (() => void)[]) {
+  if (!signal) return work
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    cleanups.push(() => signal.removeEventListener('abort', abort))
+    work.then(resolve, reject)
+  })
 }
 
 /**
