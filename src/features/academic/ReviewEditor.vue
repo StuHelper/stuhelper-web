@@ -13,6 +13,7 @@ import { useAcademic, type DisclosureKey, type Draft, type Grade, type Result, t
 import { askConfirm } from '../../shared/ui/confirm'
 import { CircleHelp, ShieldCheck } from 'lucide-vue-next'
 import FaqReadingDialog from './FaqReadingDialog.vue'
+import { reviewFaqSlug, useLegalApi } from '../legal/api'
 import { useVerification } from '../verification/api'
 import ChoiceGroup from './ChoiceGroup.vue'
 import EnrollmentBadge from './EnrollmentBadge.vue'
@@ -32,7 +33,7 @@ const props = withDefaults(defineProps<{ kind: ReviewKind; targetId: string; sch
 const emit = defineEmits<{ submitted: [result: Result]; cancel: [] }>()
 // A full review form hides the shell's global write entries; an inline reply editor does not.
 if (!props.inline && !props.parentId) useWritingPresence()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const session = useSession()
@@ -266,19 +267,42 @@ async function submit(saveDraft: boolean) {
   if (result) settled(result)
 }
 
-// The first course review waits until its author has read the review FAQ. The dialog opens
-// on that rejection; once confirmed, the same text is sent again as a new request (the
-// rejected one had no effect). Closing the dialog keeps everything typed.
+// A course review author reads the review FAQ before writing: opening the editor checks
+// whether this account still has to, and shows the FAQ at once. Closing it unread keeps the
+// editor usable; publishing is then refused by the server and the FAQ opens again, and once
+// confirmed there the same text is sent as a new request (the refused one had no effect).
+const legal = useLegalApi()
 const faqOpen = ref(false)
-watch(() => write.error.value, (code) => { if (code === 'review_faq_confirmation_required') faqOpen.value = true })
+const faqForPublish = ref(false)
+watch(() => write.error.value, (code) => {
+  if (code !== 'review_faq_confirmation_required') return
+  faqForPublish.value = true
+  faqOpen.value = true
+})
+async function checkFaqOnOpen() {
+  if (props.kind !== 'course' || props.inline || textOnly.value || session.state.value !== 'member') return
+  try {
+    const status = await legal.readingStatus(reviewFaqSlug, locale.value)
+    if (status.required && !faqOpen.value) {
+      faqForPublish.value = false
+      faqOpen.value = true
+    }
+  } catch {
+    // The check is a courtesy before writing; the server still checks on publish.
+  }
+}
+onMounted(() => void checkFaqOnOpen())
 async function faqConfirmed() {
   faqOpen.value = false
+  if (!faqForPublish.value) return
+  faqForPublish.value = false
   write.dismiss()
   await submit(false)
 }
 
 function closeFaq() {
   faqOpen.value = false
+  faqForPublish.value = false
   write.dismiss()
 }
 
@@ -796,6 +820,7 @@ async function cancel() {
     <FaqReadingDialog
       v-if="faqOpen"
       :open="faqOpen"
+      :publish="faqForPublish"
       @confirmed="faqConfirmed"
       @close="closeFaq"
     />

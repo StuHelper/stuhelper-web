@@ -793,7 +793,10 @@
       "tooEarly": "Le temps de lecture n’est pas encore atteint. Confirmez de nouveau dans un instant.",
       "changed": "La FAQ vient d’être mise à jour. Lisez la nouvelle version. Votre avis est conservé.",
       "link": "FAQ des avis de cours",
-      "ready": "Lecture terminée : vous pouvez publier"
+      "ready": "Lecture terminée : vous pouvez publier",
+      "confirmRead": "J’ai lu, commencer à écrire",
+      "descriptionWrite": "Avant d’écrire un avis de cours, lisez entièrement la FAQ ci-dessous. Vous pourrez confirmer après 20 secondes, une fois arrivé en bas.",
+      "titleWrite": "Lisez la FAQ des avis de cours avant d’écrire"
     },
     "protect": {
       "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
