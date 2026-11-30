@@ -15,6 +15,7 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { useAccess, useCampusId } from '../account/access'
+import { useSession } from '../../shared/session'
 import MeLayout from '../account/MeLayout.vue'
 import { arrayCursor, listSize, useAcademic, type Draft, type OwnOverview, type Reference, type Result, type Review, type Task } from './api'
 import RowMore from '../../shared/ui/RowMore.vue'
@@ -95,19 +96,23 @@ const rows = usePaged<Row>(async (after, signal) => {
 // count lives in the state of this page's own browser history entry, next to the scroll position
 // Vue Router saves there when another page is pushed. A link that opens this page again pushes a
 // new entry with empty state, so it starts from the first page even when the browser reuses the
-// old entry's position number. The state holds a tab name and a number only, no review text.
+// old entry's position number. The state holds a tab name, a number and the profile ID of the
+// account it belongs to, no review text: another account on the same entry starts on page one.
 const PROGRESS = 'myReviews'
-type Progress = { tab: Tab; pages: number }
+type Progress = { tab: Tab; pages: number; account: string }
+const session = useSession()
+const account = session.session.value?.profile.id ?? ''
 function entryState(): Record<string, unknown> {
   const state: unknown = window.history.state
   return typeof state === 'object' && state !== null ? state as Record<string, unknown> : {}
 }
-function readProgress(): (Progress & { top: number }) | undefined {
+function readProgress(): (Omit<Progress, 'account'> & { top: number }) | undefined {
   // history.state is also written by Vue Router and other pages, so every value is checked.
   const state = entryState()
   const raw = state[PROGRESS]
   if (typeof raw !== 'object' || raw === null) return undefined
-  const { tab: savedTab, pages: savedPages } = raw as Record<string, unknown>
+  const { tab: savedTab, pages: savedPages, account: savedAccount } = raw as Record<string, unknown>
+  if (!account || savedAccount !== account) return undefined
   const scroll = state.scroll
   const top = typeof scroll === 'object' && scroll !== null && typeof (scroll as { top?: unknown }).top === 'number' ? (scroll as { top: number }).top : 0
   const known = tabNames.find((value) => value === savedTab)
@@ -124,7 +129,7 @@ let shown = true
 onBeforeUnmount(() => { shown = false })
 function writeProgress() {
   if (!shown || entryState()[ENTRY] !== ownEntry) return
-  window.history.replaceState({ ...entryState(), [PROGRESS]: { tab: tab.value, pages } satisfies Progress }, '')
+  window.history.replaceState({ ...entryState(), [PROGRESS]: { tab: tab.value, pages, account } satisfies Progress }, '')
 }
 let restoring = readProgress()
 let pages = 1

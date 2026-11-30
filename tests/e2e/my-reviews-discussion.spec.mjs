@@ -523,3 +523,36 @@ test('another account on the same page replaces my reviews and closes an open ap
   await expect(page.getByText('Account A review', { exact: true })).toHaveCount(0);
   expect(reads.B).toBeGreaterThan(0);
 });
+
+test('another account starts my reviews on the first page instead of the pages the previous account had open', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await page.clock.install();
+  await academicFixture(page);
+  let account = 'A';
+  const entry = (who, n) => ({ id: `own-${who}-${n}`, root_id: `own-${who}-${n}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Account ${who} review ${n}`, body: 'Body', ratings: [4, 4, 3, 3, 4], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-18T11:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false });
+  const reads = [];
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after') ?? '';
+    reads.push(`${account}:${after}`);
+    return route.fulfill({ json: after ? { items: [entry(account, 2)], next: '' } : { items: [entry(account, 1)], next: 'page-2' } });
+  });
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  const loadMore = page.getByRole('button', { name: all.common.loadMore, exact: true });
+  await loadMore.click();
+  await expect(page.getByText('Account A review 2', { exact: true })).toBeVisible();
+  expect(reads).toEqual(['A:', 'A:page-2']);
+
+  account = 'B';
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  // B sees its first page only, with "load more" offered.
+  await expect(page.getByText('Account B review 1', { exact: true })).toBeVisible();
+  await expect(loadMore).toBeVisible();
+  await expect(page.getByText('Account B review 2', { exact: true })).toHaveCount(0);
+  expect(reads.filter((read) => read.startsWith('B:'))).toEqual(['B:']);
+});

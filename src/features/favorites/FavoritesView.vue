@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { BookOpen, FileText, Folder, FolderPlus, Layers, MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -75,6 +75,7 @@ watch(q, (value) => {
   clearTimeout(typing)
   typing = setTimeout(() => { query.value = value.trim() }, 300)
 })
+onBeforeUnmount(() => clearTimeout(typing))
 
 const tabs = computed(() => ([['all', 'kindAll'], ['course', 'kindCourse'], ['teacher', 'kindTeacher'], ['resource', 'kindResource']] as const).map(([value, label]) => ({ value, label: t(`favorites.${label}`) })))
 const links: Record<FavoriteKind, string> = { course: 'courses', teacher: 'teachers', resource: 'resources/items' }

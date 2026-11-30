@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fixture as academicFixture } from './academic-fixture.mjs';
+import { member } from './demo-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 const pick = (scope, value) => scope.locator(`label:has(input[value="${value}"])`).click();
@@ -1433,4 +1434,39 @@ test('a course and its teacher can share the same five-digit address', async ({ 
   await expect(page).toHaveURL(/\/teachers\/38271(?:\?|$)/);
   await expect(main.getByRole('heading', { level: 1, name: 'Teacher A' })).toBeVisible();
   expect(reads).toEqual(['/api/v1/catalog/addresses/course/38271', '/api/v1/catalog/addresses/teacher/38271']);
+});
+
+test('a course search typed before another account takes over is never sent for that account', async ({ page }, info) => {
+  const all = catalogue(info), a = all.academic, l = a.launcher;
+  await page.clock.install();
+  await academicFixture(page);
+  await page.route('**/api/v1/verification/me/school-data', (route) => route.fulfill({ json: { state: 'inactive' } }));
+  await page.route('**/api/v1/catalog/me/recent-courses', (route) => route.fulfill({ json: { items: [] } }));
+  // No unread count is known yet, so the bell asks again as soon as the page becomes visible.
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 500, json: { code: 'internal' } }));
+  const leftovers = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/catalog/directory' && url.searchParams.get('q') === 'Leftover') leftovers.push(url.href);
+  });
+  await page.goto(`http://127.0.0.1:18787/courses?lang=${info.project.metadata.locale}`);
+  await page.locator('header, .launcher-phone').getByRole('button', { name: a.subject.writeCourse, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: l.title, exact: true });
+  const search = dialog.getByRole('searchbox', { name: l.search, exact: true });
+  await expect(search).toBeFocused();
+  // Freeze the page's timers: the typed search waits in its debounce.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await search.fill('Leftover');
+
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  await expect(dialog).toHaveCount(0);
+  // Let every queued timer run: account B must not send account A's search.
+  await page.clock.runFor(2000);
+  await page.clock.resume();
+  await page.waitForTimeout(500);
+  expect(leftovers).toEqual([]);
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BadgeCheck, ChevronDown, PenLine, Search } from 'lucide-vue-next'
-import { computed, ref, shallowRef, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { myCoursesEnabled } from '../../app/features'
@@ -80,24 +80,39 @@ const searching = ref(false)
 const searchFailed = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let controller: AbortController | undefined
-watch(query, (text) => {
+// Drop a queued search and abort one in flight. Closing the dialog and unmounting (for example
+// when another account takes over) both call this, so typed text is never sent afterwards.
+function cancelSearch() {
   clearTimeout(timer)
+  timer = undefined
   controller?.abort()
+  controller = undefined
+}
+watch(query, (text) => {
+  cancelSearch()
   const needle = text.trim()
   if (!needle) { results.value = []; searching.value = false; return }
   searching.value = true
   timer = setTimeout(async () => {
-    controller = new AbortController()
+    const current = new AbortController()
+    controller = current
     try {
-      results.value = (await api.directory({ kind: 'course', q: needle, limit: 8 }, controller.signal)).items.map(cardFromDirectory)
+      results.value = (await api.directory({ kind: 'course', q: needle, limit: 8 }, current.signal)).items.map(cardFromDirectory)
       searchFailed.value = false
-    } catch (error) {
-      if ((error as Error).name === 'AbortError') return
+    } catch {
+      // A cancelled search (newer text, closed dialog) reports nothing.
+      if (current.signal.aborted) return
       searchFailed.value = true
     }
     searching.value = false
   }, 250)
 })
+watch(open, (value) => {
+  if (value) return
+  cancelSearch()
+  searching.value = false
+})
+onBeforeUnmount(cancelSearch)
 
 const input = ref<HTMLInputElement>()
 function show() {
