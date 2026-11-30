@@ -32,6 +32,7 @@
       "tests/e2e/verification-ux.spec.mjs#independent identity keeps the empty school state and offers the outside roster path"
     ],
     "REVIEWFAQ-01": [
+      "tests/e2e/review-faq.spec.mjs#opening the course editor asks for FAQ confirmation without publishing",
       "tests/e2e/review-faq.spec.mjs#first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation",
       "src/features/academic/ReviewEditor.test.ts#closing the FAQ retains the evaluation text, term and ratings"
     ],
