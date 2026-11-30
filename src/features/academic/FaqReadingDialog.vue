@@ -114,14 +114,15 @@ function checkEnd() {
   if (element.scrollTop + element.clientHeight >= element.scrollHeight - 8) reachedEnd.value = true
 }
 
-// The active heading is the last one above a quarter of the visible text; at the end of the
-// text it is the last heading, which may never reach that line.
+// The active heading is the last one in the top part of the visible text (a fifth of it, at most
+// 80px, so a jump marks the question it landed on and not the next one when that is close below).
+// At the end of the text it is the last heading, which may never reach that line.
 let frame = 0
 function markActive() {
   frame = 0
   const element = scroller.value
   if (!element || contents.value.length === 0) return
-  const top = element.getBoundingClientRect().top + element.clientHeight / 4
+  const top = element.getBoundingClientRect().top + Math.min(element.clientHeight / 5, 80)
   const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 8
   let current = contents.value[0]?.id ?? ''
   for (const heading of contents.value) {
@@ -145,6 +146,7 @@ function jump(id: string) {
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const top = element.scrollTop + target.getBoundingClientRect().top - element.getBoundingClientRect().top - 12
   element.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
+  // After a keyboard press the browser shows this focus as :focus-visible; after a pointer click it does not.
   target.focus({ preventScroll: true })
   active.value = id
 }
@@ -363,12 +365,15 @@ onBeforeUnmount(stop)
 .faq-contents-group:not(:first-child) { margin-block-start: .75rem; }
 .faq-contents-group button { grid-template-columns: minmax(0, 1fr); color: var(--label); font-size: .8125rem; font-weight: 700; }
 .faq-contents-number { display: grid; place-items: center; min-inline-size: 1.375rem; block-size: 1.375rem; margin-block-start: .0625rem; padding-inline: .25rem; border-radius: var(--pill); background: var(--fill); font-size: .75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-.faq-contents button[aria-current] .faq-contents-number { background: var(--accent-fill); color: var(--on-accent); }
+/* --chip-on keeps white numbers at 4.5:1 or more in both appearances (--accent-fill is 3.98:1 in dark). */
+.faq-contents button[aria-current] .faq-contents-number { background: var(--chip-on); color: var(--on-accent); }
 
 /* The text column keeps about 40 to 46 characters per line however wide the sheet is. */
 .faq-body { counter-reset: faq-question; max-inline-size: 44em; margin-inline: auto; padding: 1.5rem 1.25rem 2.5rem; color: var(--label); font-size: 1.0625rem; line-height: 1.85; overflow-wrap: anywhere; }
 .faq-body :deep(:is(h1, h2, h3)) { scroll-margin-block-start: .75rem; }
+/* A jump from the contents moves focus to the question; a keyboard jump shows where it landed. */
 .faq-body :deep(:is(h1, h2, h3):focus) { outline: none; }
+.faq-body :deep(:is(h1, h2, h3):focus-visible) { border-radius: 6px; outline: 3px solid var(--focus-ring); outline-offset: 4px; }
 .faq-body :deep(h1) { margin-block-end: .75rem; font-size: 1.25rem; font-weight: 700; }
 /* Group names above the questions read as a labelled divider. */
 .faq-body :deep(.faq-group) { display: flex; align-items: center; gap: .75rem; margin-block: 2.25rem .25rem; color: var(--accent); font-size: .875rem; font-weight: 700; letter-spacing: .04em; line-height: 1.5; }
@@ -434,13 +439,17 @@ onBeforeUnmount(stop)
   .faq-body :deep(.faq-question > :not(.faq-question-title)) { margin-inline-start: 0; }
   .faq-body :deep(.faq-points > li) { padding: .625rem .875rem; }
 }
-/* Short screens: the sheet itself scrolls. The text keeps a fixed share of the height (it would
-   otherwise shrink until the parent overflows, which stops sticky from working), and the actions
-   stick to the sheet's lower edge, so the enabled confirm button stays visible and clickable. */
+/* Short screens (320×360): the text keeps its own region above the actions, so its last line is
+   never under them. The sheet's description moves out of sight (it stays the dialog's accessible
+   description, and the status chips say the same), the chips get smaller, and the text shrinks to
+   the room left, at least 4.5rem. */
 @media (max-height: 560px) {
-  .faq-reading { flex: none; }
-  .faq-layout { flex: none; block-size: max(4.5rem, 38dvh); min-block-size: 0; }
-  .faq-actions { position: sticky; inset-block-end: -1.25rem; z-index: 1; margin-block-end: -1.25rem; padding-block: .5rem 1.25rem; background: var(--surface-raised); }
+  .faq-reading { gap: .5rem; }
+  .faq-layout { min-block-size: 4.5rem; }
+  .faq-actions { gap: .375rem .5rem; }
+  .faq-progress { gap: .25rem; min-block-size: 0; font-size: .75rem; }
+  .faq-chip { padding: .125rem .5rem; }
+  .faq-chip svg { inline-size: .875rem; block-size: .875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .faq-meter i, .faq-contents button { transition: none; }

@@ -273,6 +273,9 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
    sheet scrolls as a whole there (see .sheet-fixed). */
 .sheet.sheet-reading { width: min(92vw, 64rem); padding-inline: 1.5rem; }
 @media (min-height: 561px) { .sheet-reading { block-size: min(88dvh, 60rem); } }
+/* On short screens the description of a reading sheet leaves the view (it stays the accessible
+   description), so the text keeps a readable region above the actions. */
+@media (max-height: 560px) { .sheet-reading .sheet-description { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; } }
 .sheet[data-state="open"] { animation: sheet-in .42s var(--ease-out); }
 .sheet[data-state="closed"] { animation: sheet-out .2s ease-in forwards; }
 .sheet-title { font-size: 1.3125rem; font-weight: 650; line-height: 1.2; }
@@ -295,9 +298,9 @@ a.tag-hue:hover { background: color-mix(in srgb, var(--hue) 22%, transparent); }
   .sheet-title { font-size: 1.125rem; }
   .sheet-head { grid-template-columns: minmax(0, 1fr) 44px; }
   .sheet-head .sheet-title { padding-block-start: .625rem; }
-  .sheet-fixed { max-block-size: calc(100dvh - 16px - var(--safe-bottom)); }
-  /* A long text fills the screen between the top and bottom margins in both directions (the RTL
-     rule above would otherwise cap it at 90dvh). */
+  /* Two classes, so the RTL rule above (90dvh) does not shorten it in Arabic. */
+  .sheet.sheet-fixed { max-block-size: calc(100dvh - 16px - var(--safe-bottom)); }
+  /* A long text fills the screen between the top and bottom margins. */
   .sheet.sheet-reading { inset-block-start: max(.5rem, env(safe-area-inset-top)); width: auto; block-size: auto; max-block-size: none; padding-inline: 1rem; }
 }
 

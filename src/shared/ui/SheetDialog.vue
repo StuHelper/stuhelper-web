@@ -97,7 +97,7 @@ watch(() => props.open, open => {
           </div>
           <DialogDescription
             v-if="description"
-            class="small muted"
+            class="sheet-description small muted"
           >
             {{ description }}
           </DialogDescription>

@@ -295,8 +295,22 @@ async function checkFaqOnOpen() {
 }
 onMounted(() => void checkFaqOnOpen())
 onBeforeUnmount(() => faqCheck.abort())
+// The FAQ that opens with the editor was opened from the "write" button, which the editor has
+// replaced, so the dialog cannot hand focus back to it and focus would fall to the page body.
+// It goes to the first field of the form instead. The dialog restores focus itself in a
+// timeout after it leaves the page, so this check runs after that one.
+const form = ref<HTMLFormElement>()
+function keepFocusInForm() {
+  void nextTick(() => setTimeout(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) return
+    form.value?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')?.focus()
+  }))
+}
+
 async function faqConfirmed() {
   faqOpen.value = false
+  keepFocusInForm()
   if (!faqForPublish.value) return
   faqForPublish.value = false
   write.dismiss()
@@ -305,6 +319,7 @@ async function faqConfirmed() {
 
 function closeFaq() {
   faqOpen.value = false
+  keepFocusInForm()
   faqForPublish.value = false
   write.dismiss()
 }
@@ -376,6 +391,7 @@ async function cancel() {
   <!-- An inline editor sits inside a review card (a reply under it): no card of its own,
        no heading, the text field first and the actions on one line. -->
   <form
+    ref="form"
     class="editor stack"
     :class="inline ? 'inline' : 'card'"
     novalidate

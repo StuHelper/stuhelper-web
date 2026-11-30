@@ -3,6 +3,21 @@ import { fixture as academicFixture } from './academic-fixture.mjs';
 import { member } from './demo-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 
+// Same shape as the published FAQ: title and version lines, groups as h2, questions as h3,
+// paragraphs, a list whose items open with a bold lead, a numbered list and a link.
+const faqGroups = [['How to write a review', 4], ['Principles', 4], ['Other', 2]];
+let question = 0;
+const faqHtml = ['<h1>Course review FAQ</h1><p>Version SH-REVIEW-FAQ-1<br>\nUpdated 2026-11-30</p>', ...faqGroups.flatMap(([group, count]) => [
+  `<h2>${group}</h2>`,
+  ...Array.from({ length: count }, () => {
+    question += 1;
+    return `<h3>Question ${question}</h3>`
+      + `<p>Answer ${question}, first paragraph. Take time to read each paragraph and check the terms.</p>`
+      + `<ul><li><strong>Point A.</strong> “A quoted example sentence for question ${question}.”</li><li><strong>Point B.</strong> More detail.</li></ul>`
+      + `<p>Answer ${question}, closing paragraph with the <a href="/legal/privacy">privacy policy</a>.</p>`;
+  }),
+]), '<ol><li>Last numbered item.</li></ol><p>The last line of the FAQ.</p>'].join('');
+
 async function mockFaq(page, info, requiredOnOpen = false) {
   const { locale } = info.project.metadata;
   const { academic, common } = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
@@ -11,11 +26,10 @@ async function mockFaq(page, info, requiredOnOpen = false) {
   await page.context().addCookies([{ name: 'stuhelper_csrf', value: member.csrf_token, url: info.project.use.baseURL }]);
   await page.route('**/api/v1/verification/me/school-data', route => route.fulfill({ json: { state: 'inactive' } }));
 
-  const paragraphs = Array.from({ length: 24 }, (_, index) => `<p>Paragraph ${index + 1} of the course review FAQ. Take time to read each paragraph and check the terms.</p>`);
   const document = {
     slug: 'review-faq', title: 'Course review FAQ', version: 'SH-REVIEW-FAQ-1',
     effective_date: '2026-11-30', published_at: '2026-11-30T00:00:00Z',
-    digest: 'a'.repeat(64), html: paragraphs.join(''), kind: 'help', locale, available_locales: [locale],
+    digest: 'a'.repeat(64), html: faqHtml, kind: 'help', locale, available_locales: [locale],
   };
   const reading = [];
   const publications = [];
@@ -126,6 +140,16 @@ test('on a 320×360 screen the enabled FAQ confirmation stays inside the sheet a
   await dialog.locator('.faq-text').focus();
   await page.keyboard.press('End');
   await expect(confirmation).toBeEnabled();
+  // The last line of the text is really visible: inside the text region and the viewport, above
+  // the actions, and the topmost element at its centre belongs to it.
+  const last = await dialog.getByText('The last line of the FAQ.', { exact: true }).boundingBox();
+  const region = await dialog.locator('.faq-text').boundingBox();
+  const actions = await dialog.locator('.faq-actions').boundingBox();
+  // The text region ends above the actions, so no line of it can slip under them.
+  expect(region.y + region.height).toBeLessThanOrEqual(actions.y + 1);
+  expect(last.y + last.height).toBeLessThanOrEqual(Math.min(region.y + region.height, actions.y, 360) + 1);
+  expect(last.y).toBeGreaterThanOrEqual(region.y - 1);
+  expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.textContent, [last.x + last.width / 2, last.y + last.height / 2])).toBe('The last line of the FAQ.');
   // The button lies inside the sheet's visible area and the viewport, and the topmost element
   // under its centre is the button itself, so a real press reaches it without any scrolling.
   const sheet = await dialog.boundingBox(), button = await confirmation.boundingBox();
@@ -175,4 +199,46 @@ test('opening the course editor asks for FAQ confirmation without publishing', a
   await expect(title).toHaveValue('My first review');
   await expect(body).toHaveValue('Useful exercises throughout the course.');
   expect(publications).toHaveLength(1);
+});
+
+test('the FAQ contents take keyboard focus to the chosen question with a visible focus ring', async ({ page }, info) => {
+  // The contents rail shows beside the text from 960 pixels; both projects open it at that width.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Without smooth scrolling the jump lands at once (and that path is the one checked here).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { academic, locale } = await mockFaq(page, info, true);
+  await page.goto(`/courses/course?write=1&lang=${locale}`);
+  const dialog = page.getByRole('dialog', { name: academic.faq.titleWrite });
+  const scroller = dialog.locator('.faq-text');
+  await expect(scroller).toBeVisible();
+  const contents = dialog.getByRole('navigation', { name: academic.faq.contents });
+  await expect(contents).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
+  await expect(contents.getByRole('button')).toHaveCount(13);
+  await expect(contents.getByRole('button', { name: 'Principles' })).toBeVisible();
+
+  const item = contents.getByRole('button', { name: 'Question 7', exact: true });
+  await item.focus();
+  await page.keyboard.press('Enter');
+  const heading = scroller.getByRole('heading', { name: 'Question 7', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(item).toHaveAttribute('aria-current', 'location');
+  await expect(contents.locator('[aria-current]')).toHaveCount(1);
+  expect(await heading.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid');
+  // The heading is in view near the top of the text region.
+  const top = await heading.boundingBox(), region = await scroller.boundingBox();
+  expect(top.y).toBeGreaterThanOrEqual(region.y);
+  expect(top.y).toBeLessThan(region.y + region.height / 3);
+  // A jump is not reading: the end and the time are still needed.
+  await expect(dialog.getByRole('button', { name: academic.faq.confirmRead, exact: true })).toBeDisabled();
+});
+
+test('closing the FAQ that opened with the editor returns focus to the review form', async ({ page }, info) => {
+  const { academic, locale } = await mockFaq(page, info, true);
+  await page.goto(`/courses/course?lang=${locale}`);
+  await page.getByRole('main').getByRole('button', { name: academic.subject.writeCourse, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: academic.faq.titleWrite });
+  await expect(dialog.locator('.faq-text')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('form.editor'))).toBe(true);
 });
