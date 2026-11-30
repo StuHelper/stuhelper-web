@@ -797,7 +797,8 @@
       "readyWrite": "Done reading — you can start writing",
       "confirmRead": "I have read it, start writing",
       "descriptionWrite": "Before writing a course review, please read the FAQ below in full. You can confirm after 20 seconds once you reach the end.",
-      "titleWrite": "Read the course review FAQ before writing"
+      "titleWrite": "Read the course review FAQ before writing",
+      "contents": "Questions"
     },
     "protect": {
       "hidden": "Review text is hidden while developer tools are open. Close them to keep reading."
