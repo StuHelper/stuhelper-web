@@ -36,7 +36,11 @@
       "tests/e2e/review-faq.spec.mjs#first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation",
       "src/features/academic/ReviewEditor.test.ts#closing the FAQ retains the evaluation text, term and ratings",
       "tests/e2e/review-faq.spec.mjs#on a 320×360 screen the enabled FAQ confirmation stays inside the sheet and takes a real pointer press",
-      "tests/e2e/review-faq.spec.mjs#closing the FAQ that opened with the editor returns focus to the review form"
+      "tests/e2e/review-faq.spec.mjs#closing the FAQ that opened with the editor returns focus to the review form",
+      "tests/e2e/review-faq.spec.mjs#the FAQ that opens with the editor from the review entry leaves focus on the first editor field after Escape",
+      "tests/e2e/review-faq.spec.mjs#the FAQ that opens with the editor from the review entry leaves focus on the first editor field after confirmation",
+      "tests/e2e/review-faq.spec.mjs#the FAQ that opens with the editor from a direct ?write=1 link leaves focus on the first editor field after Escape",
+      "tests/e2e/review-faq.spec.mjs#the FAQ that opens with the editor from a direct ?write=1 link leaves focus on the first editor field after confirmation"
     ],
     "REVIEWFAQ-03": [
       "src/features/academic/FaqReadingDialog.test.ts#requires both twenty seconds and the end of the active document",

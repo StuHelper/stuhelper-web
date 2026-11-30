@@ -242,3 +242,51 @@ test('closing the FAQ that opened with the editor returns focus to the review fo
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('form.editor'))).toBe(true);
 });
+
+// The FAQ that opens with the editor (?write=1) was not opened from anything in the form. Its
+// opener is the standing review entry, or, on a direct link, the page's main region, which takes
+// focus when the page loads. After Escape or confirmation focus goes to the first editor field.
+async function openWithEditor(page, info, entry) {
+  const faq = await mockFaq(page, info, true);
+  if (entry === 'link') {
+    await page.goto(`/courses/course?write=1&lang=${faq.locale}`);
+  } else {
+    const all = JSON.parse(fs.readFileSync(`src/locales/${faq.locale}.json`, 'utf8'));
+    await page.route('**/api/v1/verification/me/school-data', route => route.fulfill({ json: { state: 'active', verified_at: '2026-11-26T00:00:00Z', authorized_through: { id: 'spring', year: 2026, season: 'spring' } } }));
+    await page.route('**/api/v1/catalog/me/recent-courses', route => route.fulfill({ json: { items: [] } }));
+    await page.goto(`/courses?lang=${faq.locale}`);
+    await page.locator('header, .launcher-phone').getByRole('button', { name: faq.academic.subject.writeCourse, exact: true }).click();
+    const launcher = page.getByRole('dialog', { name: all.academic.launcher.title, exact: true });
+    await launcher.locator('.launcher-row:enabled').first().click();
+  }
+  const dialog = page.getByRole('dialog', { name: faq.academic.faq.titleWrite });
+  await expect(dialog.locator('.faq-text')).toBeVisible();
+  return { ...faq, dialog };
+}
+
+const focusInEditor = page => page.evaluate(() => {
+  const active = document.activeElement;
+  return !!active?.closest('form.editor') && active.matches('input, select, textarea, button');
+});
+
+async function closeWithEscape(page, info, entry) {
+  const { dialog } = await openWithEditor(page, info, entry);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => focusInEditor(page)).toBe(true);
+}
+
+async function closeWithConfirmation(page, info, entry) {
+  const { academic, dialog, publications } = await openWithEditor(page, info, entry);
+  await page.clock.fastForward(20_000);
+  await dialog.locator('.faq-text').evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await dialog.getByRole('button', { name: academic.faq.confirmRead, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => focusInEditor(page)).toBe(true);
+  expect(publications).toHaveLength(0);
+}
+
+test('the FAQ that opens with the editor from the review entry leaves focus on the first editor field after Escape', ({ page }, info) => closeWithEscape(page, info, 'launcher'));
+test('the FAQ that opens with the editor from the review entry leaves focus on the first editor field after confirmation', ({ page }, info) => closeWithConfirmation(page, info, 'launcher'));
+test('the FAQ that opens with the editor from a direct ?write=1 link leaves focus on the first editor field after Escape', ({ page }, info) => closeWithEscape(page, info, 'link'));
+test('the FAQ that opens with the editor from a direct ?write=1 link leaves focus on the first editor field after confirmation', ({ page }, info) => closeWithConfirmation(page, info, 'link'));

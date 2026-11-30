@@ -295,22 +295,25 @@ async function checkFaqOnOpen() {
 }
 onMounted(() => void checkFaqOnOpen())
 onBeforeUnmount(() => faqCheck.abort())
-// The FAQ that opens with the editor was opened from the "write" button, which the editor has
-// replaced, so the dialog cannot hand focus back to it and focus would fall to the page body.
-// It goes to the first field of the form instead. The dialog restores focus itself in a
-// timeout after it leaves the page, so this check runs after that one.
+// Where focus goes when the FAQ closes. The FAQ that opens with the editor was not opened from
+// anything in the form: its opener is the "write" button the editor replaced, or the page's main
+// region that took focus after a route change (?write=1). Focus goes straight to the first field
+// of the form, so the next Tab continues in the editor. The FAQ that a refused publication
+// opened returns focus to the publish button itself; only when that has left the page does
+// focus go to the first field. The dialog restores focus in a timeout after it leaves the page,
+// so this runs after that one.
 const form = ref<HTMLFormElement>()
-function keepFocusInForm() {
+function focusFormAfterFaq(forPublish: boolean) {
   void nextTick(() => setTimeout(() => {
     const active = document.activeElement
-    if (active instanceof HTMLElement && active !== document.body && active.isConnected) return
+    if (forPublish && active instanceof HTMLElement && active !== document.body && active.isConnected) return
     form.value?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')?.focus()
   }))
 }
 
 async function faqConfirmed() {
   faqOpen.value = false
-  keepFocusInForm()
+  focusFormAfterFaq(faqForPublish.value)
   if (!faqForPublish.value) return
   faqForPublish.value = false
   write.dismiss()
@@ -319,7 +322,7 @@ async function faqConfirmed() {
 
 function closeFaq() {
   faqOpen.value = false
-  keepFocusInForm()
+  focusFormAfterFaq(faqForPublish.value)
   faqForPublish.value = false
   write.dismiss()
 }
