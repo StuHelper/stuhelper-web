@@ -16,6 +16,7 @@ async function setup(page, info, target = '/resources?school_id=school&course_id
   await page.goto(`http://127.0.0.1:18787${target}${target.includes('?') ? '&' : '?'}lang=${locale}`);
   return { all, m: all.resources, s, errors, locale };
 }
+const posts = (s) => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
 async function layout(page, errors, locale) {
   await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -375,6 +376,29 @@ test('an account change closes the request panel and leaves nothing the previous
   await expect(page.getByText(m.request.received, { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toBeVisible();
   expect(await values()).not.toContain('Account A');
+  await layout(page, errors, locale);
+});
+
+test('another account on a resource page closes the withdrawal form the previous account was filling in', async ({ page }, info) => {
+  await page.clock.install();
+  const { m, s, errors, locale } = await setup(page, info, '/resources/items/resource?action=withdraw');
+  const values = () => page.evaluate(() => [...document.querySelectorAll('input, textarea')].map((field) => field.value).join('\n'));
+  await page.getByLabel(m.request.reason, { exact: true }).fill('Account A reason');
+  await page.getByLabel(m.request.contact, { exact: true }).fill('Account A contact');
+  await page.getByLabel(m.request.evidence, { exact: true }).fill('Account A evidence');
+  const details = () => s.calls.filter((x) => x.path === '/items/resource' && x.method === 'GET').length;
+  const read = details();
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  // The page is read again for account B, with no trace of A's unsent request.
+  await expect.poll(details).toBeGreaterThan(read);
+  await expect(page.getByRole('heading', { name: 'Fixture notes', exact: true })).toBeVisible();
+  await expect.poll(values).not.toContain('Account A');
+  expect(posts(s)).toHaveLength(0);
   await layout(page, errors, locale);
 });
 

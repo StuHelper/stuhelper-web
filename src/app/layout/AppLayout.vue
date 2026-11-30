@@ -2,7 +2,7 @@
 import { teacherDirectoryEnabled } from '../features'
 import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, Scale, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { extras } from '../../shared/extras'
@@ -14,6 +14,7 @@ import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabil
 import { products } from '../products'
 import ReviewLauncher from '../../features/academic/ReviewLauncher.vue'
 import { writingReview } from '../../features/academic/writing'
+import { accountScopeKey } from '../accountScope'
 import AccountMenu from './AccountMenu.vue'
 import LocaleSelect from './LocaleSelect.vue'
 import ThemeToggle from './ThemeToggle.vue'
@@ -34,6 +35,9 @@ const product = computed(() => {
 })
 // A course page has its own "write a review" button for that course.
 const onCoursePage = computed(() => route.meta.title === 'academic.course')
+// The review launcher lists the member's own courses and the search palette recent pages and a
+// typed query in their dialogs; another account gets fresh ones.
+const accountScope = inject(accountScopeKey, ref(0))
 const promotional = computed(() => ['portal', 'api', 'store'].includes(product.value))
 const productLinks = [
   { to: '/campus', label: 'nav.campus', product: 'campus' },
@@ -213,7 +217,10 @@ watch(() => route.path, async (_path, previous) => {
             </DropdownMenuRoot>
           </nav>
           <div class="nav-tools">
-            <SearchPalette v-if="!promotional && capabilities.has(feature.search)" />
+            <SearchPalette
+              v-if="!promotional && capabilities.has(feature.search)"
+              :key="accountScope"
+            />
             <component
               :is="tool"
               v-for="(tool, index) in extras.navTools"
@@ -257,6 +264,7 @@ watch(() => route.path, async (_path, previous) => {
           <!-- Writing a course review is one click away on every campus page. -->
           <ReviewLauncher
             v-if="!writingReview"
+            :key="accountScope"
             variant="bar"
             :secondary="onCoursePage"
           />
@@ -313,7 +321,10 @@ watch(() => route.path, async (_path, previous) => {
       v-if="product === 'campus' && !writingReview"
       class="launcher-phone"
     >
-      <ReviewLauncher variant="fab" />
+      <ReviewLauncher
+        :key="accountScope"
+        variant="fab"
+      />
     </div>
     <nav
       v-if="!promotional"

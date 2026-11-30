@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ConfigProvider } from 'reka-ui'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 import { localeReady } from './app/i18n'
@@ -15,12 +15,21 @@ import NotFoundView from './features/home/NotFoundView.vue'
 import { useCapabilities } from './shared/capabilities'
 import { useAccess, useCampusId } from './features/account/access'
 import { useSession } from './shared/session'
+import { accountScopeKey, identityOf, useAccountScope } from './app/accountScope'
+import { answerConfirm } from './shared/ui/confirm'
 
 const route = useRoute()
 const { locale } = useI18n()
 const access = useAccess()
 const session = useSession()
 watch(() => session.session.value?.profile.id, () => { moveTarget.value = undefined })
+// When the member a page shows is no longer the current account (another member, sign-out,
+// a consent session), the routed page and other holders of personal input remount: their
+// dialogs, drawers, forms, records and in-flight requests belong to the previous account.
+// A refresh of the same account keeps them (see accountScope.ts).
+const accountScope = useAccountScope(() => identityOf(session.state.value, session.session.value?.profile.id))
+provide(accountScopeKey, accountScope)
+watch(accountScope, () => answerConfirm(false))
 // Content pages are not mounted until access is confirmed, so they send no
 // business request before that. The server still authorizes every request.
 // Prototype pages read some text once, so they remount to translate. Input at risk wins over fresh text.
@@ -33,7 +42,7 @@ const pathKey = ref(0)
 watch(() => route.path, (_, from) => {
   if (route.meta.remountOnPath && route.meta.continuesFrom !== from) pathKey.value++
 })
-const pageKey = computed(() => [extras.remountOnLocale ? localeKey.value : '', pathKey.value].join('|'))
+const pageKey = computed(() => [accountScope.value, extras.remountOnLocale ? localeKey.value : '', pathKey.value].join('|'))
 // List pages stay alive behind their detail pages: going back shows the same rows, filters,
 // expanded sections and scroll position without reading them again. Only these components are
 // cached, so forms holding passwords or unsent input are never kept in memory.
@@ -82,7 +91,7 @@ const blocked = computed(() => (route.meta.access === 'verified' && access.state
         >
           <component
             :is="Component"
-            :key="current.meta.keepAlive ? `${localePart}|${current.path}` : pageKey"
+            :key="current.meta.keepAlive ? `${accountScope}|${localePart}|${current.path}` : pageKey"
           />
         </KeepAlive>
       </RouterView>

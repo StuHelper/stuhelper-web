@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 import { fixture as academicFixture } from './academic-fixture.mjs';
+import { member } from './demo-fixture.mjs';
 
 const base = 'http://127.0.0.1:18787';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -480,4 +481,45 @@ test('a delete answered after leaving my reviews does not change the page count 
   // Two pages come back on reload.
   await expect.poll(() => cursors).toEqual(['', 'd20']);
   await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+});
+
+test('another account on the same page replaces my reviews and closes an open appeal with its typed reason', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  // The clock lets the bell's unread count go stale, so the next refresh asks the server again.
+  await page.clock.install();
+  await academicFixture(page);
+  let account = 'A';
+  const entry = (who) => ({ id: `own-${who}`, root_id: `own-${who}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Account ${who} review`, body: 'Body', ratings: [4, 4, 3, 3, 4], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-18T11:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false });
+  const task = (who) => ({ id: `task-${who}`, school_id: 'school', content_kind: 'review', submission: { object_id: `own-${who}`, kind: 'edit_request', reason: 'Fix typo', evidence: [] }, object_revision: 1, revision: 2, state: 'rejected', can_appeal: true, decision: { id: `dec-${who}`, object_id: `own-${who}`, revision: 1, action: 'dismiss', reason: `Decision for account ${who}` }, created_at: '2026-11-18T09:00:00Z', updated_at: '2026-11-18T10:00:00Z' });
+  const reads = { A: 0, B: 0 };
+  await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => { reads[account]++; return route.fulfill({ json: { items: [entry(account)], next: '' } }); });
+  await page.route('**/api/v1/moderation/tasks**', (route) => route.fulfill({ json: [task(account)] }));
+
+  await page.goto(`${base}/me/reviews?lang=${locale}`);
+  await expect(page.getByText('Account A review', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: all.me.reviewTabs.requests, exact: true }).click();
+  await expect(page.getByText(fill(all.me.decisionReason, { reason: 'Decision for account A' }), { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
+  await page.getByRole('dialog').getByLabel(all.academic.review.reason, { exact: true }).fill('Account A unsent appeal');
+
+  // The session turns out to be account B: the bell's 403 makes the session check again.
+  account = 'B';
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+
+  // The appeal dialog and A's records are gone; the page reads B's records.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Account A unsent appeal')).toHaveCount(0);
+  await expect(page.getByText(fill(all.me.decisionReason, { reason: 'Decision for account A' }), { exact: true })).toHaveCount(0);
+  await expect(page.getByText(fill(all.me.decisionReason, { reason: 'Decision for account B' }), { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => [...document.querySelectorAll('input, textarea')].map((field) => field.value).join('\n'))).not.toContain('Account A');
+  await page.getByRole('tab', { name: all.me.reviewTabs.entries, exact: true }).click();
+  await expect(page.getByText('Account B review', { exact: true })).toBeVisible();
+  await expect(page.getByText('Account A review', { exact: true })).toHaveCount(0);
+  expect(reads.B).toBeGreaterThan(0);
 });
