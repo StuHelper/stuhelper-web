@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import { installDemoFetch, setPersona } from './server'
 import { teacherLevels } from './store'
+import { entryIds, replies, reviews } from './data'
 import { Http } from '../shared/api/http'
 import { AcademicApi } from '../features/academic/api'
 import { decodeReviewResponse, textEncodingHeader } from '../features/academic/text-encoding'
@@ -12,7 +13,7 @@ import { createSessionStore } from '../shared/session'
 
 it('negotiates demo review encoding from Request headers on all four read endpoints', async () => {
   installDemoFetch()
-  for (const path of ['/reviews?kind=course&target_id=c3', '/reviews/r1', '/reviews/me/entries', '/reviews/me/entries/r16']) {
+  for (const path of ['/reviews?kind=course&target_id=c3', `/reviews/${entryIds.r1}`, '/reviews/me/entries', `/reviews/me/entries/${entryIds.r16}`]) {
     const url = '/api/v1' + path
     const plain = await (await window.fetch(url)).json()
     const response = await window.fetch(new Request(new URL(url, window.location.href), { headers: { [textEncodingHeader]: 'v1' } }))
@@ -23,6 +24,22 @@ it('negotiates demo review encoding from Request headers on all four read endpoi
   }
   const draft = await window.fetch('/api/v1/reviews/me/drafts', { headers: { [textEncodingHeader]: 'v1' } })
   expect(await draft.json()).toEqual(expect.any(Array))
+})
+
+const publicEntryId = /^[0-9A-Za-z]{12}$/
+
+it('serves reviews and replies by case-sensitive public IDs and rejects legacy IDs', async () => {
+  installDemoFetch()
+  for (const row of reviews) expect([row.id, row.root_id]).toEqual([expect.stringMatching(publicEntryId), row.id])
+  for (const row of replies) for (const id of [row.id, row.root_id, row.parent_id]) expect(id).toMatch(publicEntryId)
+  const api = new AcademicApi(new Http(window.fetch.bind(window)))
+  await expect(api.review(entryIds.reply1)).resolves.toMatchObject({ id: entryIds.reply1, root_id: entryIds.r1 })
+  // A spelling that differs only in case and an old 64-bit entry ID are different, unknown IDs.
+  for (const id of [entryIds.r1.toLowerCase(), '7340032001234567890']) await expect(api.review(id)).rejects.toMatchObject({ code: 'not_found' })
+  const posted = await window.fetch(`/api/v1/reviews/${entryIds.r1}/replies`, { method: 'POST', body: JSON.stringify({ kind: 'reply', target_id: 'c3', body: 'demo' }) })
+  const reply = await posted.json() as { id: string }
+  expect(reply.id).toMatch(publicEntryId)
+  await expect(api.review(reply.id)).resolves.toMatchObject({ root_id: entryIds.r1, parent_id: entryIds.r1 })
 })
 
 it('keeps directory bands separate from review ratings in demo mode', async () => {

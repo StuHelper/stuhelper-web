@@ -54,7 +54,7 @@ make dev
 | `/me/teacher-homepage/:teacherId` | 教师申请更正、补充或隐藏本人的主页资料，查看该档案的申请记录 |
 | `/me/teacher-homepage/requests/:requestId` | 查看本人申请的具体内容、审核状态及学校答复 |
 | `/offerings/:id`、`/classes/:id` | 已关闭，访问时重定向至 `/courses` |
-| `/reviews/:id` | 单条评价完整讨论串与回复发布 |
+| `/reviews/:id` | 评价或回复直达链接。`:id` 为服务端返回的 12 位 Base62 短码，区分大小写并原样传递。页面跳转到所属课程或教师页并置顶该评价，回复链接同时展开并定位到该回复。旧数字 ID 和大小写不符的链接显示找不到内容 |
 | `/compare` | 最多五门课程或五位教师的同时间区间评分并排对比 |
 | `/search`、`/popular` | 全站聚合搜索与热门排行（随搜索能力启用） |
 | `/resources` | 资料浏览、目录导航、分类字段筛选与多选打包下载 |

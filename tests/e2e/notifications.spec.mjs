@@ -29,8 +29,8 @@ function delayedResponse() {
 
 const unreadPair = () => [
   note('interaction', {
-    id: 'i1', type: 'interaction', target: { kind: 'comment', id: 'comment-1' }, title_key: 'notifications.interaction.reply',
-    title_params: { ...content('comment-1', 'Calculus review'), context_id: 'root-review-1' },
+    id: 'i1', type: 'interaction', target: { kind: 'comment', id: 'cMt1aB2cD3eF' }, title_key: 'notifications.interaction.reply',
+    title_params: { ...content('cMt1aB2cD3eF', 'Calculus review'), context_id: 'Root0Review1' },
   }),
   note('verification', {
     id: 'v1', target: { kind: 'teacher_application', id: 'ta-1' }, title_key: 'notifications.teacher_verification.approved',
@@ -101,8 +101,8 @@ test('notifications show localized reasons and open a comment’s root review', 
   const n = catalogue(info).notifications;
   const state = await server(page, [
     note('interaction', {
-      id: 'n2', type: 'interaction', target: { kind: 'comment', id: 'comment-1' }, title_key: 'notifications.interaction.reply',
-      title_params: { ...content('comment-1', 'Calculus review'), context_id: 'root-review-1' }, count: 3,
+      id: 'n2', type: 'interaction', target: { kind: 'comment', id: 'cMt1aB2cD3eF' }, title_key: 'notifications.interaction.reply',
+      title_params: { ...content('cMt1aB2cD3eF', 'Calculus review'), context_id: 'Root0Review1' }, count: 3,
     }),
     note('review', {
       id: 'n1', target: { kind: 'resource', id: 'res-9' }, title_key: 'notifications.content.removed',
@@ -137,7 +137,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   await expect(removed).toHaveCount(0);
   expect(state.lists).toEqual([{ box: 'system', cursor: null }, { box: 'review', cursor: null }, { box: 'interaction', cursor: null }]);
   await page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) }).click();
-  await expect(page).toHaveURL(/\/reviews\/root-review-1$/);
+  await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
   expect(state.writes).toEqual([{ method: 'POST', path: '/n2/read', box: null, body: undefined }]);
 });
 
@@ -232,9 +232,9 @@ test('system notices form a conversation with a preview and an unread count', as
 test('a box loads its own pages and marks only that box as read', async ({ page }, info) => {
   const { notifications: n, common } = catalogue(info);
   const items = [
-    note('interaction', { id: 'i2', type: 'interaction', target: { kind: 'review', id: 'rev-2' }, title_key: 'notifications.interaction.reply', title_params: content('rev-2', 'Calculus review') }),
+    note('interaction', { id: 'i2', type: 'interaction', target: { kind: 'review', id: 'Rev2aB2cD3eF' }, title_key: 'notifications.interaction.reply', title_params: content('Rev2aB2cD3eF', 'Calculus review') }),
     note('verification', { id: 'v1', target: { kind: 'teacher_application', id: 'ta-1' }, title_key: 'notifications.teacher_verification.approved', title_params: { application_id: 'ta-1' } }),
-    note('interaction', { id: 'i1', type: 'interaction', target: { kind: 'review', id: 'rev-1' }, title_key: 'notifications.interaction.like', title_params: content('rev-1', 'Physics review') }),
+    note('interaction', { id: 'i1', type: 'interaction', target: { kind: 'review', id: 'Rev1aB2cD3eF' }, title_key: 'notifications.interaction.like', title_params: content('Rev1aB2cD3eF', 'Physics review') }),
   ];
   const state = await server(page, items, 1);
   await page.goto(`${base}/notifications?lang=${info.project.metadata.locale}`);
@@ -271,7 +271,7 @@ test('a box loads its own pages and marks only that box as read', async ({ page 
 test('the navigation bell shows the unread count on every page and follows the message center', async ({ page }, info) => {
   const n = catalogue(info).notifications, locale = info.project.metadata.locale;
   const state = await server(page, [
-    note('interaction', { id: 'n2', type: 'interaction', target: { kind: 'review', id: 'rev-1' }, title_key: 'notifications.interaction.reply', title_params: content('rev-1', 'Calculus review') }),
+    note('interaction', { id: 'n2', type: 'interaction', target: { kind: 'review', id: 'Rev1aB2cD3eF' }, title_key: 'notifications.interaction.reply', title_params: content('Rev1aB2cD3eF', 'Calculus review') }),
     note('review', { id: 'n1', target: { kind: 'resource', id: 'res-9' }, title_key: 'notifications.content.removed', title_params: content('res-9', '', 'inaccessible'), target_status: 'inaccessible' }),
   ]);
   const counts = [];
@@ -305,7 +305,7 @@ test('opening a comment updates the bell before the unread count returns', async
   try {
     await page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) }).click();
     await summary.request;
-    await expect(page).toHaveURL(/\/reviews\/root-review-1$/);
+    await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
     await expect(badge).toHaveText(number(info, 1));
     expect(state.writes).toEqual([{ method: 'POST', path: '/i1/read', box: null, body: undefined }]);
     expect(items.map(({ notification }) => notification.read_at)).toEqual([readAt, null]);
@@ -330,7 +330,7 @@ test('opening a comment uses the known bell count while the first inbox summary 
     await summary.request;
     await page.getByRole('navigation', { name: n.boxesLabel }).getByRole('link', { name: n.boxes.interaction }).click();
     await page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) }).click();
-    await expect(page).toHaveURL(/\/reviews\/root-review-1$/);
+    await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
     await expect(page.locator('header a[href="/notifications"] .d-unread')).toHaveText(number(info, 1));
     expect(items.map(({ notification }) => notification.read_at)).toEqual([readAt, null]);
   } finally {

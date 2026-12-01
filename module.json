@@ -257,6 +257,7 @@
       "tests/e2e/academic.spec.mjs#a course and its teacher can share the same five-digit address",
       "tests/e2e/academic.spec.mjs#course and teacher pages use short addresses and older addresses move to them",
       "tests/e2e/academic.spec.mjs#invisible courses and review links show the standard not-found state",
+      "tests/e2e/review-public-ids.spec.mjs#old numeric and case-changed review links show the standard not-found state",
       "tests/e2e/search.spec.mjs#two teachers added from their pages are compared over one time range",
       "tests/e2e/search.spec.mjs#a course outside the visible catalog can be removed from comparison while the visible course remains"
     ],
@@ -357,7 +358,14 @@
     ],
     "ACAD-19": [
       "tests/e2e/my-reviews-discussion.spec.mjs#a reply link pins the review and opens the linked reply inside its card",
-      "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write"
+      "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
+      "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",
+      "tests/e2e/review-public-ids.spec.mjs#a reply link whose ID starts with a digit pins its root review and focuses the reply",
+      "tests/e2e/review-public-ids.spec.mjs#review cards link to the exact public ID, and following a copied link returns to the same review",
+      "tests/e2e/review-public-ids.spec.mjs#a withdrawn draft republishes under the public ID of its review",
+      "src/features/academic/api.test.ts#accepts private draft IDs from draft writes and requires a public ID from publishing",
+      "src/features/academic/api.test.ts#passes review IDs and continuation tokens through unchanged",
+      "src/demo/server.test.ts#serves reviews and replies by case-sensitive public IDs and rejects legacy IDs"
     ],
     "REVIEW-REPLY-PREVIEW-01": [
       "tests/e2e/academic.spec.mjs#review cards show replies from the list without asking for replies one by one"

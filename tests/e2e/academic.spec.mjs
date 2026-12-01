@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { fixture as academicFixture } from './academic-fixture.mjs';
+import { fixture as academicFixture, reviewId } from './academic-fixture.mjs';
 import { member } from './demo-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -17,7 +17,7 @@ function watch(page) {
 test('invisible courses and review links show the standard not-found state', async ({ page }, info) => {
   const locale = info.project.metadata.locale, all = catalogue(info), errors = watch(page);
   await academicFixture(page, { courseMissing: true });
-  for (const path of ['/courses/course', '/reviews/review']) {
+  for (const path of ['/courses/course', `/reviews/${reviewId}`]) {
     await page.goto(`http://127.0.0.1:18787${path}?lang=${locale}`);
     // A missing course is a neutral empty state with the way back to the directory; a missing
     // review link keeps the standard not-found notice.
@@ -65,7 +65,7 @@ test('course review lists the semester teachers, highlights own enrollment, take
   await page.route('**/api/v1/reviews', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     posts.push({ body: route.request().postDataJSON(), key: route.request().headers()['idempotency-key'] });
-    return posts.length === 1 ? route.abort() : route.fulfill({ json: { id: 'new-review', state: 'published', revision: 1 } });
+    return posts.length === 1 ? route.abort() : route.fulfill({ json: { id: 'NewRev000001', state: 'published', revision: 1 } });
   });
   await page.goto(`http://127.0.0.1:18787/courses/course?lang=${locale}`);
   await page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true }).click();
@@ -270,7 +270,7 @@ test('withdrawn is a grade choice of its own and needs no value', async ({ page 
   await page.route('**/api/v1/reviews', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     posts.push(route.request().postDataJSON());
-    return route.fulfill({ json: { id: 'new-review', state: 'published', revision: 1 } });
+    return route.fulfill({ json: { id: 'NewRev000002', state: 'published', revision: 1 } });
   });
   await page.goto(`http://127.0.0.1:18787/courses/course?lang=${info.project.metadata.locale}`);
   await page.getByRole('main').getByRole('button', { name: a.subject.writeCourse, exact: true }).click();
@@ -929,7 +929,7 @@ test('course review cards show the enrollment status captured at publication', a
   await page.route('**/api/v1/reviews?*', async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get('kind') !== 'course') return route.fallback();
-    const review = (id, status) => ({ id, root_id: id, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Review ${id}`, body: 'Useful course content.', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false, enrollment_status: status });
+    const review = (name, status) => ({ id: `Card${name.padEnd(8, '0')}`, root_id: `Card${name.padEnd(8, '0')}`, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: `Review ${name}`, body: 'Useful course content.', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false, enrollment_status: status });
     return route.fulfill({ json: { items: [
       { ...review('one', 'enrolled'), teacher_ids: ['teacher-a', 'teacher-b'], grade: { scale: 'percent', value: 92 } },
       { ...review('two', 'not_enrolled'), teacher_ids: [], grade: { scale: 'withdrawn' } },
@@ -962,8 +962,8 @@ test('review cards show replies from the list without asking for replies one by 
     const url = new URL(route.request().url());
     reviewQueries.push(Object.fromEntries(url.searchParams));
     if (url.searchParams.get('kind') !== 'course') return route.fallback();
-    const reply = { id: 'reply-1', root_id: 'review', parent_id: 'review', kind: 'reply', school_id: 'school', target_id: 'course', title: '', body: 'Preview reply body', ratings: [0, 0, 0, 0, 0], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-28T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false };
-    const review = { id: 'review', root_id: 'review', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'A student review', body: 'Useful course content.', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false, reply_count: 1, reply_preview: [reply] };
+    const reply = { id: 'Rp4n8Z0cWq6T', root_id: reviewId, parent_id: reviewId, kind: 'reply', school_id: 'school', target_id: 'course', title: '', body: 'Preview reply body', ratings: [0, 0, 0, 0, 0], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-28T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false };
+    const review = { id: reviewId, root_id: reviewId, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'A student review', body: 'Useful course content.', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false, reply_count: 1, reply_preview: [reply] };
     return route.fulfill({ json: { items: [review], next: '' } });
   });
   await page.goto(`http://127.0.0.1:18787/courses/course?lang=${info.project.metadata.locale}`);
@@ -1057,8 +1057,8 @@ test('verified not-found links back to campus and fresh review edit window count
   await expect(page.getByRole('link', { name: all.notFound.home, exact: true })).toHaveAttribute('href', '/campus');
 
   const freshReview = {
-    id: 'fresh-rev',
-    root_id: 'fresh-rev',
+    id: 'Fr3shRev0001',
+    root_id: 'Fr3shRev0001',
     kind: 'course',
     school_id: 'school',
     target_id: 'course',
@@ -1077,7 +1077,7 @@ test('verified not-found links back to campus and fresh review edit window count
     can_edit: true,
   };
   let permissionReads = 0;
-  await page.route('**/api/v1/reviews/me/entries/fresh-rev{,?*}', route => {
+  await page.route('**/api/v1/reviews/me/entries/Fr3shRev0001{,?*}', route => {
     permissionReads++;
     return route.fulfill({ json: { ...freshReview, can_edit: permissionReads === 1 } });
   });
@@ -1119,9 +1119,9 @@ test('reporting a review needs a violation type and sends it with the report', a
   await page.route('**/api/v1/moderation/tasks', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     posts.push(route.request().postDataJSON());
-    return route.fulfill({ json: { id: 'task', object_id: 'review', kind: 'report', state: 'waiting', can_appeal: false, created_at: '2026-11-22T00:00:00Z', revision: 1 } });
+    return route.fulfill({ json: { id: 'task', object_id: reviewId, kind: 'report', state: 'waiting', can_appeal: false, created_at: '2026-11-22T00:00:00Z', revision: 1 } });
   });
-  await page.goto(`http://127.0.0.1:18787/reviews/review?lang=${locale}`);
+  await page.goto(`http://127.0.0.1:18787/reviews/${reviewId}?lang=${locale}`);
   await page.getByRole('button', { name: a.review.report, exact: true }).first().click();
   const reason = page.getByLabel(a.review.reason, { exact: true });
   const submit = page.getByRole('button', { name: all.common.submit, exact: true });
@@ -1155,7 +1155,7 @@ test('reporting a review needs a violation type and sends it with the report', a
   await expect(submit).toBeEnabled();
   await submit.click();
   await expect.poll(() => posts.length).toBe(1);
-  expect(posts[0]).toMatchObject({ object_id: 'review', kind: 'report', category: 'privacy_leak' });
+  expect(posts[0]).toMatchObject({ object_id: reviewId, kind: 'report', category: 'privacy_leak' });
   expect(posts[0].reason === atLimit).toBe(true);
 });
 
@@ -1163,10 +1163,10 @@ test('a follow-up attempted inside the five-minute window explains when it opens
   const locale = info.project.metadata.locale, all = catalogue(info);
   const retryAt = '2030-01-01T00:05:54Z';
   await academicFixture(page);
-  await page.route('**/api/v1/reviews/review/actions', (route) => route.fulfill({ status: 409, json: { code: 'conflict', subcode: 'append_window_not_open', field: 'action', retry_at: retryAt } }));
-  await page.route('**/api/v1/reviews/me/entries/review**', (route) => route.fulfill({ status: 404, json: { code: 'not_found' } }));
-  await page.route(/\/api\/v1\/reviews\/review(\?.*)?$/, (route) => route.fulfill({ json: { id: 'review', root_id: 'review', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Mine', body: 'Body', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false } }));
-  await page.goto(`http://127.0.0.1:18787/reviews/review?lang=${locale}`);
+  await page.route(`**/api/v1/reviews/${reviewId}/actions`, (route) => route.fulfill({ status: 409, json: { code: 'conflict', subcode: 'append_window_not_open', field: 'action', retry_at: retryAt } }));
+  await page.route(`**/api/v1/reviews/me/entries/${reviewId}**`, (route) => route.fulfill({ status: 404, json: { code: 'not_found' } }));
+  await page.route(new RegExp(`/api/v1/reviews/${reviewId}(\\?.*)?$`), (route) => route.fulfill({ json: { id: reviewId, root_id: reviewId, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Mine', body: 'Body', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false } }));
+  await page.goto(`http://127.0.0.1:18787/reviews/${reviewId}?lang=${locale}`);
   await page.getByLabel(all.academic.followUp).fill('More notes');
   await page.getByRole('button', { name: all.academic.submitFollowUp, exact: true }).click();
   const time = await page.evaluate(({ locale, retryAt }) => new Intl.DateTimeFormat(locale, {
@@ -1182,14 +1182,14 @@ test('a mentor comment does not wait for the course follow-up window', async ({ 
   const locale = info.project.metadata.locale, all = catalogue(info), posts = [];
   await academicFixture(page);
   await page.clock.setFixedTime(new Date('2026-11-22T00:00:30Z'));
-  await page.route('**/api/v1/reviews/me/entries/review**', (route) => route.fulfill({ status: 404, json: { code: 'not_found' } }));
-  await page.route(/\/api\/v1\/reviews\/review(\?.*)?$/, (route) => route.fulfill({ json: { id: 'review', root_id: 'review', kind: 'mentor', school_id: 'school', target_id: 'teacher-a', title: 'Mine', body: 'Body', ratings: [0, 0, 0, 0, 0], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-22T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: true } }));
-  await page.route('**/api/v1/reviews/review/actions', (route) => {
+  await page.route(`**/api/v1/reviews/me/entries/${reviewId}**`, (route) => route.fulfill({ status: 404, json: { code: 'not_found' } }));
+  await page.route(new RegExp(`/api/v1/reviews/${reviewId}(\\?.*)?$`), (route) => route.fulfill({ json: { id: reviewId, root_id: reviewId, kind: 'mentor', school_id: 'school', target_id: 'teacher-a', title: 'Mine', body: 'Body', ratings: [0, 0, 0, 0, 0], author: { anonymous: true, handle: 'author' }, revision: 1, published_at: '2026-11-22T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: true } }));
+  await page.route(`**/api/v1/reviews/${reviewId}/actions`, (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     posts.push(route.request().postDataJSON());
-    return route.fulfill({ json: { id: 'review', state: 'published', revision: 2 } });
+    return route.fulfill({ json: { id: reviewId, state: 'published', revision: 2 } });
   });
-  await page.goto(`http://127.0.0.1:18787/reviews/review?lang=${locale}`);
+  await page.goto(`http://127.0.0.1:18787/reviews/${reviewId}?lang=${locale}`);
   const followUp = page.getByLabel(all.academic.followUp);
   await followUp.fill('More notes');
   const [before] = all.academic.followUpOpensAt.split('{time}');
@@ -1307,7 +1307,7 @@ test('the standing review entry lists own courses only with school data authoriz
     { id: 'unmapped', canonical_id: 'unmapped', kind: 'course', name: 'Unmapped course' },
   ], missing_ids: [] } }));
   // The fall course is already reviewed; the spring course, taught by two teachers, is not.
-  await page.route('**/api/v1/reviews/me/entries**', (route) => route.fulfill({ json: { items: [{ id: 'own-fall', root_id: 'own-fall', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Mine', body: 'Mine', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'me' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' }], next: '' } }));
+  await page.route('**/api/v1/reviews/me/entries**', (route) => route.fulfill({ json: { items: [{ id: '0wnFall00001', root_id: '0wnFall00001', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Mine', body: 'Mine', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'me' }, revision: 1, published_at: '2026-10-27T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' }], next: '' } }));
   await page.route('**/api/v1/reviews/compose**', async (route) => {
     const q = new URL(route.request().url()).searchParams;
     if (q.get('term_id') !== 'spring') return route.fallback();

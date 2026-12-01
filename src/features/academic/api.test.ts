@@ -6,7 +6,7 @@ import { encodeReviewResponse, textEncodingHeader } from './text-encoding'
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const nonce = 'AAECAwQFBgcICQoLDA0ODw'
 const reviewFixture = {
-  id: 'review', root_id: 'review', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'term',
+  id: 'Rv7k2Q9mXa3B', root_id: 'Rv7k2Q9mXa3B', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'term',
   title: '编码测试标题', body: '评价正文 العربية 🧪', ratings: [3, 3, 3, 3, 3],
   author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-11-30T00:00:00Z',
   upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false,
@@ -14,7 +14,7 @@ const reviewFixture = {
 
 it('negotiates review encoding at all four read endpoints and accepts legacy plaintext', async () => {
   const detail = { ...reviewFixture, appends: [{ id: 'append', body: '追评 👩🏽‍💻', created_at: reviewFixture.published_at, state: 'published' }] }
-  const reply = { ...reviewFixture, id: 'reply', kind: 'reply', parent_id: 'review', title: '', body: '回复', ratings: [0, 0, 0, 0, 0] }
+  const reply = { ...reviewFixture, id: 'Rp4n8Z0cWq6T', kind: 'reply', parent_id: reviewFixture.id, title: '', body: '回复', ratings: [0, 0, 0, 0, 0] }
   const page = { items: [{ ...reviewFixture, reply_count: 1, reply_preview: [reply] }], next: '' }
   const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(encodeReviewResponse(page, nonce)))
     .mockResolvedValueOnce(json(encodeReviewResponse(detail, nonce)))
@@ -24,13 +24,14 @@ it('negotiates review encoding at all four read endpoints and accepts legacy pla
     .mockResolvedValueOnce(json({ ...detail, text_encoding: 'v2', nonce }))
   const api = new AcademicApi(new Http(fetcher))
   await expect(api.reviews({ include_reply_preview: true })).resolves.toEqual(page)
-  await expect(api.review('review')).resolves.toEqual(detail)
+  const id = reviewFixture.id
+  await expect(api.review(id)).resolves.toEqual(detail)
   await expect(api.myEntries({})).resolves.toEqual(page)
-  await expect(api.myEntry('review')).resolves.toEqual(detail)
-  await expect(api.review('review')).rejects.toMatchObject({ code: 'forbidden', status: 403 })
-  await expect(api.myEntry('review')).rejects.toMatchObject({ code: 'incompatible', status: 200 })
+  await expect(api.myEntry(id)).resolves.toEqual(detail)
+  await expect(api.review(id)).rejects.toMatchObject({ code: 'forbidden', status: 403 })
+  await expect(api.myEntry(id)).rejects.toMatchObject({ code: 'incompatible', status: 200 })
   expect(fetcher.mock.calls.slice(0, 4).map(([url]) => String(url).split('?')[0])).toEqual([
-    '/api/v1/reviews', '/api/v1/reviews/review', '/api/v1/reviews/me/entries', '/api/v1/reviews/me/entries/review',
+    '/api/v1/reviews', `/api/v1/reviews/${id}`, '/api/v1/reviews/me/entries', `/api/v1/reviews/me/entries/${id}`,
   ])
   expect(fetcher.mock.calls.every(([, init]) => new Headers(init?.headers).get(textEncodingHeader) === 'v1')).toBe(true)
 })
@@ -38,9 +39,9 @@ it('negotiates review encoding at all four read endpoints and accepts legacy pla
 it('reads a full page of long reviews and reply previews with encoding enabled', async () => {
   const body = '🧪'.repeat(16_000)
   const page = { next: '', items: Array.from({ length: 20 }, (_, index) => {
-    const id = `review-${index}`
+    const id = `Review${String(index).padStart(6, '0')}`
     const reply_preview = Array.from({ length: 2 }, (_, reply) => ({
-      ...reviewFixture, id: `${id}-reply-${reply}`, root_id: id, parent_id: id, kind: 'reply', title: '', body, ratings: [0, 0, 0, 0, 0],
+      ...reviewFixture, id: `RevRep${String(index).padStart(4, '0')}x${reply}`, root_id: id, parent_id: id, kind: 'reply', title: '', body, ratings: [0, 0, 0, 0, 0],
     }))
     return { ...reviewFixture, id, root_id: id, body, reply_count: 2, reply_preview }
   }) }
@@ -143,11 +144,42 @@ describe('academic boundary', () => {
 })
 
 it('reads caller-owned vote receipts without requesting another author’s review', async () => {
-  const vote = { id: 'reply', root_id: 'discussion', school_id: 'school', kind: 'reply', target_id: 'course', term_id: 'term', my_vote: -1 }
+  const vote = { id: 'Rp4n8Z0cWq6T', root_id: 'Dc5sK1uY7oLe', school_id: 'school', kind: 'reply', target_id: 'course', term_id: 'term', my_vote: -1 }
   const fetcher = vi.fn<typeof fetch>(async () => json([vote]))
   const votes = await new AcademicApi(new Http(fetcher)).myVotes({ limit: 20 })
   expect(votes).toEqual([vote])
   expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/reviews/me/votes?limit=20'])
+})
+
+it('accepts private draft IDs from draft writes and requires a public ID from publishing', async () => {
+  const draftId = '018f2c3e-7a10-7c4d-9e55-1f0a2b3c4d5e'
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(json({ id: draftId, state: 'draft', revision: 1 }))
+    .mockResolvedValueOnce(json({ id: draftId, state: 'deleted', revision: 2 }))
+    .mockResolvedValueOnce(json({ id: 'D6mP8Qw3Za7N', state: 'published', revision: 1 }))
+    .mockResolvedValueOnce(json({ id: draftId, state: 'published', revision: 1 }))
+  const api = new AcademicApi(new Http(fetcher))
+  const input = { kind: 'course' as const, target_id: 'course', title: 't', body: 'b', ratings: [3, 3, 3, 3, 3], signed: false }
+  await expect(api.saveDraft({ revision: 0, input }, 'k1')).resolves.toMatchObject({ id: draftId })
+  await expect(api.deleteDraft(draftId, { revision: 1 }, 'k2')).resolves.toMatchObject({ id: draftId, state: 'deleted' })
+  // A withdrawn draft is addressed by the public ID of its review, and publishing returns that ID.
+  await expect(api.publishDraft('D6mP8Qw3Za7N', { revision: 1, input }, 'k3')).resolves.toMatchObject({ id: 'D6mP8Qw3Za7N' })
+  await expect(api.publishDraft(draftId, { revision: 1, input }, 'k4')).rejects.toMatchObject({ code: 'write_response_unrecognized' })
+  expect(fetcher.mock.calls.map(([url]) => String(url))).toEqual([
+    '/api/v1/reviews/me/drafts', `/api/v1/reviews/me/drafts/${draftId}`,
+    '/api/v1/reviews/me/drafts/D6mP8Qw3Za7N/publish', `/api/v1/reviews/me/drafts/${draftId}/publish`,
+  ])
+})
+
+it('passes review IDs and continuation tokens through unchanged', async () => {
+  const fetcher = vi.fn<typeof fetch>(async (url) => json(String(url).includes('/votes') ? [] : { items: [], next: '' }))
+  const api = new AcademicApi(new Http(fetcher))
+  // The next page of a sorted list may be an opaque token; the vote list continues after a public ID.
+  await api.reviews({ kind: 'reply', root_id: 'D6mP8Qw3Za7N', after: 'c3Rt:Opaque/Token=', sort: 'recommended' })
+  await api.myVotes({ after: 'Rp4n8Z0cWq6T', limit: 20 })
+  const [list, votes] = fetcher.mock.calls.map(([url]) => new URL(String(url), 'https://web.invalid').searchParams)
+  expect([list?.get('root_id'), list?.get('after')]).toEqual(['D6mP8Qw3Za7N', 'c3Rt:Opaque/Token='])
+  expect(votes?.get('after')).toBe('Rp4n8Z0cWq6T')
 })
 
 it('reuses the current school rating text across reads and keeps transports separate', async () => {

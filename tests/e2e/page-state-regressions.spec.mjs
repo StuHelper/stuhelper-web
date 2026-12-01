@@ -46,15 +46,17 @@ test('a successful vote retry shows the result the first attempt lost', async ({
   const all = catalogue(info), locale = info.project.metadata.locale;
   await academicFixture(page);
   let posts = 0;
-  const review = { id: 'review', root_id: 'review', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Review', body: 'Content', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-31T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false };
-  await page.route('**/api/v1/reviews/review{,?*}', (route) => route.fulfill({ json: review }));
-  await page.route('**/api/v1/reviews/review/actions', (route) => {
+  // A public ID may start with a digit; the card anchor still resolves.
+  const id = '9VoteRetry01';
+  const review = { id, root_id: id, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Review', body: 'Content', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-31T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false };
+  await page.route(`**/api/v1/reviews/${id}{,?*}`, (route) => route.fulfill({ json: review }));
+  await page.route(`**/api/v1/reviews/${id}/actions`, (route) => {
     posts += 1;
     Object.assign(review, { upvotes: 1, my_vote: 1, revision: 2 });
-    return posts === 1 ? route.abort() : route.fulfill({ json: { id: 'review', state: 'published', revision: 2 } });
+    return posts === 1 ? route.abort() : route.fulfill({ json: { id, state: 'published', revision: 2 } });
   });
-  await page.goto(`${base}/reviews/review?lang=${locale}`);
-  const vote = page.locator('.pinned #review-review .vote.up');
+  await page.goto(`${base}/reviews/${id}?lang=${locale}`);
+  const vote = page.locator(`.pinned #review-${id} .vote.up`);
   await vote.click();
   await page.getByRole('button', { name: all.common.retryOriginal ?? all.common.retry, exact: true }).click();
   await expect(vote).toHaveAttribute('aria-pressed', 'true');
@@ -129,26 +131,27 @@ test('own vote receipts link to the review and a withdrawal removes only the sel
   const all = catalogue(info);
   await academicFixture(page);
   await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
-  let votes = ['up', 'down'].map((id, index) => ({
-    id, root_id: 'discussion', school_id: 'school', kind: 'reply', target_id: 'course', term_id: 'term', my_vote: index ? -1 : 1,
+  const ids = { up: 'VoteUp000001', down: 'VoteDown0001' };
+  let votes = ['up', 'down'].map((name, index) => ({
+    id: ids[name], root_id: 'Discussion01', school_id: 'school', kind: 'reply', target_id: 'course', term_id: 'term', my_vote: index ? -1 : 1,
   }));
   await page.route('**/api/v1/reviews/me/votes?**', route => route.fulfill({ json: votes }));
   await page.route('**/api/v1/reviews/me/references?**', route => route.fulfill({ json: {
     items: [{ id: 'course', kind: 'course', name: 'Referenced course' }], missing_ids: ['term'],
   } }));
-  await page.route('**/api/v1/reviews/down/actions', route => {
+  await page.route(`**/api/v1/reviews/${ids.down}/actions`, route => {
     expect(route.request().postDataJSON()).toEqual({ action: 'vote', vote: 0 });
-    votes = votes.filter(vote => vote.id !== 'down');
-    return route.fulfill({ json: { id: 'down', state: 'published', revision: 2 } });
+    votes = votes.filter(vote => vote.id !== ids.down);
+    return route.fulfill({ json: { id: ids.down, state: 'published', revision: 2 } });
   });
   await page.goto(`${base}/me/votes?lang=${info.project.metadata.locale}`);
   await expect(page).toHaveURL(/\/me\/votes\?/);
   const down = page.getByRole('listitem').filter({ hasText: all.search.votes.down });
-  await expect(down.getByRole('link', { name: /Referenced course/ })).toHaveAttribute('href', '/reviews/down');
+  await expect(down.getByRole('link', { name: /Referenced course/ })).toHaveAttribute('href', `/reviews/${ids.down}`);
   await down.getByRole('button', { name: all.search.votes.cancel }).click();
   await expect(down).toHaveCount(0);
   await expect(page.getByText(all.search.votes.up, { exact: true })).toBeVisible();
-  expect(votes.map(vote => vote.id)).toEqual(['up']);
+  expect(votes.map(vote => vote.id)).toEqual([ids.up]);
 });
 
 test('an expired member edits draft text without resolving unverified catalog references', async ({ page }, info) => {
