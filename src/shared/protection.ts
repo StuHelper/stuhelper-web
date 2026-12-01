@@ -31,8 +31,11 @@ export function useCopyGuard(element: Ref<HTMLElement | undefined>) {
 }
 
 // Developer tools detection uses disable-devtool, the open-source library the PKU course
-// review site uses. The size and timing heuristics can trigger for ordinary readers when
-// the browser viewport changes or the main thread is busy. This page hides review text and
+// review site uses. On desktop Chrome and Edge only its timing detector (Performance) works:
+// the toString and getter detectors are switched off there by the library or no longer fire.
+// The window-size detector stays off because browser sidebars and zoom trigger it. A busy
+// main thread can make one timing scan look open, so the pause needs two open scans in a
+// row; a single open scan only holds reads until two closed scans follow. This page hides review text and
 // brings it back when the tools close. The library's own copy and
 // selection blocking stays off: it covers the whole page, and the scoped guard above keeps
 // the reply editor usable. It also clears the console on every check, as that site does.
@@ -46,20 +49,29 @@ const detectionOff = import.meta.env.MODE === 'test' || import.meta.env.VITE_REV
 let suspended = true
 let roundGeneration = 0
 let closedRounds = 0
+let openRounds = 0
+// Set by the library's open callback during a scan and read when the scan completes.
+let sawOpen = false
 
 function invalidateReadingCheck() {
   roundGeneration++
   closedRounds = 0
+  openRounds = 0
   readable.value = false
 }
 
 function completeRound(open: boolean) {
   if (open) {
+    const opens = openRounds + 1
     invalidateReadingCheck()
-    shielded.value = true
-  } else if (closedRounds < 2 && ++closedRounds === 2) {
-    shielded.value = false
-    readable.value = true
+    openRounds = opens
+    if (opens >= 2) shielded.value = true
+  } else {
+    openRounds = 0
+    if (closedRounds < 2 && ++closedRounds === 2) {
+      shielded.value = false
+      readable.value = true
+    }
   }
 }
 
@@ -83,16 +95,16 @@ function startDetection(): Promise<boolean> {
           const generation = roundGeneration
           queueMicrotask(() => {
             queued = false
-            if (!suspended && !document.hidden && generation === roundGeneration) {
-              completeRound(detect.isDevToolOpened())
-            }
+            const open = sawOpen || detect.isDevToolOpened()
+            sawOpen = false
+            if (!suspended && !document.hidden && generation === roundGeneration) completeRound(open)
           })
         }
         clear.call(console)
       }
       try {
         const { success } = detect({
-          detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.DebugLib],
+          detectors: [types.RegToString, types.DefineId, types.DateToString, types.FuncToString, types.Debugger, types.Performance, types.DebugLib],
           interval: 300,
           // The library's five-second mobile stop would strand reads waiting for a
           // scan after a route change. Idle monitoring is already suspended here.
@@ -104,9 +116,7 @@ function startDetection(): Promise<boolean> {
           disableCut: false,
           disablePaste: false,
           disableIframeParents: false,
-          ondevtoolopen: () => {
-            if (!suspended && !document.hidden) completeRound(true)
-          },
+          ondevtoolopen: () => { sawOpen = true },
         })
         if (!success) return false
       } finally {

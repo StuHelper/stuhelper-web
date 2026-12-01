@@ -64,6 +64,7 @@ it('keeps reads paused across an isolated closed scan and resumes after two clos
   const waiting = whenUnobserved(undefined, read)
   await vi.advanceTimersByTimeAsync(0)
   await complete(true)
+  await complete(true)
   expect(readingPaused.value).toBe(true)
   await complete(false)
   await complete(true)
@@ -73,6 +74,19 @@ it('keeps reads paused across an isolated closed scan and resumes after two clos
   await complete(false)
   await expect(waiting).resolves.toBe('review')
   expect(readingPaused.value).toBe(false)
+})
+
+it('treats a single open scan as noise: no pause notice, but the read waits for two closed scans', async () => {
+  const { whenUnobserved, readingPaused } = await import('./protection')
+  const read = vi.fn(async () => 'review')
+  const waiting = whenUnobserved(undefined, read)
+  await vi.advanceTimersByTimeAsync(0)
+  await complete(true)
+  expect(readingPaused.value).toBe(false)
+  await complete(false)
+  expect(read).not.toHaveBeenCalled()
+  await complete(false)
+  await expect(waiting).resolves.toBe('review')
 })
 
 it('requires fresh scans when detection resumes after the last reader leaves', async () => {
@@ -91,6 +105,7 @@ it('requires fresh scans when detection resumes after the last reader leaves', a
   expect(read).not.toHaveBeenCalled()
   expect(detectorSuspended()).toBe(false)
   await complete(true)
+  await complete(true)
   expect(readingPaused.value).toBe(true)
   controller.abort()
   await rejection
@@ -108,6 +123,7 @@ it('cancels one pending read and removes its listeners while another still waits
   const rejection = expect(cancelled).rejects.toBeDefined()
   const second = whenUnobserved(undefined, async () => 'remaining')
   await vi.advanceTimersByTimeAsync(0)
+  await complete(true)
   await complete(true)
   controller.abort()
   await rejection
