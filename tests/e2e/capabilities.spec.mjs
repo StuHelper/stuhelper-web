@@ -114,7 +114,7 @@ test('disabled academic modules block direct course and review link requests', a
   page.on('request', req => {
     if (/\/api\/v1\/(catalog|reviews)\//.test(req.url())) sent.push(req.url());
   });
-  for (const path of ['/courses', '/reviews/fixture']) {
+  for (const path of ['/courses', '/reviews/Rv7k2Q9mXa3B']) {
     await page.goto(`${base}${path}?lang=${info.project.metadata.locale}`);
     await expect(page.getByRole('heading', { name: messages(info).notFound.disabled })).toBeVisible();
     await expect(page.locator('nav a[href="/courses"]')).toHaveCount(0);

@@ -55,7 +55,7 @@ async function mockFaq(page, info, requiredOnOpen = false) {
       required = true;
       return route.fulfill({ status: 409, json: { code: 'conflict', subcode: 'review_faq_confirmation_required' } });
     }
-    return route.fulfill({ json: { id: 'first-review', state: 'published', revision: 1 } });
+    return route.fulfill({ json: { id: 'F1rstReview0', state: 'published', revision: 1 } });
   });
 
   function requireNewVersion() {
