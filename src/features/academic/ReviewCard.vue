@@ -665,9 +665,8 @@ async function retry() {
 .review-title a:hover { color: var(--accent); text-decoration: none; }
 .review-context { color: var(--label-2); }
 /* Long text reads at about 40 Chinese characters a line; the card and its action row stay full width. */
-.review-body, .review-append { max-inline-size: var(--reading); }
 /* Follow-ups sit under the review body as a quiet indented block, like a postscript. */
-.review-followup { display: grid; gap: .375rem; max-inline-size: var(--reading); padding-inline-start: .875rem; border-inline-start: 2px solid var(--separator); }
+.review-followup { display: grid; gap: .375rem; padding-inline-start: .875rem; border-inline-start: 2px solid var(--separator); }
 .review-followup-label { color: var(--label-2); font-size: .75rem; font-weight: 600; letter-spacing: .02em; }
 .review-followup .review-append { margin: 0; }
 .review-followup-form { border-inline-start-color: color-mix(in srgb, var(--accent) 35%, transparent); }
