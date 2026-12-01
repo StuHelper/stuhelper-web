@@ -20,7 +20,7 @@ import { maskQq, useQqBindingApi, type BotPart, type QqCode, type QqPart, type Q
 // part has its own switch (`open`): a closed part keeps its saved state but offers no action.
 const props = withDefaults(defineProps<{ available?: boolean; open?: Partial<Record<QqPart, boolean>> }>(), { available: true, open: () => ({ onebot: true, official: true, connect: true }) })
 const partOpen = (kind: QqPart) => props.available && props.open[kind] === true
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const api = useQqBindingApi()
 // The clock only ticks while a verification code is on screen.
 const now = useNow(1000, () => !!code.value)
@@ -48,76 +48,107 @@ function messageFor(raw: string) {
   return t(te(`errors.${code}`) ? `errors.${code}` : 'qq.errors.unavailable')
 }
 
-// Bot verification: show a one-time code and wait for the bot to report it.
+// Bot verification: show a one-time code and wait for the bot to report it. Each dialog
+// opening, new code or channel switch starts a new round; answers from an older round are
+// dropped so a slow reply can never fill another dialog or undo a newer result.
 const sheet = ref<BotPart>()
 const code = ref<QqCode>()
 const codeError = ref('')
 const loadingCode = ref(false)
+const result = ref<'part' | 'complete'>()
+let round = 0
+let codeRequest: AbortController | undefined
 let poll: ReturnType<typeof setInterval> | undefined
 const remaining = computed(() => (code.value ? Math.max(0, Math.ceil((Date.parse(code.value.expires_at) - now.value) / 1000)) : 0))
+// Whether any target bot answers in the chat; the hint under the code says so.
+const botReplies = computed(() => !!code.value?.bots.some((bot) => bot.replies))
 async function openCode(kind: BotPart) {
+  closeSheet()
   sheet.value = kind
   await newCode()
 }
 async function newCode() {
-  if (!sheet.value || loadingCode.value) return
+  const kind = sheet.value
+  if (!kind || loadingCode.value) return
+  const current = ++round
+  stopPolling()
+  codeRequest?.abort()
+  codeRequest = new AbortController()
   loadingCode.value = true
   codeError.value = ''
   code.value = undefined
+  result.value = undefined
   try {
     // Each request uses a new key, which makes the previous unused code of this part invalid.
-    code.value = await api.code(sheet.value, crypto.randomUUID())
+    const issued = await api.code(kind, crypto.randomUUID(), locale.value, codeRequest.signal)
+    if (current !== round) return
+    code.value = issued
     startPolling()
   } catch (failure) {
-    codeError.value = message(failure)
+    if (current === round) codeError.value = message(failure)
   } finally {
-    loadingCode.value = false
+    if (current === round) loadingCode.value = false
   }
 }
-// The bot does not answer the private message, so this page is where the result shows: it
-// checks every two seconds, and at once when the reader comes back from the QQ app.
-const result = ref<'part' | 'complete'>()
+
+// The page reads the binding from the account status every two seconds, at once when the
+// reader comes back from the QQ app, and one last time when the code runs out, so a code sent
+// just before expiry still shows. Only one status read runs at a time, and a read that
+// started before a newer one was applied is ignored.
+let checking = false
 async function check() {
   const kind = sheet.value
-  if (!kind || !code.value || result.value) return
-  if (remaining.value === 0) return stopPolling()
+  const current = round
+  if (!kind || !code.value || result.value || checking) return
+  checking = true
   try {
-    const current = await api.status()
-    status.data.value = current
-    if (sheet.value === kind && bound(current, kind)) {
+    const latest = await api.status()
+    if (current !== round || sheet.value !== kind) return
+    status.data.value = latest
+    if (bound(latest, kind)) {
       stopPolling()
-      result.value = current.complete ? 'complete' : 'part'
+      result.value = latest.complete ? 'complete' : 'part'
     }
   } catch {
-    // A failed check is retried on the next tick; the code stays valid until it expires.
+    // A failed check is retried on the next tick or when the reader comes back.
+  } finally {
+    checking = false
   }
 }
 function startPolling() {
-  clearInterval(poll)
-  result.value = undefined
+  stopPolling()
   poll = setInterval(() => void check(), 2000)
 }
-function onReturn() {
-  if (document.visibilityState === 'visible' && poll) void check()
-}
-document.addEventListener('visibilitychange', onReturn)
-window.addEventListener('focus', onReturn)
-onScopeDispose(() => {
-  document.removeEventListener('visibilitychange', onReturn)
-  window.removeEventListener('focus', onReturn)
-})
 function stopPolling() {
   clearInterval(poll)
   poll = undefined
 }
 function closeSheet() {
+  round++
   stopPolling()
+  codeRequest?.abort()
+  codeRequest = undefined
+  loadingCode.value = false
   sheet.value = undefined
   code.value = undefined
+  codeError.value = ''
   result.value = undefined
 }
-onScopeDispose(stopPolling)
-watch(remaining, (value) => { if (value === 0) stopPolling() })
+function onReturn() {
+  if (document.visibilityState === 'visible' && sheet.value && !result.value) void check()
+}
+document.addEventListener('visibilitychange', onReturn)
+window.addEventListener('focus', onReturn)
+onScopeDispose(() => {
+  closeSheet()
+  document.removeEventListener('visibilitychange', onReturn)
+  window.removeEventListener('focus', onReturn)
+})
+watch(remaining, (value, previous) => {
+  if (value > 0 || !previous) return
+  stopPolling()
+  void check()
+})
 async function copy() {
   if (!code.value) return
   try {
@@ -163,7 +194,10 @@ async function unlink() {
     if (/revision_conflict|casdoor_conflict/.test(failure)) { unlinking.value = undefined; void status.reload() }
     return
   }
+  // The unlink answer may carry the QQ number in an older form, so the account state is read
+  // again quietly. If that read fails, the unlink answer stays on screen, which is still correct.
   status.data.value = saved as QqStatus
+  void api.status().then((latest) => { status.data.value = latest }, () => undefined)
   unlinking.value = undefined
   toast(t('qq.unlinked', { part: t(`qq.parts.${kind}.title`) }))
 }
@@ -339,7 +373,7 @@ function detail(value: QqStatus, kind: QqPart) {
           class="notice notice-info small"
           role="status"
         >
-          {{ t('qq.waiting') }}
+          {{ t(botReplies ? 'qq.waitingReply' : 'qq.waiting') }}
         </p>
       </template>
       <p

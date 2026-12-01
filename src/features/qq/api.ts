@@ -8,14 +8,14 @@ import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
 export type QqStatus = Schemas['Status']
-export type QqCode = Schemas['Code']
+export type QqCode = Schemas['CodeWithReplies']
 export type QqPart = 'onebot' | 'official' | 'connect'
 export type BotPart = Exclude<QqPart, 'connect'>
 
 const schemas = qqContract.components.schemas
 const parse = {
   status: schemaOf<QqStatus>(schemas, 'Status'),
-  code: schemaOf<QqCode>(schemas, 'Code'),
+  code: schemaOf<QqCode>(schemas, 'CodeWithReplies'),
   authorization: schemaOf<Schemas['Authorization']>(schemas, 'Authorization'),
 }
 
@@ -31,9 +31,13 @@ export class QqBindingApi {
     return this.http.json('/api/v1/qq-binding/me', parse.status, { signal })
   }
 
-  /** A one-time code for a bot part. A new key invalidates the previous unused code of that part. */
-  code(kind: BotPart, key: string) {
-    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key })
+  /**
+   * A one-time code for a bot part. A new key invalidates the previous unused code of that part.
+   * The response says for each target bot whether it replies; the server words any reply in
+   * `locale`, the language the page is shown in.
+   */
+  code(kind: BotPart, key: string, locale: string, signal?: AbortSignal) {
+    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key, signal, headers: { 'X-StuHelper-QQ-Bot-Replies': '1', 'Accept-Language': locale } })
   }
 
   /** The QQ Connect authorization address. The browser leaves the site to open it. */

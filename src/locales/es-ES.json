@@ -1850,6 +1850,7 @@
     "expired": "El código ha caducado. Genera uno nuevo.",
     "ownCodeOnly": "Envía solo un código que hayas generado aquí. No envíes códigos de otras personas ni compartas el tuyo, o tu QQ quedará vinculado a su cuenta.",
     "waiting": "El bot no responderá a tu mensaje. Cuando lo envíes, el resultado aparecerá aquí automáticamente.",
+    "waitingReply": "El bot responderá con el resultado y esta página también se actualizará automáticamente.",
     "copy": "Copiar código",
     "copied": "Código copiado",
     "copyFailed": "No se pudo copiar. Selecciona el código a mano.",

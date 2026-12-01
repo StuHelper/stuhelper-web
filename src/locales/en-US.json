@@ -1850,6 +1850,7 @@
     "expired": "The code has expired. Generate a new one.",
     "ownCodeOnly": "Only send a code you generated here. Never send a code for someone else or give yours away, or your QQ will be bound to their account.",
     "waiting": "The bot won't reply to your message. After you send it, the result appears here automatically.",
+    "waitingReply": "The bot will reply with the result, and this page also updates automatically.",
     "copy": "Copy code",
     "copied": "Code copied",
     "copyFailed": "Could not copy. Select the code manually.",
