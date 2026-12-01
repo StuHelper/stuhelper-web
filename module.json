@@ -257,7 +257,6 @@
       "tests/e2e/academic.spec.mjs#a course and its teacher can share the same five-digit address",
       "tests/e2e/academic.spec.mjs#course and teacher pages use short addresses and older addresses move to them",
       "tests/e2e/academic.spec.mjs#invisible courses and review links show the standard not-found state",
-      "tests/e2e/review-public-ids.spec.mjs#old numeric and case-changed review links show the standard not-found state",
       "tests/e2e/search.spec.mjs#two teachers added from their pages are compared over one time range",
       "tests/e2e/search.spec.mjs#a course outside the visible catalog can be removed from comparison while the visible course remains"
     ],
@@ -356,11 +355,14 @@
     "ACAD-07": [
       "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten"
     ],
+    "ACAD-45": [
+      "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",
+      "tests/e2e/review-public-ids.spec.mjs#old numeric and case-changed review links show the standard not-found state",
+      "tests/e2e/review-public-ids.spec.mjs#a reply link whose ID starts with a digit pins its root review and focuses the reply"
+    ],
     "ACAD-19": [
       "tests/e2e/my-reviews-discussion.spec.mjs#a reply link pins the review and opens the linked reply inside its card",
       "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
-      "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",
-      "tests/e2e/review-public-ids.spec.mjs#a reply link whose ID starts with a digit pins its root review and focuses the reply",
       "tests/e2e/review-public-ids.spec.mjs#review cards link to the exact public ID, and following a copied link returns to the same review",
       "tests/e2e/review-public-ids.spec.mjs#a withdrawn draft republishes under the public ID of its review",
       "src/features/academic/api.test.ts#accepts private draft IDs from draft writes and requires a public ID from publishing",
@@ -412,7 +414,8 @@
     ],
     "CM-10": [
       "src/features/account/lifecycle-actions.test.ts#keeps evidence after a refusal and appends it to the selected pending appeal",
-      "tests/e2e/my-reviews-discussion.spec.mjs#a pending appeal receipt appends evidence to its original request after a lost response"
+      "tests/e2e/my-reviews-discussion.spec.mjs#a pending appeal receipt appends evidence to its original request after a lost response",
+      "tests/e2e/my-reviews-discussion.spec.mjs#a request whose entry is past retention keeps its record and state without a content link or appeal"
     ],
     "ST-03": [
       "tests/e2e/contributions.spec.mjs#resuming a contribution shows the applied state without a manual refresh",

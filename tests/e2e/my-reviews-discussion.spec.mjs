@@ -336,6 +336,35 @@ test('a pending appeal receipt appends evidence to its original request after a 
   expect(task.submission.evidence).toEqual(['First submission','New witness statement']);
 });
 
+test('a request whose entry is past retention keeps its record and state without a content link or appeal', async ({ page }, info) => {
+  const all = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const task = (id, object_id, extra) => ({
+    id, school_id: 'school', content_kind: 'review', object_revision: 1, revision: 2, created_at: '2026-11-18T09:00:00Z', updated_at: '2026-11-18T10:00:00Z', ...extra,
+    submission: { object_id, kind: 'edit_request', reason: `Reason ${id}`, evidence: [], ...extra.submission },
+  });
+  const tasks = [
+    task('expired-decided', '', { state: 'rejected', can_appeal: true, decision: { id: 'dec-1', object_id: '', revision: 1, action: 'dismiss', reason: 'Expired decision' } }),
+    task('expired-appeal', '', { state: 'waiting', can_appeal: false, previous_task_id: 'expired-decided', submission: { kind: 'appeal', previous_task_id: 'expired-decided', evidence: ['Earlier evidence'] } }),
+    task('current', 'Rv7k2Q9mXa3B', { state: 'rejected', can_appeal: true, decision: { id: 'dec-2', object_id: 'Rv7k2Q9mXa3B', revision: 1, action: 'dismiss', reason: 'Current decision' } }),
+  ];
+  await page.route('**/api/v1/moderation/tasks**', (route) => route.fulfill({ json: tasks }));
+  await page.goto(`${base}/me/reviews?tab=requests&lang=${locale}`);
+  // Evidence entries are list items too, so rows are found by their task row container.
+  const row = (text) => page.locator('.task-row').filter({ hasText: text });
+  const expired = row(fill(all.me.decisionReason, { reason: 'Expired decision' }));
+  const waiting = row('Earlier evidence');
+  const current = row(fill(all.me.decisionReason, { reason: 'Current decision' }));
+  await expect(expired).toContainText(all.academic.taskKind.edit_request);
+  await expect(waiting).toContainText(all.academic.taskState.waiting);
+  for (const item of [expired, waiting]) {
+    await expect(item.getByRole('link', { name: all.me.viewContent, exact: true })).toHaveCount(0);
+    await expect(item.getByRole('button')).toHaveCount(0);
+  }
+  await expect(current.getByRole('link', { name: all.me.viewContent, exact: true })).toHaveAttribute('href', '/me/reviews/entries/Rv7k2Q9mXa3B');
+  await expect(current.getByRole('button', { name: all.me.appeal, exact: true })).toBeVisible();
+});
+
 test('going back from an own entry restores the second page of my reviews, and a fresh visit starts over', async ({ page }, info) => {
   const all = catalogue(info), locale = info.project.metadata.locale;
   await academicFixture(page);
