@@ -1,20 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-let scan: (open: boolean) => void
+let scan: (open: boolean, callbackOnly?: boolean) => void
 let detectorSuspended: () => boolean
 function mockDetector({ installDelay = 0, success = true } = {}) {
   vi.doMock('disable-devtool', async () => {
     await new Promise((resolve) => setTimeout(resolve, installDelay))
     let observed = false
-    const detect = Object.assign(() => {
+    const detect = Object.assign(({ ondevtoolopen }: { ondevtoolopen: () => void }) => {
       const clear = console.clear
-      scan = (open) => {
+      scan = (open, callbackOnly) => {
         if (detect.isSuspend) return
         // The real library may clear several times during a scan before reporting its result.
         clear()
         clear()
-        observed = open
+        if (open && callbackOnly) ondevtoolopen()
+        observed = open && !callbackOnly
       }
       return { success, reason: '' }
     }, { DetectorType: {}, isSuspend: false, isDevToolOpened: () => observed })
@@ -38,8 +39,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-async function complete(open: boolean) {
-  scan(open)
+async function complete(open: boolean, callbackOnly = false) {
+  scan(open, callbackOnly)
   await vi.advanceTimersByTimeAsync(0)
 }
 
@@ -81,10 +82,25 @@ it('treats a single open scan as noise: no pause notice, but the read waits for 
   const read = vi.fn(async () => 'review')
   const waiting = whenUnobserved(undefined, read)
   await vi.advanceTimersByTimeAsync(0)
-  await complete(true)
+  await complete(true, true)
   expect(readingPaused.value).toBe(false)
   await complete(false)
   expect(read).not.toHaveBeenCalled()
+  await complete(false)
+  await expect(waiting).resolves.toBe('review')
+})
+
+it('counts an open callback after early clears as one scan and pauses on the second callback scan', async () => {
+  const { whenUnobserved, readingPaused } = await import('./protection')
+  const read = vi.fn(async () => 'review')
+  const waiting = whenUnobserved(undefined, read)
+  await vi.advanceTimersByTimeAsync(0)
+  await complete(true, true)
+  expect(readingPaused.value).toBe(false)
+  await complete(true, true)
+  expect(readingPaused.value).toBe(true)
+  expect(read).not.toHaveBeenCalled()
+  await complete(false)
   await complete(false)
   await expect(waiting).resolves.toBe('review')
 })

@@ -35,8 +35,8 @@ export function useCopyGuard(element: Ref<HTMLElement | undefined>) {
 // the toString and getter detectors are switched off there by the library or no longer fire.
 // The window-size detector stays off because browser sidebars and zoom trigger it. A busy
 // main thread can make one timing scan look open, so the pause needs two open scans in a
-// row; a single open scan only holds reads until two closed scans follow. This page hides review text and
-// brings it back when the tools close. The library's own copy and
+// row; a single open scan only holds reads until two closed scans follow. This page hides
+// review text and brings it back when the tools close. The library's own copy and
 // selection blocking stays off: it covers the whole page, and the scoped guard above keeps
 // the reply editor usable. It also clears the console on every check, as that site does.
 // Checking is suspended whenever no protected content is on the page.
@@ -50,13 +50,14 @@ let suspended = true
 let roundGeneration = 0
 let closedRounds = 0
 let openRounds = 0
-// Set by the library's open callback during a scan and read when the scan completes.
+// Set by the library's open callback after the scan has queued its completion.
 let sawOpen = false
 
 function invalidateReadingCheck() {
   roundGeneration++
   closedRounds = 0
   openRounds = 0
+  sawOpen = false
   readable.value = false
 }
 
@@ -116,7 +117,9 @@ function startDetection(): Promise<boolean> {
           disableCut: false,
           disablePaste: false,
           disableIframeParents: false,
-          ondevtoolopen: () => { sawOpen = true },
+          ondevtoolopen: () => {
+            if (queued && !suspended && !document.hidden) sawOpen = true
+          },
         })
         if (!success) return false
       } finally {
