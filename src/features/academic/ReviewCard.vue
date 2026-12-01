@@ -346,9 +346,9 @@ async function retry() {
     <section
       v-for="item in shielded ? [] : review.appends"
       :key="item.id"
-      class="stack-sm"
+      class="review-followup"
     >
-      <strong>{{ t('academic.followUp') }}</strong>
+      <span class="review-followup-label">{{ t('academic.followUp') }}</span>
       <p
         class="prewrap ugc review-append"
         dir="auto"
@@ -360,37 +360,48 @@ async function retry() {
     </section>
     <form
       v-if="(standalone || appendable) && review.mine && isRoot && published"
-      class="stack-sm"
+      class="review-followup review-followup-form"
       @submit.prevent="act({ action: 'append', revision: review.revision, body: appendBody.trim() })"
     >
-      <p
-        v-if="Number.isFinite(appendRetryAt)"
-        class="small muted"
-        role="status"
-      >
-        {{ t('academic.followUpOpensAt', { time: format.dateTime(appendRetryAt, { dateStyle: 'medium', timeStyle: 'medium' }) }) }}
-      </p>
-      <p
-        v-else-if="appendWaiting && review.published_at"
-        class="small muted"
-      >
-        {{ t('academic.followUpOpensAt', { time: format.dateTime(Date.parse(review.published_at) + editWindowMs) }) }}
-      </p>
-      <label>{{ t('academic.followUp') }}
-        <textarea
-          v-model="appendBody"
-          maxlength="4000"
-          required
-          :disabled="locked"
-        />
-      </label>
-      <button
-        type="submit"
-        class="btn btn-sm"
-        :disabled="locked || !appendBody.trim() || appendWaiting"
-      >
-        {{ t('academic.submitFollowUp') }}
-      </button>
+      <label
+        class="review-followup-label"
+        :for="`append-${review.id}`"
+      >{{ t('academic.followUp') }}</label>
+      <textarea
+        :id="`append-${review.id}`"
+        v-model="appendBody"
+        class="textarea"
+        rows="2"
+        maxlength="4000"
+        required
+        dir="auto"
+        :disabled="locked"
+        :aria-describedby="Number.isFinite(appendRetryAt) || (appendWaiting && review.published_at) ? `append-${review.id}-wait` : undefined"
+      />
+      <div class="review-followup-actions">
+        <p
+          v-if="Number.isFinite(appendRetryAt)"
+          :id="`append-${review.id}-wait`"
+          class="small muted"
+          role="status"
+        >
+          {{ t('academic.followUpOpensAt', { time: format.dateTime(appendRetryAt, { dateStyle: 'medium', timeStyle: 'medium' }) }) }}
+        </p>
+        <p
+          v-else-if="appendWaiting && review.published_at"
+          :id="`append-${review.id}-wait`"
+          class="small muted"
+        >
+          {{ t('academic.followUpOpensAt', { time: format.dateTime(Date.parse(review.published_at) + editWindowMs) }) }}
+        </p>
+        <button
+          type="submit"
+          class="btn btn-sm btn-primary"
+          :disabled="locked || !appendBody.trim() || appendWaiting"
+        >
+          {{ t('academic.submitFollowUp') }}
+        </button>
+      </div>
     </form>
     <button
       v-if="compact && (overflowing || expanded)"
@@ -655,6 +666,14 @@ async function retry() {
 .review-context { color: var(--label-2); }
 /* Long text reads at about 40 Chinese characters a line; the card and its action row stay full width. */
 .review-body, .review-append { max-inline-size: var(--reading); }
+/* Follow-ups sit under the review body as a quiet indented block, like a postscript. */
+.review-followup { display: grid; gap: .375rem; max-inline-size: var(--reading); padding-inline-start: .875rem; border-inline-start: 2px solid var(--separator); }
+.review-followup-label { color: var(--label-2); font-size: .75rem; font-weight: 600; letter-spacing: .02em; }
+.review-followup .review-append { margin: 0; }
+.review-followup-form { border-inline-start-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.review-followup-form .textarea { inline-size: 100%; min-block-size: 4.5rem; resize: vertical; }
+.review-followup-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem .75rem; }
+.review-followup-actions p { flex: 1; min-inline-size: 12rem; margin: 0; }
 /* A title is one short line: it keeps its own direction (dir="auto") but lines up with the
    interface's start edge beside the byline, so a Chinese title sits on the right in Arabic. */
 .review-title { text-align: match-parent; }
