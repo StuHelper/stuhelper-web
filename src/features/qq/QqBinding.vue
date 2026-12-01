@@ -58,7 +58,9 @@ const loadingCode = ref(false)
 const result = ref<'part' | 'complete'>()
 let round = 0
 let codeRequest: AbortController | undefined
+let statusRequest: AbortController | undefined
 let poll: ReturnType<typeof setInterval> | undefined
+let lastReturnCheck = -Infinity
 const remaining = computed(() => (code.value ? Math.max(0, Math.ceil((Date.parse(code.value.expires_at) - now.value) / 1000)) : 0))
 // Whether any target bot answers in the chat; the hint under the code says so.
 const botReplies = computed(() => !!code.value?.bots.some((bot) => bot.replies))
@@ -71,7 +73,7 @@ async function newCode() {
   const kind = sheet.value
   if (!kind || loadingCode.value) return
   const current = ++round
-  stopPolling()
+  stopChecking()
   codeRequest?.abort()
   codeRequest = new AbortController()
   loadingCode.value = true
@@ -92,18 +94,18 @@ async function newCode() {
 }
 
 // The page reads the binding from the account status every two seconds, at once when the
-// reader comes back from the QQ app, and one last time when the code runs out, so a code sent
-// just before expiry still shows. Only one status read runs at a time, and a read that
-// started before a newer one was applied is ignored.
-let checking = false
-async function check() {
+// reader comes back from the QQ app, and one last time when the code runs out. Those two
+// events replace an in-flight poll because its snapshot may predate the bot submission.
+async function check(replace = false) {
   const kind = sheet.value
   const current = round
-  if (!kind || !code.value || result.value || checking) return
-  checking = true
+  if (!kind || !code.value || result.value || (statusRequest && !replace)) return
+  statusRequest?.abort()
+  const request = new AbortController()
+  statusRequest = request
   try {
-    const latest = await api.status()
-    if (current !== round || sheet.value !== kind) return
+    const latest = await api.status(request.signal)
+    if (statusRequest !== request || current !== round) return
     status.data.value = latest
     if (bound(latest, kind)) {
       stopPolling()
@@ -112,7 +114,7 @@ async function check() {
   } catch {
     // A failed check is retried on the next tick or when the reader comes back.
   } finally {
-    checking = false
+    if (statusRequest === request) statusRequest = undefined
   }
 }
 function startPolling() {
@@ -123,9 +125,15 @@ function stopPolling() {
   clearInterval(poll)
   poll = undefined
 }
+function stopChecking() {
+  stopPolling()
+  statusRequest?.abort()
+  statusRequest = undefined
+  lastReturnCheck = -Infinity
+}
 function closeSheet() {
   round++
-  stopPolling()
+  stopChecking()
   codeRequest?.abort()
   codeRequest = undefined
   loadingCode.value = false
@@ -135,7 +143,12 @@ function closeSheet() {
   result.value = undefined
 }
 function onReturn() {
-  if (document.visibilityState === 'visible' && sheet.value && !result.value) void check()
+  if (document.visibilityState !== 'visible' || !sheet.value || !code.value || result.value) return
+  const returnedAt = performance.now()
+  // Switching back to the browser can dispatch visibilitychange and focus together.
+  if (returnedAt - lastReturnCheck < 120) return
+  lastReturnCheck = returnedAt
+  void check(true)
 }
 document.addEventListener('visibilitychange', onReturn)
 window.addEventListener('focus', onReturn)
@@ -147,7 +160,7 @@ onScopeDispose(() => {
 watch(remaining, (value, previous) => {
   if (value > 0 || !previous) return
   stopPolling()
-  void check()
+  void check(true)
 })
 async function copy() {
   if (!code.value) return
@@ -195,9 +208,13 @@ async function unlink() {
     return
   }
   // The unlink answer may carry the QQ number in an older form, so the account state is read
-  // again quietly. If that read fails, the unlink answer stays on screen, which is still correct.
-  status.data.value = saved as QqStatus
-  void api.status().then((latest) => { status.data.value = latest }, () => undefined)
+  // again quietly. Apply the readback only while this unlink is still the latest known state.
+  const unlinked = saved as QqStatus
+  const current = round
+  status.data.value = unlinked
+  void api.status().then((latest) => {
+    if (current === round && status.data.value === unlinked) status.data.value = latest
+  }, () => undefined)
   unlinking.value = undefined
   toast(t('qq.unlinked', { part: t(`qq.parts.${kind}.title`) }))
 }
