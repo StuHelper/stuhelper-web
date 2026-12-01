@@ -329,7 +329,7 @@ async function retry() {
     </p>
     <p
       v-if="shielded"
-      class="review-shielded"
+      class="protect-hidden"
       role="note"
     >
       {{ t('academic.protect.hidden') }}
@@ -633,7 +633,6 @@ async function retry() {
 @media print { .review { visibility: hidden; } }
 /* 输入框和行内回复编辑器保持正常选择与粘贴。 */
 .review :is(input, textarea, select, .editor) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-.review-shielded { margin: 0; padding: .625rem .75rem; border-radius: var(--radius-sm); background: var(--fill); color: var(--label-2); font-size: .8125rem; }
 .review.reply { box-shadow: none; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .review-head { display: flex; align-items: flex-start; gap: .625rem; }
 .review-avatar { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--fill-strong); color: var(--label-2); font-size: .875rem; font-weight: 600; }
