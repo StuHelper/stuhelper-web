@@ -57,7 +57,11 @@ test('QQ binding shows three parts and completes after the bot code and QQ Conne
   await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/QQ-ABCDEFGHIJKLMNOP');
   await expect(page.getByText(fill(q.sendTo, { bots: 'StuHelper' }))).toBeVisible();
   await expect(page.getByText(q.ownCodeOnly)).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 });
+  // The bot stays silent; the dialog itself reports the result once the server sees the code.
+  await expect(page.getByText(q.waiting)).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(fill(q.partBound, { part: q.parts.official.title }))).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('dialog').getByRole('button', { name: all.common.close, exact: true }).last().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(state.writes[0]).toMatchObject({ path: '/codes', body: { kind: 'official' } });
   // QQ returns to the registered /me/qq/callback page, which confirms the binding once.
   await page.route('https://qq.example.invalid/authorize', route => route.fulfill({

@@ -1849,7 +1849,7 @@
     "expiresIn": "Expire dans {minutes} min {seconds} s",
     "expired": "Le code a expiré. Générez-en un nouveau.",
     "ownCodeOnly": "N’envoyez qu’un code généré ici par vous. N’envoyez jamais le code de quelqu’un d’autre et ne donnez pas le vôtre, sinon votre QQ sera lié à son compte.",
-    "waiting": "Cette page se met à jour automatiquement après l’envoi.",
+    "waiting": "Le bot ne répondra pas à votre message. Une fois envoyé, le résultat s’affichera ici automatiquement.",
     "copy": "Copier le code",
     "copied": "Code copié",
     "copyFailed": "Copie impossible. Sélectionnez le code manuellement.",

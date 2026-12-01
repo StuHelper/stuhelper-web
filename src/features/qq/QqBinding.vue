@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bot, Copy, Link2, MessageSquare } from 'lucide-vue-next'
+import { Bot, CircleCheck, Copy, Link2, MessageSquare } from 'lucide-vue-next'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
@@ -74,23 +74,38 @@ async function newCode() {
     loadingCode.value = false
   }
 }
+// The bot does not answer the private message, so this page is where the result shows: it
+// checks every two seconds, and at once when the reader comes back from the QQ app.
+const result = ref<'part' | 'complete'>()
+async function check() {
+  const kind = sheet.value
+  if (!kind || !code.value || result.value) return
+  if (remaining.value === 0) return stopPolling()
+  try {
+    const current = await api.status()
+    status.data.value = current
+    if (sheet.value === kind && bound(current, kind)) {
+      stopPolling()
+      result.value = current.complete ? 'complete' : 'part'
+    }
+  } catch {
+    // A failed check is retried on the next tick; the code stays valid until it expires.
+  }
+}
 function startPolling() {
   clearInterval(poll)
-  poll = setInterval(async () => {
-    const kind = sheet.value
-    if (!kind || remaining.value === 0) return stopPolling()
-    try {
-      const current = await api.status()
-      status.data.value = current
-      if (bound(current, kind)) {
-        closeSheet()
-        toast(t(current.complete ? 'qq.completeToast' : 'qq.partBound', { part: t(`qq.parts.${kind}.title`) }))
-      }
-    } catch {
-      // A failed check is retried on the next tick; the code stays valid until it expires.
-    }
-  }, 3000)
+  result.value = undefined
+  poll = setInterval(() => void check(), 2000)
 }
+function onReturn() {
+  if (document.visibilityState === 'visible' && poll) void check()
+}
+document.addEventListener('visibilitychange', onReturn)
+window.addEventListener('focus', onReturn)
+onScopeDispose(() => {
+  document.removeEventListener('visibilitychange', onReturn)
+  window.removeEventListener('focus', onReturn)
+})
 function stopPolling() {
   clearInterval(poll)
   poll = undefined
@@ -99,6 +114,7 @@ function closeSheet() {
   stopPolling()
   sheet.value = undefined
   code.value = undefined
+  result.value = undefined
 }
 onScopeDispose(stopPolling)
 watch(remaining, (value) => { if (value === 0) stopPolling() })
@@ -288,6 +304,14 @@ function detail(value: QqStatus, kind: QqPart) {
       >
         {{ codeError }}
       </p>
+      <div
+        v-else-if="result && sheet"
+        class="bound-result"
+        role="status"
+      >
+        <CircleCheck aria-hidden="true" />
+        <p>{{ result === 'complete' ? t('qq.completeToast') : t('qq.partBound', { part: t(`qq.parts.${sheet}.title`) }) }}</p>
+      </div>
       <template v-else-if="code">
         <p
           class="code"
@@ -312,7 +336,7 @@ function detail(value: QqStatus, kind: QqPart) {
         </p>
         <p
           v-if="remaining"
-          class="muted small center"
+          class="notice notice-info small"
           role="status"
         >
           {{ t('qq.waiting') }}
@@ -325,7 +349,22 @@ function detail(value: QqStatus, kind: QqPart) {
       >
         {{ t('common.loading') }}
       </p>
-      <div class="form-actions">
+      <div
+        v-if="result"
+        class="form-actions"
+      >
+        <button
+          class="btn btn-primary"
+          type="button"
+          @click="closeSheet"
+        >
+          {{ t('common.close') }}
+        </button>
+      </div>
+      <div
+        v-else
+        class="form-actions"
+      >
         <button
           v-if="code && remaining"
           class="btn btn-primary"
@@ -360,4 +399,7 @@ function detail(value: QqStatus, kind: QqPart) {
 <style scoped>
 .code { padding: 1rem; border-radius: var(--radius); background: var(--fill); font-family: var(--mono); font-size: 1.375rem; font-weight: 600; letter-spacing: .08em; text-align: center; overflow-wrap: anywhere; user-select: all; }
 .center { text-align: center; }
+.bound-result { display: grid; justify-items: center; gap: .5rem; padding-block: 1.25rem; color: var(--success); font-size: 1.0625rem; font-weight: 600; text-align: center; }
+.bound-result svg { inline-size: 2.5rem; block-size: 2.5rem; }
+.bound-result p { margin: 0; }
 </style>
