@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { fixture as academicFixture } from './academic-fixture.mjs';
+import { fixture as academicFixture, reviewId } from './academic-fixture.mjs';
 import { demo } from './demo-fixture.mjs';
 import { fixture, routes } from './resource-fixture.mjs';
 import { memberTest as test, expect } from '../session-fixture.mjs';
@@ -185,8 +185,8 @@ test('discarding a root reply clears its text and sends no write', async ({ page
   await academicFixture(page);
   const writes = [];
   page.on('request', req => { if (req.method() === 'POST' && req.url().includes('/reviews/')) writes.push(req.url()); });
-  await page.goto(`${base}/reviews/review?lang=${info.project.metadata.locale}`);
-  const card = page.locator('.pinned #review-review');
+  await page.goto(`${base}/reviews/${reviewId}?lang=${info.project.metadata.locale}`);
+  const card = page.locator(`.pinned #review-${reviewId}`);
   const reply = card.getByRole('button', { name: all.academic.review.reply, exact: true });
   await reply.click();
   const form = card.locator('form.editor');

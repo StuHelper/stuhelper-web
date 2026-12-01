@@ -104,7 +104,7 @@ test('a withdrawn draft republishes under the public ID of its review', async ({
   });
   await page.goto(`${base}/me/reviews?tab=drafts&lang=${locale}`);
   await page.getByRole('button', { name: all.me.continueEditing, exact: true }).click();
-  await page.getByRole('button', { name: all.academic.editor.publish, exact: true }).click();
+  await page.getByRole('button', { name: all.academic.editor.republish, exact: true }).click();
   await expect(page.getByText(all.academic.editor.published, { exact: true })).toBeVisible();
   expect(writes).toEqual([{ path: `/api/v1/reviews/${upper}/actions`, body: expect.objectContaining({ action: 'republish', revision: 2 }) }]);
 });
