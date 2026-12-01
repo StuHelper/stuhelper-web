@@ -2,13 +2,13 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper QQ Binding",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/api/v1/qq-binding/me": {
       "get": {
         "operationId": "getBindings",
-        "description": "返回当前账号三项已保存的绑定状态。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。",
+        "description": "返回当前账号三项已保存的绑定状态。OneBot QQ 号码保留前两位和末两位，中间每位替换为星号。四位及以下按原样返回。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。",
         "security": [
           {
             "sessionCookie": []
@@ -118,16 +118,46 @@
               "maxLength": 128,
               "pattern": "^[ -~]*[!-~][ -~]*$"
             }
+          },
+          {
+            "name": "X-StuHelper-QQ-Bot-Replies",
+            "in": "header",
+            "required": false,
+            "description": "值为 1 时返回 CodeWithReplies。缺少该请求头或值不是 1 时返回 CodeLegacy，兼容原有 Web。两种投影共用发码和幂等规则。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "网页当前语言。首次发码保存一个受支持语言，仅在此码成功验证及成功请求重放时使用。同幂等键重试保留原语言。缺省时使用适配器提供的偏好。",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "发码成功。机器人回复字段由 X-StuHelper-QQ-Bot-Replies 请求头决定。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Code"
                 }
+              }
+            },
+            "headers": {
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "包含 X-StuHelper-QQ-Bot-Replies。"
               }
             }
           },
@@ -515,6 +545,16 @@
               "maxLength": 128,
               "pattern": "^[ -~]*[!-~][ -~]*$"
             }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "适配器提供的用户语言偏好，缺少可用语言时回退简体中文。不参与幂等请求内容比较。",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
@@ -533,7 +573,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -553,7 +593,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -563,7 +603,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -573,7 +613,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -583,7 +623,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -593,7 +633,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -1375,7 +1415,7 @@
           },
           "qq_number": {
             "type": "string",
-            "description": "已绑定 OneBot 时服务端脱敏后的 QQ 号码（保留末两位），未绑定时为空字符串。"
+            "description": "已绑定 OneBot 时服务端脱敏后的 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。"
           },
           "connect_login": {
             "type": "string",
@@ -1416,49 +1456,26 @@
           "display_name": {
             "type": "string",
             "maxLength": 128
+          },
+          "replies": {
+            "type": "boolean",
+            "description": "此目标机器人是否返回绑定结果消息。配置缺省时 OneBot 为 false，官方机器人为 true。"
           }
         },
         "required": [
           "platform",
-          "bot_id"
+          "bot_id",
+          "replies"
         ]
       },
       "Code": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 16,
-            "maxLength": 16,
-            "pattern": "^[A-Z2-7]{16}$"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CodeLegacy"
           },
-          "copy_text": {
-            "type": "string",
-            "pattern": "^StuHelper/(OB|QQ)-[A-Z2-7]{16}$",
-            "description": "带平台前缀的可一键复制私聊口令。"
-          },
-          "bots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BotTarget"
-            },
-            "description": "当前验证码对应平台可用的目标机器人展示列表。"
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "notice_key": {
-            "type": "string"
+          {
+            "$ref": "#/components/schemas/CodeWithReplies"
           }
-        },
-        "required": [
-          "code",
-          "copy_text",
-          "bots",
-          "expires_at",
-          "notice_key"
         ]
       },
       "Authorization": {
@@ -1492,6 +1509,11 @@
           },
           "notice_key": {
             "type": "string"
+          },
+          "reply": {
+            "type": "string",
+            "maxLength": 850,
+            "description": "鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。"
           }
         }
       },
@@ -1543,6 +1565,132 @@
           "holder_revision",
           "created_at",
           "expires_at"
+        ]
+      },
+      "BotVerificationError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "qq_binding_already_bound 表示本项已绑定；qq_binding_ownership_conflict 仅表示身份属于其他账号。"
+          },
+          "conflict_ref": {
+            "type": "string",
+            "pattern": "^QQC-[A-Z2-7]{16}$",
+            "description": "当 code 为 qq_binding_ownership_conflict 时返回的归属冲突核查单号，不含占用方信息。"
+          },
+          "reply": {
+            "type": "string",
+            "maxLength": 850,
+            "description": "鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "BotTargetLegacy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "onebot",
+              "official"
+            ]
+          },
+          "bot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "platform",
+          "bot_id"
+        ]
+      },
+      "CodeLegacy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "pattern": "^[A-Z2-7]{16}$"
+          },
+          "copy_text": {
+            "type": "string",
+            "pattern": "^StuHelper/(OB|QQ)-[A-Z2-7]{16}$",
+            "description": "带平台前缀的可一键复制私聊口令。"
+          },
+          "bots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BotTargetLegacy"
+            },
+            "description": "当前验证码对应平台可用的目标机器人展示列表。"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notice_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "copy_text",
+          "bots",
+          "expires_at",
+          "notice_key"
+        ]
+      },
+      "CodeWithReplies": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "pattern": "^[A-Z2-7]{16}$"
+          },
+          "copy_text": {
+            "type": "string",
+            "pattern": "^StuHelper/(OB|QQ)-[A-Z2-7]{16}$",
+            "description": "带平台前缀的可一键复制私聊口令。"
+          },
+          "bots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BotTarget"
+            },
+            "description": "当前验证码对应平台可用的目标机器人展示列表。",
+            "minItems": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notice_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "copy_text",
+          "bots",
+          "expires_at",
+          "notice_key"
         ]
       }
     },
