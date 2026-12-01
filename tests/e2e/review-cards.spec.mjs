@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { fixture as academicFixture } from './academic-fixture.mjs';
+import { fixture as academicFixture, reviewId } from './academic-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 
 const catalogue = (locale) => JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
@@ -10,7 +10,7 @@ test('a review switches and cancels votes and dims at a net score of minus ten',
   const number = new Intl.NumberFormat(locale);
   await academicFixture(page);
   const review = {
-    id: 'review', root_id: 'review', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall',
+    id: reviewId, root_id: reviewId, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall',
     title: 'Course feedback', body: 'Accessible course feedback.', ratings: [3, 3, 3, 3, 3],
     author: { anonymous: true, handle: 'reviewer' }, revision: 1, published_at: '2026-10-27T00:00:00Z',
     upvotes: 2, downvotes: 12, my_vote: 0, mine: false, state: 'published', can_edit: false,
@@ -18,8 +18,8 @@ test('a review switches and cancels votes and dims at a net score of minus ten',
   };
   const writes = [];
   await page.route('**/api/v1/reviews?**', (route) => route.fulfill({ json: { items: [review], next: '' } }));
-  await page.route('**/api/v1/reviews/review{,?*}', (route) => route.fulfill({ json: review }));
-  await page.route('**/api/v1/reviews/review/actions', (route) => {
+  await page.route(`**/api/v1/reviews/${reviewId}{,?*}`, (route) => route.fulfill({ json: review }));
+  await page.route(`**/api/v1/reviews/${reviewId}/actions`, (route) => {
     const action = route.request().postDataJSON();
     writes.push(action);
     review.upvotes += Number(action.vote === 1) - Number(review.my_vote === 1);
@@ -30,7 +30,7 @@ test('a review switches and cancels votes and dims at a net score of minus ten',
   });
 
   await page.goto(`/courses/course?lang=${locale}`);
-  const card = page.locator('#review-review');
+  const card = page.locator(`#review-${reviewId}`);
   const votes = card.getByRole('group', { name: academic.review.votes, exact: true });
   const up = votes.locator('button.up');
   const down = votes.locator('button.down');

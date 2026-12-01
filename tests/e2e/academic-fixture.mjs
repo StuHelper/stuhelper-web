@@ -9,7 +9,9 @@ const classes=[obj('class-one','class','Class One',{term_course_id:'offering-fal
 const schedules=[obj('schedule','schedule','Teaching time',{class_id:'class-one',time_text:'Monday 09:00',location:'Room A'})];
 const directory={term_course:offerings,class:classes,schedule:schedules,school:[school],department:[obj('dept','department','Test College')],category:[obj('seminar','category','Test Seminar')],nature:[obj('optional','nature','Optional')],term:terms,course:[course],teacher:[teacher,otherTeacher]};
 const dimensions=Array.from({length:5},()=>({level:3,samples:2,courses:1}));
-const review={id:'review',root_id:'review',kind:'course',school_id:'school',target_id:'course',term_id:'fall',title:'A student review',body:'Useful course content.',ratings:[3,3,3,3,3],author:{anonymous:true,handle:'anonymous'},revision:1,published_at:'2026-10-27T00:00:00Z',upvotes:0,downvotes:0,my_vote:0,mine:false,state:'published',can_edit:false};
+// Reviews and replies carry 12-character case-sensitive Base62 public IDs.
+export const reviewId='Rv7k2Q9mXa3B';
+const review={id:reviewId,root_id:reviewId,kind:'course',school_id:'school',target_id:'course',term_id:'fall',title:'A student review',body:'Useful course content.',ratings:[3,3,3,3,3],author:{anonymous:true,handle:'anonymous'},revision:1,published_at:'2026-10-27T00:00:00Z',upvotes:0,downvotes:0,my_vote:0,mine:false,state:'published',can_edit:false};
 const enrollments=terms.map((term,i)=>({id:`enrollment-${i}`,subject:'synthetic',school_id:'school',course_id:'course',term_id:term.id,teacher_ids:[i===0?'teacher-a':'teacher-b'],active:true}));
 const fulfill=(route,value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
 export async function fixture(page, { courseMissing = false, course: courseExtra = {}, additionalCourses = [], teacher: teacherExtra = {}, avatars = {}, teacherIds } = {}){
@@ -65,7 +67,7 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
     if(p==='/api/v1/reviews/presentation')return fulfill(route,{effective:{school_id:'school',revision:0,rating_texts:{}},configured:null,source:'default'});
     if(p==='/api/v1/reviews/statistics')return fulfill(route,{dimensions,courses:[{course_id:'course',dimensions}],next:'',from:u.searchParams.get('from'),until:u.searchParams.get('until')});
     if(p==='/api/v1/reviews'&&route.request().method()==='GET')return fulfill(route,{items:u.searchParams.get('kind')==='course'?[review]:[],next:''});
-    if(p==='/api/v1/reviews/review')return fulfill(route,review);
+    if(p===`/api/v1/reviews/${reviewId}`)return fulfill(route,review);
     if(p==='/api/v1/reviews/me/overview')return fulfill(route,{review_count:0,draft_count:0,pending_courses:{state:'available',reason:'',count:0,items:[]}});
     if(p==='/api/v1/reviews/me/entries')return fulfill(route,{items:[],next:''});
     if(p.startsWith('/api/v1/reviews/me/')||p==='/api/v1/moderation/tasks')return fulfill(route,[]);

@@ -36,9 +36,9 @@ describe('contract-checked test fixtures', () => {
       consent_required: false,
     })).not.toThrow()
 
-    expect(() => parseReview({
-      id: 'rev-1',
-      root_id: 'rev-1',
+    const review = {
+      id: 'D6mP8Qw3Za7N',
+      root_id: 'D6mP8Qw3Za7N',
       kind: 'course',
       school_id: 'school',
       target_id: 'course',
@@ -55,10 +55,17 @@ describe('contract-checked test fixtures', () => {
       mine: true,
       state: 'published',
       can_edit: false,
-    })).not.toThrow()
+    }
+    expect(() => parseReview(review)).not.toThrow()
+    // Review and reply IDs are 12-character case-sensitive Base62; legacy 64-bit IDs are rejected.
+    for (const id of ['7340032001234567890', 'D6mP8Qw3Za7', 'D6mP8Qw3Za7N0', 'D6mP8Qw3Za7-']) {
+      expect(() => parseReview({ ...review, id })).toThrow('incompatible')
+    }
 
     expect(() => parseDraft({
-      id: 'draft-1',
+      // A withdrawn draft is addressed by its review's public ID.
+      id: 'D6mP8Qw3Za7N',
+      root_id: 'D6mP8Qw3Za7N',
       revision: 2,
       input: {
         kind: 'course',
@@ -82,7 +89,7 @@ describe('contract-checked test fixtures', () => {
       school_id: 'school',
       content_kind: 'review',
       submission: {
-        object_id: 'rev-1',
+        object_id: 'D6mP8Qw3Za7N',
         kind: 'edit_request',
         reason: 'Fix semester typo',
         evidence: [],
@@ -91,7 +98,7 @@ describe('contract-checked test fixtures', () => {
       revision: 2,
       state: 'rejected',
       can_appeal: true,
-      decision: { id: 'dec-1', object_id: 'rev-1', revision: 1, action: 'dismiss', reason: 'Insufficient detail' },
+      decision: { id: 'dec-1', object_id: 'D6mP8Qw3Za7N', revision: 1, action: 'dismiss', reason: 'Insufficient detail' },
       created_at: '2026-11-01T00:00:00Z',
       updated_at: '2026-11-02T00:00:00Z',
     })).not.toThrow()

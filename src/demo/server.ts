@@ -31,6 +31,9 @@ const realFetch = window.fetch.bind(window)
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const nope = (code: string, status: number) => json({ code, request_id: 'demo' }, status)
 const nid = (prefix: string) => `${prefix}-${Date.now().toString(36)}`
+// New reviews and replies get a 12-character Base62 public ID, like the Reviews service.
+const base62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const publicId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => base62[byte % 62]).join('')
 const result = (id: string, state = 'published', revision = 1) => json({ id, state, revision })
 
 // 演示期间的修改保存在内存中，刷新页面后恢复初始数据。
@@ -320,7 +323,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     const input = await body(init)
     // The first course review waits for the review FAQ to be read through.
     if (input.kind === 'course' && !demoFaqConfirmed()) return json({ code: 'conflict', subcode: 'review_faq_confirmation_required', request_id: 'demo' }, 409)
-    const id = nid('r')
+    const id = publicId()
     // Only the fields a published review shows; the input's signed and disclosures choices are not part of it.
     const { signed: _signed, disclosures: _disclosures, ...shown } = input
     reviews.unshift({ ...shown, id, root_id: id, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published', ...(input.kind === 'course' ? { enrollment_status: schoolDataActive() ? 'enrolled' : 'unknown' } : {}) })
@@ -344,14 +347,14 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (p.startsWith('/reviews/me/drafts/')) {
     const id = p.split('/')[4]!
     const at = drafts.findIndex((x) => x.id === id)
-    if (p.endsWith('/publish')) { drafts.splice(at, 1); return result(nid('r')) }
+    if (p.endsWith('/publish')) { drafts.splice(at, 1); return result(publicId()) }
     if (method === 'DELETE') { drafts.splice(at, 1); return result(id, 'deleted') }
     return at >= 0 ? json(drafts[at]) : nope('not_found', 404)
   }
   if (/^\/reviews\/[^/]+\/replies$/.test(p)) {
     const parent = p.split('/')[2]!
     const input = await body(init)
-    const id = nid('reply')
+    const id = publicId()
     // A reply to a reply stays in the discussion of the review it started from.
     const root = replies.find((r) => r.id === parent)?.root_id ?? parent
     replies.push({ kind: 'reply', target_id: root, title: '', body: String(input.body ?? ''), ratings: [0, 0, 0, 0, 0], id, root_id: root, parent_id: parent, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' })

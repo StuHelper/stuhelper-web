@@ -39,6 +39,8 @@ export type Draft = Reviews['schemas']['DraftView']
 export type DraftWrite = Reviews['schemas']['DraftWrite']
 export type ReviewAction = Reviews['schemas']['Action']
 export type Result = Reviews['schemas']['Result']
+/** Result of saving or deleting a draft. Its ID is the private draft ID, or the public ID of a withdrawn entry. */
+export type DraftResult = Reviews['schemas']['DraftResult']
 export type Composer = Reviews['schemas']['Composer']
 export type DisclosureKey = Reviews['schemas']['DisclosureKey']
 export type DisclosureOption = Reviews['schemas']['DisclosureOption']
@@ -89,6 +91,7 @@ const parse = {
   draft: schemaOf<Draft>(reviews, 'DraftView'),
   drafts: schemaOf<Draft[]>(reviews, 'DraftView', true),
   result: schemaOf<Result>(reviews, 'Result'),
+  draftResult: schemaOf<DraftResult>(reviews, 'DraftResult'),
   composer: schemaOf<Composer>(reviews, 'Composer'),
   references: schemaOf<Reviews['schemas']['References']>(reviews, 'References'),
   presentation: schemaOf<PresentationView>(reviews, 'PresentationView'),
@@ -352,7 +355,7 @@ export class AcademicApi {
   }
 
   saveDraft(draft: DraftWrite, key: string) {
-    return this.http.json('/api/v1/reviews/me/drafts', parse.result, { method: 'POST', body: draft, key })
+    return this.http.json('/api/v1/reviews/me/drafts', parse.draftResult, { method: 'POST', body: draft, key })
   }
 
   publishDraft(id: string, body: { revision: number; input: ReviewInput }, key: string) {
@@ -360,7 +363,7 @@ export class AcademicApi {
   }
 
   deleteDraft(id: string, body: { revision: number }, key: string) {
-    return this.http.json(`/api/v1/reviews/me/drafts/${segment(id)}`, parse.result, { method: 'DELETE', body, key })
+    return this.http.json(`/api/v1/reviews/me/drafts/${segment(id)}`, parse.draftResult, { method: 'DELETE', body, key })
   }
 
   submitTask(submission: Submission, key: string) {

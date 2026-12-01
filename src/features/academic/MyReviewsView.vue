@@ -222,6 +222,13 @@ async function confirmRemove() {
   void reloadRows()
 }
 
+// A task whose entry is past the reference retention period comes back with an empty
+// object_id. Its record and state stay readable; the content link and appeals, which need
+// that ID, are left out.
+function hasObject(task: Task) {
+  return !!task.submission.object_id
+}
+
 function waitingAppeal(task: Task) {
   return task.state === 'waiting' && task.submission.kind === 'appeal' && !!task.submission.previous_task_id
 }
@@ -497,7 +504,7 @@ function taskState(state: string) {
                   </div>
                   <div class="row-end">
                     <button
-                      v-if="row.task.can_appeal || waitingAppeal(row.task)"
+                      v-if="hasObject(row.task) && (row.task.can_appeal || waitingAppeal(row.task))"
                       class="btn btn-sm"
                       type="button"
                       :disabled="write.busy.value || write.uncertain.value"
@@ -506,6 +513,7 @@ function taskState(state: string) {
                       {{ t(waitingAppeal(row.task) ? 'me.addEvidence' : 'me.appeal') }}
                     </button>
                     <RouterLink
+                      v-if="hasObject(row.task)"
                       class="btn btn-sm btn-ghost"
                       :to="`${row.task.submission.kind === 'report' ? '/reviews' : '/me/reviews/entries'}/${encodeURIComponent(row.task.submission.object_id)}`"
                     >
