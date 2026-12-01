@@ -37,7 +37,7 @@ watch(() => props.id, () => void resolved.reload(), { immediate: true })
   <div class="stack">
     <p
       v-if="readingPaused"
-      class="notice notice-warning"
+      class="protect-hidden"
       role="status"
     >
       {{ t('academic.protect.hidden') }}
