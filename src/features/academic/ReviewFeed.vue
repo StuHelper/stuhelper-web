@@ -142,8 +142,8 @@ const teacherChoices = computed(() => [{ value: '', label: t('common.all') }, ..
       </label>
     </div>
     <p
-      v-if="readingPaused"
-      class="notice notice-warning"
+      v-if="readingPaused && !listed.length && !pinned.data.value"
+      class="protect-hidden"
       role="status"
     >
       {{ t('academic.protect.hidden') }}
