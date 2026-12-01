@@ -7,6 +7,11 @@ settings:
 overrides:
   katex: 0.18.2
 
+patchedDependencies:
+  disable-devtool@0.3.9:
+    hash: 62a81da781e23c108f2847228da90d0fac281099f8c457a7bb4e6d89ab0e844b
+    path: patches/disable-devtool@0.3.9.patch
+
 importers:
 
   .:
@@ -16,7 +21,7 @@ importers:
         version: 2.4.0
       disable-devtool:
         specifier: 0.3.9
-        version: 0.3.9
+        version: 0.3.9(patch_hash=62a81da781e23c108f2847228da90d0fac281099f8c457a7bb4e6d89ab0e844b)
       lucide-vue-next:
         specifier: 0.577.0
         version: 0.577.0(vue@3.5.44(typescript@5.9.3))
@@ -2632,7 +2637,7 @@ snapshots:
 
   dijkstrajs@1.0.3: {}
 
-  disable-devtool@0.3.9: {}
+  disable-devtool@0.3.9(patch_hash=62a81da781e23c108f2847228da90d0fac281099f8c457a7bb4e6d89ab0e844b): {}
 
   eastasianwidth@0.2.0: {}
 
