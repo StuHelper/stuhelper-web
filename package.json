@@ -65,6 +65,9 @@
   "pnpm": {
     "overrides": {
       "katex": "0.18.2"
+    },
+    "patchedDependencies": {
+      "disable-devtool@0.3.9": "patches/disable-devtool@0.3.9.patch"
     }
   },
   "version": "0.0.0"
