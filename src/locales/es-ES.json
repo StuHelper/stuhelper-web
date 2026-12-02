@@ -1991,6 +1991,8 @@
     "previewSavedOnly": "La vista previa muestra lo guardado. Guarda para ver los cambios nuevos.",
     "previewTitle": "Vista previa del perfil público",
     "previewDescription": "Lo que ven otras personas",
+    "publicTitle": "Perfil público",
+    "openPublic": "Abrir perfil público",
     "nickname": "Apodo",
     "nicknameRequired": "Escribe un apodo.",
     "tooLong": "Usa como máximo {max} caracteres.",

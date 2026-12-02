@@ -1991,6 +1991,8 @@
     "previewSavedOnly": "The preview shows what is saved. Save to see your new changes there.",
     "previewTitle": "Public profile preview",
     "previewDescription": "What other people see",
+    "publicTitle": "Public profile",
+    "openPublic": "Open public profile",
     "nickname": "Nickname",
     "nicknameRequired": "Enter a nickname.",
     "tooLong": "Use at most {max} characters.",

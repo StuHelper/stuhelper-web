@@ -88,6 +88,7 @@ const routes: RouteRecordRaw[] = [
     ? { path: '/me/courses', component: () => import('../features/academic/MyCoursesView.vue'), meta: { access: 'member', title: 'courses.title', section: 'me' } }
     : { path: '/me/courses', redirect: '/me' },
   { path: '/me/requests', component: () => import('../features/resources/RequestsView.vue'), meta: { access: 'member', title: 'me.requests', section: 'me' } },
+  { path: '/profiles/:id', component: () => import('../features/account/PublicProfileView.vue'), props: true, meta: { capability: feature.publicProfile, title: 'profile.publicTitle' } },
   { path: '/me/profile', component: () => import('../features/account/ProfileView.vue'), meta: { access: 'member', title: 'profile.title', section: 'me' } },
   { path: '/me/account', component: () => import('../features/account/SecurityView.vue'), meta: { access: 'member', title: 'security.title', section: 'me' } },
   { path: '/me/privacy', component: () => import('../features/account/PrivacyView.vue'), meta: { access: 'member', title: 'privacy.title', section: 'me' } },

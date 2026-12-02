@@ -1991,6 +1991,8 @@
     "previewSavedOnly": "L’aperçu montre ce qui est enregistré. Enregistrez pour y voir vos modifications.",
     "previewTitle": "Aperçu du profil public",
     "previewDescription": "Ce que voient les autres",
+    "publicTitle": "Profil public",
+    "openPublic": "Ouvrir le profil public",
     "nickname": "Pseudo",
     "nicknameRequired": "Saisissez un pseudo.",
     "tooLong": "{max} caractères au maximum.",

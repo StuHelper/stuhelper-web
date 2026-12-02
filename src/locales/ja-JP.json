@@ -1991,6 +1991,8 @@
     "previewSavedOnly": "プレビューには保存済みの内容が表示されます。新しい変更は保存後に反映されます。",
     "previewTitle": "公開プロフィールのプレビュー",
     "previewDescription": "他の人からの見え方",
+    "publicTitle": "公開プロフィール",
+    "openPublic": "公開プロフィールを開く",
     "nickname": "ニックネーム",
     "nicknameRequired": "ニックネームを入力してください。",
     "tooLong": "{max} 文字以内で入力してください。",

@@ -1991,6 +1991,8 @@
     "previewSavedOnly": "预览显示已保存的内容，新的修改在保存后生效。",
     "previewTitle": "公开主页预览",
     "previewDescription": "其他人看到的样子",
+    "publicTitle": "公开个人主页",
+    "openPublic": "打开公开主页",
     "nickname": "昵称",
     "nicknameRequired": "请填写昵称。",
     "tooLong": "不得超过 {max} 个字。",

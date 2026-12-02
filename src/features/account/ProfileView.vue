@@ -2,33 +2,27 @@
 import { Eye } from 'lucide-vue-next'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import sessionContract from '../../../contracts/session.openapi.json'
-import type { components } from '../../api/session.gen'
-import { segment } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
 import { useAsync, useMutation } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { useHttp, useSession, type Profile } from '../../shared/session'
+import { useSession, type Profile } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from './MeLayout.vue'
+import PublicProfileView from './PublicProfileView.vue'
 import { feature, useCapabilities } from '../../shared/capabilities'
 
 const capabilities = useCapabilities()
 
 // The owner's profile: nickname, bio and which academic facts the public profile shows.
 // Lengths count Unicode code points, as the server does.
-type PublicProfile = components['schemas']['PublicProfile']
 type Visibility = Profile['visibility']
 type CardConsent = Profile['group_card_consent']
-const parsePublic = schemaOf<PublicProfile>(sessionContract.components.schemas, 'PublicProfile')
 
 const { t } = useI18n()
 const errorText = useErrorText()
 const session = useSession()
-const http = useHttp()
 
 const profile = useAsync((signal) => session.currentProfile(signal))
 void profile.reload()
@@ -88,12 +82,6 @@ async function reloadKeepingInput() {
 
 // The preview shows the saved public profile exactly as other people receive it.
 const previewOpen = ref(false)
-const preview = useAsync((signal) => http.json(`/api/v1/profiles/${segment(profile.data.value!.id)}`, parsePublic, { signal }))
-function openPreview() {
-  previewOpen.value = true
-  void preview.reload()
-}
-const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, row.department, row.grade].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -111,120 +99,124 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
         novalidate
         @submit.prevent="save"
       >
-        <section
-          class="card stack"
-          :inert="saving"
+        <fieldset
+          class="profile-fields stack-lg"
+          :disabled="saving"
         >
-          <div class="row avatar-row">
-            <span
-              class="avatar"
-              aria-hidden="true"
-            >{{ [...nickname][0] ?? '?' }}</span>
-            <div class="row-between grow">
-              <p class="subtle">
-                {{ dirty ? t('profile.previewSavedOnly') : t('profile.previewHint') }}
-              </p>
-              <button
-                class="btn btn-sm"
-                type="button"
-                :disabled="!profile.data.value?.nickname"
-                @click="openPreview"
-              >
-                <Eye aria-hidden="true" />{{ t('profile.preview') }}
-              </button>
+          <section
+            class="card stack"
+          >
+            <div class="row avatar-row">
+              <span
+                class="avatar"
+                aria-hidden="true"
+              >{{ [...nickname][0] ?? '?' }}</span>
+              <div class="row-between grow">
+                <p class="subtle">
+                  {{ dirty ? t('profile.previewSavedOnly') : t('profile.previewHint') }}
+                </p>
+                <button
+                  class="btn btn-sm"
+                  type="button"
+                  :disabled="!profile.data.value?.nickname"
+                  @click="previewOpen = true"
+                >
+                  <Eye aria-hidden="true" />{{ t('profile.preview') }}
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="field">
-            <label
-              class="field-label"
-              for="profile-nickname"
-            >{{ t('profile.nickname') }}</label>
-            <input
-              id="profile-nickname"
-              v-model="form.nickname"
-              class="input"
-              autocomplete="nickname"
-              :aria-invalid="!!nicknameError"
-              aria-describedby="profile-nickname-hint"
-            >
-            <span
-              id="profile-nickname-hint"
-              :class="nicknameError ? 'field-error' : 'field-hint'"
-            >{{ nicknameError || `${points(nickname)}/20` }}</span>
-          </div>
-          <div class="field">
-            <label
-              class="field-label"
-              for="profile-bio"
-            >{{ t('profile.bio') }}</label>
-            <textarea
-              id="profile-bio"
-              v-model="form.bio"
-              class="textarea"
-              :aria-invalid="!!bioError"
-              aria-describedby="profile-bio-hint"
-            />
-            <span
-              id="profile-bio-hint"
-              :class="bioError ? 'field-error' : 'field-hint'"
-            >{{ bioError || `${points(form.bio)}/120` }}</span>
-          </div>
-        </section>
-        <section
-          class="section"
-          aria-labelledby="profile-public"
-        >
-          <h2
-            id="profile-public"
-            class="d-title"
-          >
-            {{ t('profile.publicShows') }}
-          </h2>
-          <p class="muted small">
-            {{ t('profile.publicHint') }}
-          </p>
-          <div class="card stack">
-            <label
-              v-for="key in switches"
-              :key="key"
-              class="check switch"
-            >
+            <div class="field">
+              <label
+                class="field-label"
+                for="profile-nickname"
+              >{{ t('profile.nickname') }}</label>
               <input
-                v-model="form.visibility[key]"
-                type="checkbox"
+                id="profile-nickname"
+                v-model="form.nickname"
+                class="input"
+                autocomplete="nickname"
+                :aria-invalid="!!nicknameError"
+                aria-describedby="profile-nickname-hint"
               >
-              <span>{{ t(`profile.visibility.${key}`) }}</span>
-            </label>
-          </div>
-        </section>
-        <section
-          v-if="capabilities.has(feature.groups)"
-          class="section"
-          aria-labelledby="profile-card"
-        >
-          <h2
-            id="profile-card"
-            class="d-title"
+              <span
+                id="profile-nickname-hint"
+                :class="nicknameError ? 'field-error' : 'field-hint'"
+              >{{ nicknameError || `${points(nickname)}/20` }}</span>
+            </div>
+            <div class="field">
+              <label
+                class="field-label"
+                for="profile-bio"
+              >{{ t('profile.bio') }}</label>
+              <textarea
+                id="profile-bio"
+                v-model="form.bio"
+                class="textarea"
+                :aria-invalid="!!bioError"
+                aria-describedby="profile-bio-hint"
+              />
+              <span
+                id="profile-bio-hint"
+                :class="bioError ? 'field-error' : 'field-hint'"
+              >{{ bioError || `${points(form.bio)}/120` }}</span>
+            </div>
+          </section>
+          <section
+            class="section"
+            aria-labelledby="profile-public"
           >
-            {{ t('profile.card.title') }}
-          </h2>
-          <p class="muted small">
-            {{ t('profile.card.hint') }}
-          </p>
-          <div class="card stack">
-            <label
-              v-for="key in cardFields"
-              :key="key"
-              class="check switch"
+            <h2
+              id="profile-public"
+              class="d-title"
             >
-              <input
-                v-model="form.card[key]"
-                type="checkbox"
+              {{ t('profile.publicShows') }}
+            </h2>
+            <p class="muted small">
+              {{ t('profile.publicHint') }}
+            </p>
+            <div class="card stack">
+              <label
+                v-for="key in switches"
+                :key="key"
+                class="check switch"
               >
-              <span>{{ t(`profile.card.fields.${key}`) }}</span>
-            </label>
-          </div>
-        </section>
+                <input
+                  v-model="form.visibility[key]"
+                  type="checkbox"
+                >
+                <span>{{ t(`profile.visibility.${key}`) }}</span>
+              </label>
+            </div>
+          </section>
+          <section
+            v-if="capabilities.has(feature.groups)"
+            class="section"
+            aria-labelledby="profile-card"
+          >
+            <h2
+              id="profile-card"
+              class="d-title"
+            >
+              {{ t('profile.card.title') }}
+            </h2>
+            <p class="muted small">
+              {{ t('profile.card.hint') }}
+            </p>
+            <div class="card stack">
+              <label
+                v-for="key in cardFields"
+                :key="key"
+                class="check switch"
+              >
+                <input
+                  v-model="form.card[key]"
+                  type="checkbox"
+                >
+                <span>{{ t(`profile.card.fields.${key}`) }}</span>
+              </label>
+            </div>
+          </section>
+        </fieldset>
         <div
           v-if="saveError"
           class="notice notice-warning row-between"
@@ -261,40 +253,11 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
       :description="t('profile.previewDescription')"
       @close="previewOpen = false"
     >
-      <AsyncState
-        :status="preview.status.value"
-        :error="preview.error.value"
-        @retry="preview.reload()"
-      >
-        <template v-if="preview.data.value">
-          <div class="row avatar-row">
-            <span
-              class="avatar still"
-              aria-hidden="true"
-            >{{ [...preview.data.value.nickname][0] }}</span>
-            <div class="group-body">
-              <b>{{ preview.data.value.nickname }}</b>
-              <span
-                v-for="(row, index) in preview.data.value.affiliations"
-                :key="index"
-                class="subtle"
-              >{{ facts(row) }}<template v-if="row.badge"> · {{ t(`profile.badge.${row.badge}`) }}</template></span>
-            </div>
-          </div>
-          <p
-            v-if="preview.data.value.bio"
-            class="muted small prewrap"
-          >
-            {{ preview.data.value.bio }}
-          </p>
-          <p
-            v-if="preview.data.value.facts_state === 'unavailable'"
-            class="notice notice-info small"
-          >
-            {{ t('profile.factsUnavailable') }}
-          </p>
-        </template>
-      </AsyncState>
+      <PublicProfileView
+        v-if="previewOpen && profile.data.value"
+        :id="profile.data.value.id"
+        preview
+      />
     </SheetDialog>
   </MeLayout>
 </template>
@@ -303,7 +266,7 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
 .avatar-row { flex-wrap: nowrap; gap: 1rem; }
 .grow { flex: 1; min-width: 0; }
 .avatar { display: grid; flex: none; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: 1.75rem; font-weight: 600; }
-.avatar.still { width: 56px; height: 56px; font-size: 1.375rem; }
+.profile-fields { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
 .check { display: flex; align-items: center; gap: .5rem; }
 .save { position: sticky; inset-block-end: calc(var(--tab-height) + 1rem); }
 @media (min-width: 761px) { .save { position: static; } }

@@ -157,6 +157,29 @@ describe('application session', () => {
     expect(store.session.value?.profile.nickname).toBe('A')
   })
 
+  it('discards a late profile response after changing accounts or returning to the original', async () => {
+    for (const returnToOriginal of [false, true]) {
+      let finish!: (response: Response) => void
+      const request = new Promise<Response>(resolve => { finish = resolve })
+      let active = session
+      const store = createSessionStore(async (_input, init) => init?.method === 'PUT' ? request : Response.json(active))
+      await store.reload()
+
+      const pending = store.saveProfile({ nickname: 'Old edit', revision: 1 }, 'previous-account')
+      const other = { ...session.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Current account' }
+      active = { ...session, profile: other }
+      await store.reload()
+      if (returnToOriginal) {
+        active = { ...session, profile: { ...session.profile, nickname: 'Current edit', revision: 3 } }
+        await store.reload()
+      }
+      finish(Response.json({ ...session.profile, nickname: 'Old edit', revision: 2 }))
+
+      expect(await pending).toBeUndefined()
+      expect(store.session.value?.profile).toEqual(active.profile)
+    }
+  })
+
   it('updates the profile with an idempotency key and keeps the session in sync', async () => {
     const calls: RequestInit[] = []
     const store = createSessionStore(async (_input, init) => {

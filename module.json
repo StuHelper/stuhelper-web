@@ -396,6 +396,13 @@
       "tests/e2e/custody.spec.mjs#switching away from custody clears the unfinished account and password",
       "tests/e2e/custody.spec.mjs#adding a contribution with no account left goes straight to connecting one"
     ],
+    "PC-05": [
+      "tests/e2e/profile.spec.mjs#a guest opens a shared profile using only its published facts and current avatar"
+    ],
+    "PC-08": [
+      "tests/e2e/profile.spec.mjs#saving a profile locks every submitted field until the server replies",
+      "src/shared/session.test.ts#discards a late profile response after changing accounts or returning to the original"
+    ],
     "PC-01": [
       "tests/e2e/personal-center.spec.mjs#every personal page can be reached from the personal center on a phone and on a wide screen"
     ],

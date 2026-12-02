@@ -109,6 +109,7 @@ export function createSessionStore(fetcher: typeof fetch) {
   }
 
   function clearAccountData() {
+    generation++
     toasts.value = []
     resetFavorites()
     setUnread(undefined)
@@ -121,14 +122,13 @@ export function createSessionStore(fetcher: typeof fetch) {
   }
 
   function invalidate() {
-    generation++
+    clearAccountData()
     pending = undefined
     session.value = null
     state.value = 'guest'
     unavailable.value = false
     failures = 0
     retryAt = 0
-    clearAccountData()
   }
   function startSignIn(provider?: LoginProvider) {
     if (extras.signIn) return extras.signIn()
@@ -198,8 +198,11 @@ export function createSessionStore(fetcher: typeof fetch) {
   }
 
   async function saveProfile(profile: ProfileUpdate, key: string) {
+    const current = generation
+    const owner = session.value?.profile.id
     const saved = await http.json('/api/v1/profiles/me', parseProfile, { method: 'PUT', body: profile, key, timeout: 10_000 })
-    if (session.value) session.value = { ...session.value, profile: saved }
+    if (current !== generation || !session.value || owner !== session.value.profile.id || owner !== saved.id) return
+    session.value = { ...session.value, profile: saved }
     return saved
   }
 

@@ -1991,6 +1991,8 @@
     "previewSavedOnly": "تعرض المعاينة المحتوى المحفوظ. احفظ لترى تعديلاتك الجديدة.",
     "previewTitle": "معاينة الملف العام",
     "previewDescription": "ما يراه الآخرون",
+    "publicTitle": "الملف الشخصي العام",
+    "openPublic": "فتح الملف الشخصي العام",
     "nickname": "الاسم المستعار",
     "nicknameRequired": "أدخل اسمًا مستعارًا.",
     "tooLong": "لا تتجاوز {max} حرفًا.",

@@ -58,6 +58,7 @@ export const feature = {
   membership: 'billing.membership',
   notifications: 'notifications.inbox',
   openPlatform: 'open-platform.data',
+  publicProfile: 'profiles.public',
   qq: 'qq-binding.manage',
   qqConnect: 'qq-binding.connect',
   qqOnebot: 'qq-binding.onebot',

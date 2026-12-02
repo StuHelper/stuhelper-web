@@ -68,6 +68,7 @@ make dev
 | `/me/wallet`、`/me/membership` | 积分与 Ivory 余额、充值兑换退款、会员覆盖范围与购买 |
 | `/me/apps`、`/me/developer`、`/oauth/authorize` | 第三方应用授权管理、开发者应用与撤回通知回执、OAuth 授权确认 |
 | `/me/groups`、`/me/qq/callback` | 校内 QQ 群申请状态与 QQ 账号绑定回调 |
+| `/profiles/{id}` | 可分享的公开个人主页，游客可见，展示当前公开的基础资料与头像 |
 | `/me/profile`、`/me/account` | 公开资料与群名片字段逐项许可，查看实名状态，管理手机号、QQ 绑定、设备退出与账号注销 |
 | `/me/verification`、`/me/account/identity`、`/me/verification/teacher`、`/verification/capture` | 学生认证、独立实名、教师认证及手机扫码拍照入口 |
 | `/me/storage` | 存储透明度统计、本人存储贡献与北航云盘账号托管授权 |
