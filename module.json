@@ -405,6 +405,11 @@
       "tests/e2e/profile.spec.mjs#saving a profile locks every submitted field until the server replies",
       "src/shared/session.test.ts#discards a late profile response after changing accounts or returning to the original"
     ],
+    "FAV-01": [
+      "tests/e2e/favorites.spec.mjs#a rejected folder name keeps the input but lets focus move without another write",
+      "tests/e2e/favorites.spec.mjs#a stale folder rename reads back the current revision while preserving the name typed",
+      "tests/e2e/favorites.spec.mjs#the default folder name counts normalized code points and can be cleared"
+    ],
     "PC-01": [
       "tests/e2e/personal-center.spec.mjs#every personal page can be reached from the personal center on a phone and on a wide screen"
     ],

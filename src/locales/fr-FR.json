@@ -1814,6 +1814,8 @@
     "folderName": "Nom du dossier",
     "newFolder": "Nouveau dossier",
     "folderNameTaken": "Un dossier porte déjà ce nom.",
+    "folderNameTooLong": "Un nom de dossier peut contenir jusqu’à {max} caractères.",
+    "folderRevisionChanged": "Ce dossier a été modifié ailleurs. Vérifiez son nom actuel avant de réenregistrer.",
     "sort": "Trier",
     "newest": "Enregistrés récemment",
     "byName": "Par nom",

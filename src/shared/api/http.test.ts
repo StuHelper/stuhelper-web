@@ -40,6 +40,13 @@ describe('HTTP boundary', () => {
     }
   })
 
+  it('keeps a structured conflict reason and drops free-form reasons', async () => {
+    const conflict = new Http(async () => json({ code: 'conflict', reason: 'revision_conflict' }, 409))
+    const freeForm = new Http(async () => json({ code: 'conflict', reason: 'Unstructured text' }, 409))
+    await expect(conflict.json('/api/v1/x', anything)).rejects.toMatchObject({ code: 'conflict', details: { reason: 'revision_conflict' } })
+    await expect(freeForm.json('/api/v1/x', anything)).rejects.toMatchObject({ code: 'conflict', details: undefined })
+  })
+
   it('keeps a well-formed server reopening time on a 409 and drops malformed ones', async () => {
     const respond = (body: object) => new Http(async () => new Response(JSON.stringify(body), { status: 409 }))
     const window = { code: 'conflict', subcode: 'append_window_not_open' }

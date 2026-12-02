@@ -1814,6 +1814,8 @@
     "folderName": "Nombre de la carpeta",
     "newFolder": "Nueva carpeta",
     "folderNameTaken": "Ya existe una carpeta con este nombre.",
+    "folderNameTooLong": "El nombre de la carpeta puede tener hasta {max} caracteres.",
+    "folderRevisionChanged": "Esta carpeta se ha actualizado en otro lugar. Revisa su nombre actual antes de volver a guardar.",
     "sort": "Ordenar",
     "newest": "Guardados recientes",
     "byName": "Por nombre",

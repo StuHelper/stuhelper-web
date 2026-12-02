@@ -1814,6 +1814,8 @@
     "folderName": "Folder name",
     "newFolder": "New folder",
     "folderNameTaken": "A folder with this name already exists.",
+    "folderNameTooLong": "A folder name can have up to {max} characters.",
+    "folderRevisionChanged": "This folder changed elsewhere. Review its current name before saving again.",
     "sort": "Sort",
     "newest": "Recently saved",
     "byName": "By name",

@@ -1814,6 +1814,8 @@
     "folderName": "フォルダ名",
     "newFolder": "新しいフォルダ",
     "folderNameTaken": "同じ名前のフォルダがあります。",
+    "folderNameTooLong": "フォルダー名は {max} 文字以内で入力してください。",
+    "folderRevisionChanged": "このフォルダーは別の場所で更新されました。現在の名前を確認してから再度保存してください。",
     "sort": "並べ替え",
     "newest": "最近保存",
     "byName": "名前順",
