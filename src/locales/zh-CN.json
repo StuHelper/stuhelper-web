@@ -397,7 +397,8 @@
     "signingOut": "正在退出…",
     "signedOut": {
       "device": "已退出当前设备。",
-      "all": "已退出全部已登录设备。"
+      "all": "已退出全部已登录设备。",
+      "allUnconfirmed": "全部设备退出尚未确认。请重新登录，再退出全部设备。"
     },
     "upstreamStillActive": "统一登录会话可能仍然有效。"
   },

@@ -144,21 +144,23 @@ export function createSessionStore(fetcher: typeof fetch) {
 
   /** End this application's session on this device or on all devices. */
   async function signOut(all: boolean) {
-    let upstreamEnded = false
+    let notice: SignOutNotice
     try {
-      upstreamEnded = await http.json(`/api/v1/auth/${all ? 'logout-all' : 'logout'}`, (body) => {
+      const upstreamEnded = await http.json(`/api/v1/auth/${all ? 'logout-all' : 'logout'}`, (body) => {
         if (!body || typeof body !== 'object' || !('signed_out' in body) || body.signed_out !== true) throw new ApiError('incompatible')
         return 'upstream_ended' in body && body.upstream_ended === true
       }, { method: 'POST', timeout: 10_000 })
+      notice = { scope: all ? 'all' : 'device', upstreamEnded }
     } catch (error) {
       if (!(error instanceof ApiError) || !error.denied) throw error
       if (error.status !== 401) {
         invalidate()
         throw error
       }
+      notice = all ? { scope: 'allUnconfirmed' } : { scope: 'device', upstreamEnded: false }
     }
     invalidate()
-    rememberSignOut(all ? 'all' : 'device', upstreamEnded)
+    rememberSignOut(notice)
     window.location.assign('/')
   }
 
@@ -228,11 +230,11 @@ export function useHttp(media = false) {
   } })
 }
 
-/** What the last sign-out ended, shown once on the page the browser lands on afterwards. */
-export interface SignOutNotice { scope: 'device' | 'all'; upstreamEnded: boolean }
+/** The result shown once on the portal after clearing the current session. */
+export type SignOutNotice = { scope: 'device' | 'all'; upstreamEnded: boolean } | { scope: 'allUnconfirmed' }
 const signOutKey = 'stuhelper.signedOut'
-function rememberSignOut(scope: SignOutNotice['scope'], upstreamEnded: boolean) {
-  try { sessionStorage.setItem(signOutKey, JSON.stringify({ scope, upstreamEnded })) } catch { /* Storage is optional. */ }
+function rememberSignOut(notice: SignOutNotice) {
+  try { sessionStorage.setItem(signOutKey, JSON.stringify(notice)) } catch { /* Storage is optional. */ }
 }
 /** Reads and forgets the notice, so it appears only once. Anything unexpected is ignored. */
 export function takeSignOutNotice(): SignOutNotice | undefined {
@@ -242,6 +244,7 @@ export function takeSignOutNotice(): SignOutNotice | undefined {
     const value: unknown = raw ? JSON.parse(raw) : undefined
     if (!value || typeof value !== 'object') return undefined
     const scope = 'scope' in value ? value.scope : undefined
+    if (scope === 'allUnconfirmed') return { scope }
     const upstreamEnded = 'upstreamEnded' in value ? value.upstreamEnded : undefined
     if ((scope !== 'device' && scope !== 'all') || typeof upstreamEnded !== 'boolean') return undefined
     return { scope, upstreamEnded }

@@ -72,6 +72,25 @@ describe('application session', () => {
     }
   })
 
+  it('clears the current account but reports all-device sign-out as unconfirmed after a 401', async () => {
+    const store = createSessionStore(async (_input, init) => init?.method === 'POST'
+      ? Response.json({ code: 'unauthenticated' }, { status: 401 })
+      : Response.json(session))
+    await store.reload()
+    setUnread(3)
+    const assign = vi.fn()
+    vi.stubGlobal('window', { location: { assign } })
+
+    await store.signOut(true)
+
+    expect(store.state.value).toBe('guest')
+    expect(store.session.value).toBeNull()
+    expect(unreadCount.value).toBeUndefined()
+    expect(takeSignOutNotice()).toEqual({ scope: 'allUnconfirmed' })
+    expect(takeSignOutNotice()).toBeUndefined()
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
   it('forgets saved return filters and unread counts when the current session ends', () => {
     const store = createSessionStore(vi.fn<typeof fetch>())
     sessionStorage.setItem('stuhelper.returnFilters', JSON.stringify({ path: '/courses', filters: { q: 'previous search' } }))
