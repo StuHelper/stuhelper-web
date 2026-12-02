@@ -474,6 +474,45 @@ test('reopening an inline preview requests current access and clears denied cont
   expect(attempts).toBe(3);
 });
 
+test('a sensitive-content rejection names the fields to revise and keeps the saved draft', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const s = fixture();
+  s.resource = { ...s.resource, state: 'draft', current: undefined, proposal: { ...s.version, state: 'draft' } };
+  await routes(page, s);
+  const writes = [];
+  await page.route('**/api/v1/resources/items/resource/submit', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { code: 'resources_sensitive_content' } });
+  });
+  await page.goto(`/resources/items/resource/edit?lang=${locale}`);
+  await page.getByRole('button', { name: messages.resources.editor.submit, exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(messages.errors.sensitive_content);
+  await expect(page.getByText(messages.resources.editor.submitted, { exact: true })).toHaveCount(0);
+  await page.locator('.stepper').getByRole('button', { name: messages.resources.editor.step1 }).click();
+  await expect(page.getByLabel(messages.resources.editor.title, { exact: true })).toHaveValue(s.metadata.title);
+  expect(writes).toEqual([{ revision: s.resource.revision }]);
+});
+
+test('a terminal delivery failure is named alongside the proposal without replacing the published file', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const s = fixture();
+  s.resource = {
+    ...s.resource,
+    proposal: { ...s.version, id: 'failed-version', state: 'rejected', metadata: { ...s.metadata, title: 'Undelivered revision' } },
+    operation_state: 'failed',
+    operation_error_code: 'resources_publication_failed',
+  };
+  await routes(page, s);
+  await page.goto(`/resources/items/resource?lang=${locale}`);
+  await expect(page.getByRole('heading', { name: s.metadata.title, exact: true })).toBeVisible();
+  const proposal = page.getByRole('region', { name: messages.resources.detail.proposalTitle });
+  await expect(proposal.getByText('Undelivered revision', { exact: true })).toBeVisible();
+  await expect(proposal.getByRole('status')).toContainText(messages.errors.publication_failed);
+  await expect(page.getByRole('button', { name: messages.resources.detail.download, exact: true })).toBeVisible();
+});
+
 test('a storage write without a receipt checks the same upload before any retry', async ({ page }, info) => {
   const { all, m, s } = await setup(page, info, '/resources/new?school_id=school&course_id=course');
   await describe(page, m, 'Upload check');
@@ -763,7 +802,7 @@ test('an uploader can correct owned metadata using its saved category when categ
   const state = fixture();
   const saved = structuredClone(state.metadata);
   await routes(page, state);
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: {
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: {
     campus_eligibility: false, teacher_verified: false, identity_verified: false,
     evaluated_at: '2026-11-01T00:00:00Z', revision: 1, next_evaluation_at: null,
   } }));

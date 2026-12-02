@@ -243,6 +243,13 @@ function accessReason(code: string) {
           </StatusTag>
         </div>
         <p
+          v-if="entryValue.operation_state === 'failed' && entryValue.operation_error_code === 'resources_publication_failed'"
+          class="notice notice-error"
+          role="status"
+        >
+          {{ t('errors.publication_failed') }}
+        </p>
+        <p
           v-if="entryValue.current"
           class="small muted"
         >

@@ -126,7 +126,7 @@ async function act(action: ReviewAction) {
   if (result) await acted(action, result)
 }
 
-async function acted(action: ReviewAction, result: { state: string }) {
+async function acted(action: ReviewAction, result: { id: string; state?: string }) {
   if (action.action === 'append') appendBody.value = ''
   if (result.state === 'withdrawn') {
     await router.push({ path: '/me/reviews', query: { tab: 'drafts' } })
@@ -280,6 +280,10 @@ async function retry() {
             v-if="review.kind === 'course' && isRoot && review.enrollment_status"
             :status="review.enrollment_status"
           />
+          <span
+            v-if="review.assessment_method"
+            class="review-meta"
+          >{{ t(`academic.assessment.methods.${review.assessment_method}`) }}</span>
         </p>
       </div>
       <div class="review-corner">

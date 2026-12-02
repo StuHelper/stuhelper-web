@@ -87,6 +87,44 @@ test('a temporary reading restriction offers an appeal and community reading ret
   await expect(page.getByText('A student review', { exact: true })).toBeVisible();
 });
 
+test('the same reading appeal stays visible after reload and a resolved case has no form', async ({ page }, info) => {
+  const { locale } = info.project.metadata;
+  const { academic } = catalogue(locale);
+  const access = academic.readingAccess;
+  await academicFixture(page);
+  const receipt = { appeal_id: 'fixture-appeal', submitted_at: time.toISOString() };
+  let stage = 'awaiting_review';
+  let writes = 0;
+  await page.route('**/api/v1/reviews/me/reading-restriction', route => route.fulfill({ json: {
+    state: stage === 'resolved' ? 'clear' : 'permanent',
+    case_id: caseId,
+    case_stage: stage,
+    ...(stage === 'awaiting_review' ? { appeal_path: appealPath } : { appeal: receipt }),
+  } }));
+  await page.route(`**${appealPath}`, route => {
+    expect(route.request().postDataJSON()).toEqual({ message });
+    writes++;
+    stage = 'appealed';
+    return route.fulfill({ status: 202, json: receipt });
+  });
+
+  await page.goto(`/me/reading-access?lang=${locale}`);
+  const form = page.getByRole('textbox', { name: access.appealLabel, exact: true });
+  const accepted = page.getByRole('status').filter({ hasText: timeMessage(access.appealed) });
+  await form.fill(message);
+  await page.getByRole('button', { name: access.appeal, exact: true }).click();
+  await expect(accepted).toBeVisible();
+  await page.reload();
+  await expect(accepted).toBeVisible();
+  await expect(form).toHaveCount(0);
+
+  stage = 'resolved';
+  await page.reload();
+  await expect(page.getByText(access.clear, { exact: true })).toBeVisible();
+  await expect(form).toHaveCount(0);
+  expect(writes).toBe(1);
+});
+
 test('a script-client rejection shows the browser guidance without offering an account appeal', async ({ page }, info) => {
   const { locale } = info.project.metadata;
   const { common, errors } = catalogue(locale);

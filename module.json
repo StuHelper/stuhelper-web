@@ -22,6 +22,7 @@
       "src/features/academic/ReadingAccessView.test.ts#shows the temporary restriction and reloads access after it expires",
       "src/features/academic/ReadingAccessView.test.ts#displays a permanent restriction and retries the original appeal with the same key",
       "tests/e2e/review-reading-access.spec.mjs#a temporary reading restriction offers an appeal and community reading returns after expiry",
+      "tests/e2e/review-reading-access.spec.mjs#the same reading appeal stays visible after reload and a resolved case has no form",
       "tests/e2e/review-reading-access.spec.mjs#a script-client rejection shows the browser guidance without offering an account appeal"
     ],
     "SV-IDV2-02": [
@@ -371,6 +372,17 @@
       "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten",
       "tests/e2e/review-cards.spec.mjs#a nested reply can be voted on using its own public identifier"
     ],
+    "AE-ACCESS-06": [
+      "src/features/account/access.test.ts#allows a current teacher without a student qualification into the content area",
+      "tests/e2e/academic.spec.mjs#course teachers can publish and remove only their own independent note"
+    ],
+    "ACAD-43": [
+      "tests/e2e/academic.spec.mjs#course review lists the semester teachers, highlights own enrollment, takes several teachers and a grade, and publishes once",
+      "tests/e2e/academic.spec.mjs#the course summary displays counts only for the assessment methods supplied by the server"
+    ],
+    "ACAD-44": [
+      "tests/e2e/academic.spec.mjs#course teachers can publish and remove only their own independent note"
+    ],
     "ACAD-45": [
       "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",
       "tests/e2e/review-public-ids.spec.mjs#old numeric and case-changed review links show the standard not-found state",
@@ -398,6 +410,12 @@
     "LEGAL-02": [
       "tests/e2e/legal.spec.mjs#a contents jump moves keyboard focus into the chosen legal article",
       "tests/e2e/legal.spec.mjs#future legal publications show their effective date and keep the current link separate"
+    ],
+    "RS-13": [
+      "tests/e2e/resources.spec.mjs#a terminal delivery failure is named alongside the proposal without replacing the published file"
+    ],
+    "RS-22": [
+      "tests/e2e/resources.spec.mjs#a sensitive-content rejection names the fields to revise and keeps the saved draft"
     ],
     "RS-27": [
       "tests/e2e/resources.spec.mjs#a signed-in rights holder can file a complaint when resource details are denied"
@@ -464,7 +482,9 @@
     "CM-10": [
       "src/features/account/lifecycle-actions.test.ts#keeps evidence after a refusal and appends it to the selected pending appeal",
       "tests/e2e/my-reviews-discussion.spec.mjs#a pending appeal receipt appends evidence to its original request after a lost response",
-      "tests/e2e/my-reviews-discussion.spec.mjs#a request whose entry is past retention keeps its record and state without a content link or appeal"
+      "tests/e2e/my-reviews-discussion.spec.mjs#a request whose entry is past retention keeps its record and state without a content link or appeal",
+      "tests/e2e/academic.spec.mjs#personal review receipts page with the server cursor and resolve owned resource versions",
+      "tests/e2e/academic.spec.mjs#a report link opens the exact owned receipt before the listed pages"
     ],
     "ST-03": [
       "tests/e2e/contributions.spec.mjs#resuming a contribution shows the applied state without a manual refresh",

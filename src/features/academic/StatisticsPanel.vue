@@ -160,6 +160,22 @@ defineExpose({ refresh: refreshAll })
         />
 
         <section
+          v-if="kind === 'course' && charts.data.value?.assessment_methods?.length"
+          class="stats-block"
+        >
+          <h3>{{ t('academic.assessment.allTerms') }}</h3>
+          <dl class="facts">
+            <div
+              v-for="{ method, count } in charts.data.value.assessment_methods"
+              :key="method"
+            >
+              <dt>{{ t(`academic.assessment.methods.${method}`) }}</dt>
+              <dd>{{ format.number(count) }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
           v-if="terms.length"
           class="stats-block"
         >

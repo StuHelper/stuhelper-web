@@ -74,6 +74,8 @@
     "back": "Volver"
   },
   "errors": {
+    "publication_failed": "No se pudo entregar el recurso.",
+    "sensitive_content": "Revisa el título o la descripción antes de volver a enviar.",
     "online_identity_unsupported": "La verificación en línea de este documento no está disponible actualmente.",
     "market_consent_required": "Lee el aviso de verificación externa y marca la casilla de consentimiento por separado.",
     "market_consent_changed": "El aviso o el estado de tu consentimiento ha cambiado. Lee el aviso de nuevo antes de decidir.",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "Tu sesión de inicio de sesión único puede seguir activa."
   },
   "academic": {
+    "assessment": {
+      "title": "Método de evaluación",
+      "allTerms": "Métodos de evaluación de todos los semestres",
+      "methods": {
+        "closed_book": "Examen sin apuntes",
+        "open_book": "Examen con apuntes",
+        "project_or_paper": "Proyecto o trabajo escrito",
+        "presentation": "Presentación oral",
+        "mixed": "Evaluación mixta"
+      }
+    },
+    "teacherNotes": {
+      "title": "Notas del profesorado de la asignatura",
+      "edit": "Editar mi nota",
+      "remove": "Retirar mi nota",
+      "confirmRemove": "¿Quieres retirar tu nota publicada de la página de la asignatura?",
+      "fields": {
+        "assessment": "Organización de la evaluación",
+        "references": "Materiales de referencia",
+        "office_hours": "Horario de tutorías"
+      }
+    },
     "course": "Curso",
     "teacher": "Profesor",
     "offering": "Detalles de la edición",
@@ -806,6 +830,7 @@
       "hidden": "El texto de las reseñas se oculta mientras las herramientas de desarrollo están abiertas. Ciérralas para seguir leyendo."
     },
     "readingAccess": {
+      "caseResolved": "Este expediente está resuelto.",
       "title": "Acceso a la lectura de reseñas",
       "description": "Comprueba si tu cuenta puede leer las reseñas de la comunidad, cuándo termina una restricción y cómo apelar.",
       "clear": "Tu cuenta puede leer las reseñas de asignaturas de la comunidad.",

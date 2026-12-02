@@ -77,8 +77,8 @@ async function expand(after = '') {
   }
 }
 
-async function focusReply(id: string) {
-  const signal = focusRequests.start()
+async function focusReply(id: string, signal: AbortSignal) {
+  if (signal.aborted) return
   if (!visible.value.some((row) => row.id === id)) {
     try {
       const reply = await api.review(id, signal)
@@ -102,7 +102,8 @@ async function focusReply(id: string) {
 onMounted(() => {
   if (props.focusId) {
     const id = props.focusId
-    void expand().then(() => focusReply(id))
+    const signal = focusRequests.start()
+    void expand().then(() => focusReply(id, signal))
     return
   }
   if (props.preview) {
@@ -164,7 +165,7 @@ async function submitted(result: Result) {
   emit('close')
   if (result.state === 'published') {
     emit('replied')
-    await focusReply(result.id)
+    await focusReply(result.id, focusRequests.start())
   }
 }
 function update(row: Review) {

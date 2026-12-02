@@ -227,7 +227,7 @@ memberTest('comparison page adds courses from in-page search, shows summary fact
 memberTest('a member without campus access withdraws a selected review vote on the personal votes page', async ({ page }, info) => {
   const all = catalogue(info);
   await academicFixture(page);
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: {
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: {
     campus_eligibility: false, teacher_verified: false, identity_verified: false,
     evaluated_at: '2026-11-01T00:00:00Z', revision: 1, next_evaluation_at: null,
   } }));
@@ -245,7 +245,7 @@ memberTest('a member without campus access withdraws a selected review vote on t
       votes = votes.filter(vote => vote.id !== ids.withdraw);
       return route.abort();
     }
-    return route.fulfill({ json: { id: ids.withdraw, state: 'published', revision: 2 } });
+    return route.fulfill({ json: { id: ids.withdraw } });
   });
   await page.goto(`${base}/me/votes?lang=${info.project.metadata.locale}`);
   const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /withdraw/ }) });

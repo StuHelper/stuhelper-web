@@ -74,6 +74,8 @@
     "back": "戻る"
   },
   "errors": {
+    "publication_failed": "資料を配布できませんでした。",
+    "sensitive_content": "タイトルまたは説明を修正してから再提出してください。",
     "online_identity_unsupported": "現在、この証明書はオンラインで確認できません。",
     "market_consent_required": "第三者による本人確認の説明を読み、個別の同意欄にチェックを入れてください。",
     "market_consent_changed": "説明または同意状況が更新されました。もう一度確認して選択してください。",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "シングルサインオンのセッションが有効な場合があります。"
   },
   "academic": {
+    "assessment": {
+      "title": "成績評価の方法",
+      "allTerms": "全学期の成績評価方法",
+      "methods": {
+        "closed_book": "持ち込み不可の試験",
+        "open_book": "持ち込み可の試験",
+        "project_or_paper": "プロジェクトまたは論文",
+        "presentation": "口頭発表",
+        "mixed": "複数の方法を併用"
+      }
+    },
+    "teacherNotes": {
+      "title": "担当教員からの案内",
+      "edit": "自分の案内を編集",
+      "remove": "自分の案内を削除",
+      "confirmRemove": "公開した案内をこの科目のページから削除しますか？",
+      "fields": {
+        "assessment": "成績評価の詳細",
+        "references": "参考資料",
+        "office_hours": "質問対応時間"
+      }
+    },
     "course": "授業",
     "teacher": "教員",
     "offering": "開講情報",
@@ -806,6 +830,7 @@
       "hidden": "開発者ツールを開いている間はレビュー本文を表示しません。閉じると引き続き読めます。"
     },
     "readingAccess": {
+      "caseResolved": "この案件は処理済みです。",
       "title": "レビュー閲覧の状態",
       "description": "アカウントがコミュニティの授業レビューを閲覧できるか、制限の終了時刻と申し立て方法を確認できます。",
       "clear": "このアカウントはコミュニティの授業レビューを閲覧できます。",

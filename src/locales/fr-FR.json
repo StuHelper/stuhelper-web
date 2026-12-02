@@ -74,6 +74,8 @@
     "back": "Retour"
   },
   "errors": {
+    "publication_failed": "La ressource n’a pas pu être livrée.",
+    "sensitive_content": "Modifiez le titre ou la description avant de soumettre à nouveau.",
     "online_identity_unsupported": "La vérification en ligne de ce document est actuellement indisponible.",
     "market_consent_required": "Lisez l’avis de vérification externe et cochez la case de consentement distincte.",
     "market_consent_changed": "L’avis ou votre consentement a changé. Relisez l’avis avant de choisir.",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "Votre session d’authentification unique est peut-être encore active."
   },
   "academic": {
+    "assessment": {
+      "title": "Mode d’évaluation",
+      "allTerms": "Modes d’évaluation sur tous les semestres",
+      "methods": {
+        "closed_book": "Examen sans documents",
+        "open_book": "Examen avec documents",
+        "project_or_paper": "Projet ou travail écrit",
+        "presentation": "Présentation orale",
+        "mixed": "Évaluation mixte"
+      }
+    },
+    "teacherNotes": {
+      "title": "Notes de l’équipe enseignante du cours",
+      "edit": "Modifier ma note",
+      "remove": "Retirer ma note",
+      "confirmRemove": "Retirer votre note publiée de la page de ce cours ?",
+      "fields": {
+        "assessment": "Modalités d’évaluation",
+        "references": "Documents de référence",
+        "office_hours": "Permanences"
+      }
+    },
     "course": "Cours",
     "teacher": "Enseignant",
     "offering": "Détails de la session",
@@ -806,6 +830,7 @@
       "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
     },
     "readingAccess": {
+      "caseResolved": "Ce dossier est clos.",
       "title": "Accès à la lecture des avis",
       "description": "Vérifiez si votre compte peut lire les avis de cours de la communauté, quand une restriction prend fin et comment faire appel.",
       "clear": "Votre compte peut lire les avis de cours de la communauté.",

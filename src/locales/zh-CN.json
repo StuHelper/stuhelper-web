@@ -74,6 +74,8 @@
     "back": "返回"
   },
   "errors": {
+    "publication_failed": "资料交付失败。",
+    "sensitive_content": "请修改标题或说明后再提交。",
     "online_identity_unsupported": "暂不支持该证件的在线核验。",
     "market_consent_required": "请阅读第三方实名核验告知，并单独勾选同意。",
     "market_consent_changed": "告知或同意状态已更新，请重新阅读并选择。",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "统一登录会话可能仍然有效。"
   },
   "academic": {
+    "assessment": {
+      "title": "考核方式",
+      "allTerms": "各学期考核方式",
+      "methods": {
+        "closed_book": "闭卷考试",
+        "open_book": "开卷考试",
+        "project_or_paper": "项目或论文",
+        "presentation": "展示汇报",
+        "mixed": "混合考核"
+      }
+    },
+    "teacherNotes": {
+      "title": "任课教师说明",
+      "edit": "编辑本人说明",
+      "remove": "移除本人说明",
+      "confirmRemove": "从课程页移除你发布的说明？",
+      "fields": {
+        "assessment": "考核安排",
+        "references": "参考资料",
+        "office_hours": "答疑时间"
+      }
+    },
     "course": "课程",
     "teacher": "教师",
     "offering": "开课详情",
@@ -806,6 +830,7 @@
       "hidden": "开发者工具打开时不显示评价内容。关闭开发者工具后即可继续阅读。"
     },
     "readingAccess": {
+      "caseResolved": "此案件已结案。",
       "title": "评价阅读权限",
       "description": "查看你的账号能否阅读社区课程评价，以及限制的结束时间和申诉方式。",
       "clear": "你的账号可以正常阅读社区课程评价。",

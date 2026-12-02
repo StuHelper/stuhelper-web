@@ -26,7 +26,7 @@ test('a review switches and cancels votes and dims at a net score of minus ten',
     review.downvotes += Number(action.vote === -1) - Number(review.my_vote === -1);
     review.my_vote = action.vote;
     review.revision += 1;
-    return route.fulfill({ json: { id: review.id, state: 'published', revision: review.revision } });
+    return route.fulfill({ json: action.vote === 0 ? { id: review.id } : { id: review.id, state: 'published', revision: review.revision } });
   });
 
   await page.goto(`/courses/course?lang=${locale}`);

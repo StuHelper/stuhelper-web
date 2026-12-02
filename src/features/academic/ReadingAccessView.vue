@@ -7,7 +7,7 @@ import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import MeLayout from '../account/MeLayout.vue'
 import { ShieldAlert, ShieldCheck } from 'lucide-vue-next'
-import { useAcademic, type ReadingAppealReceipt } from './api'
+import { useAcademic } from './api'
 
 // The reader's own access to community reviews. A restriction shows when it ends and
 // takes an appeal; the page reloads by itself when a temporary restriction runs out.
@@ -32,22 +32,21 @@ watch(until, (value) => {
 onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 
 const message = ref('')
-const receipt = ref<ReadingAppealReceipt>()
 const write = useMutation()
 const tooLong = computed(() => [...message.value].length > appealLimit)
 async function appeal() {
   const text = message.value.trim()
   const id = caseId.value
-  if (!text || tooLong.value || !id) return
-  const result = await write.run(`appeal:${id}`, text, (body, key) => api.appealReading(id, body, key))
-  if (result) {
-    receipt.value = result
-    message.value = ''
-  }
-}
-async function retry() {
-  const result = await write.retry()
-  if (result) receipt.value = result as ReadingAppealReceipt
+  if (!text || tooLong.value || !id || !status.data.value?.appeal_path) return
+  await write.run(`appeal:${id}`, text, async (body, key) => {
+    const receipt = await api.appealReading(id, body, key)
+    const current = status.data.value
+    if (current?.case_id === id) {
+      status.data.value = { ...current, case_stage: 'appealed', appeal: receipt, appeal_path: undefined }
+      message.value = ''
+    }
+    return receipt
+  })
 }
 </script>
 
@@ -110,7 +109,7 @@ async function retry() {
         </section>
 
         <section
-          v-if="caseId"
+          v-if="status.data.value.appeal_path || status.data.value.appeal || status.data.value.case_stage === 'resolved'"
           class="reading-appeal card"
           aria-labelledby="reading-appeal-title"
         >
@@ -121,7 +120,7 @@ async function retry() {
             {{ t('academic.readingAccess.appealTitle') }}
           </h2>
           <form
-            v-if="!receipt"
+            v-if="status.data.value.appeal_path"
             class="reading-form"
             novalidate
             @submit.prevent="appeal"
@@ -151,7 +150,7 @@ async function retry() {
               :error="write.error.value"
               :uncertain="write.uncertain.value"
               success=""
-              @retry="retry"
+              @retry="write.retry"
             />
             <div class="row">
               <button
@@ -164,11 +163,18 @@ async function retry() {
             </div>
           </form>
           <p
-            v-else
+            v-else-if="status.data.value.case_stage === 'resolved'"
+            class="notice notice-info"
+            role="status"
+          >
+            {{ t('academic.readingAccess.caseResolved') }}
+          </p>
+          <p
+            v-else-if="status.data.value.appeal"
             class="notice notice-success"
             role="status"
           >
-            {{ t('academic.readingAccess.appealed', { time: format.dateTime(receipt.submitted_at) }) }}
+            {{ t('academic.readingAccess.appealed', { time: format.dateTime(status.data.value.appeal.submitted_at) }) }}
           </p>
         </section>
       </div>

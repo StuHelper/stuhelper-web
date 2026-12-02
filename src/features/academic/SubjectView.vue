@@ -21,6 +21,7 @@ import ReviewFeed from './ReviewFeed.vue'
 import StatisticsPanel from './StatisticsPanel.vue'
 import SubjectNotFound from './SubjectNotFound.vue'
 import TeacherHomepagePanel from './TeacherHomepagePanel.vue'
+import TeacherNotesPanel from './TeacherNotesPanel.vue'
 import { extras } from '../../shared/extras'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import TabBar from '../../shared/ui/TabBar.vue'
@@ -237,6 +238,11 @@ function submitted(result: Result) {
           v-else
           class="stack-lg"
         >
+          <TeacherNotesPanel
+            v-if="kind === 'course' && canReadReviews"
+            :key="id"
+            :course-id="id"
+          />
           <StatisticsPanel
             v-if="canReadReviews"
             ref="statistics"

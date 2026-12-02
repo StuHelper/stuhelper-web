@@ -74,6 +74,8 @@
     "back": "Back"
   },
   "errors": {
+    "publication_failed": "The resource could not be delivered.",
+    "sensitive_content": "Revise the title or description before submitting again.",
     "online_identity_unsupported": "Online verification is currently unavailable for this document.",
     "market_consent_required": "Read the third-party verification notice and select the separate consent box.",
     "market_consent_changed": "The notice or consent status has changed. Read it again and choose whether to consent.",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "Your single sign-on session may still be active."
   },
   "academic": {
+    "assessment": {
+      "title": "Assessment method",
+      "allTerms": "Assessment methods across all terms",
+      "methods": {
+        "closed_book": "Closed-book exam",
+        "open_book": "Open-book exam",
+        "project_or_paper": "Project or paper",
+        "presentation": "Presentation",
+        "mixed": "Mixed assessment"
+      }
+    },
+    "teacherNotes": {
+      "title": "Notes from course teachers",
+      "edit": "Edit my note",
+      "remove": "Remove my note",
+      "confirmRemove": "Remove your published note from this course page?",
+      "fields": {
+        "assessment": "Assessment arrangements",
+        "references": "Reference materials",
+        "office_hours": "Office hours"
+      }
+    },
     "course": "Course",
     "teacher": "Teacher",
     "offering": "Offering details",
@@ -806,6 +830,7 @@
       "hidden": "Review text is hidden while developer tools are open. Close them to keep reading."
     },
     "readingAccess": {
+      "caseResolved": "This case has been resolved.",
       "title": "Review reading access",
       "description": "Whether your account can read community course reviews, when a restriction ends and how to appeal.",
       "clear": "Your account can read community course reviews.",
