@@ -21,10 +21,7 @@ const parse = {
 export const pageSize = 30
 
 /**
- * Local page for a notification target. `target.kind`, `target.id` and, for a comment,
- * the root review in `context_id` decide the route; other title parameters are display
- * text and never become part of an address. Without a root review a comment, like a
- * report, opens the personal content page, which lists its state.
+ * Use the server-verified target, or its root review for a comment with a known parent.
  */
 export function targetRoute(item: Pick<Notification, 'target' | 'title_params'>): string {
   const target = item.target
@@ -38,17 +35,19 @@ export function targetRoute(item: Pick<Notification, 'target' | 'title_params'>)
     case 'resource':
       return `/resources/items/${id}`
     case 'comment':
-    case 'report':
       return '/me/reviews'
-    case 'resource_removal_request':
-      return '/me/requests'
+    case 'report':
+      return `/me/reviews?tab=requests&task=${id}`
+    case 'resource_request':
+      return `/me/requests?request=${id}`
     case 'teacher_application':
-      return '/me/verification/teacher'
+      return `/me/verification/teacher?application=${id}`
     case 'teacher_homepage_request':
       return `/me/teacher-homepage/requests/${id}`
     case 'verification_operation':
       return '/me/account/identity'
     case 'verification_application':
+      return `/me/verification?application=${id}`
     case 'verification_credential':
     case 'verification_removal_request':
       return '/me/verification'

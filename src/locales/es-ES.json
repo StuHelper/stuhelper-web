@@ -2451,6 +2451,7 @@
         "rejected": "La solicitud de retirada fue rechazada"
       },
       "report": {
+        "content_reviewed": "Se ha revisado una denuncia sobre contenido que publicaste.",
         "approved": "Tu denuncia fue aceptada",
         "rejected": "Tu denuncia no se aceptó tras la revisión"
       },

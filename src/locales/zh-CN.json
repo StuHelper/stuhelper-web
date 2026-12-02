@@ -2451,6 +2451,7 @@
         "rejected": "资料下架申请未通过"
       },
       "report": {
+        "content_reviewed": "你发布的内容已完成举报审核。",
         "approved": "你的举报已处理并采纳",
         "rejected": "你的举报经核实未采纳"
       },

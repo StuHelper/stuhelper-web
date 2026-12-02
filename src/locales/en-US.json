@@ -2451,6 +2451,7 @@
         "rejected": "Takedown request was declined"
       },
       "report": {
+        "content_reviewed": "A report about content you posted has been reviewed.",
         "approved": "Your report was upheld",
         "rejected": "Your report was not upheld after review"
       },

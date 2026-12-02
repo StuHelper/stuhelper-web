@@ -1,13 +1,13 @@
 {
   "repository": "StuHelper/stuhelper-notifications",
-  "revision": "0752adb105f65cf838ad2c7ebbef7534853af66e",
-  "version": "0.6.0",
+  "revision": "b0274df79c2de2b55d11e55b97718161c5e363b5",
+  "version": "0.7.0",
   "files": {
     "contracts/notifications.openapi.json": "contracts/notifications.openapi.json",
     "sdk/notifications.gen.ts": "src/api/notifications.gen.ts"
   },
   "sha256": {
-    "contracts/notifications.openapi.json": "8eeab889871d32fe92d176996728f4384a71ea71dbc920928c0494ad74114e3f",
-    "src/api/notifications.gen.ts": "566aace85787953caf904e45b2de688985aa7637c425e9fa6986aa4883c41173"
+    "contracts/notifications.openapi.json": "fb7ae28d99fe353f977ddcacc50efb9df1f907a72934f2e6bfe69fd0a424b2d8",
+    "src/api/notifications.gen.ts": "cf652740f47b23503ca380955a77bc6e244911dcebe89875df2221979da12ff0"
   }
 }

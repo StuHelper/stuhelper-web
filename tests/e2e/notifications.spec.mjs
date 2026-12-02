@@ -197,6 +197,88 @@ test('an approved teacher homepage notification opens the teacher’s own reques
   expect(state.writes).toEqual([{ method: 'POST', path: `/${notificationId}/read`, box: null, body: undefined }]);
 });
 
+test('a processed resource report opens the exact receipt outside the loaded list', async ({ page }, info) => {
+  const { me, notifications: n, resources } = catalogue(info);
+  const receipt = {
+    id: 'receipt-2', kind: 'complaint', state: 'applied', created_at: '2026-11-08T00:00:00Z',
+    can_appeal: false, decision_reason: 'Reviewed without including the subject title',
+  };
+  const state = await server(page, [note('review', {
+    id: 'report-result', target: { kind: 'resource_request', id: receipt.id },
+    title_key: 'notifications.report.approved', title_params: { report_id: 'moderation-task-9' },
+  })]);
+  const requested = [];
+  await page.route('**/api/v1/resources/requests**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/resources/requests') return route.fulfill({ json: { items: [], next_cursor: 'more' } });
+    requested.push(path);
+    return route.fulfill(path.endsWith(`/${receipt.id}`)
+      ? { json: receipt }
+      : { status: 404, json: { code: 'not_found' } });
+  });
+
+  await page.goto(`${base}/notifications?box=review&lang=${info.project.metadata.locale}`);
+  await notice(page, fill(n.titles.report.approved, { report_id: isolate('moderation-task-9') })).click();
+  await expect(page).toHaveURL(`${base}/me/requests?request=${receipt.id}`);
+  const dialog = page.getByRole('dialog', { name: resources.request.kinds.complaint, exact: true });
+  await expect(dialog.getByText(resources.request.state.applied, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(fill(me.decisionReason, { reason: receipt.decision_reason }), { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: me.viewContent, exact: true })).toHaveCount(0);
+  expect(requested).toEqual([`/api/v1/resources/requests/${receipt.id}`]);
+  expect(state.writes).toEqual([{ method: 'POST', path: '/report-result/read', box: null, body: undefined }]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(`${base}/me/requests`);
+});
+
+test('a report about the member’s content opens the decision with an author-specific title', async ({ page }, info) => {
+  const n = catalogue(info).notifications;
+  await server(page, [note('review', {
+    id: 'author-notice', source_module: 'moderation', target: { kind: 'report', id: 'task-17' },
+    title_key: 'notifications.report.content_reviewed', title_params: { report_id: 'task-17' },
+  })]);
+  await page.goto(`${base}/notifications?box=review&lang=${info.project.metadata.locale}`);
+  await expect(notice(page, fill(n.titles.report.approved, { report_id: isolate('task-17') }))).toHaveCount(0);
+  await notice(page, n.titles.report.content_reviewed).click();
+  await expect(page).toHaveURL(`${base}/me/reviews?tab=requests&task=task-17`);
+});
+
+test('a receipt deep link shows a current access denial without revealing its content', async ({ page }, info) => {
+  const { common, errors, me } = catalogue(info);
+  const requested = [];
+  await page.route('**/api/v1/resources/requests**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/resources/requests') return route.fulfill({ json: { items: [], next_cursor: '' } });
+    requested.push(path);
+    return route.fulfill({ status: 403, json: { code: 'forbidden' } });
+  });
+
+  await page.goto(`${base}/me/requests?request=revoked-request&lang=${info.project.metadata.locale}`);
+  const dialog = page.getByRole('dialog', { name: me.checkStatus, exact: true });
+  await expect(dialog.getByText(errors.forbidden, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: me.viewContent, exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: common.retry, exact: true }).click();
+  await expect.poll(() => requested).toEqual(Array(2).fill('/api/v1/resources/requests/revoked-request'));
+});
+
+test('student and teacher supplement notices open the corresponding application', async ({ page }, info) => {
+  const n = catalogue(info).notifications;
+  const applications = [
+    { kind: 'verification_application', id: 'student-4', group: 'student_verification', url: '/me/verification' },
+    { kind: 'teacher_application', id: 'teacher-3', group: 'teacher_verification', url: '/me/verification/teacher' },
+  ];
+  await server(page, applications.map(({ kind, id, group }) => note('verification', {
+    id: `notice-${id}`, source_module: 'verification', target: { kind, id },
+    title_key: `notifications.${group}.supplement_required`, title_params: { application_id: id },
+  })));
+
+  for (const { id, group, url } of applications) {
+    await page.goto(`${base}/notifications?box=verification&lang=${info.project.metadata.locale}`);
+    await notice(page, n.titles[group].supplement_required).click();
+    await expect(page).toHaveURL(`${base}${url}?application=${id}`);
+  }
+});
+
 test('reply preference is saved without showing a like preference', async ({ page }, info) => {
   const n = catalogue(info).notifications;
   const state = await server(page, []);
@@ -486,4 +568,22 @@ test('a notification can be deleted by keyboard and a failed deletion keeps the 
     ['DELETE', '/i1'], ['DELETE', '/i1'], ['DELETE', '/read'],
   ]);
   expect(state.summaryReads).toBe(1);
+});
+
+test('deleting the last visible notification loads the next one when more are available', async ({ page }, info) => {
+  const n = catalogue(info).notifications;
+  const [first] = unreadPair();
+  const later = note('interaction', {
+    id: 'next', type: 'interaction', target: { kind: 'review', id: 'Review000002' },
+    title_key: 'notifications.interaction.reply', title_params: content('Review000002', 'Physics review'),
+  });
+  const state = await server(page, [first, later], 1);
+  await page.goto(`${base}/notifications?box=interaction&lang=${info.project.metadata.locale}`);
+  const title = (name) => fill(n.titles.interaction.reply, { content_id: named(n, name) });
+  await expect(notice(page, title('Calculus review'))).toBeVisible();
+  await expect(notice(page, title('Physics review'))).toHaveCount(0);
+  await page.getByRole('button', { name: fill(n.delete, { title: title('Calculus review') }), exact: true }).click();
+  await expect(notice(page, title('Physics review'))).toBeVisible();
+  await expect(page.getByText(n.empty, { exact: true })).toHaveCount(0);
+  expect(state.lists).toEqual([{ box: 'interaction', cursor: null }, { box: 'interaction', cursor: null }]);
 });

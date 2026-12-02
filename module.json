@@ -340,8 +340,16 @@
       "tests/e2e/notifications.spec.mjs#a late mark-all response keeps the new box unread",
       "tests/e2e/notifications.spec.mjs#the navigation bell shows the unread count on every page and follows the message center"
     ],
+    "NT-03": [
+      "src/features/notifications/api.test.ts#links reports and supplement notices to their own receipts",
+      "tests/e2e/notifications.spec.mjs#a processed resource report opens the exact receipt outside the loaded list",
+      "tests/e2e/notifications.spec.mjs#a report about the member’s content opens the decision with an author-specific title",
+      "tests/e2e/notifications.spec.mjs#a receipt deep link shows a current access denial without revealing its content",
+      "tests/e2e/notifications.spec.mjs#student and teacher supplement notices open the corresponding application"
+    ],
     "NT-06": [
-      "tests/e2e/notifications.spec.mjs#a notification can be deleted by keyboard and a failed deletion keeps the row unread"
+      "tests/e2e/notifications.spec.mjs#a notification can be deleted by keyboard and a failed deletion keeps the row unread",
+      "tests/e2e/notifications.spec.mjs#deleting the last visible notification loads the next one when more are available"
     ],
     "NT-07": [
       "src/features/notifications/title.test.ts#withholds context IDs and reason codes from title interpolation",

@@ -16,6 +16,12 @@ describe('targetRoute', () => {
     expect(at('storage_contribution')).toBe('/me/storage')
     expect(at('billing_order')).toBe('/me/wallet')
   })
+  it('links reports and supplement notices to their own receipts', () => {
+    expect(at('report', { report_id: 'unrelated' })).toBe('/me/reviews?tab=requests&task=x1')
+    expect(at('resource_request', { report_id: 'unrelated' })).toBe('/me/requests?request=x1')
+    expect(at('verification_application')).toBe('/me/verification?application=x1')
+    expect(at('teacher_application')).toBe('/me/verification/teacher?application=x1')
+  })
   it('opens the teacher homepage receipt with the encoded target ID', () => {
     expect(targetRoute({
       target: { kind: 'teacher_homepage_request', id: 'request:17' },

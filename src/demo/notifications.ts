@@ -35,9 +35,9 @@ function unreadSummary() {
 
 export async function notificationsRoute(p: string, method: string, init?: RequestInit, query = new URLSearchParams()): Promise<Response | undefined> {
   if (!p.startsWith('/notifications')) return undefined
-  if (p === '/notifications') return json({ items: inBox(query.get('box')), next_cursor: '' })
-  if (p === '/notifications/unread-count') return json(unreadSummary())
-  if (p === '/notifications/read-all') {
+  if (p === '/notifications' && method === 'GET') return json({ items: inBox(query.get('box')), next_cursor: '' })
+  if (p === '/notifications/unread-count' && method === 'GET') return json(unreadSummary())
+  if (p === '/notifications/read-all' && method === 'POST') {
     for (const item of inBox(query.get('box'))) item.read_at ??= new Date().toISOString()
     return json(unreadSummary())
   }

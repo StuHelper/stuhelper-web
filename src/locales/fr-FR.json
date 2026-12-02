@@ -2451,6 +2451,7 @@
         "rejected": "La demande de retrait a été refusée"
       },
       "report": {
+        "content_reviewed": "Un signalement concernant votre contenu a été examiné.",
         "approved": "Votre signalement a été retenu",
         "rejected": "Votre signalement n’a pas été retenu après examen"
       },

@@ -130,12 +130,13 @@ async function removeItem(item: Notification, event: MouseEvent) {
     const adjacent = row?.nextElementSibling ?? row?.previousElementSibling
     const moveFocus = button === document.activeElement
     list.items.value = list.items.value.filter((entry) => entry.id !== item.id)
-    if (list.status.value === 'loading') void list.reload()
+    if (list.status.value === 'loading' || (!list.items.value.length && list.next.value)) void list.reload()
     toast(t('notifications.deleted'))
     if (moveFocus) {
       await nextTick()
-      const next = adjacent?.querySelector<HTMLButtonElement>('.note-delete') ?? readAllButton.value
-      next?.focus()
+      const next = adjacent?.querySelector<HTMLButtonElement>('.note-delete')
+      if (next?.isConnected) next.focus()
+      else readAllButton.value?.focus()
     }
   } catch (failure) {
     toast(errorText(errorCode(failure)))
