@@ -448,6 +448,7 @@
     ],
     "SV-TEACHER-01": [
       "tests/e2e/teacher.spec.mjs#a failed teacher evidence read can be retried before editing",
+      "tests/e2e/teacher.spec.mjs#a teacher can supplement a selected application while another awaits review",
       "tests/e2e/teacher.spec.mjs#the current teacher application and its school can both follow a full first page"
     ],
     "ST-08": [
