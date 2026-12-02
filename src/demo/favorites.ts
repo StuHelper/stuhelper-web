@@ -7,7 +7,7 @@ type Folder = { id: string; name: string; is_default: boolean; revision: number 
 type Item = { id: string; kind: Kind; target_id: string; title: string; folder_id: string; revision: number; created_at: string }
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
-const nope = (code: string, status: number) => json({ code }, status)
+const nope = (code: string, status: number, reason?: string) => json({ code, reason }, status)
 
 function titleOf(kind: Kind, id: string) {
   if (kind === 'resource') return String(d.resources.find((r) => r.id === id)?.current?.metadata?.title ?? '')
@@ -32,8 +32,14 @@ const view = (folder: Folder) => {
   const count = (kind: string) => rows.filter((item) => item.kind === kind).length
   return { ...folder, item_count: rows.length, kind_counts: { course: count('course'), teacher: count('teacher'), resource: count('resource') } }
 }
-const nameOf = (folder: Folder) => folder.name || '默认收藏'
-const taken = (name: string, except?: string) => folders.some((f) => nameOf(f) === name && f.id !== except)
+const taken = (name: string, except?: string) => name !== '' && folders.some((f) => f.name === name && f.id !== except)
+
+function folderName(raw: unknown, allowEmpty = false) {
+  if (typeof raw !== 'string') return
+  const name = raw.normalize('NFC').trim()
+  if ((!name && !allowEmpty) || [...name].length > 20) return
+  return name
+}
 
 function list(u: URL) {
   const q = u.searchParams
@@ -64,9 +70,9 @@ export async function favoritesRoute(p: string, method: string, u: URL, init: Re
   const done = (value: unknown) => { receipts.set(key, value); return json(value) }
   const id = decodeURIComponent(p.split('/')[3] ?? '')
   if (p === '/favorites/folders') {
-    const name = String(body.name ?? '').trim()
-    if (!name || [...name].length > 20) return nope('invalid_input', 400)
-    if (taken(name)) return nope('conflict', 409)
+    const name = folderName(body.name)
+    if (name === undefined) return nope('invalid_input', 400)
+    if (taken(name)) return nope('conflict', 409, 'folder_name_conflict')
     const folder = { id: `fd-${++sequence}`, name, is_default: false, revision: 1 }
     folders.push(folder)
     return done(view(folder))
@@ -74,11 +80,11 @@ export async function favoritesRoute(p: string, method: string, u: URL, init: Re
   if (p.startsWith('/favorites/folders/')) {
     const folder = folders.find((f) => f.id === id)
     if (!folder) return nope('not_found', 404)
-    if (body.revision !== folder.revision) return nope('conflict', 409)
+    if (body.revision !== folder.revision) return nope('conflict', 409, 'revision_conflict')
     if (p.endsWith('/rename')) {
-      const name = String(body.name ?? '').trim()
-      if (!name || [...name].length > 20) return nope('invalid_input', 400)
-      if (taken(name, folder.id)) return nope('conflict', 409)
+      const name = folderName(body.name, folder.is_default)
+      if (name === undefined) return nope('invalid_input', 400)
+      if (taken(name, folder.id)) return nope('conflict', 409, 'folder_name_conflict')
       folder.name = name
       folder.revision++
       return done(view(folder))
@@ -101,7 +107,7 @@ export async function favoritesRoute(p: string, method: string, u: URL, init: Re
   }
   const item = items.find((i) => i.id === id)
   if (!item) return nope('not_found', 404)
-  if (body.revision !== item.revision) return nope('conflict', 409)
+  if (body.revision !== item.revision) return nope('conflict', 409, 'revision_conflict')
   if (p.endsWith('/move')) {
     if (!folders.some((f) => f.id === body.folder_id)) return nope('not_found', 404)
     item.folder_id = body.folder_id

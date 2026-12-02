@@ -111,7 +111,7 @@ function startEdit(target?: FolderRow) {
   focusInput()
 }
 async function saveEdit() {
-  if (!nameValid.value || saving.value) return
+  if (!nameValid.value || saving.value || folders.status.value !== 'ready') return
   const current = editedFolder.value
   if (editing.value !== 'new' && !current) return
   if (current?.name === normalizedName.value) {
@@ -558,7 +558,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
 /* 收藏页放在个人中心框架里，文件夹栏按内容区宽度而不是窗口宽度切换成竖排。 */
 .favorites { container-type: inline-size; }
 .layout { display: grid; gap: 1rem; }
-.side { display: grid; gap: .5rem; min-width: 0; align-content: start; }
+.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-width: 0; align-content: start; }
 .folders { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; }
 .folder { display: inline-flex; flex: none; align-items: center; gap: .5rem; min-height: 38px; padding: .25rem .75rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font: inherit; font-size: .875rem; text-align: start; cursor: pointer; transition: background-color .15s, color .15s; }
 .folder svg { flex: none; width: 1rem; height: 1rem; color: var(--label-3); }

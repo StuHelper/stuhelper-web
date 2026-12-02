@@ -297,7 +297,7 @@ test('a stale folder rename reads back the current revision while preserving the
   await expect(field).toHaveValue('My new name');
   await field.press('Enter');
   await expect(page.getByRole('button', { name: /My new name/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: new RegExp(f.defaultFolder) })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: f.defaultFolder, exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(state.writes.filter(write => write.path === '/folders/exam/rename').map(write => write.body)).toEqual([
     { name: 'My new name', revision: 1 },
     { name: 'My new name', revision: 2 },
