@@ -39,6 +39,19 @@ describe('idempotent writes', () => {
     await expect(mutation.retry()).resolves.toBeUndefined()
   })
 
+  it('retries a bodyless write with the original key and no request body', async () => {
+    const sent: { body: undefined; key: string }[] = []
+    const mutation = new Mutation()
+    await expect(mutation.run('cancel', undefined, async (body, key) => {
+      sent.push({ body, key })
+      if (sent.length === 1) throw new ApiError('network', true)
+      return 'cancelled'
+    })).rejects.toMatchObject({ code: 'network', uncertain: true })
+    await expect(mutation.retry()).resolves.toBe('cancelled')
+    expect(sent).toEqual(Array(2).fill({ body: undefined, key: expect.any(String) }))
+    expect(sent[0]?.key).toBe(sent[1]?.key)
+  })
+
   it('copies only JSON values and drops undefined fields', () => {
     expect(snapshot(reactive({ x: { value: 3 }, optional: undefined }))).toEqual({ x: { value: 3 } })
     expect(() => snapshot({ when: new Date() })).toThrow()
