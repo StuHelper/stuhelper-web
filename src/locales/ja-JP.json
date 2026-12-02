@@ -2047,8 +2047,10 @@
     "frozen": "アカウントが凍結されているため、チャージと交換は停止中です。管理者にお問い合わせください。",
     "frozenIvory": "うち凍結中 {amount} Ivory",
     "debt": "差し引き予定ポイント {points}",
-    "expiringTitle": "期限が近いポイント",
-    "expiring": "{date} に期限切れ：ポイント {points}",
+    "expiringTitle": "ポイントの有効期限",
+    "nearestExpiry": "次の有効期限は {date} です。",
+    "expiringSoon": "7 日以内に {points} ポイントが失効します。",
+    "priceChanged": "価格が変わりました。新しい価格を確認してから、もう一度確定してください。",
     "pointsAmount": "ポイント {amount}",
     "emptyLedger": "取引履歴はまだありません。",
     "emptyOrders": "注文はまだありません。",
@@ -2057,7 +2059,8 @@
     "tabs": {
       "label": "アカウント記録",
       "ledger": "履歴",
-      "orders": "注文"
+      "orders": "注文",
+      "rewards": "特典"
     },
     "entryKind": {
       "reward": "コンテンツ報酬",
@@ -2130,14 +2133,18 @@
     "refund": {
       "action": "返金を申請",
       "title": "チャージの返金を申請",
-      "hint": "審査後、元の支払い方法に返金されます。使用済みの Ivory は返金できません。",
+      "hint": "承認後、元のお支払い方法または手動で返金します。",
       "amount": "返金額（Ivory）",
       "limit": "最大 {amount} Ivory",
       "invalidAmount": "0 より大きい、小数第 2 位までの金額を入力してください。",
       "tooMuch": "{amount} Ivory を超えることはできません。",
       "reason": "返金理由",
       "submit": "返金を申請する",
-      "submitted": "返金を申請しました。注文で進捗を確認できます。"
+      "submitted": "返金を申請しました。注文で進捗を確認できます。",
+      "withdraw": "返金申請を取り下げる",
+      "withdrawConfirm": "取り下げると、この返金のために保留されている Ivory が利用可能になります。",
+      "withdrawn": "返金申請を取り下げました。",
+      "withdrawConflict": "返金の状態が変わりました。最新の注文内容をご確認ください。"
     },
     "receipt": {
       "action": "受取情報を入力",
@@ -2153,6 +2160,24 @@
       "name": "受取人名",
       "account": "受取口座",
       "onFile": "返金先情報が登録されています。変更するには新しい情報を入力してください。"
+    },
+    "rewards": {
+      "history": "特典の履歴",
+      "emptyHistory": "特典の履歴はありません。",
+      "rules": "現在の特典ルール",
+      "emptyRules": "有効な特典ルールはありません。",
+      "state": {
+        "granted": "付与済み",
+        "disabled": "ルール無効",
+        "limit_reached": "上限到達のため付与なし",
+        "expired": "ポイント失効",
+        "revoked": "取り消し済み"
+      },
+      "recovery": "回収済み：{removed}。今後差し引かれる分：{debt}。",
+      "accountLimit": "{period} あたり 1 アカウントにつき最大 {limit} 回。",
+      "objectLimit": "{period} あたり 1 対象につき最大 {limit} 回。",
+      "validity": "特典ポイントの有効期間は {period} です。",
+      "progress": "今期の付与回数：{granted} 回、残り：{remaining} 回。"
     }
   },
   "platform": {

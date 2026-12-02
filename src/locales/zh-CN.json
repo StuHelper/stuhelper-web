@@ -2047,8 +2047,10 @@
     "frozen": "账户已冻结，暂时不能充值或兑换。如有疑问请联系管理员。",
     "frozenIvory": "其中冻结 {amount} Ivory",
     "debt": "待扣积分 {points}",
-    "expiringTitle": "即将到期的积分",
-    "expiring": "{date} 到期：积分 {points}",
+    "expiringTitle": "积分到期信息",
+    "nearestExpiry": "最近到期时间为 {date}。",
+    "expiringSoon": "七天内到期的积分有 {points}。",
+    "priceChanged": "价格已变动。请核对新价格后重新确认。",
     "pointsAmount": "积分 {amount}",
     "emptyLedger": "暂无账户明细。",
     "emptyOrders": "暂无订单。",
@@ -2057,7 +2059,8 @@
     "tabs": {
       "label": "账户记录",
       "ledger": "明细",
-      "orders": "订单"
+      "orders": "订单",
+      "rewards": "奖励"
     },
     "entryKind": {
       "reward": "内容奖励",
@@ -2130,14 +2133,18 @@
     "refund": {
       "action": "申请退款",
       "title": "申请充值退款",
-      "hint": "退款经审核后原路退回。已使用的 Ivory 不能退款。",
+      "hint": "退款经审核后原路退回或人工付款。",
       "amount": "退款金额（Ivory）",
       "limit": "最多 {amount} Ivory",
       "invalidAmount": "请输入大于 0、最多两位小数的金额。",
       "tooMuch": "不得超过 {amount} Ivory。",
       "reason": "退款原因",
       "submit": "提交退款申请",
-      "submitted": "退款申请已提交，可在订单中查看进度。"
+      "submitted": "退款申请已提交，可在订单中查看进度。",
+      "withdraw": "撤回退款申请",
+      "withdrawConfirm": "撤回后将释放这笔退款冻结的 Ivory。",
+      "withdrawn": "退款申请已撤回。",
+      "withdrawConflict": "退款状态已变化。请查看最新订单。"
     },
     "receipt": {
       "action": "填写收款信息",
@@ -2153,6 +2160,24 @@
       "name": "收款人姓名",
       "account": "收款账号",
       "onFile": "已登记收款资料。填写新资料可替换原记录。"
+    },
+    "rewards": {
+      "history": "奖励记录",
+      "emptyHistory": "暂无奖励记录。",
+      "rules": "当前奖励规则",
+      "emptyRules": "暂无启用的奖励规则。",
+      "state": {
+        "granted": "已发放",
+        "disabled": "规则未启用",
+        "limit_reached": "达到上限，未计奖",
+        "expired": "奖励积分已过期",
+        "revoked": "已追回"
+      },
+      "recovery": "已扣回 {removed}，待抵扣 {debt}。",
+      "accountLimit": "每个账号在 {period} 内最多领取 {limit} 次。",
+      "objectLimit": "每个对象在 {period} 内最多领取 {limit} 次。",
+      "validity": "奖励积分有效期为 {period}。",
+      "progress": "本周期已领取 {granted} 次，还可领取 {remaining} 次。"
     }
   },
   "platform": {

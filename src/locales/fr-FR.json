@@ -2047,8 +2047,10 @@
     "frozen": "Ce compte est gelé : les recharges et les conversions sont suspendues. Contactez un administrateur en cas de question.",
     "frozenIvory": "Dont {amount} Ivory gelés",
     "debt": "Points à déduire : {points}",
-    "expiringTitle": "Points bientôt expirés",
-    "expiring": "Expiration le {date} : points {points}",
+    "expiringTitle": "Expiration des points",
+    "nearestExpiry": "Prochaine expiration le {date}.",
+    "expiringSoon": "Points expirant dans les sept prochains jours : {points}.",
+    "priceChanged": "Le prix a changé. Vérifiez le nouveau prix et confirmez à nouveau.",
     "pointsAmount": "Points : {amount}",
     "emptyLedger": "Aucun mouvement pour le moment.",
     "emptyOrders": "Aucune commande pour le moment.",
@@ -2057,7 +2059,8 @@
     "tabs": {
       "label": "Relevés du compte",
       "ledger": "Mouvements",
-      "orders": "Commandes"
+      "orders": "Commandes",
+      "rewards": "Récompenses"
     },
     "entryKind": {
       "reward": "Récompense de contenu",
@@ -2130,14 +2133,18 @@
     "refund": {
       "action": "Demander un remboursement",
       "title": "Demander le remboursement d’une recharge",
-      "hint": "Après examen, le remboursement revient sur le moyen de paiement d’origine. Les Ivory déjà utilisés ne sont pas remboursables.",
+      "hint": "Après approbation, le remboursement est effectué sur le moyen de paiement initial ou traité manuellement.",
       "amount": "Montant à rembourser (Ivory)",
       "limit": "Au maximum {amount} Ivory",
       "invalidAmount": "Saisissez un montant supérieur à 0 avec au plus deux décimales.",
       "tooMuch": "Le montant ne peut pas dépasser {amount} Ivory.",
       "reason": "Motif",
       "submit": "Envoyer la demande",
-      "submitted": "Demande de remboursement envoyée. Suivez-la dans Commandes."
+      "submitted": "Demande de remboursement envoyée. Suivez-la dans Commandes.",
+      "withdraw": "Retirer la demande de remboursement",
+      "withdrawConfirm": "Le retrait libère le solde Ivory bloqué pour ce remboursement.",
+      "withdrawn": "Demande de remboursement retirée.",
+      "withdrawConflict": "Le statut du remboursement a changé. Consultez la commande mise à jour."
     },
     "receipt": {
       "action": "Indiquer les coordonnées",
@@ -2153,6 +2160,24 @@
       "name": "Nom du bénéficiaire",
       "account": "Compte bénéficiaire",
       "onFile": "Des coordonnées sont enregistrées. Saisissez les nouvelles pour les remplacer."
+    },
+    "rewards": {
+      "history": "Historique des récompenses",
+      "emptyHistory": "Aucune récompense dans l’historique.",
+      "rules": "Règles de récompense en vigueur",
+      "emptyRules": "Aucune règle de récompense n’est active.",
+      "state": {
+        "granted": "Attribuée",
+        "disabled": "Règle désactivée",
+        "limit_reached": "Non attribuée : plafond atteint",
+        "expired": "Points expirés",
+        "revoked": "Révoquée"
+      },
+      "recovery": "Récupéré : {removed}. Reste à déduire : {debt}.",
+      "accountLimit": "Plafond de récompenses par compte sur {period} : {limit}.",
+      "objectLimit": "Plafond de récompenses par élément sur {period} : {limit}.",
+      "validity": "Les points de récompense sont valables pendant {period}.",
+      "progress": "Attribuées sur cette période : {granted}. Restantes : {remaining}."
     }
   },
   "platform": {

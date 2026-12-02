@@ -12,18 +12,25 @@ const order = (state, extra = {}) => ({ id: 'order-1', kind: 'resource_unlock', 
 // `states` lists what successive order reads return after the payment.
 async function setup(page, info, options = {}) {
   const s = fixture();
-  Object.assign(s.resource, { owned: false, download_allowed: false, access_reason: 'requirements_missing', available_methods: ['purchase'], unlock_reason: 'eligible' });
+  Object.assign(s.resource, { owned: false, download_allowed: false, access_reason: 'requirements_missing', available_methods: ['purchase'], unlock_reason: 'eligible', ...options.resource });
   await routes(page, s);
-  const billing = { unlocks: [], reads: 0 };
+  const billing = { unlocks: [], priceReads: 0, reads: 0, price: 80, points: (options.wallet ?? wallet).points };
   await page.route('**/api/v1/billing/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path === '/api/v1/billing/resource-prices/resource') return route.fulfill({ json: { resource_id: 'resource', points: 80, ivory_minor: options.ivory ?? null } });
-    if (path === '/api/v1/billing/wallet') return route.fulfill({ json: options.wallet ?? wallet });
+    if (path === '/api/v1/billing/resource-prices/resource') {
+      billing.priceReads++;
+      return route.fulfill({ json: { resource_id: 'resource', points: billing.price, ivory_minor: options.ivory ?? null } });
+    }
+    if (path === '/api/v1/billing/wallet') return route.fulfill({ json: { ...(options.wallet ?? wallet), points: billing.points, permanent_points: billing.points } });
     if (path === '/api/v1/billing/resource-unlocks') {
       billing.unlocks.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
       if (options.unlockStatus) return route.fulfill({ status: options.unlockStatus, json: { code: options.unlockCode } });
-      return route.fulfill({ json: order('paid') });
+      const body = billing.unlocks.at(-1).body;
+      const charge = body.account === 'points' ? billing.price : options.ivory;
+      if (body.expected_amount < charge) return route.fulfill({ status: 409, json: { code: 'billing_conflict', reason: 'price_changed' } });
+      if (body.account === 'points') billing.points -= charge;
+      return route.fulfill({ json: order('paid', { amount_minor: charge, account: body.account }) });
     }
     if (path === '/api/v1/billing/orders/order-1') {
       const states = options.states ?? ['fulfilled'];
@@ -45,7 +52,7 @@ test('buying access waits for the grant before offering the download', async ({ 
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
   await expect(page.getByText(u.done, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: all.resources.detail.download, exact: true })).toBeVisible();
-  expect(billing.unlocks).toEqual([{ body: { resource_id: 'resource', account: 'points' }, key: expect.any(String) }]);
+  expect(billing.unlocks).toEqual([{ body: { resource_id: 'resource', account: 'points', expected_amount: 80 }, key: expect.any(String) }]);
 });
 
 test('a resource that cannot be delivered after payment reports the refund, not success', async ({ page }, info) => {
@@ -74,7 +81,7 @@ test('either account can be chosen when both prices are set', async ({ page }, i
   await page.getByRole('button', { name: /2\.50 Ivory/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
   await expect.poll(() => billing.unlocks.length).toBe(1);
-  expect(billing.unlocks[0].body).toEqual({ resource_id: 'resource', account: 'ivory' });
+  expect(billing.unlocks[0].body).toEqual({ resource_id: 'resource', account: 'ivory', expected_amount: 250 });
 });
 
 test('unlock panel displays current balance up front and cancels without charging', async ({ page }, info) => {
@@ -87,4 +94,34 @@ test('unlock panel displays current balance up front and cancels without chargin
   await page.getByRole('dialog').getByRole('button', { name: all.common.cancel, exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(billing.unlocks).toHaveLength(0);
+});
+
+test('resource price increases require a fresh confirmation and decreases charge the lower price', async ({ page }, info) => {
+  const { all, billing } = await setup(page, info);
+  const u = all.resources.unlock;
+  const pointPrice = (amount) => fill(all.wallet.pointsAmount, { amount: new Intl.NumberFormat(info.project.metadata.locale).format(amount) });
+  const buy = (amount) => page.getByRole('button', { name: fill(u.buy, { price: pointPrice(amount) }), exact: true });
+  const dialog = page.getByRole('dialog');
+  await buy(80).click();
+  billing.price = 100;
+  await dialog.getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect.poll(() => billing.unlocks[0]?.body).toEqual({ resource_id: 'resource', account: 'points', expected_amount: 80 });
+  await expect(buy(100)).toBeVisible();
+  expect(billing.unlocks).toHaveLength(1);
+  expect(billing.points).toBe(120);
+  await buy(100).click();
+  billing.price = 90;
+  await dialog.getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect(page.getByText(u.done, { exact: true })).toBeVisible();
+  expect(billing.unlocks[1].body).toEqual({ resource_id: 'resource', account: 'points', expected_amount: 100 });
+  expect(billing.unlocks[0].key).not.toBe(billing.unlocks[1].key);
+  expect(billing.points).toBe(30);
+});
+
+test('an existing resource entitlement cannot be bought again when download qualification is unavailable', async ({ page }, info) => {
+  const { all, billing } = await setup(page, info, { resource: { access_reason: 'service_unavailable', available_methods: [], unlock_reason: 'purchase_unavailable' } });
+  await expect(page.getByRole('heading', { name: 'Fixture notes' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: all.resources.unlock.title, exact: true })).toHaveCount(0);
+  expect(billing.priceReads).toBe(0);
+  expect(billing.unlocks).toEqual([]);
 });

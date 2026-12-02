@@ -2047,8 +2047,10 @@
     "frozen": "This account is frozen, so top-ups and redemptions are paused. Contact an administrator if you have questions.",
     "frozenIvory": "Frozen: {amount} Ivory",
     "debt": "Points owed: {points}",
-    "expiringTitle": "Points expiring soon",
-    "expiring": "Expires {date}: {points} points",
+    "expiringTitle": "Point expiry",
+    "nearestExpiry": "Next expiry: {date}.",
+    "expiringSoon": "Points expiring within seven days: {points}.",
+    "priceChanged": "The price has changed. Review the new price and confirm again.",
     "pointsAmount": "Points {amount}",
     "emptyLedger": "No account history yet.",
     "emptyOrders": "No orders yet.",
@@ -2057,7 +2059,8 @@
     "tabs": {
       "label": "Account records",
       "ledger": "History",
-      "orders": "Orders"
+      "orders": "Orders",
+      "rewards": "Rewards"
     },
     "entryKind": {
       "reward": "Content reward",
@@ -2130,14 +2133,18 @@
     "refund": {
       "action": "Request refund",
       "title": "Request a top-up refund",
-      "hint": "After review, the refund returns to the original payment method. Ivory already spent cannot be refunded.",
+      "hint": "After approval, the refund is returned through the original payment method or paid manually.",
       "amount": "Refund amount (Ivory)",
       "limit": "Up to {amount} Ivory",
       "invalidAmount": "Enter an amount above 0 with at most two decimals.",
       "tooMuch": "The amount cannot exceed {amount} Ivory.",
       "reason": "Reason",
       "submit": "Submit refund request",
-      "submitted": "Refund requested. Follow its progress under Orders."
+      "submitted": "Refund requested. Follow its progress under Orders.",
+      "withdraw": "Withdraw refund request",
+      "withdrawConfirm": "Withdrawing releases the Ivory held for this refund.",
+      "withdrawn": "Refund request withdrawn.",
+      "withdrawConflict": "The refund status changed. Check the updated order."
     },
     "receipt": {
       "action": "Add payout details",
@@ -2153,6 +2160,24 @@
       "name": "Recipient name",
       "account": "Receiving account",
       "onFile": "Payout details are on file. Enter new details to replace them."
+    },
+    "rewards": {
+      "history": "Reward history",
+      "emptyHistory": "No reward history yet.",
+      "rules": "Current reward rules",
+      "emptyRules": "No reward rules are enabled.",
+      "state": {
+        "granted": "Granted",
+        "disabled": "Rule disabled",
+        "limit_reached": "Not awarded: limit reached",
+        "expired": "Points expired",
+        "revoked": "Revoked"
+      },
+      "recovery": "Recovered: {removed}. Outstanding: {debt}.",
+      "accountLimit": "Award limit per account in {period}: {limit}.",
+      "objectLimit": "Award limit per item in {period}: {limit}.",
+      "validity": "Reward points are valid for {period}.",
+      "progress": "Granted in this period: {granted}. Remaining: {remaining}."
     }
   },
   "platform": {

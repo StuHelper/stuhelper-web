@@ -2047,8 +2047,10 @@
     "frozen": "La cuenta está congelada: las recargas y los canjes están en pausa. Contacta con un administrador si tienes dudas.",
     "frozenIvory": "De ellos, {amount} Ivory congelados",
     "debt": "Puntos pendientes de descontar: {points}",
-    "expiringTitle": "Puntos que caducan pronto",
-    "expiring": "Caducan el {date}: puntos {points}",
+    "expiringTitle": "Caducidad de los puntos",
+    "nearestExpiry": "Próxima caducidad: {date}.",
+    "expiringSoon": "Puntos que caducan en los próximos siete días: {points}.",
+    "priceChanged": "El precio ha cambiado. Revisa el nuevo precio y vuelve a confirmarlo.",
     "pointsAmount": "Puntos {amount}",
     "emptyLedger": "Aún no hay movimientos.",
     "emptyOrders": "Aún no hay pedidos.",
@@ -2057,7 +2059,8 @@
     "tabs": {
       "label": "Registros de la cuenta",
       "ledger": "Movimientos",
-      "orders": "Pedidos"
+      "orders": "Pedidos",
+      "rewards": "Recompensas"
     },
     "entryKind": {
       "reward": "Recompensa por contenido",
@@ -2130,14 +2133,18 @@
     "refund": {
       "action": "Solicitar reembolso",
       "title": "Solicitar el reembolso de una recarga",
-      "hint": "Tras la revisión, el reembolso vuelve al método de pago original. Los Ivory ya usados no se reembolsan.",
+      "hint": "Una vez aprobado, el reembolso se abona mediante el método de pago original o de forma manual.",
       "amount": "Importe del reembolso (Ivory)",
       "limit": "Hasta {amount} Ivory",
       "invalidAmount": "Introduce un importe mayor que 0 con dos decimales como máximo.",
       "tooMuch": "El importe no puede superar {amount} Ivory.",
       "reason": "Motivo",
       "submit": "Enviar solicitud de reembolso",
-      "submitted": "Solicitud enviada. Consulta su progreso en Pedidos."
+      "submitted": "Solicitud enviada. Consulta su progreso en Pedidos.",
+      "withdraw": "Retirar la solicitud de reembolso",
+      "withdrawConfirm": "Al retirarla se libera el saldo de Ivory retenido para este reembolso.",
+      "withdrawn": "Solicitud de reembolso retirada.",
+      "withdrawConflict": "El estado del reembolso ha cambiado. Consulta el pedido actualizado."
     },
     "receipt": {
       "action": "Añadir datos de cobro",
@@ -2153,6 +2160,24 @@
       "name": "Nombre del destinatario",
       "account": "Cuenta receptora",
       "onFile": "Ya hay datos registrados. Introduce otros para sustituirlos."
+    },
+    "rewards": {
+      "history": "Historial de recompensas",
+      "emptyHistory": "Aún no hay recompensas en el historial.",
+      "rules": "Reglas de recompensas actuales",
+      "emptyRules": "No hay reglas de recompensas activas.",
+      "state": {
+        "granted": "Concedida",
+        "disabled": "Regla desactivada",
+        "limit_reached": "Sin recompensa: límite alcanzado",
+        "expired": "Puntos caducados",
+        "revoked": "Revocada"
+      },
+      "recovery": "Recuperado: {removed}. Pendiente de descontar: {debt}.",
+      "accountLimit": "Límite de recompensas por cuenta durante {period}: {limit}.",
+      "objectLimit": "Límite de recompensas por elemento durante {period}: {limit}.",
+      "validity": "Los puntos de recompensa tienen una validez de {period}.",
+      "progress": "Concedidas en este periodo: {granted}. Disponibles: {remaining}."
     }
   },
   "platform": {

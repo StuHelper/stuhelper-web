@@ -14,7 +14,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
 import { useAcademic } from '../academic/api'
 import { localName, useResourcesApi, type Coverage } from '../resources/api'
-import { minorText, useWalletApi, type Order, type PayAccount, type Plan } from './api'
+import { minorText, quotedAmount, useWalletApi, type Order, type PayAccount, type Plan } from './api'
 
 // Membership plans and the caller's memberships. A plan only covers the resources its
 // coverage lists; the name alone grants nothing, so every plan shows its actual scope.
@@ -96,8 +96,10 @@ function days(seconds: number) {
 }
 
 // Buying: the caller picks one account; the whole price is paid from it.
-const chosen = ref<Plan>()
+const selection = shallowRef<Plan>()
+const chosen = computed(() => plans.data.value?.find(plan => plan.id === selection.value?.id))
 const account = ref<PayAccount>('points')
+const offer = computed(() => quotedAmount(chosen.value, account.value))
 const write = useMutation()
 const balance = useAsync((signal) => wallet.wallet(signal))
 const locked = computed(() => write.busy.value || write.uncertain.value)
@@ -107,24 +109,28 @@ useLeaveGuard(() => locked.value ? t('common.leaveUncertain') : '')
 function open(plan: Plan) {
   if (locked.value) return
   orderState.value = undefined
-  chosen.value = plan
+  selection.value = plan
   account.value = plan.points ? 'points' : 'ivory'
   write.dismiss()
 }
 const missing = computed(() => {
-  const plan = chosen.value
   const have = balance.data.value
-  if (!plan || !have) return ''
-  const gap = account.value === 'points' ? (plan.points ?? 0) - have.points : (plan.ivory_minor ?? 0) - have.ivory_minor
+  if (!chosen.value || !have) return ''
+  const gap = offer.value - (account.value === 'points' ? have.points : have.ivory_minor)
   return gap > 0 ? (account.value === 'points' ? points(gap) : ivory(gap)) : ''
+})
+watch(chosen, (plan) => {
+  if (plan && !quotedAmount(plan, account.value)) account.value = plan.points ? 'points' : 'ivory'
 })
 watch(() => write.error.value, (code) => {
   if (code === 'billing_insufficient_funds') void balance.reload()
+  if (code === 'billing_price_changed') void plans.reload()
 })
 async function buy() {
   const plan = chosen.value
-  if (!plan || locked.value) return
-  const order = await write.run(`membership:${plan.id}:${account.value}`, { plan_id: plan.id, account: account.value }, (body, key) => wallet.buyMembership(body, key))
+  if (!plan || !offer.value || locked.value) return
+  const quote = { plan_id: plan.id, account: account.value, expected_amount: offer.value }
+  const order = await write.run(`membership:${plan.id}:${quote.account}`, quote, (body, key) => wallet.buyMembership(body, key))
   if (order) done(order)
 }
 async function retry() {
@@ -132,7 +138,7 @@ async function retry() {
   if (order) done(order as Order)
 }
 function done(order: Order) {
-  chosen.value = undefined
+  selection.value = undefined
   if (order.state === 'succeeded' || order.state === 'fulfilled') toast(t('membership.bought'))
   else orderState.value = order.state
   void mine.reload()
@@ -283,11 +289,24 @@ const owned = (plan: Plan) => mine.data.value?.some((item) => item.plan_id === p
     </section>
 
     <SheetDialog
-      :open="!!chosen"
-      :title="chosen ? t(owned(chosen) ? 'membership.renewTitle' : 'membership.buyTitle', { name: chosen.name }) : ''"
-      :description="chosen && owned(chosen) ? t('membership.renewHint') : ''"
-      @close="!locked && (chosen = undefined)"
+      :open="!!selection"
+      :title="selection ? t(owned(selection) ? 'membership.renewTitle' : 'membership.buyTitle', { name: chosen?.name ?? selection.name }) : ''"
+      :description="selection && owned(selection) ? t('membership.renewHint') : ''"
+      @close="!locked && (selection = undefined)"
     >
+      <AsyncState
+        v-if="!chosen"
+        :status="plans.status.value"
+        :error="plans.error.value"
+        @retry="plans.reload()"
+      >
+        <p
+          v-if="plans.status.value === 'ready'"
+          role="status"
+        >
+          {{ t('membership.noPlans') }}
+        </p>
+      </AsyncState>
       <form
         v-if="chosen"
         class="stack"
@@ -324,7 +343,9 @@ const owned = (plan: Plan) => mine.data.value?.some((item) => item.plan_id === p
           class="notice notice-error"
           role="alert"
         >
-          <span>{{ write.error.value === 'billing_insufficient_funds' ? (missing ? t('resources.unlock.short', { amount: missing }) : t('resources.unlock.insufficient', { account: account === 'points' ? t('wallet.points') : 'Ivory' })) : errorText(write.error.value) }}</span>
+          <span v-if="write.error.value === 'billing_insufficient_funds'">{{ missing ? t('resources.unlock.short', { amount: missing }) : t('resources.unlock.insufficient', { account: account === 'points' ? t('wallet.points') : 'Ivory' }) }}</span>
+          <span v-else-if="write.error.value === 'billing_price_changed'">{{ t('wallet.priceChanged') }}</span>
+          <span v-else>{{ errorText(write.error.value) }}</span>
           <RouterLink
             v-if="write.error.value === 'billing_insufficient_funds'"
             class="btn btn-sm"
@@ -345,9 +366,9 @@ const owned = (plan: Plan) => mine.data.value?.some((item) => item.plan_id === p
           <button
             class="btn btn-primary"
             type="submit"
-            :disabled="locked"
+            :disabled="locked || !offer"
           >
-            {{ t('membership.confirm', { price: account === 'points' ? points(chosen.points ?? 0) : ivory(chosen.ivory_minor ?? 0) }) }}
+            {{ t('membership.confirm', { price: account === 'points' ? points(offer) : ivory(offer) }) }}
           </button>
         </div>
       </form>

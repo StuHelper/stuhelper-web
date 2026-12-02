@@ -2047,8 +2047,10 @@
     "frozen": "계정이 동결되어 충전과 교환을 할 수 없습니다. 문의 사항은 관리자에게 연락하세요.",
     "frozenIvory": "동결 금액 {amount} Ivory",
     "debt": "차감 예정 포인트 {points}",
-    "expiringTitle": "만료 예정 포인트",
-    "expiring": "{date} 만료: 포인트 {points}",
+    "expiringTitle": "포인트 만료",
+    "nearestExpiry": "가장 가까운 만료일은 {date}입니다.",
+    "expiringSoon": "7일 이내에 {points}포인트가 만료됩니다.",
+    "priceChanged": "가격이 변경되었습니다. 새 가격을 확인한 뒤 다시 확정해 주세요.",
     "pointsAmount": "포인트 {amount}",
     "emptyLedger": "계정 내역이 없습니다.",
     "emptyOrders": "주문이 없습니다.",
@@ -2057,7 +2059,8 @@
     "tabs": {
       "label": "계정 기록",
       "ledger": "내역",
-      "orders": "주문"
+      "orders": "주문",
+      "rewards": "보상"
     },
     "entryKind": {
       "reward": "콘텐츠 보상",
@@ -2130,14 +2133,18 @@
     "refund": {
       "action": "환불 신청",
       "title": "충전 환불 신청",
-      "hint": "심사 후 원래 결제 수단으로 환불됩니다. 이미 사용한 Ivory는 환불할 수 없습니다.",
+      "hint": "승인 후 원래 결제 수단으로 환불하거나 수동으로 지급합니다.",
       "amount": "환불 금액(Ivory)",
       "limit": "최대 {amount} Ivory",
       "invalidAmount": "0보다 크고 소수점 둘째 자리까지인 금액을 입력하세요.",
       "tooMuch": "{amount} Ivory를 초과할 수 없습니다.",
       "reason": "환불 사유",
       "submit": "환불 신청 제출",
-      "submitted": "환불을 신청했습니다. 주문에서 진행 상황을 확인하세요."
+      "submitted": "환불을 신청했습니다. 주문에서 진행 상황을 확인하세요.",
+      "withdraw": "환불 요청 철회",
+      "withdrawConfirm": "철회하면 이 환불을 위해 보류된 Ivory를 다시 사용할 수 있습니다.",
+      "withdrawn": "환불 요청을 철회했습니다.",
+      "withdrawConflict": "환불 상태가 변경되었습니다. 최신 주문을 확인해 주세요."
     },
     "receipt": {
       "action": "수취 정보 입력",
@@ -2153,6 +2160,24 @@
       "name": "수취인 이름",
       "account": "수취 계좌",
       "onFile": "수취 정보가 등록되어 있습니다. 변경하려면 새 정보를 입력하세요."
+    },
+    "rewards": {
+      "history": "보상 내역",
+      "emptyHistory": "보상 내역이 없습니다.",
+      "rules": "현재 보상 규칙",
+      "emptyRules": "활성 보상 규칙이 없습니다.",
+      "state": {
+        "granted": "지급됨",
+        "disabled": "규칙 비활성",
+        "limit_reached": "한도 도달로 미지급",
+        "expired": "포인트 만료",
+        "revoked": "회수됨"
+      },
+      "recovery": "회수된 금액: {removed}. 차감 예정: {debt}.",
+      "accountLimit": "계정별로 {period} 동안 최대 {limit}회 받을 수 있습니다.",
+      "objectLimit": "항목별로 {period} 동안 최대 {limit}회 받을 수 있습니다.",
+      "validity": "보상 포인트의 유효 기간은 {period}입니다.",
+      "progress": "이번 기간 지급 횟수: {granted}회, 남은 횟수: {remaining}회."
     }
   },
   "platform": {

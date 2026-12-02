@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Billing",
-    "version": "0.4.0",
+    "version": "0.6.0",
     "description": "Ivory 以最小单位（0.01 Ivory）整数表示，CNY 按 1:1 入账。积分为整数，时间为 UTC RFC3339。长期积分不返回 expires_at。分页默认按稳定 ID 升序，订单与流水可选 order=desc 按最新优先，批次可选 active_only=true 与 sort=expires_at，next 为空表示结束。所有写入要求幂等键，同键不同内容返回 409。错误用 missing 返回差额，用 reason 标明冲突原因。支持资料批量查价与价格保护解锁、会员商业条款、管理异常订单巡检、待审退款撤回、奖励进度与追回明细及加密退款收款资料。"
   },
   "security": [
@@ -3462,13 +3462,14 @@
           {
             "name": "state",
             "in": "query",
-            "description": "异常订单状态；省略时返回 needs_review、review_query_pending 和 paid 三类待处理订单",
+            "description": "异常类型；省略时返回全部类型。late_payment 只返回未结案的晚到渠道成功，订单 state 保留本地终态。",
             "schema": {
               "type": "string",
               "enum": [
                 "needs_review",
                 "review_query_pending",
-                "paid"
+                "paid",
+                "late_payment"
               ]
             }
           },
@@ -3671,7 +3672,7 @@
             }
           }
         },
-        "description": "要求 billing.manage，且订单为 needs_review。retry_query 将下次查询时间设为当前时间并安排一轮只读查询，不重置累计次数、首轮时间或审计。confirm_succeeded/confirm_failed 根据渠道核实结果原子结清。相同幂等键返回首次结果，不同内容冲突。"
+        "description": "要求 billing.manage。常规核查处理待核对订单。晚到支付核查登记本地结算或渠道已冲正的结果，要求提供依据，接口不会触发渠道付款。"
       }
     },
     "/api/v1/billing/resource-unlocks": {
@@ -3785,12 +3786,13 @@
                     "format": "int64",
                     "minimum": 1,
                     "maximum": 9007199254740991,
-                    "description": "用户确认的预期支付额度；当前实际价格高于该值时返回 409"
+                    "description": "用户确认的所选账户报价。实际价格更高时返回 409 price_changed；实际价格等于或低于报价时按实际价格扣款。"
                   }
                 },
                 "required": [
                   "resource_id",
-                  "account"
+                  "account",
+                  "expected_amount"
                 ]
               }
             }
@@ -4690,12 +4692,13 @@
                     "format": "int64",
                     "minimum": 1,
                     "maximum": 9007199254740991,
-                    "description": "用户确认的预期支付额度；当前实际价格高于该值时返回 409"
+                    "description": "用户确认的所选账户报价。实际价格更高时返回 409 price_changed；实际价格等于或低于报价时按实际价格扣款。"
                   }
                 },
                 "required": [
                   "plan_id",
-                  "account"
+                  "account",
+                  "expected_amount"
                 ]
               }
             }
@@ -5489,6 +5492,7 @@
             "enum": [
               "idempotency_mismatch",
               "stale_version",
+              "price_changed",
               "option_disabled",
               "unsupported_account",
               "invalid_state",
@@ -5732,13 +5736,15 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "实际交易金额。资料解锁和会员购买使用 account 对应单位（整数积分或 Ivory 最小单位），其他订单使用 Ivory 最小单位，免费会员授予为 0。"
           },
           "points": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "购买积分订单获得的积分数。资料解锁或会员订单的扣款额使用 amount_minor。"
           },
           "reference": {
             "type": "string"
@@ -5834,6 +5840,14 @@
           "valid_until": {
             "type": "string",
             "format": "date-time"
+          },
+          "refundable_amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "readOnly": true,
+            "description": "本人充值订单可申请退款的当前额度，使用 Ivory 最小单位。订单尚未付款、余额已用尽或账号已冻结时省略。渠道是否支持原路退款由审核时决定。"
           }
         },
         "required": [
@@ -6355,7 +6369,10 @@
             "type": "boolean"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。"
           },
           "manual": {
             "type": "boolean"
@@ -6393,25 +6410,29 @@
           },
           "payment_reference": {
             "type": "string",
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "付款成功必须填写真实渠道流水。失败时可以省略或留空，提供的失败流水也不占用成功流水。UTF-8 最多 256 字节。"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。"
           },
           "payment_channel": {
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "实际人工付款渠道的稳定标识；与 payment_reference 共同跨用户唯一。不同付款账户必须使用不同渠道标识。"
+            "description": "实际人工付款渠道的稳定标识。只有付款成功才唯一占用该渠道的流水号。"
           }
         },
         "required": [
           "target",
           "succeeded",
-          "payment_reference",
           "reason",
           "payment_channel"
-        ]
+        ],
+        "description": "所有付款结果都记录渠道和原因。succeeded 为 true 时 payment_reference 必填且须有非空白正文。"
       },
       "Callback": {
         "type": "object",
@@ -6621,13 +6642,15 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "实际交易金额。资料解锁和会员购买使用 account 对应单位（整数积分或 Ivory 最小单位），其他订单使用 Ivory 最小单位，免费会员授予为 0。"
           },
           "points": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "购买积分订单获得的积分数。资料解锁或会员订单的扣款额使用 amount_minor。"
           },
           "reference": {
             "type": "string"
@@ -6726,6 +6749,9 @@
           "valid_until": {
             "type": "string",
             "format": "date-time"
+          },
+          "late_payment": {
+            "$ref": "#/components/schemas/LatePayment"
           }
         },
         "required": [
@@ -6902,7 +6928,9 @@
             "enum": [
               "retry_query",
               "confirm_succeeded",
-              "confirm_failed"
+              "confirm_failed",
+              "confirm_late_settled",
+              "confirm_late_returned"
             ]
           },
           "reason": {
@@ -6920,7 +6948,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "核实充值成功时确认的原渠道交易号"
+            "description": "核实充值成功时确认的原渠道交易号，可为无已知交易号的晚到充值补充。"
           }
         },
         "required": [
@@ -7253,6 +7281,50 @@
           "period_seconds",
           "limit",
           "object_scoped"
+        ]
+      },
+      "LatePayment": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "已由渠道确认成功、原订单已处于另一终态的支付差异。异常队列只返回待核实记录。",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "needs_review",
+              "settled",
+              "returned"
+            ]
+          },
+          "original_state": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "provider_reference": {
+            "type": "string",
+            "description": "已知渠道交易号；空字符串表示尚待核实。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "state",
+          "original_state",
+          "amount_minor",
+          "provider_reference",
+          "created_at"
         ]
       }
     }

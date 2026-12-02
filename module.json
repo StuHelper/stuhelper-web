@@ -172,7 +172,9 @@
     "RES-CLIENT-08": [
       "tests/e2e/unlock.spec.mjs#buying access waits for the grant before offering the download",
       "tests/e2e/unlock.spec.mjs#a resource that cannot be delivered after payment reports the refund, not success",
-      "tests/e2e/unlock.spec.mjs#either account can be chosen when both prices are set"
+      "tests/e2e/unlock.spec.mjs#either account can be chosen when both prices are set",
+      "tests/e2e/unlock.spec.mjs#resource price increases require a fresh confirmation and decreases charge the lower price",
+      "tests/e2e/unlock.spec.mjs#an existing resource entitlement cannot be bought again when download qualification is unavailable"
     ],
     "RES-CLIENT-09": [
       "tests/e2e/unlock.spec.mjs#an insufficient balance names the missing amount and links to the wallet"
@@ -184,7 +186,14 @@
       "tests/e2e/membership.spec.mjs#buying a plan pays from the chosen account and lists the membership",
       "tests/e2e/membership.spec.mjs#an insufficient balance names the missing points in the purchase dialog",
       "tests/e2e/membership.spec.mjs#a pending purchase keeps its account and reports the returned order state",
-      "tests/e2e/membership.spec.mjs#a purchase sheet exposes a close button and returns focus to the plan"
+      "tests/e2e/membership.spec.mjs#a purchase sheet exposes a close button and returns focus to the plan",
+      "tests/e2e/membership.spec.mjs#membership price increases require a fresh confirmation and decreases charge the lower price"
+    ],
+    "WP-CLIENT-03": [
+      "tests/e2e/wallet.spec.mjs#ledger-only wallet shows history without making commerce requests",
+      "tests/e2e/wallet.spec.mjs#wallet uses the nearest expiry and seven-day amount from the authoritative balance",
+      "tests/e2e/wallet.spec.mjs#a ledger-only wallet shows past rewards and current rules without enabling trade",
+      "tests/e2e/wallet.spec.mjs#order history shows the actual points charged for memberships and resource unlocks"
     ],
     "CAP-01": [
       "tests/e2e/capabilities.spec.mjs#disabled modules hide personal entries and direct wallet sends no billing request",
@@ -381,8 +390,14 @@
     "PC-03": [
       "tests/e2e/resources.spec.mjs#an uploader can correct owned metadata using its saved category when category browsing is denied"
     ],
+    "WP-19": [
+      "tests/e2e/wallet.spec.mjs#closing an order check keeps the next payment sheet on its own order"
+    ],
     "WP-20": [
-      "tests/e2e/wallet.spec.mjs#a refund stores and replaces payout details without showing the stored account"
+      "tests/e2e/wallet.spec.mjs#a refund stores and replaces payout details without showing the stored account",
+      "tests/e2e/wallet.spec.mjs#a manual-only or retired channel can be refunded up to the available balance",
+      "tests/e2e/wallet.spec.mjs#withdrawing a pending refund retries the same request and releases the held balance",
+      "tests/e2e/wallet.spec.mjs#a refund entering payout during confirmation shows the refreshed state and keeps funds held"
     ],
     "SV-TEACHER-01": [
       "tests/e2e/teacher.spec.mjs#a failed teacher evidence read can be retried before editing",

@@ -7,9 +7,11 @@ import { useFormat } from '../../app/i18n'
 import { httpsUrl } from '../../shared/urls'
 import { isolate } from '../../shared/format'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import { useCapabilities } from '../../shared/capabilities'
+import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
+import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
@@ -18,8 +20,9 @@ import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
 import PayeeFields from './PayeeFields.vue'
+import WalletRewards from './WalletRewards.vue'
 import MeLayout from '../account/MeLayout.vue'
-import { expiringPoints, finalStates, minorText, parseIvory, useWalletApi, type Channel, type Entry, type Offer, type Order } from './api'
+import { finalStates, minorText, parseIvory, useWalletApi, type Entry, type Offer, type Order } from './api'
 
 // Points and Ivory: balances, what expires, the ledger and orders. Every write is
 // confirmed by the user first and sent with an idempotency key, so a repeated tap
@@ -29,12 +32,16 @@ const { t, te } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
 const api = useWalletApi()
+const capabilities = useCapabilities()
+const commerce = computed(() => capabilities.status.value === 'ready' && capabilities.has('billing.commerce'))
 
-const summary = useAsync(async (signal) => {
-  const [wallet, lots, channels, offers] = await Promise.all([api.wallet(signal), api.pointLots(signal), api.channels(signal), api.offers(signal)])
-  return { wallet, expiring: expiringPoints(lots).slice(0, 3), channels: channels.items, offers: offers.items.filter((item) => item.enabled) }
+const summary = useAsync(signal => api.wallet(signal))
+const options = useAsync(async (signal) => {
+  const [channels, offers] = await Promise.all([api.channels(signal), api.offers(signal)])
+  return { channels: channels.items.filter(item => item.enabled), offers: offers.items.filter(item => item.enabled) }
 })
 void summary.reload()
+watch(commerce, enabled => { if (enabled) void options.reload(); else options.clear() }, { immediate: true })
 
 const ivory = (minor: number) => format.value.number(minorText(minor), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const cny = (minor: number) => format.value.currency(minorText(minor), 'CNY')
@@ -43,15 +50,16 @@ const label = (key: string, fallback: string) => (te(key) ? t(key) : fallback)
 // Channel ids are configured by operators and shown as configured.
 const channelName = (id: string) => id
 
-type Tab = 'ledger' | 'orders'
+type Tab = 'ledger' | 'orders' | 'rewards'
 const tab = ref<Tab>('ledger')
-const tabs = computed(() => [{ value: 'ledger' as const, label: t('wallet.tabs.ledger') }, { value: 'orders' as const, label: t('wallet.tabs.orders') }])
+const tabs = computed(() => (['ledger', 'orders', 'rewards'] as const).map(value => ({ value, label: t(`wallet.tabs.${value}`) })))
 const ledger = usePaged<Entry>((after, signal) => api.ledger(after, signal))
 const orders = usePaged<Order>((after, signal) => api.orders(after, signal))
-watch(tab, (value) => void (value === 'ledger' ? ledger.reload() : orders.reload()), { immediate: true })
+const lists = { ledger, orders }
+watch(tab, (value) => { if (value !== 'rewards') void lists[value].reload() }, { immediate: true })
 function refreshAll() {
   void summary.reload()
-  void (tab.value === 'ledger' ? ledger.reload() : orders.reload())
+  if (tab.value !== 'rewards') void lists[tab.value].reload()
 }
 
 // Signed amounts are isolated so right-to-left text keeps the sign next to the number.
@@ -66,7 +74,10 @@ function orderTitle(order: Order) {
   if (order.kind === 'topup') return t('wallet.orderTitle.topup', { amount: ivory(order.amount_minor) })
   if (order.kind === 'purchase') return t('wallet.orderTitle.purchase', { points: points(order.points) })
   // Resource unlocks and memberships are paid from one account, either points or Ivory.
-  if (order.kind === 'resource_unlock' || order.kind === 'membership') return t(`wallet.orderTitle.${order.kind}`, { price: order.account === 'points' ? points(order.points) : `${ivory(order.amount_minor)} Ivory` })
+  if (order.kind === 'resource_unlock' || order.kind === 'membership') {
+    const price = order.account === 'points' ? t('wallet.pointsAmount', { amount: points(order.amount_minor) }) : `${ivory(order.amount_minor)} Ivory`
+    return t(`wallet.orderTitle.${order.kind}`, { price })
+  }
   return t(`wallet.orderTitle.${order.kind}`, { amount: ivory(order.amount_minor) })
 }
 
@@ -78,12 +89,13 @@ const amount = ref(0)
 const topupWrite = useMutation()
 const paying = shallowRef<Order>()
 const qr = ref('')
-const channels = computed<Channel[]>(() => summary.data.value?.channels.filter(item => item.enabled) ?? [])
+const channels = computed(() => options.data.value?.channels ?? [])
+const offers = computed(() => options.data.value?.offers ?? [])
 const amounts = computed(() => channels.value.find((item) => item.id === channel.value)?.amounts_minor ?? [])
 function openTopup() {
   channel.value = channels.value[0]?.id ?? ''
   amount.value = amounts.value[0] ?? 0
-  paying.value = undefined
+  showPayment()
   topupOpen.value = true
 }
 watch(channel, () => {
@@ -99,8 +111,8 @@ async function retryTopup() {
   if (order) follow(order as Order)
 }
 function follow(order: Order) {
-  paying.value = order
   if (finalStates.includes(order.state)) settled(order)
+  else showPayment(order)
 }
 function resume(order: Order) {
   channel.value = order.channel
@@ -111,34 +123,46 @@ function resume(order: Order) {
 const instruction = computed(() => paying.value?.payment_instruction)
 const paymentUrl = computed(() => instruction.value?.type === 'redirect' ? httpsUrl(instruction.value.content)?.href : undefined)
 const qrError = ref(false)
-watch(instruction, async (value, _, onCleanup) => {
-  let current = true
-  onCleanup(() => { current = false })
+const qrRequest = useRequestScope()
+watch(instruction, async (value) => {
+  const signal = qrRequest.start()
   qr.value = ''
   qrError.value = false
   if (value?.type !== 'qr_code') return
   try {
     const image = await QRCode.toDataURL(value.content, { margin: 1, width: 240 })
-    if (current) qr.value = image
+    if (!signal.aborted) qr.value = image
   } catch {
-    if (current) qrError.value = true
+    if (!signal.aborted) qrError.value = true
   }
 }, { flush: 'sync' })
 const checking = ref(false)
 const checkError = ref('')
+const paymentCheck = useRequestScope()
+function resetPaymentCheck() {
+  paymentCheck.cancel()
+  checking.value = false
+  checkError.value = ''
+}
+function showPayment(order?: Order) {
+  resetPaymentCheck()
+  paying.value = order
+}
 async function check(manual: boolean) {
   const order = paying.value
-  if (!order || checking.value) return
+  if (!commerce.value || !topupOpen.value || !order || checking.value || cancelWrite.busy.value || cancelWrite.uncertain.value) return
+  const signal = paymentCheck.start()
   checking.value = true
   if (manual) checkError.value = ''
   try {
-    const current = await api.refresh(order.id, crypto.randomUUID())
+    const current = await api.refresh(order.id, crypto.randomUUID(), signal)
+    if (signal.aborted) return
     paying.value = current
     if (finalStates.includes(current.state)) settled(current)
   } catch (failure) {
-    if (manual) checkError.value = errorCode(failure)
+    if (!signal.aborted && manual) checkError.value = errorCode(failure)
   } finally {
-    checking.value = false
+    if (!signal.aborted) checking.value = false
   }
 }
 // The provider result arrives asynchronously; ask again every few seconds while the sheet is open.
@@ -150,6 +174,7 @@ const cancelWrite = useMutation()
 async function cancelPayment() {
   const order = paying.value
   if (!order) return
+  resetPaymentCheck()
   const result = await cancelWrite.run(`cancel:${order.id}`, undefined, (_, key) => api.cancel(order.id, key))
   if (result) settled(result)
 }
@@ -158,25 +183,24 @@ async function retryCancel() {
   if (order) settled(order as Order)
 }
 function settled(order: Order) {
-  paying.value = order
+  showPayment(order)
   refreshAll()
   if (order.state === 'succeeded') toast(t('wallet.topup.credited', { amount: ivory(order.amount_minor) }))
 }
 function closeTopup() {
   if (topupWrite.busy.value || topupWrite.uncertain.value || cancelWrite.busy.value || cancelWrite.uncertain.value) return
   topupOpen.value = false
-  paying.value = undefined
-  qr.value = ''
+  showPayment()
 }
 
 // Points: spend Ivory on a configured offer after confirming price, points and validity.
 const buyOpen = ref(false)
 const offer = shallowRef<Offer>()
 const buyWrite = useMutation()
-const enough = (item: Offer) => (summary.data.value?.wallet.ivory_minor ?? 0) >= item.amount_minor
+const enough = (item: Offer) => (summary.data.value?.ivory_minor ?? 0) >= item.amount_minor
 const validity = (item: Offer) => (item.valid_seconds ? t('wallet.buy.validUntil', { date: format.value.date(Date.now() + item.valid_seconds * 1000) }) : t('wallet.buy.noExpiry'))
 function openBuy() {
-  offer.value = summary.data.value?.offers.find(enough) ?? summary.data.value?.offers[0]
+  offer.value = offers.value.find(enough) ?? offers.value[0]
   buyOpen.value = true
 }
 async function submitBuy() {
@@ -201,8 +225,8 @@ function bought(order: Order) {
   }
 }
 
-// Refund of a top-up: the amount may not exceed the paid amount; the server checks
-// the refundable balance and the refund then follows review and payout states.
+// The server computes the available refund balance for each top-up.
+const refundableAmount = (order?: Order) => order?.refundable_amount_minor ?? 0
 const emptyPayee = () => ({ method: '', name: '', account: '' })
 const payee = ref(emptyPayee())
 const includePayee = ref(false)
@@ -250,14 +274,15 @@ const refundError = computed(() => {
   if (!refundAmount.value.trim()) return ''
   const value = refundMinor.value
   if (value === undefined || value <= 0) return t('wallet.refund.invalidAmount')
-  return refunding.value && value > refunding.value.amount_minor ? t('wallet.refund.tooMuch', { amount: ivory(refunding.value.amount_minor) }) : ''
+  const limit = refundableAmount(refunding.value)
+  return value > limit ? t('wallet.refund.tooMuch', { amount: ivory(limit) }) : ''
 })
 watch(refunding, order => { if (!order) payee.value = emptyPayee() })
 function openRefund(order: Order) {
   payee.value = emptyPayee()
   includePayee.value = false
   refunding.value = order
-  refundAmount.value = minorText(order.amount_minor)
+  refundAmount.value = minorText(refundableAmount(order))
   refundReason.value = ''
 }
 async function submitRefund() {
@@ -278,11 +303,25 @@ function refunded() {
   toast(t('wallet.refund.submitted'))
 }
 
+const withdrawing = shallowRef<Order>()
+const withdrawWrite = useMutation()
+const canWithdraw = (order: Order) => order.kind === 'refund' && (order.state === 'submitted' || order.state === 'awaiting_details')
+async function withdrawRefund(retry = false) {
+  const order = withdrawing.value
+  if (!order) return
+  const result = retry ? await withdrawWrite.retry() : await withdrawWrite.run(`refund-cancel:${order.id}`, undefined, (_, key) => api.cancelRefund(order.id, key))
+  if (result || withdrawWrite.error.value === 'billing_conflict') {
+    withdrawing.value = undefined
+    refreshAll()
+    toast(t(result ? 'wallet.refund.withdrawn' : 'wallet.refund.withdrawConflict'))
+  }
+}
+
 // Manual refunds ask the user for a receiving account reference after review.
 const receiptFor = shallowRef<Order>()
 const receipt = ref('')
 const receiptWrite = useMutation()
-useLeaveGuard(() => [topupWrite, buyWrite, cancelWrite, refundWrite, receiptWrite].some(action => action.uncertain.value) ? t('common.leaveUncertain') : '')
+useLeaveGuard(() => [topupWrite, buyWrite, cancelWrite, refundWrite, withdrawWrite, payeeWrite, receiptWrite].some(action => action.uncertain.value) ? t('common.leaveUncertain') : '')
 async function submitReceipt() {
   const order = receiptFor.value
   if (!order || !receipt.value.trim()) return
@@ -298,7 +337,6 @@ function receiptDone() {
   refreshAll()
   toast(t('wallet.receipt.submitted'))
 }
-const refundable = (order: Order) => order.kind === 'topup' && order.state === 'succeeded' && summary.data.value?.channels.some((item) => item.id === order.channel && item.original_refunds)
 </script>
 
 <template>
@@ -313,7 +351,7 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
     >
       <template v-if="summary.data.value">
         <p
-          v-if="summary.data.value.wallet.frozen"
+          v-if="summary.data.value.frozen"
           class="notice notice-warning"
           role="status"
         >
@@ -326,38 +364,38 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
           <div class="figure">
             <span class="caption light">{{ t('wallet.ivoryBalance') }}</span>
             <p class="big">
-              <Coins aria-hidden="true" />{{ ivory(summary.data.value.wallet.ivory_minor) }}
+              <Coins aria-hidden="true" />{{ ivory(summary.data.value.ivory_minor) }}
             </p>
             <span
-              v-if="summary.data.value.wallet.frozen_ivory_minor"
+              v-if="summary.data.value.frozen_ivory_minor"
               class="light small"
-            >{{ t('wallet.frozenIvory', { amount: ivory(summary.data.value.wallet.frozen_ivory_minor) }) }}</span>
+            >{{ t('wallet.frozenIvory', { amount: ivory(summary.data.value.frozen_ivory_minor) }) }}</span>
           </div>
           <div class="figure">
             <span class="caption light">{{ t('wallet.points') }}</span>
             <p class="big">
-              <Sparkles aria-hidden="true" />{{ points(summary.data.value.wallet.points) }}
+              <Sparkles aria-hidden="true" />{{ points(summary.data.value.points) }}
             </p>
             <span
-              v-if="summary.data.value.wallet.debt_points"
+              v-if="summary.data.value.debt_points"
               class="light small"
-            >{{ t('wallet.debt', { points: points(summary.data.value.wallet.debt_points) }) }}</span>
+            >{{ t('wallet.debt', { points: points(summary.data.value.debt_points) }) }}</span>
           </div>
           <div class="actions">
             <button
               v-if="channels.length"
               class="btn buy"
               type="button"
-              :disabled="summary.data.value.wallet.frozen"
+              :disabled="summary.data.value.frozen"
               @click="openTopup"
             >
               {{ t('wallet.topup.action') }}
             </button>
             <button
-              v-if="summary.data.value.offers.length"
+              v-if="offers.length"
               class="btn ghost-light"
               type="button"
-              :disabled="summary.data.value.wallet.frozen"
+              :disabled="summary.data.value.frozen"
               @click="openBuy"
             >
               {{ t('wallet.buy.action') }}
@@ -365,25 +403,34 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
           </div>
         </section>
         <ul
-          v-if="summary.data.value.expiring.length"
+          v-if="summary.data.value.nearest_expires_at"
           class="card stack-sm expiring"
           :aria-label="t('wallet.expiringTitle')"
         >
+          <li class="row small">
+            <Clock3 aria-hidden="true" />{{ t('wallet.nearestExpiry', { date: format.dateTime(summary.data.value.nearest_expires_at) }) }}
+          </li>
           <li
-            v-for="row in summary.data.value.expiring"
-            :key="row.at"
-            class="row small"
+            v-if="summary.data.value.expiring_soon_points"
+            class="small"
           >
-            <Clock3 aria-hidden="true" />{{ t('wallet.expiring', { points: points(row.points), date: format.dateTime(row.at) }) }}
+            {{ t('wallet.expiringSoon', { points: points(summary.data.value.expiring_soon_points) }) }}
           </li>
         </ul>
-        <p
-          v-if="!channels.length"
-          class="muted small"
-        >
-          {{ t('wallet.topup.unavailable') }}
-        </p>
       </template>
+    </AsyncState>
+    <AsyncState
+      v-if="commerce"
+      :status="options.status.value"
+      :error="options.error.value"
+      @retry="options.reload()"
+    >
+      <p
+        v-if="options.status.value === 'ready' && !channels.length"
+        class="muted small"
+      >
+        {{ t('wallet.topup.unavailable') }}
+      </p>
     </AsyncState>
 
     <TabBar
@@ -426,7 +473,7 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
         </ul>
       </PagedState>
       <PagedState
-        v-else
+        v-else-if="tab === 'orders'"
         :status="orders.status.value"
         :error="orders.error.value"
         :count="orders.items.value.length"
@@ -466,7 +513,10 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
             >
               {{ errorText(order.failure_code) }}
             </p>
-            <div class="row">
+            <div
+              v-if="commerce"
+              class="row"
+            >
               <button
                 v-if="order.kind === 'topup' && order.state === 'awaiting_payment'"
                 class="btn btn-sm btn-primary"
@@ -484,12 +534,20 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
                 {{ t('wallet.payee.title') }}
               </button>
               <button
-                v-if="refundable(order)"
+                v-if="order.kind === 'topup' && refundableAmount(order) > 0"
                 class="btn btn-sm"
                 type="button"
                 @click="openRefund(order)"
               >
                 {{ t('wallet.refund.action') }}
+              </button>
+              <button
+                v-if="canWithdraw(order)"
+                class="btn btn-sm"
+                type="button"
+                @click="withdrawWrite.dismiss(); withdrawing = order"
+              >
+                {{ t('wallet.refund.withdraw') }}
               </button>
               <button
                 v-if="order.kind === 'refund' && order.state === 'awaiting_details'"
@@ -503,9 +561,11 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
           </li>
         </ul>
       </PagedState>
+      <WalletRewards v-else />
     </div>
 
     <SheetDialog
+      v-if="commerce"
       :open="topupOpen"
       :title="t('wallet.topup.title')"
       :description="t('wallet.topup.hint')"
@@ -663,9 +723,10 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
     </SheetDialog>
 
     <SheetDialog
+      v-if="commerce"
       :open="buyOpen"
       :title="t('wallet.buy.title')"
-      :description="t('wallet.buy.hint', { amount: ivory(summary.data.value?.wallet.ivory_minor ?? 0) })"
+      :description="t('wallet.buy.hint', { amount: ivory(summary.data.value?.ivory_minor ?? 0) })"
       @close="!buyWrite.busy.value && !buyWrite.uncertain.value && (buyOpen = false)"
     >
       <fieldset class="packs">
@@ -673,7 +734,7 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
           {{ t('wallet.buy.offer') }}
         </legend>
         <label
-          v-for="item in summary.data.value?.offers"
+          v-for="item in offers"
           :key="item.id"
           class="pack"
           :class="{ short: !enough(item) }"
@@ -722,6 +783,7 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
     </SheetDialog>
 
     <SheetDialog
+      v-if="commerce"
       :open="!!refunding"
       :title="t('wallet.refund.title')"
       :description="t('wallet.refund.hint')"
@@ -750,7 +812,7 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
           <span
             id="wallet-refund-amount-hint"
             :class="refundError ? 'field-error' : 'field-hint'"
-          >{{ refundError || t('wallet.refund.limit', { amount: ivory(refunding?.amount_minor ?? 0) }) }}</span>
+          >{{ refundError || t('wallet.refund.limit', { amount: ivory(refundableAmount(refunding)) }) }}</span>
         </div>
         <div class="field">
           <label
@@ -803,8 +865,21 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
         </div>
       </form>
     </SheetDialog>
+    <ConfirmDialog
+      v-if="commerce"
+      :open="!!withdrawing"
+      :title="t('wallet.refund.withdraw')"
+      :message="t('wallet.refund.withdrawConfirm')"
+      :busy="withdrawWrite.busy.value"
+      :error="withdrawWrite.error.value"
+      :uncertain="withdrawWrite.uncertain.value"
+      @confirm="withdrawRefund()"
+      @retry="withdrawRefund(true)"
+      @cancel="withdrawing = undefined"
+    />
 
     <SheetDialog
+      v-if="commerce"
       :open="!!payeeFor"
       :title="t('wallet.payee.title')"
       @close="closePayee"
@@ -850,6 +925,7 @@ const refundable = (order: Order) => order.kind === 'topup' && order.state === '
       </form>
     </SheetDialog>
     <SheetDialog
+      v-if="commerce"
       :open="!!receiptFor"
       :title="t('wallet.receipt.title')"
       :description="t('wallet.receipt.hint')"
