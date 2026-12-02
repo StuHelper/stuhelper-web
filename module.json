@@ -70,7 +70,9 @@
     ],
     "I18N-06": [
       "tests/e2e/legal.spec.mjs#legal body and table keep their reading direction and fit the viewport",
-      "tests/e2e/legal.spec.mjs#long published versions fit the history cards at a 375 pixel viewport"
+      "tests/e2e/legal.spec.mjs#long published versions fit the history cards at a 375 pixel viewport",
+      "tests/e2e/locale-switch.spec.mjs#switching language on a page opened with ?lang= keeps the new language and anchor after reload",
+      "tests/e2e/locale-switch.spec.mjs#a slower catalogue cannot replace the latest language or direction"
     ],
     "AE-ACCESS-05": [
       "tests/e2e/page-state-regressions.spec.mjs#own vote receipts link to the review and a withdrawal removes only the selected vote",

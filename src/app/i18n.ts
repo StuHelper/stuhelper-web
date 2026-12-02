@@ -3,6 +3,7 @@ import { createI18n, useI18n } from 'vue-i18n'
 import policy from '../../locale-policy.json'
 import zhCN from '../locales/zh-CN.json'
 import { createFormatters, pluralIndex } from '../shared/format'
+import { createRequestScope } from '../shared/composables/async'
 
 export type Messages = typeof zhCN
 export type Locale = keyof typeof policy.languages
@@ -29,6 +30,7 @@ export const i18n = createI18n<[Messages], Locale, false>({
 /** True once the selected catalogue is installed; the shell waits for it. */
 export const localeReady = ref(false)
 const loadedLocales = new Set<Locale>([defaultLocale])
+const selection = createRequestScope()
 
 async function install(locale: Locale) {
   if (loadedLocales.has(locale)) return
@@ -46,13 +48,21 @@ function apply(locale: Locale) {
 
 /** Switch language after its messages are available, and remember the choice. */
 export async function setLocale(locale: Locale) {
-  await install(locale)
+  const signal = selection.start()
+  try {
+    await install(locale)
+  } catch (error) {
+    if (signal.aborted) return false
+    throw error
+  }
+  if (signal.aborted) return false
   apply(locale)
   try {
     localStorage.setItem(storageKey, locale)
   } catch {
     // Storage may be unavailable; the choice still applies to this page.
   }
+  return true
 }
 
 /** Language order: explicit `lang` parameter, saved preference, default Chinese. */
