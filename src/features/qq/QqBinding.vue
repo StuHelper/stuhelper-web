@@ -290,10 +290,7 @@ function detail(value: QqStatus, kind: QqPart) {
             v-else
             class="group-detail"
           >{{ detail(status.data.value, part.kind) }}</span>
-          <QqConflictReference
-            v-if="status.data.value?.[part.kind].conflict_ref"
-            :reference="status.data.value[part.kind].conflict_ref"
-          />
+          <QqConflictReference :reference="status.data.value?.[part.kind].conflict_ref" />
         </span>
         <span
           v-if="!available || (status.data.value && !partOpen(part.kind) && !bound(status.data.value, part.kind))"

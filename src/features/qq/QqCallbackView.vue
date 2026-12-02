@@ -128,10 +128,7 @@ const loginPending = computed(() => phase.value === 'bound' && result.value?.con
           aria-hidden="true"
         />
         <p>{{ t(known.includes(failure) ? `qq.errors.${failure}` : 'qq.errors.unavailable') }}</p>
-        <QqConflictReference
-          v-if="conflictReference"
-          :reference="conflictReference"
-        />
+        <QqConflictReference :reference="conflictReference" />
       </template>
       <button
         v-if="retryable"
