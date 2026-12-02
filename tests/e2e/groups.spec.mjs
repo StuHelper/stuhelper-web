@@ -18,7 +18,11 @@ async function server(page, respond) {
 }
 
 test('an application missing a QQ binding links to the binding and shows the deadline', async ({ page }, info) => {
-  const g = catalogue(info).groups;
+  const { groups: g, qq } = catalogue(info);
+  const unbound = { bound: false, revision: 0 };
+  await page.route('**/api/v1/qq-binding/me', route => route.fulfill({ json: {
+    complete: false, onebot: unbound, official: unbound, connect: unbound, qq_number: '', connect_login: 'unbound',
+  } }));
   await server(page, (route) => route.fulfill({ json: { items: [group('g1', 'Algorithms Q&A', { joined: false, state: 'awaiting_verification', deadline: '2026-11-12T04:00:00Z', eligibility: 'ineligible', missing_conditions: ['qq_onebot', 'password'], next_actions: ['bind_qq_onebot', 'submit_password'] })], next_cursor: '' } }));
   await page.goto(`${base}/me/groups?lang=${info.project.metadata.locale}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Algorithms Q&A' });
@@ -30,7 +34,7 @@ test('an application missing a QQ binding links to the binding and shows the dea
   await expect(card.locator('time')).toHaveAttribute('datetime', '2026-11-12T04:00:00Z');
   await card.getByRole('link', { name: g.action.bind_qq_onebot, exact: true }).click();
   await expect(page).toHaveURL(/\/me\/account#qq-onebot$/);
-  await expect(page.locator('#qq-onebot').getByText(catalogue(info).qq.parts.onebot.title, { exact: true })).toBeVisible();
+  await expect(page.locator('#qq-onebot').getByRole('button', { name: fill(qq.bindPart, { part: qq.parts.onebot.title }), exact: true })).toBeVisible();
 });
 
 test('facts that cannot be confirmed are named and the list refreshes on request', async ({ page }, info) => {
