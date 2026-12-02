@@ -2541,6 +2541,10 @@
     "noMatch": "Aucun résultat.",
     "typeToSearch": "Saisissez un mot-clé pour rechercher.",
     "allResults": "Voir tous les résultats",
+    "sort": {
+      "relevance": "Pertinence",
+      "recent": "Plus récents d’abord"
+    },
     "all": "Tout",
     "submit": "Rechercher",
     "filter": "Type de résultat",

@@ -1,4 +1,4 @@
-import { myCoursesEnabled, teacherDirectoryEnabled } from './features'
+import { myCoursesEnabled } from './features'
 import { beginMorph, endMorph, pendingTitle, trackTitleClicks } from '../shared/ui/pendingTitle'
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router'
@@ -50,9 +50,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/newapi', component: () => import('../features/portal/ProductView.vue'), props: { product: 'api' }, meta: { remountOnPath: true, section: 'api' } },
   { path: '/store', component: () => import('../features/portal/ProductView.vue'), props: { product: 'store' }, meta: { remountOnPath: true, section: 'store' } },
   { path: '/courses', component: academic.directory, props: { kind: 'course' }, meta: { capability: feature.catalog, remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
-  teacherDirectoryEnabled
-    ? { path: '/teachers', component: academic.directory, props: { kind: 'teacher' }, meta: { capability: feature.catalog, remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.teachers', section: 'teachers' } }
-    : { path: '/teachers', redirect: '/courses' },
+  { path: '/schools/:schoolId/courses', component: academic.directory, props: (route) => ({ kind: 'course', schoolId: String(route.params.schoolId) }), meta: { capability: feature.catalog, remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
+  { path: '/teachers', component: academic.directory, props: { kind: 'teacher' }, meta: { capability: feature.catalog, remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.teachers', section: 'teachers' } },
   { path: '/courses/:id', component: academic.subject, props: (route) => ({ kind: 'course', address: String(route.params.id) }), meta: { capability: feature.catalog, access: 'verified', title: 'academic.course', section: 'courses' } },
   { path: '/teachers/:id', component: academic.subject, props: (route) => ({ kind: 'teacher', address: String(route.params.id) }), meta: { capability: feature.catalog, access: 'verified', title: 'academic.teacher', section: 'teachers' } },
   // Offering and teaching-class pages are closed; old links land on the course directory.

@@ -2541,6 +2541,10 @@
     "noMatch": "該当する内容はありません。",
     "typeToSearch": "キーワードを入力してください。",
     "allResults": "すべての結果を見る",
+    "sort": {
+      "relevance": "関連度順",
+      "recent": "新しい順"
+    },
     "all": "すべて",
     "submit": "検索",
     "filter": "結果の種類",

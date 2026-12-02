@@ -2541,6 +2541,10 @@
     "noMatch": "Nothing matches.",
     "typeToSearch": "Type a keyword to search.",
     "allResults": "See all results",
+    "sort": {
+      "relevance": "Relevance",
+      "recent": "Newest first"
+    },
     "all": "All",
     "submit": "Search",
     "filter": "Result type",

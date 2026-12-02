@@ -2541,6 +2541,10 @@
     "noMatch": "No hay coincidencias.",
     "typeToSearch": "Escribe una palabra clave para buscar.",
     "allResults": "Ver todos los resultados",
+    "sort": {
+      "relevance": "Relevancia",
+      "recent": "Más recientes primero"
+    },
     "all": "Todo",
     "submit": "Buscar",
     "filter": "Tipo de resultado",

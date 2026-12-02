@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { teacherDirectoryEnabled } from '../../app/features'
 import { ChevronRight } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -20,7 +19,7 @@ const { t } = useI18n()
 const format = useFormat()
 const api = useSearchApi()
 const kind = ref<'course' | 'teacher'>('course')
-const tabs = computed(() => [{ value: 'course' as const, label: t('search.popular.courses') }, ...(teacherDirectoryEnabled ? [{ value: 'teacher' as const, label: t('search.popular.teachers') }] : [])])
+const tabs = computed(() => [{ value: 'course' as const, label: t('search.popular.courses') }, { value: 'teacher' as const, label: t('search.popular.teachers') }])
 // The ranking window in days, from the first page; later pages keep the same window.
 const windowDays = ref<number>()
 const list = usePaged<SearchItem>(async (cursor, signal) => {

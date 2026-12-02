@@ -2541,6 +2541,10 @@
     "noMatch": "일치하는 내용이 없습니다.",
     "typeToSearch": "검색어를 입력하세요.",
     "allResults": "전체 결과 보기",
+    "sort": {
+      "relevance": "관련도순",
+      "recent": "최신순"
+    },
     "all": "전체",
     "submit": "검색",
     "filter": "결과 유형",

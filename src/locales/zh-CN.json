@@ -2541,6 +2541,10 @@
     "noMatch": "未找到相关内容。",
     "typeToSearch": "输入关键词开始搜索。",
     "allResults": "查看全部结果",
+    "sort": {
+      "relevance": "相关性",
+      "recent": "最新发布"
+    },
     "all": "全部",
     "submit": "搜索",
     "filter": "结果类型",

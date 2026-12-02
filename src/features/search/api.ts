@@ -1,7 +1,6 @@
 import { coursePath, teacherPath } from '../academic/paths'
-import { teacherDirectoryEnabled } from '../../app/features'
 import contract from '../../../contracts/search.openapi.json'
-import type { components } from '../../api/search.gen'
+import type { components, operations } from '../../api/search.gen'
 import type { Http } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
@@ -11,6 +10,17 @@ export type SearchItem = Schemas['Item']
 export type Target = Schemas['Target']
 export type Vote = Schemas['Vote']
 export type SearchKind = Target['kind']
+type SearchQuery = NonNullable<operations['search']['parameters']['query']>
+
+export function searchText(text: string) {
+  let query = ''
+  let count = 0
+  for (const letter of text.trim()) {
+    if (count++ >= 200) break
+    query += letter
+  }
+  return query
+}
 
 const schemas = contract.components.schemas
 const parse = {
@@ -24,7 +34,7 @@ export function targetRoute(target: Target) {
   const id = encodeURIComponent(target.id)
   switch (target.kind) {
     case 'school':
-      return '/courses'
+      return `/schools/${id}/courses`
     case 'course':
       return coursePath(target.id)
     case 'teacher':
@@ -44,10 +54,9 @@ export function targetRoute(target: Target) {
 export class SearchApi {
   constructor(private readonly http: Http) {}
 
-  async search(q: string, kind: SearchKind | '', cursor: string, signal?: AbortSignal, limit = pageSize) {
-    const page = await this.http.json('/api/v1/search', parse.page, { query: { q, kind: kind || undefined, cursor: cursor || undefined, limit }, signal })
-    // While the teacher directory is off, teachers are reached only from their courses.
-    return { items: teacherDirectoryEnabled ? page.items : page.items.filter((item) => item.target.kind !== 'teacher'), next: page.next_cursor }
+  async search(query: SearchQuery, cursor: string, signal?: AbortSignal) {
+    const page = await this.http.json('/api/v1/search', parse.page, { query: { ...query, cursor: cursor || undefined, limit: query.limit ?? pageSize }, signal })
+    return { items: page.items, next: page.next_cursor }
   }
 
   async popular(kind: 'course' | 'teacher', cursor: string, signal?: AbortSignal) {

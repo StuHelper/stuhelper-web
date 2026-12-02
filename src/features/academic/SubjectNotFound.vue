@@ -2,7 +2,6 @@
 import { BookX, UserX } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { teacherDirectoryEnabled } from '../../app/features'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import { useLinkAvailable } from '../../shared/capabilities'
 
@@ -13,7 +12,7 @@ const props = defineProps<{ kind: 'course' | 'teacher' }>()
 const { t } = useI18n()
 // Search is an optional module; with it switched off the page offers only the directory (CAP-01).
 const available = useLinkAvailable()
-const directory = props.kind === 'course' || !teacherDirectoryEnabled ? '/courses' : '/teachers'
+const directory = props.kind === 'course' ? '/courses' : '/teachers'
 </script>
 
 <template>

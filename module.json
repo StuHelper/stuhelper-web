@@ -553,6 +553,12 @@
       "src/features/account/closure.test.ts#opens the first application when the host reports no matching closure",
       "src/features/account/closure.test.ts#reports a missing route, denial or host failure to the page",
       "tests/e2e/account-security.spec.mjs#closure needs the points acknowledgement and the typed phrase, and can be cancelled while cooling"
+    ],
+    "DS-08": [
+      "tests/e2e/search.spec.mjs#the palette drops old hits while loading and links the recovered result list",
+      "tests/e2e/search.spec.mjs#full search sends supplementary code points and clearing restores readable votes",
+      "tests/e2e/search.spec.mjs#full search combines school, course, teacher and newest filters",
+      "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization"
     ]
   }
 }
