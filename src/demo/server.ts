@@ -237,7 +237,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (qq) return qq
   const billing = await billingRoute(p, method, u, init)
   if (billing) return billing
-  const platform = await openPlatformRoute(p, method, init)
+  const platform = await openPlatformRoute(p, method, init, u.searchParams)
   if (platform) return platform
 
   const notifications = await notificationsRoute(p, method, init, u.searchParams)

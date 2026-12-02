@@ -461,8 +461,20 @@
       "tests/e2e/contributions.spec.mjs#records stay distinguishable by masked account and an optional nickname",
       "tests/e2e/contributions.spec.mjs#a nickname never rides along on renewal, and accounts with the same mask stay apart"
     ],
+    "OP-01": [
+      "tests/e2e/open-platform.spec.mjs#a new application checks redirect addresses and is submitted for review",
+      "tests/e2e/open-platform.spec.mjs#only pending applications and those needing changes can be resubmitted"
+    ],
+    "OP-02": [
+      "tests/e2e/open-platform.spec.mjs#consent requires an explicit choice and returns to the application with the selected scopes",
+      "tests/e2e/open-platform.spec.mjs#consent discloses sensitive existing scopes and refreshes a changed grant before approval"
+    ],
     "OP-03": [
       "tests/e2e/open-platform.spec.mjs#the active grants page never pages through revoked history"
+    ],
+    "OP-09": [
+      "tests/e2e/open-platform.spec.mjs#the pending badge requests only an outstanding notice",
+      "tests/e2e/open-platform.spec.mjs#a developer can finish a received withdrawal notice and later report deletion after retention"
     ],
     "QQB-01": [
       "tests/e2e/account-security.spec.mjs#a binding conflict gives the person a copyable case reference"

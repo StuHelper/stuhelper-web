@@ -2239,7 +2239,8 @@
         "pending": "审核中",
         "changes_requested": "需要修改",
         "active": "已开通",
-        "suspended": "已停用"
+        "suspended": "已停用",
+        "archived": "已归档"
       },
       "note": "管理员说明：{note}",
       "clientId": "客户端 ID",
@@ -2250,11 +2251,11 @@
       "clientTypes": {
         "confidential": {
           "title": "服务端应用",
-          "detail": "在服务器上保存客户端密钥，使用密钥换取令牌。"
+          "detail": "将客户端密钥保存在服务器。使用密钥和 PKCE S256 换取令牌。"
         },
         "public": {
-          "title": "公共客户端",
-          "detail": "移动应用或网页前端，不保存密钥，只使用 PKCE。"
+          "title": "原生公有客户端",
+          "detail": "适用于原生应用。使用 PKCE S256 换取令牌，无需客户端密钥。"
         }
       },
       "redirects": "回调地址",
@@ -2315,7 +2316,8 @@
         "recorded": "处理结果已记录。",
         "pendingBadge": "有待回报通知"
       },
-      "secretCloseConfirm": "该密钥仅显示这一次，关闭后无法再次查看。请先复制密钥，或点击“我已保存”确认关闭。"
+      "secretCloseConfirm": "该密钥仅显示这一次，关闭后无法再次查看。请先复制密钥，或点击“我已保存”确认关闭。",
+      "suspendedRecovery": "联系平台管理员恢复应用接入。"
     },
     "consent": {
       "title": "应用授权",
@@ -2325,11 +2327,17 @@
       "heading": "“{name}”请求访问你的 StuHelper 信息",
       "client": "客户端 ID：{id} · 授权后返回 {host}",
       "choose": "选择允许该应用读取的信息",
-      "limits": "应用只能读取你勾选并经平台批准的信息。证件、认证材料和钱包记录不会开放。",
+      "limits": "应用可以读取上面列出的已确认信息。证件、认证材料和钱包记录不对应用开放。",
       "withdraw": "你可以随时在“授权应用”中撤回。撤回后，你在该应用中的账号继续保留。",
       "expires": "此授权请求在 {time} 前有效。",
-      "approve": "允许所选（{count}）",
-      "deny": "拒绝"
+      "approve": "同意授权（{count} 项）",
+      "deny": "拒绝",
+      "currentScopes": "现有授权范围",
+      "currentExpiry": "现有授权有效期至 {time}。",
+      "finalScopes": "确认后的全部授权范围",
+      "renewal": "以上范围将从确认时起授权 {duration}。",
+      "restartRequired": "授权范围或期限已经改变。请重新核对后再确认。",
+      "restart": "重新核对授权"
     }
   },
   "teacher": {

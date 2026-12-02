@@ -2239,7 +2239,8 @@
         "pending": "In review",
         "changes_requested": "Changes requested",
         "active": "Active",
-        "suspended": "Suspended"
+        "suspended": "Suspended",
+        "archived": "Archived"
       },
       "note": "Administrator note: {note}",
       "clientId": "Client ID",
@@ -2250,11 +2251,11 @@
       "clientTypes": {
         "confidential": {
           "title": "Server app",
-          "detail": "Keeps a client secret on a server and exchanges it for tokens."
+          "detail": "Keep the client secret on your server. Use it together with PKCE S256 to exchange codes."
         },
         "public": {
-          "title": "Public client",
-          "detail": "A mobile app or browser front end that keeps no secret and uses PKCE only."
+          "title": "Native public client",
+          "detail": "Use PKCE S256 to exchange codes in a native app. No client secret is needed."
         }
       },
       "redirects": "Redirect URIs",
@@ -2315,7 +2316,8 @@
         "recorded": "Result recorded.",
         "pendingBadge": "Pending withdrawal report"
       },
-      "secretCloseConfirm": "This secret is shown only once and cannot be viewed again after closing. Copy it first or confirm that you saved it."
+      "secretCloseConfirm": "This secret is shown only once and cannot be viewed again after closing. Copy it first or confirm that you saved it.",
+      "suspendedRecovery": "Contact a platform administrator to restore access for this app."
     },
     "consent": {
       "title": "App authorization",
@@ -2325,11 +2327,17 @@
       "heading": "“{name}” wants to access your StuHelper information",
       "client": "Client ID: {id} · returns to {host}",
       "choose": "Choose what this app may read",
-      "limits": "The app can read only the information you select that the platform also approved. Identity documents, verification materials and wallet records are never shared.",
+      "limits": "The app can read the information listed above. Identity documents, verification materials, and wallet records are outside the available scopes.",
       "withdraw": "You can withdraw access at any time under Authorized apps. Your account in the app remains afterwards.",
       "expires": "This request is valid until {time}.",
-      "approve": "Allow selected ({count})",
-      "deny": "Deny"
+      "approve": "Approve access ({count})",
+      "deny": "Deny",
+      "currentScopes": "Current access",
+      "currentExpiry": "Current access expires on {time}.",
+      "finalScopes": "All access after approval",
+      "renewal": "Approval grants access to everything listed above for {duration}.",
+      "restartRequired": "The authorization or its expiry has changed. Review the current access before you approve.",
+      "restart": "Review access again"
     }
   },
   "teacher": {

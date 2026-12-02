@@ -2239,7 +2239,8 @@
         "pending": "En revisión",
         "changes_requested": "Requiere cambios",
         "active": "Activa",
-        "suspended": "Suspendida"
+        "suspended": "Suspendida",
+        "archived": "Archivada"
       },
       "note": "Nota del administrador: {note}",
       "clientId": "ID de cliente",
@@ -2250,11 +2251,11 @@
       "clientTypes": {
         "confidential": {
           "title": "Aplicación de servidor",
-          "detail": "Guarda un secreto de cliente en un servidor y lo intercambia por tokens."
+          "detail": "Guarda el secreto de cliente en tu servidor. Úsalo con PKCE S256 para canjear códigos."
         },
         "public": {
-          "title": "Cliente público",
-          "detail": "Aplicación móvil o interfaz web que no guarda secretos y solo usa PKCE."
+          "title": "Cliente público nativo",
+          "detail": "Usa PKCE S256 para canjear códigos en una aplicación nativa. No necesitas un secreto de cliente."
         }
       },
       "redirects": "URI de redirección",
@@ -2315,7 +2316,8 @@
         "recorded": "Resultado registrado.",
         "pendingBadge": "Aviso de retirada pendiente"
       },
-      "secretCloseConfirm": "Este secreto solo se muestra una vez y no podrá verse de nuevo al cerrar. Cópialo primero o confirma que lo guardaste."
+      "secretCloseConfirm": "Este secreto solo se muestra una vez y no podrá verse de nuevo al cerrar. Cópialo primero o confirma que lo guardaste.",
+      "suspendedRecovery": "Contacta con la administración de la plataforma para restablecer el acceso de esta aplicación."
     },
     "consent": {
       "title": "Autorización de aplicación",
@@ -2325,11 +2327,17 @@
       "heading": "«{name}» quiere acceder a tu información de StuHelper",
       "client": "ID de cliente: {id} · vuelve a {host}",
       "choose": "Elige qué puede leer esta aplicación",
-      "limits": "La aplicación solo puede leer la información que marques y que la plataforma haya aprobado. Nunca se comparten documentos de identidad, materiales de verificación ni registros del monedero.",
+      "limits": "La aplicación puede leer la información indicada arriba. Los documentos de identidad, los materiales de verificación y los movimientos del monedero quedan fuera del acceso.",
       "withdraw": "Puedes retirar el acceso cuando quieras en Aplicaciones autorizadas. Tu cuenta en la aplicación se conserva.",
       "expires": "Esta solicitud es válida hasta el {time}.",
-      "approve": "Permitir lo seleccionado ({count})",
-      "deny": "Denegar"
+      "approve": "Aprobar el acceso ({count})",
+      "deny": "Denegar",
+      "currentScopes": "Acceso actual",
+      "currentExpiry": "El acceso actual caduca el {time}.",
+      "finalScopes": "Todo el acceso tras la aprobación",
+      "renewal": "Al aprobar, concedes acceso a toda la información anterior durante {duration}.",
+      "restartRequired": "La autorización o su fecha de caducidad ha cambiado. Revisa el acceso actual antes de aprobar.",
+      "restart": "Revisar el acceso de nuevo"
     }
   },
   "teacher": {

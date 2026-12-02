@@ -49,7 +49,7 @@ export class PlatformApi {
     return this.http.json('/api/v1/open-platform/apps', parse.app, { method: 'POST', body, key })
   }
 
-  /** Resubmit changed details of an application that is not active; the content is reviewed again. */
+  /** Resubmit a pending application or one that needs changes. */
   submit(id: string, body: ApplicationInput, key: string) {
     return this.http.json(`/api/v1/open-platform/apps/${segment(id)}/submit`, parse.app, { method: 'POST', body, key })
   }
@@ -61,6 +61,11 @@ export class PlatformApi {
 
   async notices(id: string, after: string, signal?: AbortSignal) {
     return page(await this.http.json(`/api/v1/open-platform/apps/${segment(id)}/notices`, parse.notices, { query: { after, limit: pageSize }, signal }))
+  }
+
+  async hasPendingNotices(id: string, signal: AbortSignal) {
+    const result = await this.http.json(`/api/v1/open-platform/apps/${segment(id)}/notices`, parse.notices, { query: { pending_ack: true, limit: 1 }, signal })
+    return result.items.length !== 0
   }
 
   acknowledge(id: string, notice: string, body: { status: NonNullable<Notice['acknowledgement']>; note: string }, key: string) {
