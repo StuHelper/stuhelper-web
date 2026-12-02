@@ -418,6 +418,62 @@ test('folder packages list every part and allow individual retry', async ({ page
   await layout(page, errors, locale);
 });
 
+test('a late folder package stays out of the next directory', async ({ page }, info) => {
+  const { all, m, s, locale } = await setup(page, info);
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/resources/packages', async route => {
+    await wait;
+    return route.fulfill({ json: {
+      id: 'late-package',
+      parts: [{ number: 1, bytes: 5, files: [s.file] }],
+      expires_at: '2035-01-01T00:00:00Z',
+    } });
+  });
+  const folder = page.getByRole('button', { name: fixtureName(locale, '资料目录', 'Resource folder'), exact: true });
+  const makePackage = page.getByRole('button', { name: m.browse.downloadFolder, exact: true });
+  await folder.click();
+  try {
+    const request = page.waitForRequest('**/api/v1/resources/packages');
+    await makePackage.click();
+    expect((await request).postDataJSON()).toEqual({ directory_id: 'folder' });
+    await page.getByRole('button', { name: m.browse.root, exact: true }).click();
+    await expect(folder).toBeVisible();
+    await page.getByRole('button', { name: all.browse.batchDownload, exact: true }).click();
+    const checkbox = page.getByRole('checkbox', { name: m.browse.select.replace('{title}', s.metadata.title), exact: true });
+    await expect(checkbox).toBeDisabled();
+    release();
+    await expect(checkbox).toBeEnabled();
+    await expect(page.getByRole('heading', { name: m.package.title, exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test('reopening an inline preview requests current access and clears denied content', async ({ page }, info) => {
+  const { m } = await setup(page, info, '/resources/items/resource');
+  let attempts = 0;
+  await page.route('**/api/v1/resources/items/resource/preview', route => {
+    attempts++;
+    return attempts === 3
+      ? route.fulfill({ status: 403, json: { code: 'permission_denied' } })
+      : route.fulfill({ body: attempts === 1 ? 'first' : 'later', headers: { 'content-type': 'application/octet-stream' } });
+  });
+  const preview = page.getByRole('button', { name: m.detail.preview, exact: true });
+  const hide = page.getByRole('button', { name: m.detail.hidePreview, exact: true }).first();
+  const content = page.locator('pre.preview-text');
+  for (const text of ['first', 'later']) {
+    await preview.click();
+    await expect(content).toHaveText(text);
+    await hide.click();
+    await expect(content).toHaveCount(0);
+  }
+  await preview.click();
+  await expect(preview).toHaveCount(0);
+  await expect(content).toHaveCount(0);
+  expect(attempts).toBe(3);
+});
+
 test('a storage write without a receipt checks the same upload before any retry', async ({ page }, info) => {
   const { all, m, s } = await setup(page, info, '/resources/new?school_id=school&course_id=course');
   await describe(page, m, 'Upload check');

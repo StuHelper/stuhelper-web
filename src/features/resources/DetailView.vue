@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { coursePath } from '../academic/paths'
 import { Download, Eye, Maximize2 } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { errorCode } from '../../shared/api/errors'
 import { useAsync, useTask } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
@@ -36,35 +35,44 @@ const entryValue = computed(() => entry.data.value)
 
 const previewOpen = ref(false)
 const previewFullscreen = ref(false)
-const previewBusy = ref(false)
-const previewError = ref('')
 const accessRevokedError = ref('')
 const previewUrl = ref('')
-const previewText = ref('')
-const previewLoadedVersion = ref('')
 const selectedPreview = ref('')
-let previewAbort: AbortController | undefined
 
 const currentFiles = computed(() => resourceFiles(entryValue.value?.current))
 const currentFile = computed(() => currentFiles.value.find((file) => file.version_id === selectedPreview.value) ?? currentFiles.value[0])
 const inlineKind = computed(() => (entryValue.value?.download_allowed ? previewKind(currentFile.value) : undefined))
 const canPreview = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size <= maxPreviewBytes)
 const previewOversized = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size > maxPreviewBytes)
+const preview = useAsync(async (signal) => {
+  const file = currentFile.value
+  const kind = inlineKind.value
+  if (!file || !kind) return
+  const blob = await api.preview(props.id, file.size, signal, currentFiles.value.length > 1 ? file.version_id : undefined)
+  if (kind === 'text') return { text: await blob.text() }
+  const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
+  return { blob: blob.slice(0, blob.size, mime) }
+})
+watch(preview.data, (contents, _, cleanup) => {
+  const url = contents?.blob ? URL.createObjectURL(contents.blob) : ''
+  previewUrl.value = url
+  if (url) cleanup(() => URL.revokeObjectURL(url))
+})
 
 function clearPreview() {
-  previewAbort?.abort()
-  previewAbort = undefined
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = ''
-  previewText.value = ''
-  previewError.value = ''
-  previewLoadedVersion.value = ''
-  previewBusy.value = false
+  preview.clear()
   previewOpen.value = false
   previewFullscreen.value = false
 }
 
-onBeforeUnmount(clearPreview)
+watch(() => currentFile.value?.version_id, clearPreview, { flush: 'sync' })
+watch(preview.error, (code) => {
+  if (code === 'forbidden' || code === 'unauthenticated') {
+    clearPreview()
+    accessRevokedError.value = code
+    entry.clear()
+  }
+})
 
 watch(() => props.id, () => {
   accessRevokedError.value = ''
@@ -77,64 +85,22 @@ watch(() => route.query.action, (action) => {
   if (action === 'withdraw') requesting.value = true
 })
 
-async function loadPreview() {
-  const item = entryValue.value
-  const file = currentFile.value
-  const kind = inlineKind.value
-  if (!item || !file || !kind || previewBusy.value) return
-  if (previewLoadedVersion.value === file.version_id && (previewUrl.value || previewText.value !== '')) return
-  previewAbort?.abort()
-  const controller = new AbortController()
-  previewAbort = controller
-  previewBusy.value = true
-  previewError.value = ''
-  try {
-    const blob = await api.preview(item.id, file.size, controller.signal, currentFiles.value.length > 1 ? file.version_id : undefined)
-    if (controller.signal.aborted) return
-    const buffer = await blob.arrayBuffer()
-    if (controller.signal.aborted) return
-    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-    previewUrl.value = ''
-    previewText.value = ''
-    if (kind === 'text') {
-      previewText.value = new TextDecoder('utf-8', { fatal: false }).decode(buffer)
-    } else {
-      const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
-      previewUrl.value = URL.createObjectURL(new Blob([buffer], { type: mime }))
-    }
-    previewLoadedVersion.value = file.version_id
-  } catch (failure) {
-    if (controller.signal.aborted) return
-    const code = errorCode(failure)
-    previewError.value = code
-    if (code === 'forbidden' || code === 'unauthenticated') {
-      clearPreview()
-      accessRevokedError.value = code
-      entry.clear()
-    }
-  } finally {
-    if (previewAbort === controller) previewBusy.value = false
-  }
-}
-
 function togglePreview() {
-  previewOpen.value = !previewOpen.value
-  if (previewOpen.value) void loadPreview()
-  else previewFullscreen.value = false
+  if (previewOpen.value) {
+    clearPreview()
+  } else {
+    previewOpen.value = true
+    void preview.reload()
+  }
 }
 
 function previewAttachment(file: ResourceFile) {
-  if (selectedPreview.value !== file.version_id) {
-    clearPreview()
-    selectedPreview.value = file.version_id
-  }
+  selectedPreview.value = file.version_id
   togglePreview()
 }
 
 function openFullscreen() {
-  previewOpen.value = true
   previewFullscreen.value = true
-  void loadPreview()
 }
 
 async function save(file = currentFiles.value[0]) {
@@ -374,22 +340,22 @@ function accessReason(code: string) {
           </div>
         </div>
         <p
-          v-if="previewBusy"
+          v-if="preview.status.value === 'loading'"
           class="subtle"
           role="status"
         >
           {{ t('common.loading') }}
         </p>
         <div
-          v-else-if="previewError"
+          v-else-if="preview.error.value"
           class="notice notice-error row"
           role="alert"
         >
-          <span>{{ errorText(previewError) }}</span>
+          <span>{{ errorText(preview.error.value) }}</span>
           <button
             class="btn btn-sm"
             type="button"
-            @click="void loadPreview()"
+            @click="void preview.reload()"
           >
             {{ t('common.retry') }}
           </button>
@@ -407,9 +373,9 @@ function accessReason(code: string) {
           :alt="version.metadata.title ?? t('resources.detail.previewTitle')"
         >
         <pre
-          v-else-if="inlineKind === 'text' && previewLoadedVersion"
+          v-else-if="preview.data.value?.text !== undefined"
           class="preview-text prewrap"
-        >{{ previewText || t('resources.detail.emptyPreview') }}</pre>
+        >{{ preview.data.value.text || t('resources.detail.emptyPreview') }}</pre>
       </section>
 
       <div class="layout-aside">
@@ -514,9 +480,9 @@ function accessReason(code: string) {
             :alt="version.metadata.title ?? t('resources.detail.previewTitle')"
           >
           <pre
-            v-else-if="inlineKind === 'text' && previewLoadedVersion"
+            v-else-if="preview.data.value?.text !== undefined"
             class="preview-text fullscreen prewrap"
-          >{{ previewText || t('resources.detail.emptyPreview') }}</pre>
+          >{{ preview.data.value.text || t('resources.detail.emptyPreview') }}</pre>
           <div class="form-actions">
             <button
               class="btn"

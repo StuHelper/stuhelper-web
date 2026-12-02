@@ -9,7 +9,7 @@ import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { errorCode } from '../../shared/api/errors'
 import { usePageFilters } from '../../shared/pageFilters'
-import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import FilterBar from '../../shared/ui/FilterBar.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
@@ -43,6 +43,7 @@ const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const catalog = useAcademic()
 const campus = useCampusId()
 const packing = useMutation()
+const packageRequests = useRequestScope()
 const page = usePageFilters(['q', 'category', 'course_id', 'dir', 'attrs', 'file_type', 'sort'] as const)
 const applied = computed(() => {
   const f = page.values.value
@@ -167,17 +168,22 @@ function leaveTo(depth: number) {
 }
 
 async function createPackage(request: Schema['PackageRequest']) {
+  const signal = packageRequests.start()
   await packing.run('package:' + JSON.stringify(request), request, async (body, key) => {
-    const result = await api.createPackage(body, key)
-    // A successful retry uses the same frozen selection as the initial request.
-    pack.value = { result, request: body }
-    return result
+    try {
+      const result = await api.createPackage(body, key)
+      if (!signal.aborted) pack.value = { result, request: body }
+      return result
+    } catch (failure) {
+      const code = errorCode(failure)
+      if (!signal.aborted && (code === 'forbidden' || code === 'unauthenticated')) {
+        results.clear()
+        selected.value = []
+      }
+      throw failure
+    }
   })
-  if (packing.error.value === 'forbidden' || packing.error.value === 'unauthenticated') {
-    // Access was revoked: stop showing protected rows.
-    results.clear()
-    selected.value = []
-  }
+  if (signal.aborted) packing.dismiss()
 }
 function reload() {
   void results.reload()
@@ -188,7 +194,8 @@ function reload() {
 watch(() => draft.category, (value, previous) => {
   if (previous !== undefined && filtering.value) draftFields.value = {}
 })
-watch(page.signature, () => {
+watch([page.signature, campus], () => {
+  packageRequests.cancel()
   text.value = applied.value.q
   trail.value = readTrail(applied.value.dir)
   selected.value = []
@@ -245,6 +252,7 @@ watch(text, (value) => {
 // Batch download starts with an explicit selection mode, as in the list design.
 const selecting = ref(false)
 function toggleSelecting() {
+  packageRequests.cancel()
   selecting.value = !selecting.value
   selected.value = []
 }
@@ -657,7 +665,6 @@ async function download(item: Resource) {
                       :disabled="packing.busy.value || packing.uncertain.value"
                     ></label>
                     <FileThumb
-                      compact
                       :filename="item.current?.file?.filename"
                       :tone="categoryTone(item.current?.category.id, categoryOrder)"
                     />

@@ -314,6 +314,7 @@
       "tests/e2e/academic.spec.mjs#the standing review entry lists own courses only with school data authorization and opens the editor with term and teachers chosen",
       "tests/e2e/academic.spec.mjs#the editor names what is still missing and keeps plain field names beside the counters",
       "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
+      "tests/e2e/review-cards.spec.mjs#publishing a reply locates it and keeps pages already open",
       "src/features/academic/ReviewEditor.test.ts#starts from the latest enrolled term and its enrolled teachers",
       "src/features/academic/ReviewEditor.test.ts#selects only enrolled teachers after the author chooses a term",
       "src/features/academic/ReviewEditor.test.ts#keeps current teacher choices visible during a visibility recheck",
@@ -367,7 +368,8 @@
       "tests/e2e/review-cards.spec.mjs#rating range switches keep the current bars in place and use the server ratio"
     ],
     "ACAD-07": [
-      "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten"
+      "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten",
+      "tests/e2e/review-cards.spec.mjs#a nested reply can be voted on using its own public identifier"
     ],
     "ACAD-45": [
       "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",
@@ -377,6 +379,7 @@
     "ACAD-19": [
       "tests/e2e/my-reviews-discussion.spec.mjs#a reply link pins the review and opens the linked reply inside its card",
       "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
+      "tests/e2e/review-cards.spec.mjs#publishing a reply locates it and keeps pages already open",
       "tests/e2e/review-public-ids.spec.mjs#review cards link to the exact public ID, and following a copied link returns to the same review",
       "tests/e2e/review-public-ids.spec.mjs#a withdrawn draft republishes under the public ID of its review",
       "src/features/academic/api.test.ts#accepts private draft IDs from draft writes and requires a public ID from publishing",
@@ -385,6 +388,16 @@
     ],
     "REVIEW-REPLY-PREVIEW-01": [
       "tests/e2e/academic.spec.mjs#review cards show replies from the list without asking for replies one by one"
+    ],
+    "RS-11": [
+      "tests/e2e/resources.spec.mjs#a late folder package stays out of the next directory"
+    ],
+    "RS-26": [
+      "tests/e2e/resources.spec.mjs#reopening an inline preview requests current access and clears denied content"
+    ],
+    "LEGAL-02": [
+      "tests/e2e/legal.spec.mjs#a contents jump moves keyboard focus into the chosen legal article",
+      "tests/e2e/legal.spec.mjs#future legal publications show their effective date and keep the current link separate"
     ],
     "RS-27": [
       "tests/e2e/resources.spec.mjs#a signed-in rights holder can file a complaint when resource details are denied"
