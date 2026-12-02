@@ -409,6 +409,10 @@
     "DS-01": [
       "tests/e2e/search.spec.mjs#expired popular ranking stays on screen until the reader refreshes"
     ],
+    "SSO-07": [
+      "src/shared/session.test.ts#clears the current account but reports all-device sign-out as unconfirmed after a 401",
+      "tests/e2e/sign-out.spec.mjs#an expired session asks the user to sign in again before signing out everywhere"
+    ],
     "SSO-01": [
       "tests/e2e/profile.spec.mjs#profile writes use the current browser session and origin"
     ],

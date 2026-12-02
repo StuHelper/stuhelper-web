@@ -397,7 +397,8 @@
     "signingOut": "Signing out…",
     "signedOut": {
       "device": "You are signed out on this device.",
-      "all": "You are signed out on all signed-in devices."
+      "all": "You are signed out on all signed-in devices.",
+      "allUnconfirmed": "Sign-out on all devices could not be confirmed. Sign in again and retry."
     },
     "upstreamStillActive": "Your single sign-on session may still be active."
   },

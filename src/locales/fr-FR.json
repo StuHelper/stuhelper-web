@@ -397,7 +397,8 @@
     "signingOut": "Déconnexion…",
     "signedOut": {
       "device": "Vous êtes déconnecté sur cet appareil.",
-      "all": "Vous êtes déconnecté sur tous les appareils connectés."
+      "all": "Vous êtes déconnecté sur tous les appareils connectés.",
+      "allUnconfirmed": "La déconnexion de tous les appareils n’a pas été confirmée. Reconnectez-vous, puis réessayez."
     },
     "upstreamStillActive": "Votre session d’authentification unique est peut-être encore active."
   },

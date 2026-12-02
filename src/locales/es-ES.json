@@ -397,7 +397,8 @@
     "signingOut": "Cerrando sesión…",
     "signedOut": {
       "device": "Has cerrado sesión en este dispositivo.",
-      "all": "Has cerrado sesión en todos los dispositivos conectados."
+      "all": "Has cerrado sesión en todos los dispositivos conectados.",
+      "allUnconfirmed": "No se pudo confirmar el cierre de sesión en todos los dispositivos. Inicia sesión de nuevo y vuelve a intentarlo."
     },
     "upstreamStillActive": "Tu sesión de inicio de sesión único puede seguir activa."
   },
