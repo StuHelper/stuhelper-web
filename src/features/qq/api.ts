@@ -8,14 +8,14 @@ import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
 export type QqStatus = Schemas['Status']
-export type QqCode = Schemas['CodeWithReplies']
+export type QqCode = Schemas['Code']
 export type QqPart = 'onebot' | 'official' | 'connect'
 export type BotPart = Exclude<QqPart, 'connect'>
 
 const schemas = qqContract.components.schemas
 const parse = {
   status: schemaOf<QqStatus>(schemas, 'Status'),
-  code: schemaOf<QqCode>(schemas, 'CodeWithReplies'),
+  code: schemaOf<QqCode>(schemas, 'Code'),
   authorization: schemaOf<Schemas['Authorization']>(schemas, 'Authorization'),
 }
 
@@ -37,7 +37,7 @@ export class QqBindingApi {
    * `locale`, the language the page is shown in.
    */
   code(kind: BotPart, key: string, locale: string, signal?: AbortSignal) {
-    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key, signal, headers: { 'X-StuHelper-QQ-Bot-Replies': '1', 'Accept-Language': locale } })
+    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key, signal, headers: { 'Accept-Language': locale } })
   }
 
   /** The QQ Connect authorization address. The browser leaves the site to open it. */

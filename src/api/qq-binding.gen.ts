@@ -95,7 +95,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 按账号返回三项状态与修订，QQ 号码脱敏显示，不返回 openid 或 unionid；成功读取记录审计。 */
+        /** @description 按账号返回三项状态与修订。启用 Casdoor 同步时，返回单独的 QQ 登录状态。QQ 号码脱敏显示，成功读取记录审计。 */
         get: operations["inspectBindings"];
         put?: never;
         post?: never;
@@ -202,7 +202,7 @@ export interface components {
             /** @description 已绑定 OneBot 时服务端脱敏后的 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。 */
             qq_number: string;
             /**
-             * @description 本人状态查询中的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示两侧 OpenID 状态不一致。
+             * @description 本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。
              * @enum {string}
              */
             connect_login?: "unbound" | "reauthorize" | "linked" | "out_of_sync" | "unavailable";
@@ -215,7 +215,16 @@ export interface components {
             /** @description 此目标机器人是否返回绑定结果消息。配置缺省时 OneBot 为 false，官方机器人为 true。 */
             replies: boolean;
         };
-        Code: components["schemas"]["CodeLegacy"] | components["schemas"]["CodeWithReplies"];
+        Code: {
+            code: string;
+            /** @description 带平台前缀的可一键复制私聊口令。 */
+            copy_text: string;
+            /** @description 当前验证码对应平台可用的目标机器人展示列表。 */
+            bots: components["schemas"]["BotTarget"][];
+            /** Format: date-time */
+            expires_at: string;
+            notice_key: string;
+        };
         Authorization: {
             /** Format: uri */
             url: string;
@@ -252,32 +261,6 @@ export interface components {
             conflict_ref?: string;
             /** @description 鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。 */
             reply?: string;
-        };
-        BotTargetLegacy: {
-            /** @enum {string} */
-            platform: "onebot" | "official";
-            bot_id: string;
-            display_name?: string;
-        };
-        CodeLegacy: {
-            code: string;
-            /** @description 带平台前缀的可一键复制私聊口令。 */
-            copy_text: string;
-            /** @description 当前验证码对应平台可用的目标机器人展示列表。 */
-            bots: components["schemas"]["BotTargetLegacy"][];
-            /** Format: date-time */
-            expires_at: string;
-            notice_key: string;
-        };
-        CodeWithReplies: {
-            code: string;
-            /** @description 带平台前缀的可一键复制私聊口令。 */
-            copy_text: string;
-            /** @description 当前验证码对应平台可用的目标机器人展示列表。 */
-            bots: components["schemas"]["BotTarget"][];
-            /** Format: date-time */
-            expires_at: string;
-            notice_key: string;
         };
     };
     responses: never;
@@ -376,8 +359,6 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
-                /** @description 值为 1 时返回 CodeWithReplies。缺少该请求头或值不是 1 时返回 CodeLegacy，兼容原有 Web。两种投影共用发码和幂等规则。 */
-                "X-StuHelper-QQ-Bot-Replies"?: "1";
                 /** @description 网页当前语言。首次发码保存一个受支持语言，仅在此码成功验证及成功请求重放时使用。同幂等键重试保留原语言。缺省时使用适配器提供的偏好。 */
                 "Accept-Language"?: string;
             };
@@ -393,11 +374,9 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 发码成功。机器人回复字段由 X-StuHelper-QQ-Bot-Replies 请求头决定。 */
+            /** @description 发码成功，目标机器人包含各自的回复开关。 */
             200: {
                 headers: {
-                    /** @description 包含 X-StuHelper-QQ-Bot-Replies。 */
-                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -941,6 +920,7 @@ export interface operations {
                     kind: "onebot" | "connect" | "official";
                     /** Format: int64 */
                     revision: number;
+                    /** @description 释放原因为单行，最多 500 个 Unicode 码点。 */
                     reason: string;
                 };
             };

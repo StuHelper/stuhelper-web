@@ -67,7 +67,8 @@ test('QQ binding shows three parts and completes after the bot code and QQ Conne
   await expect(page.getByText(q.ownCodeOnly)).toBeVisible();
   // The official bot replies in the chat; the dialog also reports the result once the server sees the code.
   await expect(page.getByText(q.waitingReply)).toBeVisible();
-  expect(state.codeHeaders[0]).toMatchObject({ 'x-stuhelper-qq-bot-replies': '1', 'accept-language': info.project.metadata.locale });
+  expect(state.codeHeaders[0]).toHaveProperty('accept-language', info.project.metadata.locale);
+  expect(state.codeHeaders[0]).not.toHaveProperty('x-stuhelper-qq-bot-replies');
   await expect(page.getByRole('dialog').getByText(fill(q.partBound, { part: q.parts.official.title }))).toBeVisible({ timeout: 10_000 });
   await page.getByRole('dialog').getByRole('button', { name: all.common.close, exact: true }).last().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

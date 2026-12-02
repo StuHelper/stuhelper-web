@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper QQ Binding",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/api/v1/qq-binding/me": {
@@ -120,18 +120,6 @@
             }
           },
           {
-            "name": "X-StuHelper-QQ-Bot-Replies",
-            "in": "header",
-            "required": false,
-            "description": "值为 1 时返回 CodeWithReplies。缺少该请求头或值不是 1 时返回 CodeLegacy，兼容原有 Web。两种投影共用发码和幂等规则。",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
-          },
-          {
             "name": "Accept-Language",
             "in": "header",
             "required": false,
@@ -144,20 +132,12 @@
         ],
         "responses": {
           "200": {
-            "description": "发码成功。机器人回复字段由 X-StuHelper-QQ-Bot-Replies 请求头决定。",
+            "description": "发码成功，目标机器人包含各自的回复开关。",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Code"
                 }
-              }
-            },
-            "headers": {
-              "Vary": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "包含 X-StuHelper-QQ-Bot-Replies。"
               }
             }
           },
@@ -788,7 +768,7 @@
             }
           }
         },
-        "description": "按账号返回三项状态与修订，QQ 号码脱敏显示，不返回 openid 或 unionid；成功读取记录审计。"
+        "description": "按账号返回三项状态与修订。启用 Casdoor 同步时，返回单独的 QQ 登录状态。QQ 号码脱敏显示，成功读取记录审计。"
       }
     },
     "/api/v1/qq-binding/admin/conflicts/{conflict_ref}": {
@@ -1034,7 +1014,8 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 500,
-                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029][^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$",
+                    "description": "释放原因为单行，最多 500 个 Unicode 码点。"
                   }
                 },
                 "required": [
@@ -1426,7 +1407,7 @@
               "out_of_sync",
               "unavailable"
             ],
-            "description": "本人状态查询中的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示两侧 OpenID 状态不一致。"
+            "description": "本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。"
           }
         },
         "required": [
@@ -1469,13 +1450,42 @@
         ]
       },
       "Code": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/CodeLegacy"
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "pattern": "^[A-Z2-7]{16}$"
           },
-          {
-            "$ref": "#/components/schemas/CodeWithReplies"
+          "copy_text": {
+            "type": "string",
+            "pattern": "^StuHelper/(OB|QQ)-[A-Z2-7]{16}$",
+            "description": "带平台前缀的可一键复制私聊口令。"
+          },
+          "bots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BotTarget"
+            },
+            "description": "当前验证码对应平台可用的目标机器人展示列表。",
+            "minItems": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notice_key": {
+            "type": "string"
           }
+        },
+        "required": [
+          "code",
+          "copy_text",
+          "bots",
+          "expires_at",
+          "notice_key"
         ]
       },
       "Authorization": {
@@ -1588,109 +1598,6 @@
         },
         "required": [
           "code"
-        ]
-      },
-      "BotTargetLegacy": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "platform": {
-            "type": "string",
-            "enum": [
-              "onebot",
-              "official"
-            ]
-          },
-          "bot_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "display_name": {
-            "type": "string",
-            "maxLength": 128
-          }
-        },
-        "required": [
-          "platform",
-          "bot_id"
-        ]
-      },
-      "CodeLegacy": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 16,
-            "maxLength": 16,
-            "pattern": "^[A-Z2-7]{16}$"
-          },
-          "copy_text": {
-            "type": "string",
-            "pattern": "^StuHelper/(OB|QQ)-[A-Z2-7]{16}$",
-            "description": "带平台前缀的可一键复制私聊口令。"
-          },
-          "bots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BotTargetLegacy"
-            },
-            "description": "当前验证码对应平台可用的目标机器人展示列表。"
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "notice_key": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "copy_text",
-          "bots",
-          "expires_at",
-          "notice_key"
-        ]
-      },
-      "CodeWithReplies": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 16,
-            "maxLength": 16,
-            "pattern": "^[A-Z2-7]{16}$"
-          },
-          "copy_text": {
-            "type": "string",
-            "pattern": "^StuHelper/(OB|QQ)-[A-Z2-7]{16}$",
-            "description": "带平台前缀的可一键复制私聊口令。"
-          },
-          "bots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BotTarget"
-            },
-            "description": "当前验证码对应平台可用的目标机器人展示列表。",
-            "minItems": 1
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "notice_key": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "copy_text",
-          "bots",
-          "expires_at",
-          "notice_key"
         ]
       }
     },
