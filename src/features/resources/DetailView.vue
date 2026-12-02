@@ -14,7 +14,7 @@ import StatusTag from '../../shared/ui/StatusTag.vue'
 import { rememberPage } from '../../shared/recent'
 import { useErrorText } from '../../shared/ui/messages'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { attributeText, localName, maxPreviewBytes, previewKind, typeLabel, useResourcesApi } from './api'
+import { attributeText, localName, maxPreviewBytes, previewKind, resourceFiles, type ResourceFile, typeLabel, useResourcesApi } from './api'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import RequestForm from './RequestForm.vue'
 import UnlockPanel from './UnlockPanel.vue'
@@ -41,9 +41,11 @@ const accessRevokedError = ref('')
 const previewUrl = ref('')
 const previewText = ref('')
 const previewLoadedVersion = ref('')
+const selectedPreview = ref('')
 let previewAbort: AbortController | undefined
 
-const currentFile = computed(() => entryValue.value?.current?.file)
+const currentFiles = computed(() => resourceFiles(entryValue.value?.current))
+const currentFile = computed(() => currentFiles.value.find((file) => file.version_id === selectedPreview.value) ?? currentFiles.value[0])
 const inlineKind = computed(() => (entryValue.value?.download_allowed ? previewKind(currentFile.value) : undefined))
 const canPreview = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size <= maxPreviewBytes)
 const previewOversized = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size > maxPreviewBytes)
@@ -65,6 +67,7 @@ onBeforeUnmount(clearPreview)
 
 watch(() => props.id, () => {
   accessRevokedError.value = ''
+  selectedPreview.value = ''
   clearPreview()
   requesting.value = route.query.action === 'withdraw'
   void entry.reload()
@@ -75,7 +78,7 @@ watch(() => route.query.action, (action) => {
 
 async function loadPreview() {
   const item = entryValue.value
-  const file = item?.current?.file
+  const file = currentFile.value
   const kind = inlineKind.value
   if (!item || !file || !kind || previewBusy.value) return
   if (previewLoadedVersion.value === file.version_id && (previewUrl.value || previewText.value !== '')) return
@@ -85,7 +88,7 @@ async function loadPreview() {
   previewBusy.value = true
   previewError.value = ''
   try {
-    const blob = await api.preview(item.id, file.size, controller.signal)
+    const blob = await api.preview(item.id, file.size, controller.signal, currentFiles.value.length > 1 ? file.version_id : undefined)
     if (controller.signal.aborted) return
     const buffer = await blob.arrayBuffer()
     if (controller.signal.aborted) return
@@ -119,17 +122,24 @@ function togglePreview() {
   else previewFullscreen.value = false
 }
 
+function previewAttachment(file: ResourceFile) {
+  if (selectedPreview.value !== file.version_id) {
+    clearPreview()
+    selectedPreview.value = file.version_id
+  }
+  togglePreview()
+}
+
 function openFullscreen() {
   previewOpen.value = true
   previewFullscreen.value = true
   void loadPreview()
 }
 
-async function save() {
+async function save(file = currentFiles.value[0]) {
   const item = entryValue.value
-  const file = item?.current?.file
   if (!item || !file) return
-  await download.run(() => api.download(item.id, file.filename, file.size))
+  await download.run(() => api.download(item.id, file.filename, file.size, undefined, currentFiles.value.length > 1 ? file.version_id : undefined))
   // Access was revoked: stop showing protected details.
   if (download.error.value === 'forbidden' || download.error.value === 'unauthenticated') {
     clearPreview()
@@ -180,7 +190,8 @@ function accessReason(code: string) {
         <p class="row-meta detail-facts">
           <span>{{ localName(version.category.names ?? {}, locale) }}</span>
           <span v-if="version.file">{{ typeLabel(version.file.content_type) }}</span>
-          <span v-if="version.file">{{ format.bytes(version.file.size) }}</span>
+          <span v-if="version.files">{{ t('resources.detail.attachmentCount', { count: format.number(version.files.length) }) }}</span>
+          <span v-else-if="version.file">{{ format.bytes(version.file.size) }}</span>
           <span><StatusTag :tone="entryValue.state === 'published' ? 'success' : entryValue.state === 'blocked' ? 'danger' : 'warning'">
             {{ t(`resources.state.${entryValue.state}`) }}
           </StatusTag></span>
@@ -194,7 +205,7 @@ function accessReason(code: string) {
         </p>
         <template #actions>
           <button
-            v-if="entryValue.download_allowed && entryValue.current?.file"
+            v-if="entryValue.download_allowed && currentFiles.length === 1"
             class="btn btn-primary"
             type="button"
             :disabled="download.busy.value"
@@ -203,7 +214,7 @@ function accessReason(code: string) {
             <Download aria-hidden="true" />{{ t('resources.detail.download') }}
           </button>
           <button
-            v-if="canPreview"
+            v-if="canPreview && currentFiles.length === 1"
             class="btn"
             type="button"
             :aria-expanded="previewOpen"
@@ -274,14 +285,19 @@ function accessReason(code: string) {
             <dt>{{ t('resources.editor.title') }}</dt>
             <dd>{{ entryValue.proposal.metadata.title }}</dd>
           </div>
-          <div v-if="entryValue.proposal.file">
+          <div
+            v-for="file in resourceFiles(entryValue.proposal)"
+            :key="file.version_id"
+          >
             <dt>{{ t('resources.detail.proposalFile') }}</dt>
-            <dd>{{ entryValue.proposal.file.filename }} · {{ format.bytes(entryValue.proposal.file.size) }} · {{ typeLabel(entryValue.proposal.file.content_type) }}</dd>
-          </div>
-          <div v-if="entryValue.proposal.file?.sha256">
-            <dt>{{ t('resources.detail.checksum') }}</dt>
-            <dd class="mono">
-              {{ entryValue.proposal.file.sha256.slice(0, 16) }}
+            <dd class="attachment-name">
+              {{ file.filename }} · {{ format.bytes(file.size) }} · {{ typeLabel(file.content_type) }}
+            </dd>
+            <dd
+              class="mono"
+              :aria-label="t('resources.detail.checksum')"
+            >
+              {{ file.sha256.slice(0, 16) }}
             </dd>
           </div>
         </dl>
@@ -292,6 +308,44 @@ function accessReason(code: string) {
       >
         {{ t('resources.detail.pendingVersion') }}
       </p>
+
+      <section
+        v-if="currentFiles.length > 1"
+        class="card stack"
+      >
+        <h2>{{ t('resources.detail.attachments') }}</h2>
+        <ul class="list stack-sm">
+          <li
+            v-for="file in currentFiles"
+            :key="file.version_id"
+            class="row-between"
+          >
+            <span class="attachment-name">{{ file.filename }} · {{ format.bytes(file.size) }}</span>
+            <div
+              v-if="entryValue.download_allowed"
+              class="row"
+            >
+              <button
+                v-if="previewKind(file) && file.size <= maxPreviewBytes"
+                class="btn btn-sm"
+                type="button"
+                :aria-expanded="previewOpen && selectedPreview === file.version_id"
+                @click="previewAttachment(file)"
+              >
+                {{ t(previewOpen && selectedPreview === file.version_id ? 'resources.detail.hidePreview' : 'resources.detail.preview') }}
+              </button>
+              <button
+                class="btn btn-sm"
+                type="button"
+                :disabled="download.busy.value"
+                @click="void save(file)"
+              >
+                <Download aria-hidden="true" />{{ t('resources.detail.download') }}
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <section
         v-if="previewOpen && canPreview"
@@ -497,6 +551,7 @@ function accessReason(code: string) {
 </template>
 
 <style scoped>
+.attachment-name { overflow-wrap: anywhere; }
 .single { grid-template-columns: 1fr; }
 .detail-facts { gap: .25rem 0; font-size: .875rem; }
 .detail-facts :deep(.tag) { vertical-align: 1px; }
