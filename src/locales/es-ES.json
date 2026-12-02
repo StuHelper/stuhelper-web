@@ -132,7 +132,7 @@
     "real_name_mismatch": "La verificación de identidad ha fallado. Revisa los datos e inténtalo de nuevo o elige otro método.",
     "real_name_no_record": "No hay un registro correspondiente en el expediente académico. Puedes elegir la verificación externa en la página de verificación de identidad independiente.",
     "email_identity_mismatch": "No se han podido verificar los datos. Revísalos e inténtalo de nuevo o elige otro método.",
-    "email_identity_no_record": "No es posible verificar. Elige otro método.",
+    "school_manual_review_required": "La escuela ha confirmado tu identidad y necesita revisar tu expediente académico manualmente.",
     "school_credentials_rejected": "La cuenta universitaria o la contraseña es incorrecta. Inténtalo de nuevo.",
     "school_account_locked": "Tu cuenta universitaria está bloqueada. Pide a tu universidad que la desbloquee e inténtalo de nuevo.",
     "school_account_disabled": "Tu cuenta universitaria está desactivada. Contacta con tu universidad o elige otro método.",

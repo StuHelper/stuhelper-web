@@ -446,6 +446,13 @@
       "tests/e2e/wallet.spec.mjs#withdrawing a pending refund retries the same request and releases the held balance",
       "tests/e2e/wallet.spec.mjs#a refund entering payout during confirmation shows the refreshed state and keeps funds held"
     ],
+    "SV-05": [
+      "tests/e2e/verification-ux.spec.mjs#a matched school record can switch to the available manual review method",
+      "src/features/verification/method-errors.test.ts#renders method-specific failure messages in all eight languages"
+    ],
+    "SV-28": [
+      "tests/e2e/verification-ux.spec.mjs#a verification notification opens its application outside the first history page"
+    ],
     "SV-TEACHER-01": [
       "tests/e2e/teacher.spec.mjs#a failed teacher evidence read can be retried before editing",
       "tests/e2e/teacher.spec.mjs#a teacher can supplement a selected application while another awaits review",

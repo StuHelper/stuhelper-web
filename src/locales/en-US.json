@@ -132,7 +132,7 @@
     "real_name_mismatch": "Real-name verification failed. Check your information and try again, or choose another verification method.",
     "real_name_no_record": "The student registry has no matching record. You can use third-party verification under independent identity verification.",
     "email_identity_mismatch": "The information could not be verified. Check it and try again, or choose another verification method.",
-    "email_identity_no_record": "Verification is not possible. Choose another verification method.",
+    "school_manual_review_required": "The school matched your identity and needs to review your academic record manually.",
     "school_credentials_rejected": "The school account or password is incorrect. Try again.",
     "school_account_locked": "Your school account is locked. Contact your school to unlock it and try again.",
     "school_account_disabled": "Your school account is disabled. Contact your school or choose another verification method.",

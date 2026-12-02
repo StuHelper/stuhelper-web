@@ -132,7 +132,7 @@
     "real_name_mismatch": "La vérification d’identité a échoué. Vérifiez les informations saisies puis réessayez, ou choisissez une autre méthode.",
     "real_name_no_record": "Aucun dossier correspondant dans le registre étudiant. Vous pouvez choisir la vérification externe sur la page de vérification d’identité indépendante.",
     "email_identity_mismatch": "Les informations n’ont pas pu être vérifiées. Vérifiez-les puis réessayez, ou choisissez une autre méthode.",
-    "email_identity_no_record": "Vérification impossible. Choisissez une autre méthode.",
+    "school_manual_review_required": "L’établissement a confirmé votre identité et doit examiner manuellement votre dossier scolaire.",
     "school_credentials_rejected": "Le compte universitaire ou le mot de passe est incorrect. Réessayez.",
     "school_account_locked": "Votre compte universitaire est verrouillé. Contactez votre établissement pour le déverrouiller puis réessayez.",
     "school_account_disabled": "Votre compte universitaire est désactivé. Contactez votre établissement ou choisissez une autre méthode.",
