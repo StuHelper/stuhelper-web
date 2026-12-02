@@ -25,7 +25,10 @@ async function platform(page) {
     const path = new URL(request.url()).pathname.replace('/api/v1/open-platform', '');
     if (request.method() === 'GET') {
       if (path === '/apps') return route.fulfill({ json: { items: state.apps } });
-      if (path === '/grants') return route.fulfill({ json: { items: state.grants } });
+      if (path === '/grants') {
+        const stateFilter = new URL(request.url()).searchParams.get('state');
+        return route.fulfill({ json: { items: state.grants.filter(grant => !stateFilter || grant.state === stateFilter) } });
+      }
       if (path === '/apps/app-1/notices') return route.fulfill({ json: { items: state.notices } });
       return route.fulfill({ status: 404, json: { code: 'not_found' } });
     }
@@ -84,6 +87,22 @@ test('withdrawing one scope keeps the rest of the grant', async ({ page }, info)
   expect(state.writes).toEqual([{ path: '/grants/grant-1/revoke', body: { revision: 4, scopes: ['schedule'] }, key: expect.any(String) }]);
   await expect(page.getByRole('list', { name: p.grants.scopes }).getByText(p.scopes.schedule.title, { exact: true })).toHaveCount(0);
   await expect(page.getByRole('list', { name: p.grants.scopes }).getByText(p.scopes.profile.title, { exact: true })).toBeVisible();
+});
+
+test('the active grants page never pages through revoked history', async ({ page }, info) => {
+  const all = catalogue(info), state = await platform(page);
+  const queries = [];
+  await page.route('**/api/v1/open-platform/grants?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query.get('state'));
+    if (query.get('state') === 'active') return route.fallback();
+    return route.fulfill({ json: { items: state.grants, next: 'history-page' } });
+  });
+  state.grants[0] = { ...state.grants[0], scopes: [], state: 'revoked', termination_reason: 'user_revoked' };
+  await page.goto(`${base}/me/apps?lang=${info.project.metadata.locale}`);
+  await expect(page.getByText(all.platform.grants.empty, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toHaveCount(0);
+  expect(queries).toEqual(['active']);
 });
 
 test('a new application checks redirect addresses and is submitted for review', async ({ page }, info) => {

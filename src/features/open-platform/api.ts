@@ -45,10 +45,6 @@ export class PlatformApi {
     return page(await this.http.json('/api/v1/open-platform/apps', parse.apps, { query: { after, limit: pageSize }, signal }))
   }
 
-  app(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/open-platform/apps/${segment(id)}`, parse.app, { signal })
-  }
-
   create(body: ApplicationInput, key: string) {
     return this.http.json('/api/v1/open-platform/apps', parse.app, { method: 'POST', body, key })
   }
@@ -75,16 +71,12 @@ export class PlatformApi {
     return this.http.json('/api/v1/open-platform/consents', parse.consent, { method: 'POST', body, key })
   }
 
-  consent(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/open-platform/consents/${segment(id)}`, parse.consent, { signal })
-  }
-
   decide(id: string, body: { decision: 'approve' | 'deny'; scopes: Scope[] }, key: string) {
     return this.http.json(`/api/v1/open-platform/consents/${segment(id)}/decision`, parse.result, { method: 'POST', body, key })
   }
 
-  async grants(after: string, signal?: AbortSignal) {
-    return page(await this.http.json('/api/v1/open-platform/grants', parse.grants, { query: { after, limit: pageSize }, signal }))
+  async activeGrants(after: string, signal?: AbortSignal) {
+    return page(await this.http.json('/api/v1/open-platform/grants', parse.grants, { query: { state: 'active', after, limit: pageSize }, signal }))
   }
 
   /** Withdraw some or all scopes of a grant; old tokens stop working immediately. */

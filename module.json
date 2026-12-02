@@ -441,6 +441,9 @@
       "tests/e2e/contributions.spec.mjs#records stay distinguishable by masked account and an optional nickname",
       "tests/e2e/contributions.spec.mjs#a nickname never rides along on renewal, and accounts with the same mask stay apart"
     ],
+    "OP-03": [
+      "tests/e2e/open-platform.spec.mjs#the active grants page never pages through revoked history"
+    ],
     "QQB-02": [
       "tests/e2e/account-security.spec.mjs#QQ binding shows three parts and completes after the bot code and QQ Connect",
       "tests/e2e/account-security.spec.mjs#only the QQ Connect part opens when it alone is switched on, and QQ errors are explained",
