@@ -2428,6 +2428,8 @@
     "description": "Interactions, review results, verification results and system notices.",
     "unread": "Unread notifications: {count}",
     "always": "Handling results, security and account notifications are always delivered.",
+    "delete": "Delete notification “{title}”",
+    "deleted": "Notification deleted.",
     "readAll": "Mark all as read",
     "allRead": "All notifications are marked as read.",
     "empty": "No notifications yet.",
@@ -2546,11 +2548,6 @@
         "label": "Receive reply notifications",
         "on": "Reply notifications are on.",
         "off": "Reply notifications are off."
-      },
-      "like_enabled": {
-        "label": "Receive like notifications",
-        "on": "Like notifications are on.",
-        "off": "Like notifications are off."
       }
     }
   },

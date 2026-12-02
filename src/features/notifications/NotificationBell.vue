@@ -7,7 +7,7 @@ import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { useSession } from '../../shared/session'
 import { useNotificationsApi } from './api'
-import { refreshUnread, setUnread, unreadCount } from './unread'
+import { refreshUnread, unreadCount } from './unread'
 
 // Entry to the message center from every page, with the unread count. It shows only for a
 // signed-in session on a deployment that runs notifications. The count is read when the
@@ -22,13 +22,9 @@ const shown = computed(() => session.state.value === 'member' && capabilities.ha
 const count = computed(() => unreadCount.value ?? 0)
 // The badge stays two digits wide; the exact number is in the accessible name.
 const badge = computed(() => (count.value > 99 ? `${format.value.number(99)}+` : format.value.number(count.value)))
-const refresh = () => { if (shown.value && document.visibilityState === 'visible') void refreshUnread(() => api.unread()) }
+const refresh = () => { if (shown.value && document.visibilityState === 'visible') void refreshUnread((signal) => api.summary(signal)) }
 
-watch([shown, () => session.session.value?.profile.id], ([value]) => {
-  if (value) refresh()
-  // Another account must not inherit this one's number.
-  else setUnread(undefined)
-}, { immediate: true })
+watch([shown, () => session.session.value?.profile.id], refresh, { immediate: true })
 document.addEventListener('visibilitychange', refresh)
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
 </script>

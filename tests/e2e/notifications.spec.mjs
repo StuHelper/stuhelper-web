@@ -7,6 +7,7 @@ const fill = (text, values) => Object.entries(values).reduce((out, [key, value])
 const number = (info, value) => new Intl.NumberFormat(info.project.metadata.locale).format(value);
 const isolate = (value) => `⁦${value}⁩`;
 const named = (n, name) => fill(n.namedContent, { name: isolate(name) });
+const notice = (page, title) => page.getByRole('button', { name: new RegExp(`^${RegExp.escape(title)}`) });
 const note = (box, values) => ({
   box,
   notification: { type: 'business', source_module: 'reviews', created_at: '2026-11-01T00:00:00Z', read_at: null, target_status: 'accessible', count: 1, ...values },
@@ -40,7 +41,15 @@ const unreadPair = () => [
 
 // Notifications server following the notifications contract. Reads and writes are recorded.
 async function server(page, items, pageSize = 30) {
-  const state = { preferences: { reply_enabled: true, like_enabled: true }, lists: [], summary: undefined, writes: [] };
+  const state = { preferences: { reply_enabled: true, like_enabled: true }, lists: [], summary: undefined, summaryReads: 0, writes: [] };
+  const summary = () => {
+    const unread = items.filter(({ notification }) => !notification.read_at);
+    return state.summary = {
+      count: unread.length,
+      by_box: Object.fromEntries(boxes.map((key) => [key, unread.filter((item) => item.box === key).length])),
+      by_type: Object.fromEntries(types.map((key) => [key, unread.filter(({ notification }) => notification.type === key).length])),
+    };
+  };
   await page.route('**/api/v1/notifications**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -61,15 +70,12 @@ async function server(page, items, pageSize = 30) {
         } });
       }
       if (path === '/unread-count') {
-        const unread = items.filter(({ notification }) => !notification.read_at);
-        const summary = {
-          count: unread.length,
-          by_box: Object.fromEntries(boxes.map((key) => [key, unread.filter((item) => item.box === key).length])),
-          by_type: Object.fromEntries(types.map((key) => [key, unread.filter(({ notification }) => notification.type === key).length])),
-        };
-        state.summary = summary;
+        state.summaryReads++;
+        const snapshot = summary();
         await state.beforeSummaryResponse?.(request);
-        return route.fulfill({ json: summary });
+        return state.failSummary
+          ? route.fulfill({ status: 503, json: { code: 'unavailable' } })
+          : route.fulfill({ json: snapshot });
       }
       if (path === '/preferences') return route.fulfill({ json: state.preferences });
     }
@@ -84,13 +90,24 @@ async function server(page, items, pageSize = 30) {
       const item = items.find(({ notification }) => notification.id === read[1]);
       if (item) {
         item.notification.read_at ??= readAt;
-        return route.fulfill({ status: 204 });
+        const snapshot = summary();
+        await state.beforeReadResponse?.(request);
+        return route.fulfill({ json: snapshot });
       }
     }
     if (method === 'POST' && path === '/read-all') {
       for (const { notification } of items.filter(inBox)) notification.read_at ??= readAt;
+      const snapshot = summary();
       await state.beforeReadAllResponse?.(request);
-      return route.fulfill({ status: 204 });
+      return route.fulfill({ json: snapshot });
+    }
+    if (method === 'DELETE') {
+      if (state.failDelete) return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+      const index = items.findIndex(({ notification }) => path === `/${notification.id}`);
+      if (index !== -1) {
+        items.splice(index, 1);
+        return route.fulfill({ json: summary() });
+      }
     }
     return route.fulfill({ status: 404, json: { code: 'not_found' } });
   });
@@ -123,7 +140,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   await entries.getByRole('link', { name: n.boxes.review }).click();
   await expect(page).toHaveURL(/box=review/);
   await expect(page.getByRole('heading', { level: 1, name: n.boxes.review, exact: true })).toBeVisible();
-  const removed = page.getByRole('button', { name: fill(n.titles.content.removed, { content_id: n.contentUnavailable }) });
+  const removed = notice(page, fill(n.titles.content.removed, { content_id: n.contentUnavailable }));
   await expect(removed.getByText(n.status.inaccessible, { exact: true })).toBeVisible();
   await expect(removed.getByText(fill(n.reason, { reason: n.reasons.community_guidelines }), { exact: true })).toBeVisible();
 
@@ -136,7 +153,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   await expect(page.getByText(fill(n.count, { count: number(info, 3) }), { exact: true })).toBeVisible();
   await expect(removed).toHaveCount(0);
   expect(state.lists).toEqual([{ box: 'system', cursor: null }, { box: 'review', cursor: null }, { box: 'interaction', cursor: null }]);
-  await page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) }).click();
+  await notice(page, fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') })).click();
   await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
   expect(state.writes).toEqual([{ method: 'POST', path: '/n2/read', box: null, body: undefined }]);
 });
@@ -168,7 +185,7 @@ test('an approved teacher homepage notification opens the teacher’s own reques
   await page.goto(`${base}/notifications?lang=${info.project.metadata.locale}`);
   const entries = page.getByRole('navigation', { name: n.boxesLabel, exact: true });
   await entries.getByRole('link', { name: n.boxes.review }).click();
-  await page.getByRole('button', { name: n.titles.teacher_homepage_request.approved }).click();
+  await notice(page, n.titles.teacher_homepage_request.approved).click();
   await expect(page).toHaveURL(`${base}/me/teacher-homepage/requests/${receipt.id}`);
   await expect(page.getByRole('heading', { level: 1, name: h.receipt.title, exact: true })).toBeVisible();
   const detail = page.getByRole('article');
@@ -180,25 +197,17 @@ test('an approved teacher homepage notification opens the teacher’s own reques
   expect(state.writes).toEqual([{ method: 'POST', path: `/${notificationId}/read`, box: null, body: undefined }]);
 });
 
-test('reply and like preferences are saved independently', async ({ page }, info) => {
+test('reply preference is saved without showing a like preference', async ({ page }, info) => {
   const n = catalogue(info).notifications;
   const state = await server(page, []);
   await page.goto(`${base}/notifications?lang=${info.project.metadata.locale}`);
   const reply = page.getByRole('checkbox', { name: n.preferences.reply_enabled.label, exact: true });
-  const like = page.getByRole('checkbox', { name: n.preferences.like_enabled.label, exact: true });
+  await expect(page.getByRole('checkbox')).toHaveCount(1);
   await reply.uncheck();
   await expect(page.getByText(n.preferences.reply_enabled.off, { exact: true })).toBeVisible();
   await expect(reply).not.toBeChecked();
-  await expect(like).toBeChecked();
-  await like.uncheck();
-  await expect(page.getByText(n.preferences.like_enabled.off, { exact: true })).toBeVisible();
-  await expect(reply).not.toBeChecked();
-  await expect(like).not.toBeChecked();
-  expect(state.preferences).toEqual({ reply_enabled: false, like_enabled: false });
-  expect(state.writes).toEqual([
-    { method: 'PUT', path: '/preferences', box: null, body: { reply_enabled: false } },
-    { method: 'PUT', path: '/preferences', box: null, body: { like_enabled: false } },
-  ]);
+  expect(state.preferences).toEqual({ reply_enabled: false, like_enabled: true });
+  expect(state.writes).toEqual([{ method: 'PUT', path: '/preferences', box: null, body: { reply_enabled: false } }]);
 });
 
 test('an empty list explains that there are no notifications', async ({ page }, info) => {
@@ -223,9 +232,9 @@ test('system notices form a conversation with a preview and an unread count', as
   await expect(thread).toContainText(fill(n.unreadCount, { count: number(info, 2) }));
   await thread.click();
   await expect(page).toHaveURL(/box=system/);
-  await expect(page.getByRole('button', { name: n.titles.systemPlain.notice })).toBeVisible();
+  await expect(notice(page, n.titles.systemPlain.notice)).toBeVisible();
   // A verification result belongs to its own box.
-  await expect(page.getByRole('button', { name: fill(n.titles.student_verification.approved, { application_id: isolate('app-1') }) })).toHaveCount(0);
+  await expect(notice(page, fill(n.titles.student_verification.approved, { application_id: isolate('app-1') }))).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -243,8 +252,8 @@ test('a box loads its own pages and marks only that box as read', async ({ page 
   await expect(interaction).toContainText(fill(n.unreadCount, { count: number(info, 2) }));
   await interaction.click();
 
-  const first = page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) });
-  const second = page.getByRole('button', { name: fill(n.titles.interaction.like, { content_id: named(n, 'Physics review') }) });
+  const first = notice(page, fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }));
+  const second = notice(page, fill(n.titles.interaction.like, { content_id: named(n, 'Physics review') }));
   const more = page.getByRole('button', { name: common.loadMore, exact: true });
   await expect(first).toBeVisible();
   await expect(second).toHaveCount(0);
@@ -291,7 +300,7 @@ test('the navigation bell shows the unread count on every page and follows the m
   expect(state.writes).toEqual([{ method: 'POST', path: '/read-all', box: null, body: undefined }]);
 });
 
-test('opening a comment updates the bell before the unread count returns', async ({ page }, info) => {
+test('opening a comment updates the bell from the committed write', async ({ page }, info) => {
   const n = catalogue(info).notifications;
   const items = unreadPair();
   const state = await server(page, items);
@@ -299,43 +308,41 @@ test('opening a comment updates the bell before the unread count returns', async
   await page.goto(`${base}/notifications?box=interaction&lang=${info.project.metadata.locale}`);
   const badge = page.locator('header a[href="/notifications"] .d-unread');
   await expect(badge).toHaveText(number(info, 2));
-  await expect(page.getByRole('button', { name: n.readAll, exact: true })).toBeEnabled();
-  const summary = delayedResponse();
-  state.beforeSummaryResponse = summary.wait;
+  const response = delayedResponse();
+  state.beforeReadResponse = response.wait;
   try {
-    await page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) }).click();
-    await summary.request;
-    await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
-    await expect(badge).toHaveText(number(info, 1));
-    expect(state.writes).toEqual([{ method: 'POST', path: '/i1/read', box: null, body: undefined }]);
+    await notice(page, fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') })).click();
+    await response.request;
+    await expect(page).toHaveURL(/\/notifications\?/);
+    await expect(badge).toHaveText(number(info, 2));
     expect(items.map(({ notification }) => notification.read_at)).toEqual([readAt, null]);
-    expect(state.summary.count).toBe(1);
   } finally {
-    summary.release();
+    response.release();
   }
+  await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
+  await expect(badge).toHaveText(number(info, 1));
+  expect(state.writes).toEqual([{ method: 'POST', path: '/i1/read', box: null, body: undefined }]);
+  expect(state.summaryReads).toBe(1);
 });
 
-test('opening a comment uses the known bell count while the first inbox summary is pending', async ({ page }, info) => {
+test('an older unread summary cannot overwrite a confirmed read', async ({ page }, info) => {
   const n = catalogue(info).notifications;
   const items = unreadPair();
   const state = await server(page, items);
-  await page.route('**/api/v1/reviews/**', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
-  await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
-  const bell = page.getByRole('link', { name: fill(n.unread, { count: number(info, 2) }), exact: true });
-  await expect(bell).toBeVisible();
   const summary = delayedResponse();
   state.beforeSummaryResponse = summary.wait;
+  await page.route('**/api/v1/reviews/**', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
+  await page.goto(`${base}/notifications?box=interaction&lang=${info.project.metadata.locale}`);
   try {
-    await bell.click();
     await summary.request;
-    await page.getByRole('navigation', { name: n.boxesLabel }).getByRole('link', { name: n.boxes.interaction }).click();
-    await page.getByRole('button', { name: fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') }) }).click();
+    await notice(page, fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') })).click();
     await expect(page).toHaveURL(/\/reviews\/Root0Review1$/);
     await expect(page.locator('header a[href="/notifications"] .d-unread')).toHaveText(number(info, 1));
-    expect(items.map(({ notification }) => notification.read_at)).toEqual([readAt, null]);
   } finally {
     summary.release();
   }
+  await expect(page.locator('header a[href="/notifications"] .d-unread')).toHaveText(number(info, 1));
+  expect(state.summaryReads).toBe(1);
 });
 
 test('a late mark-all response keeps the new box unread', async ({ page }, info) => {
@@ -346,7 +353,7 @@ test('a late mark-all response keeps the new box unread', async ({ page }, info)
   const bulk = delayedResponse();
   state.beforeReadAllResponse = bulk.wait;
   const readAll = page.getByRole('button', { name: n.readAll, exact: true });
-  const verification = page.getByRole('button', { name: fill(n.titles.teacher_verification.approved, { application_id: isolate('ta-1') }) });
+  const verification = notice(page, fill(n.titles.teacher_verification.approved, { application_id: isolate('ta-1') }));
   const unreadMark = verification.getByText(n.unreadMark, { exact: true });
   try {
     await readAll.click();
@@ -399,7 +406,6 @@ test('a rejected preference change restores the saved switch state', async ({ pa
   release();
   await expect(toggle).toBeEnabled();
   await expect(toggle).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: n.preferences.like_enabled.label, exact: true })).toBeChecked();
   expect(state.preferences).toEqual({ reply_enabled: true, like_enabled: true });
 });
 
@@ -415,7 +421,7 @@ test('opening an unread notification twice changes the count only once', async (
     return route.fallback();
   });
   await page.goto(`${base}/notifications?box=review&lang=${info.project.metadata.locale}`);
-  const row = page.getByRole('button', { name: fill(n.titles.content.removed, { content_id: n.contentUnavailable }) }).first();
+  const row = notice(page, fill(n.titles.content.removed, { content_id: n.contentUnavailable })).first();
   await row.dispatchEvent('click');
   await row.dispatchEvent('click');
   await expect.poll(() => requests).toBe(1);
@@ -424,4 +430,60 @@ test('opening an unread notification twice changes the count only once', async (
   expect(entries.map(({ notification }) => notification.read_at)).toEqual([readAt, null]);
   await expect.poll(() => state.summary?.count).toBe(1);
   expect(requests).toBe(1);
+});
+
+test('a confirmed bulk read updates every badge even when the summary endpoint fails', async ({ page }, info) => {
+  const n = catalogue(info).notifications;
+  const items = unreadPair();
+  const state = await server(page, items);
+  const badge = page.locator('header a[href="/notifications"] .d-unread');
+  await page.goto(`${base}/notifications?box=interaction&lang=${info.project.metadata.locale}`);
+  await expect(badge).toHaveText(number(info, 2));
+
+  state.failSummary = true;
+  await page.getByRole('button', { name: n.readAll, exact: true }).click();
+  await expect(page.getByText(n.allRead, { exact: true })).toBeVisible();
+  await expect(badge).toHaveText(number(info, 1));
+  await expect(page.getByText(n.unreadMark, { exact: true })).toHaveCount(0);
+  expect(items.map(({ notification }) => notification.read_at)).toEqual([readAt, null]);
+  expect(state.summaryReads).toBe(1);
+});
+
+test('a notification can be deleted by keyboard and a failed deletion keeps the row unread', async ({ page }, info) => {
+  const { notifications: n, errors } = catalogue(info);
+  const items = unreadPair();
+  items.push(note('interaction', { ...items[0].notification, id: 'read', read_at: readAt }));
+  const state = await server(page, items);
+  const renderedTitle = fill(n.titles.interaction.reply, { content_id: named(n, 'Calculus review') });
+  await page.goto(`${base}/notifications?box=interaction&lang=${info.project.metadata.locale}`);
+  const badge = page.locator('header a[href="/notifications"] .d-unread');
+  await expect(badge).toHaveText(number(info, 2));
+  const remove = page.getByRole('button', { name: fill(n.delete, { title: renderedTitle }), exact: true });
+  await expect(remove).toHaveCount(2);
+
+  state.failDelete = true;
+  await remove.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(errors.unavailable, { exact: true })).toBeVisible();
+  await expect(remove).toHaveCount(2);
+  await expect(badge).toHaveText(number(info, 2));
+  expect(items.map(({ notification }) => notification.id)).toEqual(['i1', 'v1', 'read']);
+
+  state.failDelete = false;
+  await remove.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(remove).toHaveCount(1);
+  await expect(badge).toHaveText(number(info, 1));
+  await expect(page.getByText(n.deleted, { exact: true })).toBeVisible();
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByText(n.empty, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: n.readAll, exact: true })).toBeFocused();
+  await expect(badge).toHaveText(number(info, 1));
+  expect(items.map(({ notification }) => notification.id)).toEqual(['v1']);
+  expect(state.writes.map(({ method, path }) => [method, path])).toEqual([
+    ['DELETE', '/i1'], ['DELETE', '/i1'], ['DELETE', '/read'],
+  ]);
+  expect(state.summaryReads).toBe(1);
 });

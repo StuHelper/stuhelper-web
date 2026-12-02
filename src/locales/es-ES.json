@@ -2428,6 +2428,8 @@
     "description": "Interacciones, resultados de revisión, resultados de verificación y avisos del sistema.",
     "unread": "Notificaciones sin leer: {count}",
     "always": "Los resultados de gestión, la seguridad y la cuenta se notifican siempre.",
+    "delete": "Eliminar la notificación «{title}»",
+    "deleted": "Notificación eliminada.",
     "readAll": "Marcar todo como leído",
     "allRead": "Todas las notificaciones están leídas.",
     "empty": "Todavía no hay notificaciones.",
@@ -2546,11 +2548,6 @@
         "label": "Recibir notificaciones de respuestas",
         "on": "Las notificaciones de respuestas están activadas.",
         "off": "Las notificaciones de respuestas están desactivadas."
-      },
-      "like_enabled": {
-        "label": "Recibir notificaciones de «me gusta»",
-        "on": "Las notificaciones de «me gusta» están activadas.",
-        "off": "Las notificaciones de «me gusta» están desactivadas."
       }
     }
   },

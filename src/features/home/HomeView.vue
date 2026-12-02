@@ -94,7 +94,7 @@ watch(() => [verified.value, known.value] as const, ([value, ready]) => {
     void categories.reload()
   }
   // The navigation bell reads the same count; the shared store sends one request for both.
-  if (capabilities.has(feature.notifications)) void refreshUnread(() => notifications.unread())
+  if (capabilities.has(feature.notifications)) void refreshUnread((signal) => notifications.summary(signal))
 }, { immediate: true })
 
 const showClassDay = computed(() => myCoursesEnabled && classDay.data.value?.state === 'available' && classDay.data.value.items.length > 0)

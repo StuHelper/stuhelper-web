@@ -69,19 +69,6 @@ export function targetRoute(item: Pick<Notification, 'target' | 'title_params'>)
 export const boxes = ['interaction', 'review', 'verification', 'system'] as const
 export type Box = (typeof boxes)[number]
 
-/**
- * Box a notification is filed in, decided by the subject of its title key. This mirrors
- * the server's BoxForTitleKey, which filters lists and counts unread items per box;
- * the client uses it only to pick the icon of a row. Unknown subjects are system notices.
- */
-export function boxOf(item: Pick<Notification, 'title_key'>): Box {
-  const subject = item.title_key.slice('notifications.'.length).split('.')[0] ?? ''
-  if (subject === 'interaction') return 'interaction'
-  if (['content', 'resource_removal', 'report', 'appeal', 'teacher_homepage_request'].includes(subject)) return 'review'
-  if (subject.endsWith('_verification') || subject.startsWith('verification_')) return 'verification'
-  return 'system'
-}
-
 /** Message key of a title. The contract keys are already namespaced under `notifications.`. */
 export const titleMessage = (key: TitleKey) => `notifications.titles.${key.slice('notifications.'.length)}`
 
@@ -100,17 +87,17 @@ export class NotificationsApi {
     return this.http.json('/api/v1/notifications/unread-count', parse.unread, { signal })
   }
 
-  async unread(signal?: AbortSignal) {
-    return (await this.summary(signal)).count
-  }
-
-  async read(id: string) {
-    await this.http.send(`/api/v1/notifications/${segment(id)}/read`, { method: 'POST' })
+  read(id: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/notifications/${segment(id)}/read`, parse.unread, { method: 'POST', signal })
   }
 
   /** Mark everything read, or only one box when given. */
-  async readAll(box?: Box) {
-    await this.http.send('/api/v1/notifications/read-all', { method: 'POST', query: box ? { box } : undefined })
+  readAll(box: Box | undefined, signal?: AbortSignal) {
+    return this.http.json('/api/v1/notifications/read-all', parse.unread, { method: 'POST', query: box ? { box } : undefined, signal })
+  }
+
+  remove(id: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/notifications/${segment(id)}`, parse.unread, { method: 'DELETE', signal })
   }
 
   preferences(signal?: AbortSignal) {
@@ -118,8 +105,8 @@ export class NotificationsApi {
   }
 
   /** Send only the switch that changed; the server keeps the other one. */
-  savePreferences(body: PreferencesUpdate) {
-    return this.http.json('/api/v1/notifications/preferences', parse.preferences, { method: 'PUT', body })
+  savePreferences(body: PreferencesUpdate, signal?: AbortSignal) {
+    return this.http.json('/api/v1/notifications/preferences', parse.preferences, { method: 'PUT', body, signal })
   }
 }
 

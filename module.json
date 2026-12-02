@@ -331,7 +331,7 @@
     ],
     "NT-01": [
       "tests/e2e/notifications.spec.mjs#notifications show localized reasons and open a comment’s root review",
-      "tests/e2e/notifications.spec.mjs#reply and like preferences are saved independently",
+      "tests/e2e/notifications.spec.mjs#reply preference is saved without showing a like preference",
       "tests/e2e/notifications.spec.mjs#a rejected preference change restores the saved switch state"
     ],
     "NT-02": [
@@ -339,20 +339,24 @@
       "tests/e2e/notifications.spec.mjs#a late mark-all response keeps the new box unread",
       "tests/e2e/notifications.spec.mjs#the navigation bell shows the unread count on every page and follows the message center"
     ],
+    "NT-06": [
+      "tests/e2e/notifications.spec.mjs#a notification can be deleted by keyboard and a failed deletion keeps the row unread"
+    ],
     "NT-07": [
       "src/features/notifications/title.test.ts#withholds context IDs and reason codes from title interpolation",
       "src/features/notifications/title.test.ts#localizes a known reason code",
       "src/features/notifications/title.test.ts#shows no reason when the code is unknown or missing"
     ],
     "NOTIFY-BELL-01": [
-      "tests/e2e/notifications.spec.mjs#opening a comment updates the bell before the unread count returns",
-      "tests/e2e/notifications.spec.mjs#opening a comment uses the known bell count while the first inbox summary is pending",
+      "tests/e2e/notifications.spec.mjs#opening a comment updates the bell from the committed write",
+      "tests/e2e/notifications.spec.mjs#an older unread summary cannot overwrite a confirmed read",
+      "tests/e2e/notifications.spec.mjs#a confirmed bulk read updates every badge even when the summary endpoint fails",
       "tests/e2e/notifications.spec.mjs#the navigation bell shows the unread count on every page and follows the message center",
       "tests/e2e/notifications.spec.mjs#a failed unread count leaves the bell without a number and breaks nothing",
-      "src/features/notifications/unread.test.ts#shares one request, reuses a fresh count and reads again when forced or stale",
-      "src/features/notifications/unread.test.ts#keeps the last known count when a read fails and never goes below zero",
+      "src/features/notifications/unread.test.ts#shares a full summary and only reloads when forced or stale",
+      "src/features/notifications/unread.test.ts#retains confirmed counts and reports the refresh failure separately",
       "src/features/notifications/unread.test.ts#keeps a newer mark-all-read result when an older count request finishes",
-      "src/features/notifications/unread.test.ts#does not restore a cleared count from a request started before the reset",
+      "src/features/notifications/unread.test.ts#abandons reads and writes from the old account after reset",
       "tests/e2e/notifications.spec.mjs#opening an unread notification twice changes the count only once"
     ],
     "ME-MENU-01": [

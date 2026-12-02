@@ -6,7 +6,7 @@ import { Http } from './api/http'
 import { extras } from './extras'
 import { forgetReturnFilters, keepFiltersForReturn } from './pageFilters'
 import { toasts } from './ui/toast'
-import { setUnread } from '../features/notifications/unread'
+import { resetUnread } from '../features/notifications/unread'
 import { resetFavorites } from '../features/favorites/state'
 import { clearCompare } from '../features/search/compare'
 import { forgetTrails } from '../features/resources/browseState'
@@ -112,7 +112,7 @@ export function createSessionStore(fetcher: typeof fetch) {
     generation++
     toasts.value = []
     resetFavorites()
-    setUnread(undefined)
+    resetUnread()
     forgetReturnFilters()
     clearCompare('course')
     clearCompare('teacher')
