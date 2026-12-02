@@ -1874,6 +1874,12 @@
     "copy": "Copy code",
     "copied": "Code copied",
     "copyFailed": "Could not copy. Select the code manually.",
+    "conflict": {
+      "reference": "Binding case reference",
+      "copy": "Copy case reference {reference}",
+      "copied": "Case reference copied",
+      "copyFailed": "Could not copy the case reference. Select the reference to copy it manually."
+    },
     "newCode": "New code",
     "parts": {
       "onebot": {

@@ -1874,6 +1874,12 @@
     "copy": "Copier le code",
     "copied": "Code copié",
     "copyFailed": "Copie impossible. Sélectionnez le code manuellement.",
+    "conflict": {
+      "reference": "Référence de vérification de la liaison",
+      "copy": "Copier la référence {reference}",
+      "copied": "Référence copiée",
+      "copyFailed": "Impossible de copier la référence. Sélectionnez-la pour la copier manuellement."
+    },
     "newCode": "Nouveau code",
     "parts": {
       "onebot": {

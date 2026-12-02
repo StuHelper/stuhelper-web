@@ -11,7 +11,8 @@ import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { toast } from '../../shared/ui/toast'
-import { maskQq, useQqBindingApi, type BotPart, type QqCode, type QqPart, type QqStatus } from './api'
+import { maskQq, qqErrorCode, useQqBindingApi, type BotPart, type QqCode, type QqPart, type QqStatus } from './api'
+import QqConflictReference from './QqConflictReference.vue'
 
 // The three QQ binding parts. Each is verified on its own, and binding is complete only
 // when all three are bound. The server reports completion; the page never derives it.
@@ -42,7 +43,7 @@ function message(failure: unknown) {
   return messageFor(errorCode(failure))
 }
 function messageFor(raw: string) {
-  const code = raw.replace(/^qq_binding_/, '')
+  const code = qqErrorCode(raw)
   const key = `qq.errors.${code}`
   if (te(key)) return t(key)
   return t(te(`errors.${code}`) ? `errors.${code}` : 'qq.errors.unavailable')
@@ -289,6 +290,10 @@ function detail(value: QqStatus, kind: QqPart) {
             v-else
             class="group-detail"
           >{{ detail(status.data.value, part.kind) }}</span>
+          <QqConflictReference
+            v-if="status.data.value?.[part.kind].conflict_ref"
+            :reference="status.data.value[part.kind].conflict_ref"
+          />
         </span>
         <span
           v-if="!available || (status.data.value && !partOpen(part.kind) && !bound(status.data.value, part.kind))"

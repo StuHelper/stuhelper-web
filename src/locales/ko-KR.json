@@ -1874,6 +1874,12 @@
     "copy": "코드 복사",
     "copied": "코드를 복사했습니다",
     "copyFailed": "복사할 수 없습니다. 코드를 직접 선택하세요.",
+    "conflict": {
+      "reference": "연결 확인 번호",
+      "copy": "확인 번호 {reference} 복사",
+      "copied": "확인 번호를 복사했습니다",
+      "copyFailed": "복사할 수 없습니다. 확인 번호를 선택해 직접 복사하세요."
+    },
     "newCode": "새 코드",
     "parts": {
       "onebot": {

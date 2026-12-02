@@ -78,6 +78,10 @@ export function useQqBindingApi() {
   return new QqBindingApi(useHttp())
 }
 
+export function qqErrorCode(code: string) {
+  return code.replace(/^qq_binding_/, '')
+}
+
 /** Hide the middle digits of the caller's QQ number on screen; the first and last two stay visible. */
 export function maskQq(number: string) {
   return number.length > 4 ? `${number.slice(0, 2)}${'*'.repeat(number.length - 4)}${number.slice(-2)}` : number

@@ -1874,6 +1874,12 @@
     "copy": "复制验证码",
     "copied": "已复制验证码",
     "copyFailed": "无法复制，请手动选择验证码。",
+    "conflict": {
+      "reference": "归属核查单号",
+      "copy": "复制核查单号 {reference}",
+      "copied": "已复制核查单号",
+      "copyFailed": "无法复制，请选中单号自行复制。"
+    },
     "newCode": "重新生成",
     "parts": {
       "onebot": {

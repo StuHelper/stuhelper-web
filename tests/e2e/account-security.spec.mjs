@@ -141,6 +141,53 @@ test('a lost QQ confirmation retries the original callback without returning its
   expect(calls[1]).toEqual(calls[0]);
 });
 
+test('an unavailable QQ confirmation can retry the same request', async ({ page }, info) => {
+  const all = catalogue(info), state = qq(page), calls = [];
+  await page.route('**/api/v1/qq-binding/connect/confirm', route => {
+    calls.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
+    return calls.length === 1 ? route.fulfill({ status: 503, json: { code: 'qq_binding_unavailable' } }) : route.fallback();
+  });
+  await page.goto(`${base}/me/qq/callback?state=fixture-state&code=fixture-code&lang=${info.project.metadata.locale}`);
+  await expect(page.getByText(all.qq.errors.unavailable, { exact: true })).toBeVisible();
+  expect(new URL(page.url()).searchParams.has('state')).toBe(false);
+  expect(new URL(page.url()).searchParams.has('code')).toBe(false);
+  const retry = page.getByRole('button', { name: all.common.retryOriginal, exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByText(all.qq.callback.bound, { exact: true })).toBeVisible();
+  expect(state.parts.connect).toEqual({ bound: true, revision: 1 });
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toMatchObject({ key: expect.any(String), body: { state: 'fixture-state', code: 'fixture-code' } });
+  expect(calls[1]).toEqual(calls[0]);
+});
+
+test('a binding conflict gives the person a copyable case reference', async ({ page, context }, info) => {
+  const { qq: q } = catalogue(info);
+  const connectRef = 'QQC-ABCDEFGHIJKLMNOP';
+  const botRef = 'QQC-QRSUVWXYZABCDEFG';
+  const state = qq(page, { onebot: { bound: false, revision: 0, conflict_ref: botRef } });
+  await closure(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/v1/qq-binding/connect/confirm', route => {
+    state.parts.connect.conflict_ref = connectRef;
+    return route.fulfill({ status: 409, json: { code: 'qq_binding_ownership_conflict', conflict_ref: connectRef } });
+  });
+  await page.goto(`${base}/me/qq/callback?state=fixture-state&code=fixture-code&lang=${info.project.metadata.locale}`);
+  const copy = (reference) => page.getByRole('button', { name: fill(q.conflict.copy, { reference }), exact: true });
+  await expect(page.getByText(q.errors.ownership_conflict, { exact: true })).toBeVisible();
+  await expect(page.getByText(connectRef, { exact: true })).toBeVisible();
+  await expect(page.getByText(connectRef, { exact: true })).toHaveAttribute('dir', 'ltr');
+  await copy(connectRef).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(connectRef);
+  await page.getByRole('link', { name: q.callback.back, exact: true }).last().click();
+  await expect(page.getByText(connectRef, { exact: true })).toBeVisible();
+  await expect(page.getByText(botRef, { exact: true })).toBeVisible();
+  await copy(botRef).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(botRef);
+  expect(state.parts.connect.bound).toBe(false);
+  expect(state.parts.onebot.bound).toBe(false);
+});
+
 test('only the QQ Connect part opens when it alone is switched on, and QQ errors are explained', async ({ page }, info) => {
   const q = catalogue(info).qq, state = qq(page, { onebot: { bound: false, revision: 0 } }, 'reauthorize');
   await closure(page);
