@@ -2655,7 +2655,9 @@
       "removal_pending": "即将移出"
     },
     "condition": {
-      "qq_binding": "绑定 QQ",
+      "qq_onebot": "绑定 QQ 号",
+      "qq_official": "绑定 QQ 官方机器人",
+      "qq_connect": "绑定 QQ 互联",
       "student_verification": "完成学生认证",
       "alumni_not_accepted": "本群不接受校友",
       "temporary_not_accepted": "本群不接受临时新生",
@@ -2663,6 +2665,7 @@
       "restricted": "当前账号受到入群限制"
     },
     "fact": {
+      "bot_channel": "群绑定的机器人通道",
       "student_eligibility": "学生资格",
       "student_stage": "学习阶段"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "请联系该群管理员处理。"
     },
     "action": {
-      "bind_qq": "去绑定 QQ",
+      "bind_qq_onebot": "去绑定 QQ 号",
+      "bind_qq_official": "去绑定 QQ 官方机器人",
+      "bind_qq_connect": "去绑定 QQ 互联",
       "verify_student": "去学生认证"
     },
     "passwordMode": "入群方式",

@@ -2655,7 +2655,9 @@
       "removal_pending": "곧 내보내짐"
     },
     "condition": {
-      "qq_binding": "QQ 연결",
+      "qq_onebot": "QQ 번호 연결",
+      "qq_official": "QQ 공식 봇 연결",
+      "qq_connect": "QQ Connect 연결",
       "student_verification": "학생 인증 완료",
       "alumni_not_accepted": "이 그룹은 졸업생을 받지 않습니다",
       "temporary_not_accepted": "이 그룹은 임시 신입생을 받지 않습니다",
@@ -2663,6 +2665,7 @@
       "restricted": "이 계정은 가입이 제한되어 있습니다"
     },
     "fact": {
+      "bot_channel": "그룹 봇 채널",
       "student_eligibility": "학생 자격",
       "student_stage": "학습 단계"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "이 그룹의 관리자에게 문의하세요."
     },
     "action": {
-      "bind_qq": "QQ 연결하기",
+      "bind_qq_onebot": "QQ 번호 연결하기",
+      "bind_qq_official": "QQ 공식 봇 연결하기",
+      "bind_qq_connect": "QQ Connect 연결하기",
       "verify_student": "학생 인증하기"
     },
     "passwordMode": "가입 방식",

@@ -265,6 +265,7 @@ function detail(value: QqStatus, kind: QqPart) {
     >
       <li
         v-for="part in parts"
+        :id="`qq-${part.kind}`"
         :key="part.kind"
         class="group-row has-icon"
       >

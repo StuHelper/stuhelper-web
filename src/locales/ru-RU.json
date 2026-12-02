@@ -2655,7 +2655,9 @@
       "removal_pending": "Скоро будет исключение"
     },
     "condition": {
-      "qq_binding": "Привязать аккаунт QQ",
+      "qq_onebot": "Привязать номер QQ",
+      "qq_official": "Подключить официального бота QQ",
+      "qq_connect": "Связать аккаунт через QQ Connect",
       "student_verification": "Пройти проверку студента",
       "alumni_not_accepted": "Группа не принимает выпускников",
       "temporary_not_accepted": "Группа не принимает временно зачисленных первокурсников",
@@ -2663,6 +2665,7 @@
       "restricted": "Для этого аккаунта вступление ограничено"
     },
     "fact": {
+      "bot_channel": "канал бота группы",
       "student_eligibility": "статус студента",
       "student_stage": "этап обучения"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "Свяжитесь с администратором этой группы."
     },
     "action": {
-      "bind_qq": "Привязать QQ",
+      "bind_qq_onebot": "Привязать номер QQ",
+      "bind_qq_official": "Подключить официального бота QQ",
+      "bind_qq_connect": "Подключить QQ Connect",
       "verify_student": "Пройти проверку студента"
     },
     "passwordMode": "Способ вступления",

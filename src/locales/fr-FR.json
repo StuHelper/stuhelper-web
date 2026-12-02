@@ -2655,7 +2655,9 @@
       "removal_pending": "Retrait imminent"
     },
     "condition": {
-      "qq_binding": "Associer votre compte QQ",
+      "qq_onebot": "Associer votre numéro QQ",
+      "qq_official": "Associer le bot QQ officiel",
+      "qq_connect": "Associer QQ Connect",
       "student_verification": "Terminer la vérification étudiante",
       "alumni_not_accepted": "Ce groupe n’accepte pas les anciens élèves",
       "temporary_not_accepted": "Ce groupe n’accepte pas les nouveaux inscrits provisoires",
@@ -2663,6 +2665,7 @@
       "restricted": "Ce compte n’est pas autorisé à rejoindre le groupe"
     },
     "fact": {
+      "bot_channel": "le canal du bot du groupe",
       "student_eligibility": "Statut étudiant",
       "student_stage": "Cycle d’études"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "Contactez un administrateur de ce groupe."
     },
     "action": {
-      "bind_qq": "Associer QQ",
+      "bind_qq_onebot": "Associer le numéro QQ",
+      "bind_qq_official": "Associer le bot QQ officiel",
+      "bind_qq_connect": "Associer QQ Connect",
       "verify_student": "Vérifier mon statut étudiant"
     },
     "passwordMode": "Mode d’adhésion",

@@ -2655,7 +2655,9 @@
       "removal_pending": "Salida inminente"
     },
     "condition": {
-      "qq_binding": "Vincular tu cuenta de QQ",
+      "qq_onebot": "Vincular tu número de QQ",
+      "qq_official": "Vincular el bot oficial de QQ",
+      "qq_connect": "Vincular QQ Connect",
       "student_verification": "Completar la verificación de estudiante",
       "alumni_not_accepted": "Este grupo no admite egresados",
       "temporary_not_accepted": "Este grupo no admite nuevos estudiantes provisionales",
@@ -2663,6 +2665,7 @@
       "restricted": "Esta cuenta tiene restringido el acceso"
     },
     "fact": {
+      "bot_channel": "el canal del bot del grupo",
       "student_eligibility": "condición de estudiante",
       "student_stage": "etapa de estudios"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "Ponte en contacto con un administrador de este grupo."
     },
     "action": {
-      "bind_qq": "Vincular QQ",
+      "bind_qq_onebot": "Vincular número de QQ",
+      "bind_qq_official": "Vincular bot oficial de QQ",
+      "bind_qq_connect": "Vincular QQ Connect",
       "verify_student": "Verificarme como estudiante"
     },
     "passwordMode": "Modo de ingreso",

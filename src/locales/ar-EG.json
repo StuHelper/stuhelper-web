@@ -2655,7 +2655,9 @@
       "removal_pending": "ستتم الإزالة قريبًا"
     },
     "condition": {
-      "qq_binding": "ربط حساب QQ",
+      "qq_onebot": "ربط رقم QQ",
+      "qq_official": "ربط بوت QQ الرسمي",
+      "qq_connect": "ربط QQ Connect",
       "student_verification": "إكمال التحقق من صفة الطالب",
       "alumni_not_accepted": "لا تقبل هذه المجموعة الخريجين",
       "temporary_not_accepted": "لا تقبل هذه المجموعة الطلاب الجدد المسجلين مؤقتًا",
@@ -2663,6 +2665,7 @@
       "restricted": "هذا الحساب ممنوع من الانضمام"
     },
     "fact": {
+      "bot_channel": "قناة بوت المجموعة",
       "student_eligibility": "صفة الطالب",
       "student_stage": "المرحلة الدراسية"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "تواصل مع أحد مشرفي هذه المجموعة."
     },
     "action": {
-      "bind_qq": "ربط QQ",
+      "bind_qq_onebot": "اربط رقم QQ",
+      "bind_qq_official": "اربط بوت QQ الرسمي",
+      "bind_qq_connect": "اربط QQ Connect",
       "verify_student": "التحقق كطالب"
     },
     "passwordMode": "طريقة الانضمام",

@@ -38,9 +38,9 @@ const tone: Record<MyGroup['eligibility'], string> = { eligible: 'tag-success', 
 // Steps done in QQ or by the group's administrators have no page here; they are shown as text.
 const inQq = (group: MyGroup) => group.next_actions.filter((action) => !actionRoutes[action] && action !== 'refresh')
 const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
-  if (action === 'bind_qq' && !capabilities.has(feature.qq)) return []
-  const to = actionRoutes[action]
-  return to && available(to) ? [{ action, to }] : []
+  const link = actionRoutes[action]
+  if (!link || !available(link.to) || (link.capability && !capabilities.has(feature.qq, link.capability))) return []
+  return [{ action, to: link.to }]
 })
 </script>
 

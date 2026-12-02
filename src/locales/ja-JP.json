@@ -2655,7 +2655,9 @@
       "removal_pending": "まもなく退出処理"
     },
     "condition": {
-      "qq_binding": "QQ を連携する",
+      "qq_onebot": "QQ 番号を連携する",
+      "qq_official": "QQ 公式ボットと連携する",
+      "qq_connect": "QQ Connect と連携する",
       "student_verification": "学生認証を完了する",
       "alumni_not_accepted": "このグループは卒業生を受け付けていません",
       "temporary_not_accepted": "このグループは仮登録の新入生を受け付けていません",
@@ -2663,6 +2665,7 @@
       "restricted": "このアカウントは参加が制限されています"
     },
     "fact": {
+      "bot_channel": "グループのボット接続先",
       "student_eligibility": "学生資格",
       "student_stage": "学習段階"
     },
@@ -2671,7 +2674,9 @@
       "contact_group_admin": "このグループの管理者に連絡してください。"
     },
     "action": {
-      "bind_qq": "QQ を連携",
+      "bind_qq_onebot": "QQ 番号を連携",
+      "bind_qq_official": "QQ 公式ボットと連携",
+      "bind_qq_connect": "QQ Connect と連携",
       "verify_student": "学生認証へ"
     },
     "passwordMode": "参加方式",

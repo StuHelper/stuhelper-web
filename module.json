@@ -161,6 +161,7 @@
     "QQ-11": [
       "tests/e2e/groups.spec.mjs#an application missing a QQ binding links to the binding and shows the deadline",
       "tests/e2e/groups.spec.mjs#later pages load on request and the empty list explains itself",
+      "tests/e2e/groups.spec.mjs#group cards show the school and passcode, and offer only enabled QQ binding channels",
       "tests/e2e/groups.spec.mjs#my groups display only the passcode hint provided for each passcode group"
     ],
     "QQ-12": [
