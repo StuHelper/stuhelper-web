@@ -425,6 +425,7 @@
     "ST-03": [
       "tests/e2e/contributions.spec.mjs#resuming a contribution shows the applied state without a manual refresh",
       "src/features/storage/useContributions.test.ts#re-reads the page in place until the accepted change is applied",
+      "src/features/storage/useContributions.test.ts#does not poll when only a private label edit advanced the edit revision",
       "src/features/storage/useContributions.test.ts#cancels an in-flight poll during confirmation and resumes after cancellation",
       "src/features/account/lifecycle-actions.test.ts#requires new consent and a future end date to reopen the exited binding",
       "tests/e2e/contributions.spec.mjs#an exited contribution reactivates its original ID with fresh consent and retries the same command",

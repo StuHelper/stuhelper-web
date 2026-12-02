@@ -1591,6 +1591,7 @@
     "partial": "Algunas cuentas aún no se han actualizado; la capacidad disponible puede ser mayor.",
     "observed": "Actualizado: {time}",
     "accepted": "Enviado. Esta página se actualizará cuando surta efecto.",
+    "labelSaved": "Se guardó el alias.",
     "signInHint": "Inicia sesión para ver y gestionar tus contribuciones.",
     "create": "Añadir aporte",
     "noOptions": "Aún no hay almacenamiento. Conecta primero una cuenta de nube.",

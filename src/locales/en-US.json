@@ -1591,6 +1591,7 @@
     "partial": "Some accounts have not updated yet, so available capacity may be understated.",
     "observed": "Updated {time}",
     "accepted": "Submitted. This page will update once it takes effect.",
+    "labelSaved": "Nickname saved.",
     "signInHint": "Sign in to view and manage your contributions.",
     "create": "Add storage contribution",
     "noOptions": "No storage available yet. Connect a cloud account first.",

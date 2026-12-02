@@ -138,6 +138,7 @@ describe('contract-checked test fixtures', () => {
       id: 'contrib-1',
       adapter: 'bhpan',
       revision: 1,
+      control_revision: 1,
       applied_revision: 1,
       desired_state: 'active',
       state: 'active',

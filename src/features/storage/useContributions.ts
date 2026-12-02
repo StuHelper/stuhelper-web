@@ -4,16 +4,17 @@ import { useChangePolling } from './polling';
 import { useStorageFetch } from './transport';
 
 // Accepted commands are applied by a background job. A contribution is still changing while it has not
-// reached its desired state or applied its latest revision. Blocked and exited items wait for the owner.
+// reached its desired state or applied the latest storage control. Blocked and exited items wait for the owner.
 const changing = (item: Contribution) =>
-  item.state !== 'blocked' && item.state !== 'exited' && (item.state !== item.desired_state || item.applied_revision < item.revision);
+  item.state !== 'blocked' && item.state !== 'exited' && (item.state !== item.desired_state || item.applied_revision < item.control_revision);
 
 export function useContributions(admin = false, api = contributionAPI(useStorageFetch())) {
   const data = shallowRef<Page | null>(null);
   const options = shallowRef<Candidates | null>(null);
   const policy = shallowRef<Policy | null>(null);
   const statistics = shallowRef<Statistics | null>(null);
-  const loading = shallowRef(false), sending = shallowRef(false), completed = shallowRef(false), uncertain = shallowRef(false);
+  const loading = shallowRef(false), sending = shallowRef(false), uncertain = shallowRef(false);
+  const completed = shallowRef<'accepted' | 'labelSaved' | null>(null);
   const error = shallowRef<ContributionError['code'] | null>(null);
   const publicError = shallowRef<ContributionError['code'] | null>(null);
   // The server's specific reason for a rejected write, e.g. a limit above the provider's free space.
@@ -47,7 +48,7 @@ export function useContributions(admin = false, api = contributionAPI(useStorage
   function prepare(operation: Operation) {
     if (!data.value || pending.value || loading.value || disposed) return;
     // Snapshot the body so editing a form cannot change an idempotent retry.
-    pending.value = structuredClone(operation); completed.value = false; error.value = null;
+    pending.value = structuredClone(operation); completed.value = null; error.value = null;
   }
   function cancel() { if (!sending.value && !uncertain.value) pending.value = null; }
   async function submit() {
@@ -60,7 +61,8 @@ export function useContributions(admin = false, api = contributionAPI(useStorage
       await api.execute(operation, controller.signal);
       if (controller.signal.aborted) throw new ContributionError('network', true);
       if (disposed) return;
-      pending.value = null; uncertain.value = false; completed.value = true; refresh = true;
+      pending.value = null; uncertain.value = false; refresh = true;
+      completed.value = operation.kind === 'command' && operation.body.action === 'configure' && !operation.body.conditions ? 'labelSaved' : 'accepted';
     } catch (e) {
       if (disposed) return;
       const failure = e instanceof ContributionError ? e : new ContributionError('network', true);

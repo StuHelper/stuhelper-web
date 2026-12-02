@@ -16,7 +16,7 @@ async function pickDate(page, month, day) {
 const example = JSON.parse(fs.readFileSync('contracts/contribution.example.json', 'utf8'));
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 async function setup(page, info, empty = false, initial = example.page.items[0]) {
-  const all = catalogue(info), m = all.contribution, c = all.common, state = { item: structuredClone(initial), empty, reject: 0, failNext: false, requests: [], seen: new Map() };
+  const all = catalogue(info), m = all.contribution, c = all.common, state = { item: structuredClone(initial), empty, reject: 0, failNext: false, listReads: 0, requests: [], seen: new Map() };
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', e => { if (/\[intlify\].*(Not found|Fall back)/i.test(e.text())) errors.push(e.text()); });
@@ -33,13 +33,23 @@ async function setup(page, info, empty = false, initial = example.page.items[0])
       if (!state.seen.has(key)) {
         state.empty = false;
         const desired = { pause: 'paused', resume: 'active', reopen: 'active', exit: 'exiting', revoke: 'revoked' }[body.action] ?? state.item.desired_state;
-        state.item = { ...state.item, revision: state.item.revision + 1, state: 'pending', desired_state: desired, conditions: body.conditions ?? state.item.conditions, ...(body.display_label === undefined ? {} : body.display_label ? { display_label: body.display_label } : { display_label: undefined }) };
+        const labelOnly = body.action === 'configure' && body.conditions === undefined;
+        state.item = {
+          ...state.item,
+          revision: state.item.revision + 1,
+          control_revision: state.item.control_revision + (labelOnly ? 0 : 1),
+          state: labelOnly ? state.item.state : 'pending',
+          desired_state: desired,
+          conditions: body.conditions ?? state.item.conditions,
+          ...(body.display_label === undefined ? {} : { display_label: body.display_label || undefined }),
+        };
         state.seen.set(key, structuredClone(state.item));
       }
       if (state.failNext) { state.failNext = false; return route.abort(); }
       return route.fulfill({ status: 202, json: state.seen.get(key) });
     }
     if (endpoint === 'options') return route.fulfill({ json: example.options });
+    if (endpoint === 'storage-contributions') state.listReads++;
     return route.fulfill({ json: { ...example.page, items: state.empty ? [] : [state.item] } });
   });
   await page.goto(`http://127.0.0.1:18787/me/storage?lang=${info.project.metadata.locale}`);
@@ -87,7 +97,7 @@ test('resuming a contribution shows the applied state without a manual refresh',
   expect(state.requests.map(request => request.body.action)).toEqual(['resume']);
 
   // The fixture's background worker has now applied the accepted revision.
-  state.item = { ...state.item, state: 'active', applied_revision: state.item.revision };
+  state.item = { ...state.item, state: 'active', applied_revision: state.item.control_revision };
   await page.clock.fastForward(3_000);
   await expect(card.getByText(m.states.active, { exact: true })).toBeVisible();
   expect(state.requests).toHaveLength(1);
@@ -172,6 +182,11 @@ test('records stay distinguishable by masked account and an optional nickname', 
   expect(state.requests[0].body.conditions).toBeUndefined();
   await expect(card.getByRole('heading', { level: 3 })).toHaveText('主力云盘');
   await expect(card).toContainText('BHpan · 21****89');
+  await expect(page.getByText(m.labelSaved, { exact: true })).toBeVisible();
+  await expect(card).toContainText(m.states.active);
+  const readsAfterRename = state.listReads;
+  await page.clock.fastForward(9_000);
+  expect(state.listReads).toBe(readsAfterRename);
   await page.getByRole('button', { name: m.actions.configure, exact: true }).click();
   await page.getByLabel(m.limit, { exact: true }).fill('12');
   await page.getByRole('button', { name: m.review, exact: true }).click();

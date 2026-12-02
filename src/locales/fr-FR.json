@@ -1591,6 +1591,7 @@
     "partial": "Certains comptes ne sont pas encore à jour ; la capacité disponible peut être sous-estimée.",
     "observed": "Mis à jour : {time}",
     "accepted": "Envoyé. Cette page sera mise à jour dès que ce sera effectif.",
+    "labelSaved": "Le nom d’affichage a été enregistré.",
     "signInHint": "Connectez-vous pour consulter et gérer vos contributions.",
     "create": "Ajouter une contribution",
     "noOptions": "Aucun stockage disponible. Connectez d’abord un compte cloud.",
