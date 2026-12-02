@@ -26,6 +26,7 @@ const format = useFormat()
 const errorText = useErrorText()
 const api = useResourcesApi()
 const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const download = useTask()
 const requesting = ref(false)
 const entry = useAsync((signal) => api.item(props.id, signal))
@@ -229,13 +230,14 @@ function accessReason(code: string) {
             text
           />
           <RouterLink
-            v-if="entryValue.owned"
+            v-if="entryValue.owned && canWrite"
             class="btn"
             :to="`/resources/items/${encodeURIComponent(entryValue.id)}/edit`"
           >
             {{ t('resources.edit') }}
           </RouterLink>
           <button
+            v-if="canWrite"
             class="btn btn-ghost"
             type="button"
             :aria-expanded="requesting"
@@ -478,7 +480,7 @@ function accessReason(code: string) {
       </div>
 
       <section
-        v-if="requesting"
+        v-if="canWrite && requesting"
         class="card"
       >
         <RequestForm
@@ -529,7 +531,7 @@ function accessReason(code: string) {
     </div>
   </AsyncState>
   <section
-    v-if="!entryValue && ['forbidden', 'not_found'].includes(entry.error.value || download.error.value)"
+    v-if="canWrite && !entryValue && ['forbidden', 'not_found'].includes(entry.error.value || download.error.value)"
     class="stack-sm"
   >
     <p class="muted small row">

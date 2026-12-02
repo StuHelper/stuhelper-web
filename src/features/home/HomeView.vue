@@ -81,7 +81,18 @@ const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
 watch(() => [verified.value, known.value] as const, ([value, ready]) => {
   if (!value || !ready) return
-  for (const part of [classDay, overview, latestDraft, hot, fresh, categories]) void part.reload()
+  if (capabilities.has(feature.catalog)) {
+    if (myCoursesEnabled) void classDay.reload()
+    void hot.reload()
+  }
+  if (capabilities.has(feature.reviews)) {
+    void overview.reload()
+    void latestDraft.reload()
+  }
+  if (capabilities.has(feature.resources)) {
+    void fresh.reload()
+    void categories.reload()
+  }
   // The navigation bell reads the same count; the shared store sends one request for both.
   if (capabilities.has(feature.notifications)) void refreshUnread(() => notifications.unread())
 }, { immediate: true })
@@ -411,6 +422,7 @@ function search() {
       </section>
 
       <section
+        v-if="capabilities.has(feature.resources)"
         class="stack"
         :class="showClassDay ? 'd-span-5' : recent.length ? 'd-span-7' : 'd-span-12'"
         style="order: 4"

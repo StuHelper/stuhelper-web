@@ -24,6 +24,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const section = computed(() => route.meta.section)
 const capabilities = useCapabilities()
+const canWriteReview = computed(() => capabilities.has(feature.reviewsWrite) && !writingReview.value)
 const linkAvailable = useLinkAvailable()
 const campusSections = ['home', 'courses', 'teachers', 'resources']
 const product = computed(() => {
@@ -137,7 +138,7 @@ watch(() => route.path, async (_path, previous) => {
   >{{ t('shell.skip') }}</a>
   <div
     class="shell"
-    :class="{ 'has-tabbar': !promotional, 'has-review-launcher': product === 'campus' }"
+    :class="{ 'has-tabbar': !promotional, 'has-review-launcher': product === 'campus' && canWriteReview }"
     :data-product="product"
   >
     <header
@@ -262,7 +263,7 @@ watch(() => route.path, async (_path, previous) => {
           </div>
           <!-- Writing a course review is one click away on every campus page. -->
           <ReviewLauncher
-            v-if="!writingReview"
+            v-if="canWriteReview"
             :key="accountScope"
             variant="bar"
             :secondary="onCoursePage"
@@ -317,7 +318,7 @@ watch(() => route.path, async (_path, previous) => {
     </footer>
     <!-- Phones have no sub-navigation, so the review entry floats above the tab bar. -->
     <div
-      v-if="product === 'campus' && !writingReview"
+      v-if="product === 'campus' && canWriteReview"
       class="launcher-phone"
     >
       <ReviewLauncher

@@ -6,6 +6,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, s
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { errorCode } from '../../shared/api/errors'
 import { usePageFilters } from '../../shared/pageFilters'
 import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
@@ -37,6 +38,8 @@ const format = useFormat()
 const errorText = useErrorText()
 const router = useRouter()
 const api = useResourcesApi()
+const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const catalog = useAcademic()
 const campus = useCampusId()
 const packing = useMutation()
@@ -311,6 +314,7 @@ async function download(item: Resource) {
           {{ t('me.resources') }}
         </RouterLink>
         <RouterLink
+          v-if="canWrite"
           class="btn btn-sm btn-primary"
           :to="{ path: '/resources/new', query: { course_id: applied.course || undefined }, state: { directory_id: applied.dir || undefined } }"
         >
@@ -418,6 +422,7 @@ async function download(item: Resource) {
             aria-live="polite"
           >{{ t('resources.browse.selected', { count: format.number(selected.length) }) }}</span>
           <button
+            v-if="canWrite"
             class="btn btn-sm"
             type="button"
             :aria-pressed="selecting"
@@ -568,7 +573,7 @@ async function download(item: Resource) {
             {{ t('common.loadMore') }}
           </button>
           <div
-            v-if="directory"
+            v-if="directory && canWrite"
             class="row"
           >
             <button

@@ -52,6 +52,9 @@ export function useCapabilities() {
 export const feature = {
   catalog: 'catalog.read',
   reviews: 'reviews.read',
+  reviewsWrite: 'reviews.write',
+  resources: 'resources.read',
+  resourcesWrite: 'resources.write',
   custody: 'storage.custody',
   favorites: 'favorites.manage',
   groups: 'groups.read',
@@ -74,6 +77,6 @@ export function useLinkAvailable() {
   const router = useRouter()
   return (to: string) => {
     const required = router.resolve(to).meta.capability
-    return !required || capabilities.has(required)
+    return !required || capabilities.has(...required)
   }
 }

@@ -122,6 +122,53 @@ test('disabled academic modules block direct course and review link requests', a
   expect(sent).toEqual([]);
 });
 
+test('catalog-only deployment waits for discovery and mounts no review or resource reads', async ({ page }, info) => {
+  await academicFixture(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/system/capabilities', async route => {
+    await pending;
+    return route.fulfill({ json: { api_version: 1, capabilities: ['catalog.read'] } });
+  });
+  const sent = [];
+  page.on('request', req => {
+    if (/\/api\/v1\/(reviews|resources)(\/|[?]|$)/.test(req.url())) sent.push(req.url());
+  });
+  const all = messages(info);
+  const lang = `?lang=${info.project.metadata.locale}`;
+  await page.goto(`${base}/courses/course${lang}`);
+  try {
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Test Course' })).toHaveCount(0);
+    expect(sent).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Test Course' })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.academic.subject.writeCourse, exact: true })).toHaveCount(0);
+  await expect(page.locator('.launcher-bar, .launcher-phone')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: all.academic.subject.courseReviews })).toHaveCount(0);
+  await expect(page.locator('a[href="/resources"]')).toHaveCount(0);
+  for (const path of ['/resources', '/resources/new', '/resources/items/synthetic', '/me/resources', '/me/reviews']) {
+    await page.goto(base + path + lang);
+    await expect(page.getByRole('heading', { name: all.notFound.disabled })).toBeVisible();
+  }
+  expect(sent).toEqual([]);
+});
+
+test('read-only reviews stay available and omit publication entry points', async ({ page }, info) => {
+  const all = messages(info);
+  await academicFixture(page);
+  await discovery(page, ['catalog.read', 'reviews.read']);
+  const compose = [];
+  page.on('request', req => { if (req.url().includes('/api/v1/reviews/compose')) compose.push(req.url()); });
+  await page.goto(`${base}/courses/course?write=1&lang=${info.project.metadata.locale}`);
+  await expect(page.getByRole('tab', { name: all.academic.subject.courseReviews })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('button', { name: all.academic.subject.writeCourse, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: all.academic.review.reply, exact: true })).toHaveCount(0);
+  expect(compose).toEqual([]);
+});
+
 test('a missing course offers search only while the search module runs', async ({ page }, info) => {
   const all = messages(info), locale = info.project.metadata.locale;
   await academicFixture(page, { courseMissing: true });

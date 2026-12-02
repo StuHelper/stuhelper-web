@@ -6,6 +6,7 @@ import { Archive, Pencil } from 'lucide-vue-next'
 import { RouterLink, useRouter } from 'vue-router'
 import RowMore from '../../shared/ui/RowMore.vue'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
 import PagedState from '../../shared/ui/PagedState.vue'
@@ -18,6 +19,8 @@ import { localName, typeExtension, useResourcesApi, type Reference, type Version
 const { t, locale } = useI18n()
 const format = useFormat()
 const api = useResourcesApi()
+const deployment = useCapabilities()
+const canWrite = computed(() => deployment.has(feature.resourcesWrite))
 const router = useRouter()
 const page = usePageFilters(['file_type', 'sort'] as const)
 const fileType = computed(() => (/^[a-z0-9]{1,12}$/.test(page.values.value.file_type) ? page.values.value.file_type : ''))
@@ -73,6 +76,7 @@ function tone(state: Version['state']) {
   >
     <template #actions>
       <RouterLink
+        v-if="canWrite"
         class="btn btn-primary"
         to="/resources/new"
       >
@@ -156,7 +160,10 @@ function tone(state: Version['state']) {
                 <span v-if="item.proposal?.state === 'pending' && item.download_allowed && item.current?.file">{{ t('me.currentStillAvailable') }}</span>
               </p>
             </div>
-            <div class="row-end">
+            <div
+              v-if="canWrite"
+              class="row-end"
+            >
               <!-- On a phone the action keeps its place at the row's end as an icon with the same name. -->
               <RouterLink
                 class="btn btn-sm correct"

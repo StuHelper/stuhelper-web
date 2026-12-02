@@ -29,6 +29,8 @@ import TabBar from '../../shared/ui/TabBar.vue'
 const props = defineProps<{ kind: 'course' | 'teacher'; id: string }>()
 const { t } = useI18n()
 const capabilities = useCapabilities()
+const canReadReviews = computed(() => capabilities.has(feature.reviews))
+const canWriteReviews = computed(() => capabilities.has(feature.reviewsWrite))
 const format = useFormat()
 const api = useAcademic()
 const route = useRoute()
@@ -46,15 +48,20 @@ onMounted(() => {
   narrowQuery?.addEventListener('change', trackNarrow)
 })
 onBeforeUnmount(() => narrowQuery?.removeEventListener('change', trackNarrow))
-const foldable = computed(() => composing.value && narrow.value)
+const foldable = computed(() => canWriteReviews.value && composing.value && narrow.value)
 const folded = computed(() => foldable.value && !factsOpen.value)
 const published = ref('')
 // Teaching classes, their times and places are not shown to users; a course lists its
 // teachers and a teacher lists the courses taught.
-const tab = ref<'reviews' | 'mentor' | 'related'>('reviews')
+type SubjectTab = 'reviews' | 'mentor' | 'related'
+const chosenTab = ref<SubjectTab>('reviews')
+const tab = computed({
+  get: () => canReadReviews.value ? chosenTab.value : 'related',
+  set: (value: SubjectTab) => { chosenTab.value = value },
+})
 const tabs = computed(() => [
-  { value: 'reviews' as const, label: t(props.kind === 'course' ? 'academic.subject.courseReviews' : 'academic.subject.teacherCourseReviews') },
-  ...(props.kind === 'teacher' ? [{ value: 'mentor' as const, label: t('academic.subject.mentorReviews') }] : []),
+  ...(canReadReviews.value ? [{ value: 'reviews' as const, label: t(props.kind === 'course' ? 'academic.subject.courseReviews' : 'academic.subject.teacherCourseReviews') }] : []),
+  ...(canReadReviews.value && props.kind === 'teacher' ? [{ value: 'mentor' as const, label: t('academic.subject.mentorReviews') }] : []),
   { value: 'related' as const, label: t(props.kind === 'course' ? 'academic.subject.teachers' : 'academic.subject.courses') },
 ])
 const statistics = ref<InstanceType<typeof StatisticsPanel>>()
@@ -86,9 +93,11 @@ const launchTeachers = ref<string[]>()
 watch(composing, (open) => { if (!open) { launchTerm.value = undefined; launchTeachers.value = undefined } })
 watch(() => [props.kind, props.id, route.query.write] as const, ([kind, , write]) => {
   if (kind !== 'course' || write !== '1') return
-  launchTerm.value = typeof route.query.term === 'string' ? route.query.term : undefined
-  launchTeachers.value = typeof route.query.teachers === 'string' && route.query.teachers ? route.query.teachers.split(',') : undefined
-  composing.value = true
+  if (canWriteReviews.value) {
+    launchTerm.value = typeof route.query.term === 'string' ? route.query.term : undefined
+    launchTeachers.value = typeof route.query.teachers === 'string' && route.query.teachers ? route.query.teachers.split(',') : undefined
+    composing.value = true
+  }
   const rest = { ...route.query }
   delete rest.write
   delete rest.term
@@ -178,11 +187,12 @@ function submitted(result: Result) {
             text
           />
           <CompareButton
+            v-if="canReadReviews"
             :id="id"
             :kind="kind"
           />
           <RouterLink
-            v-if="kind === 'course'"
+            v-if="kind === 'course' && capabilities.has(feature.resources)"
             class="btn"
             :to="withFilters('/resources', { course_id: subject.id })"
           >
@@ -191,7 +201,7 @@ function submitted(result: Result) {
           <!-- The main action closes the row on wide screens. On phones it takes the first line by itself
                and the other actions wrap below it, so none of them is hidden off screen. -->
           <button
-            v-if="!composing && !subject.inactive"
+            v-if="canWriteReviews && !composing && !subject.inactive"
             class="btn btn-primary write"
             type="button"
             @click="composing = true"
@@ -213,7 +223,7 @@ function submitted(result: Result) {
            and while writing; below them the form, or the statistics and reviews, span the page. -->
       <div class="subject-layout">
         <ReviewEditor
-          v-if="composing"
+          v-if="canWriteReviews && composing"
           :key="id"
           :kind="kind === 'course' ? 'course' : 'mentor'"
           :target-id="id"
@@ -228,6 +238,7 @@ function submitted(result: Result) {
           class="stack-lg"
         >
           <StatisticsPanel
+            v-if="canReadReviews"
             ref="statistics"
             :kind="kind"
             :target-id="id"

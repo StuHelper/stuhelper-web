@@ -7,6 +7,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { useMutation } from '../../shared/composables/async'
 import { useOverflow } from '../../shared/composables/overflow'
 import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
@@ -27,6 +28,8 @@ const { t } = useI18n()
 const format = useFormat()
 const router = useRouter()
 const api = useAcademic()
+const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.reviewsWrite))
 const write = useMutation()
 const authorName = useAuthorName()
 
@@ -359,7 +362,7 @@ async function retry() {
       <small v-else-if="review.mine && item.state === 'rejected'">{{ t('verification.states.rejected') }}</small>
     </section>
     <form
-      v-if="(standalone || appendable) && review.mine && isRoot && published"
+      v-if="canWrite && (standalone || appendable) && review.mine && isRoot && published"
       class="review-followup review-followup-form"
       @submit.prevent="act({ action: 'append', revision: review.revision, body: appendBody.trim() })"
     >
@@ -443,7 +446,7 @@ async function retry() {
       />
       <div class="row review-actions">
         <button
-          v-if="(replyEnabled || (compact && isRoot)) && published"
+          v-if="canWrite && (replyEnabled || (compact && isRoot)) && published"
           class="btn btn-sm btn-ghost reply-action"
           type="button"
           :disabled="locked"
@@ -451,7 +454,7 @@ async function retry() {
         >
           <MessageCircle aria-hidden="true" />{{ t('academic.review.reply') }}
         </button>
-        <template v-if="review.can_edit">
+        <template v-if="canWrite && review.can_edit">
           <span
             v-if="editCountdownText"
             class="subtle mono"
@@ -496,7 +499,7 @@ async function retry() {
       </div>
       <!-- Replies are answered, not voted on; only reviews carry a vote. -->
       <div
-        v-if="published && !nested"
+        v-if="canWrite && published && !nested"
         class="vote-pill"
         role="group"
         :aria-label="t('academic.review.votes')"
