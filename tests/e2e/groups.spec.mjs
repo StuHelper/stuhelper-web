@@ -76,3 +76,22 @@ test('group cards show school name and passcode requirement, and hide QQ binding
   await expect(card.getByRole('link', { name: g.action.bind_qq, exact: true })).toHaveCount(0);
   await expect(card.getByRole('link', { name: g.action.verify_student, exact: true })).toBeVisible();
 });
+
+test('my groups display only the passcode hint provided for each passcode group', async ({ page }, info) => {
+  const g = catalogue(info).groups;
+  const publicHint = 'Read <b>the pinned QQ announcement</b>';
+  await server(page, (route) => route.fulfill({ json: { items: [
+    group('hint', 'Group with hint', { requires_password: true, password_hint: publicHint }),
+    group('plain', 'Group with no hint', { requires_password: true }),
+    group('hidden', 'Group without passcode', { password_hint: 'Unused hint' }),
+  ], next_cursor: '' } }));
+
+  await page.goto(`${base}/me/groups?lang=${info.project.metadata.locale}`);
+  const withHint = page.getByRole('listitem').filter({ hasText: 'Group with hint' });
+  await expect(withHint.getByText(g.passwordRequired, { exact: true })).toBeVisible();
+  await expect(withHint.getByText(publicHint, { exact: true })).toBeVisible();
+  const withoutHint = page.getByRole('listitem').filter({ hasText: 'Group with no hint' });
+  await expect(withoutHint.getByText(g.passwordRequired, { exact: true })).toBeVisible();
+  await expect(withoutHint.getByText(publicHint, { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Unused hint', { exact: true })).toHaveCount(0);
+});

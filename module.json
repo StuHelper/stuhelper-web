@@ -160,7 +160,8 @@
     ],
     "QQ-11": [
       "tests/e2e/groups.spec.mjs#an application missing a QQ binding links to the binding and shows the deadline",
-      "tests/e2e/groups.spec.mjs#later pages load on request and the empty list explains itself"
+      "tests/e2e/groups.spec.mjs#later pages load on request and the empty list explains itself",
+      "tests/e2e/groups.spec.mjs#my groups display only the passcode hint provided for each passcode group"
     ],
     "QQ-12": [
       "tests/e2e/groups.spec.mjs#facts that cannot be confirmed are named and the list refreshes on request",

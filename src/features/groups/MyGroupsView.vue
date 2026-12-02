@@ -104,7 +104,13 @@ const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
             </dd>
             <template v-if="group.requires_password">
               <dt>{{ t('groups.passwordMode') }}</dt>
-              <dd>{{ t('groups.passwordRequired') }}</dd>
+              <dd>
+                <span>{{ t('groups.passwordRequired') }}</span>
+                <bdi
+                  v-if="group.password_hint"
+                  class="subtle password-hint"
+                >{{ group.password_hint }}</bdi>
+              </dd>
             </template>
             <template v-if="group.deadline">
               <dt>{{ t('groups.deadline') }}</dt>
@@ -164,6 +170,7 @@ const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
 .group-body { flex: 1; min-width: 0; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
 .facts dt { color: var(--label-2); }
-.facts dd { margin: 0; }
+.facts dd { min-width: 0; margin: 0; }
+.password-hint { display: block; overflow-wrap: anywhere; }
 .bullets { margin: 0; padding-inline-start: 1.25rem; list-style: disc; }
 </style>
