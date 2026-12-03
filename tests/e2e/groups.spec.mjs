@@ -26,10 +26,11 @@ test('an application missing a QQ binding links to the binding and shows the dea
   await server(page, (route) => route.fulfill({ json: { items: [group('g1', 'Algorithms Q&A', { joined: false, state: 'awaiting_verification', deadline: '2026-11-12T04:00:00Z', eligibility: 'ineligible', missing_conditions: ['qq_onebot', 'password'], next_actions: ['bind_qq_onebot', 'submit_password'] })], next_cursor: '' } }));
   await page.goto(`${base}/me/groups?lang=${info.project.metadata.locale}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Algorithms Q&A' });
+  const conditions = card.getByRole('list');
   await expect(card.getByText(g.eligibility.ineligible, { exact: true })).toBeVisible();
-  await expect(card.getByText(g.condition.qq_onebot, { exact: true })).toBeVisible();
-  await expect(card.getByText(g.condition.qq_official, { exact: true })).toHaveCount(0);
-  await expect(card.getByText(g.condition.qq_connect, { exact: true })).toHaveCount(0);
+  await expect(conditions.getByText(g.condition.qq_onebot, { exact: true })).toBeVisible();
+  await expect(conditions.getByText(g.condition.qq_official, { exact: true })).toHaveCount(0);
+  await expect(conditions.getByText(g.condition.qq_connect, { exact: true })).toHaveCount(0);
   await expect(card.getByText(g.hint.submit_password, { exact: true })).toBeVisible();
   await expect(card.locator('time')).toHaveAttribute('datetime', '2026-11-12T04:00:00Z');
   await card.getByRole('link', { name: g.action.bind_qq_onebot, exact: true }).click();
