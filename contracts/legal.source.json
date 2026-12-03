@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-backend",
-  "revision": "bc828c60d45990425abb28322e0e8d461ebf8e86",
+  "revision": "5f76f2c4bf4ab58f31d98c5d793574cff1639eaf",
   "version": "0.2.0",
   "files": {
     "contracts/legal.openapi.json": "contracts/legal.openapi.json",
