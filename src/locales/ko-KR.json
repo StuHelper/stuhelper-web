@@ -714,6 +714,7 @@
       "appeal": "처리 재검토"
     },
     "taskState": {
+      "cancelled": "철회됨",
       "waiting": "대기 중",
       "decided": "결정 적용 대기",
       "applied": "처리 완료",

@@ -79,9 +79,9 @@ const rows = usePaged<Row>(async (after, signal) => {
     next = arrayCursor(list, (row) => row.id)
     ids = list.flatMap((row) => row.reference_ids)
   } else {
-    const list = await api.myTasks(query, signal)
-    items = list.map((task) => ({ kind: 'task', task }))
-    next = arrayCursor(list, (row) => row.id)
+    const page = await api.myTasks(query, signal)
+    items = page.items.map((task) => ({ kind: 'task', task }))
+    next = page.next_cursor
     ids = []
   }
   const found = await api.references(ids, signal).catch(error => {

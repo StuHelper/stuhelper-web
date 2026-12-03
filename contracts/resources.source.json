@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-resources",
-  "revision": "0d93eb8fbf52ce1858a26a96fad746c5291cdfd0",
+  "revision": "44e989f8c9f1797e7f126d076eb3e38625c8e254",
   "version": "0.7.0",
   "files": {
     "contracts/resources.openapi.json": "contracts/resources.openapi.json",

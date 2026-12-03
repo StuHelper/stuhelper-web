@@ -714,6 +714,7 @@
       "appeal": "判断の再審査"
     },
     "taskState": {
+      "cancelled": "取り下げ済み",
       "waiting": "対応待ち",
       "decided": "決定の適用待ち",
       "applied": "対応済み",

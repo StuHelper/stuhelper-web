@@ -100,7 +100,7 @@ const parse = {
   readingState: schemaOf<ReadingState>(reviews, 'ReadingState'),
   appealReceipt: schemaOf<ReadingAppealReceipt>(reviews, 'ReadingAppealReceipt'),
   task: schemaOf<Task>(moderation, 'TaskView'),
-  tasks: schemaOf<Task[]>(moderation, 'TaskView', true),
+  taskPage: schemaOf<Moderation['schemas']['TaskPage']>(moderation, 'TaskPage'),
 }
 
 /** The five course dimensions, in contract order. */
@@ -329,7 +329,7 @@ export class AcademicApi {
   }
 
   myTasks(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/moderation/tasks', parse.tasks, { query, signal })
+    return this.http.json('/api/v1/moderation/tasks/page', parse.taskPage, { query, signal })
   }
 
   publish(input: ReviewInput, key: string) {

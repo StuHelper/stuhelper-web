@@ -714,6 +714,7 @@
       "appeal": "Réexamen de décision"
     },
     "taskState": {
+      "cancelled": "Retirée",
       "waiting": "En attente",
       "decided": "Décision à appliquer",
       "applied": "Traité",

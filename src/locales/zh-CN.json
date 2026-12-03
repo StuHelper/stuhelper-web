@@ -714,6 +714,7 @@
       "appeal": "处置复核"
     },
     "taskState": {
+      "cancelled": "已撤回",
       "waiting": "待处理",
       "decided": "决定待执行",
       "applied": "已处理",
