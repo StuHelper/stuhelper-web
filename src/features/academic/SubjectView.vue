@@ -37,6 +37,7 @@ const api = useAcademic()
 const route = useRoute()
 const router = useRouter()
 const composing = ref(false)
+const writingReview = computed(() => canWriteReviews.value && composing.value)
 const factsOpen = ref(false)
 watch(composing, () => { factsOpen.value = false })
 // The facts fold only on phones; wide screens keep them open beside nothing else to save.
@@ -49,7 +50,7 @@ onMounted(() => {
   narrowQuery?.addEventListener('change', trackNarrow)
 })
 onBeforeUnmount(() => narrowQuery?.removeEventListener('change', trackNarrow))
-const foldable = computed(() => canWriteReviews.value && composing.value && narrow.value)
+const foldable = computed(() => writingReview.value && narrow.value)
 const folded = computed(() => foldable.value && !factsOpen.value)
 const published = ref('')
 // Teaching classes, their times and places are not shown to users; a course lists its
@@ -223,108 +224,109 @@ function submitted(result: Result) {
       <!-- The course or teacher facts sit on top as a compact summary, the same while reading
            and while writing; below them the form, or the statistics and reviews, span the page. -->
       <div class="subject-layout">
-        <ReviewEditor
-          v-if="canWriteReviews && composing"
-          :key="id"
-          :kind="kind === 'course' ? 'course' : 'mentor'"
-          :target-id="id"
-          :school-id="subject.school_id"
-          :initial-term-id="launchTerm"
-          :initial-teacher-ids="launchTeachers"
-          @submitted="submitted"
-          @cancel="composing = false"
-        />
-        <div
-          v-else
-          class="stack-lg"
-        >
+        <div class="stack-lg">
+          <!-- Keep the course note draft and any pending write while the review editor is open. -->
           <TeacherNotesPanel
             v-if="kind === 'course' && canReadReviews"
-            :key="id"
+            :key="`note:${id}`"
             :course-id="id"
+            :visible="!writingReview"
           />
-          <StatisticsPanel
-            v-if="canReadReviews"
-            ref="statistics"
-            :kind="kind"
+          <ReviewEditor
+            v-if="writingReview"
+            :key="`review:${id}`"
+            :kind="kind === 'course' ? 'course' : 'mentor'"
             :target-id="id"
             :school-id="subject.school_id"
+            :initial-term-id="launchTerm"
+            :initial-teacher-ids="launchTeachers"
+            @submitted="submitted"
+            @cancel="composing = false"
           />
-          <TeacherHomepagePanel
-            v-if="kind === 'teacher'"
-            :teacher-id="id"
-          />
-          <component
-            :is="panel"
-            v-for="(panel, index) in extras.subjectPanels"
-            :id="id"
-            :key="index"
-            :kind="kind"
-          />
-
-          <section class="section">
-            <TabBar
-              v-model="tab"
-              :tabs="tabs"
-              :label="t('academic.subject.sections')"
-              id-prefix="subject"
+          <template v-else>
+            <StatisticsPanel
+              v-if="canReadReviews"
+              ref="statistics"
+              :kind="kind"
+              :target-id="id"
+              :school-id="subject.school_id"
             />
-            <div
-              id="subject-panel"
-              role="tabpanel"
-              :aria-labelledby="`subject-tab-${tab}`"
-            >
-              <ReviewFeed
-                v-if="tab === 'reviews'"
-                ref="courseFeed"
-                kind="course"
-                :pinned-id="kind === 'course' ? pinnedReview : undefined"
-                :focus-reply="focusReply"
-                :target-id="kind === 'course' ? id : undefined"
-                :teacher-id="kind === 'teacher' ? id : undefined"
-                :school-id="subject.school_id"
-                filterable
+            <TeacherHomepagePanel
+              v-if="kind === 'teacher'"
+              :teacher-id="id"
+            />
+            <component
+              :is="panel"
+              v-for="(panel, index) in extras.subjectPanels"
+              :id="id"
+              :key="index"
+              :kind="kind"
+            />
+
+            <section class="section">
+              <TabBar
+                v-model="tab"
+                :tabs="tabs"
+                :label="t('academic.subject.sections')"
+                id-prefix="subject"
               />
-              <ReviewFeed
-                v-else-if="tab === 'mentor'"
-                ref="mentorFeed"
-                kind="mentor"
-                :pinned-id="route.query.tab === 'mentor' ? pinnedReview : undefined"
-                :focus-reply="focusReply"
-                :target-id="id"
-                :school-id="subject.school_id"
-              />
-              <PagedState
-                v-else
-                :status="related.status.value"
-                :error="related.error.value"
-                :count="related.items.value.length"
-                :next="related.next.value"
-                :appending="related.appending.value"
-                :empty-text="t(kind === 'course' ? 'academic.subject.noTeachers' : 'academic.subject.noCourses')"
-                @retry="related.reload"
-                @more="related.loadMore"
+              <div
+                id="subject-panel"
+                role="tabpanel"
+                :aria-labelledby="`subject-tab-${tab}`"
               >
-                <ul class="grid related">
-                  <li
-                    v-for="item in related.items.value"
-                    :key="item.id"
-                  >
-                    <RouterLink
-                      class="card card-link stack-sm"
-                      :to="subjectPath(kind === 'course' ? 'teacher' : 'course', item)"
+                <ReviewFeed
+                  v-if="tab === 'reviews'"
+                  ref="courseFeed"
+                  kind="course"
+                  :pinned-id="kind === 'course' ? pinnedReview : undefined"
+                  :focus-reply="focusReply"
+                  :target-id="kind === 'course' ? id : undefined"
+                  :teacher-id="kind === 'teacher' ? id : undefined"
+                  :school-id="subject.school_id"
+                  filterable
+                />
+                <ReviewFeed
+                  v-else-if="tab === 'mentor'"
+                  ref="mentorFeed"
+                  kind="mentor"
+                  :pinned-id="route.query.tab === 'mentor' ? pinnedReview : undefined"
+                  :focus-reply="focusReply"
+                  :target-id="id"
+                  :school-id="subject.school_id"
+                />
+                <PagedState
+                  v-else
+                  :status="related.status.value"
+                  :error="related.error.value"
+                  :count="related.items.value.length"
+                  :next="related.next.value"
+                  :appending="related.appending.value"
+                  :empty-text="t(kind === 'course' ? 'academic.subject.noTeachers' : 'academic.subject.noCourses')"
+                  @retry="related.reload"
+                  @more="related.loadMore"
+                >
+                  <ul class="grid related">
+                    <li
+                      v-for="item in related.items.value"
+                      :key="item.id"
                     >
-                      <span class="card-title">{{ item.name }}</span>
-                      <span
-                        v-if="kind === 'teacher'"
-                        class="small muted"
-                      >{{ knownCredits(item) === undefined ? t('academic.subject.creditsUnknown') : t('academic.subject.credits', { credits: format.number(knownCredits(item) ?? 0) }) }}</span>
-                    </RouterLink>
-                  </li>
-                </ul>
-              </PagedState>
-            </div>
-          </section>
+                      <RouterLink
+                        class="card card-link stack-sm"
+                        :to="subjectPath(kind === 'course' ? 'teacher' : 'course', item)"
+                      >
+                        <span class="card-title">{{ item.name }}</span>
+                        <span
+                          v-if="kind === 'teacher'"
+                          class="small muted"
+                        >{{ knownCredits(item) === undefined ? t('academic.subject.creditsUnknown') : t('academic.subject.credits', { credits: format.number(knownCredits(item) ?? 0) }) }}</span>
+                      </RouterLink>
+                    </li>
+                  </ul>
+                </PagedState>
+              </div>
+            </section>
+          </template>
         </div>
 
         <aside

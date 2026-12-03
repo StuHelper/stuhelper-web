@@ -10,7 +10,7 @@ import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useAcademic, type TeacherNoteInput } from './api'
 
-const props = defineProps<{ courseId: string }>()
+const props = defineProps<{ courseId: string; visible: boolean }>()
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
@@ -41,8 +41,14 @@ watch(() => props.courseId, () => {
   lifetime = lifecycle.start()
   draft.value = undefined
   confirming.value = false
-  void notes.reload()
+  if (props.visible) void notes.reload()
+  else notes.clear()
 }, { immediate: true })
+
+watch(() => props.visible, (visible) => {
+  if (visible) void notes.reload()
+  else if (!locked.value) confirming.value = false
+})
 
 function edit() {
   const note = mine.value
@@ -59,7 +65,7 @@ async function save() {
     const result = await api.saveTeacherNote(courseId, body, key)
     if (!signal.aborted) {
       draft.value = undefined
-      void notes.reload()
+      if (props.visible) void notes.reload()
     }
     return result
   })
@@ -74,7 +80,7 @@ async function remove() {
     await api.removeTeacherNote(courseId, revision, key)
     if (!signal.aborted) {
       confirming.value = false
-      void notes.reload()
+      if (props.visible) void notes.reload()
     }
   })
 }
@@ -83,6 +89,7 @@ async function remove() {
 <template>
   <section
     v-if="notes.error.value || notes.data.value?.items.length || canEdit"
+    v-show="visible"
     class="card stack"
     :aria-label="t('academic.teacherNotes.title')"
   >
@@ -191,7 +198,7 @@ async function remove() {
       @retry="write.retry"
     />
     <ConfirmDialog
-      :open="confirming"
+      :open="visible && confirming"
       :title="t('academic.teacherNotes.remove')"
       :message="t('academic.teacherNotes.confirmRemove')"
       :confirm-label="t('academic.teacherNotes.remove')"

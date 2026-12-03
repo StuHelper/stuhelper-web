@@ -396,7 +396,8 @@
       "tests/e2e/academic.spec.mjs#the course summary displays counts only for the assessment methods supplied by the server"
     ],
     "ACAD-44": [
-      "tests/e2e/academic.spec.mjs#course teachers can publish and remove only their own independent note"
+      "tests/e2e/academic.spec.mjs#course teachers can publish and remove only their own independent note",
+      "tests/e2e/academic.spec.mjs#teacher note drafts survive opening and cancelling the course review editor"
     ],
     "ACAD-45": [
       "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",

@@ -268,6 +268,78 @@ test('course teachers can publish and remove only their own independent note', a
   await expect(panel.getByRole('button', { name: messages.edit, exact: true })).toHaveCount(0);
 });
 
+test('teacher note drafts survive opening and cancelling the course review editor', async ({ page }, info) => {
+  const { academic, common, nav } = catalogue(info), locale = info.project.metadata.locale;
+  const messages = academic.teacherNotes;
+  const otherCourse = { id: 'another', kind: 'course', school_id: 'school', name: 'Another course', credits: null, aliases: [], revision: 1, updated_at: '2026-10-27T00:00:00Z' };
+  await academicFixture(page, { additionalCourses: [otherCourse] });
+  const reads = [];
+  const writes = [];
+  let savedNote;
+  let releaseSave;
+  const savePending = new Promise(resolve => { releaseSave = resolve; });
+  const isSave = request => request.method() === 'PUT' && new URL(request.url()).pathname === '/api/v1/reviews/courses/course/teacher-notes';
+  await page.route('**/api/v1/reviews/courses/*/teacher-notes', async route => {
+    const request = route.request();
+    const courseId = new URL(request.url()).pathname.split('/').at(-2);
+    if (request.method() === 'GET') {
+      reads.push(courseId);
+      return route.fulfill({ json: { items: courseId === 'course' && savedNote ? [savedNote] : [], can_edit: true } });
+    }
+    writes.push({ method: request.method(), body: request.postDataJSON() });
+    await savePending;
+    savedNote = { teacher_id: 'teacher-a', teacher_name: 'Fixture Teacher', updated_at: '2026-10-27T01:00:00Z', ...request.postDataJSON(), revision: 1, mine: true };
+    return route.fulfill({ json: savedNote });
+  });
+  await page.goto(`/courses/course?lang=${locale}&write=1`);
+  const main = page.getByRole('main');
+  const editor = main.locator('form').filter({ has: page.getByRole('heading', { name: academic.editor.heading.course, exact: true }) });
+  const cancelReview = editor.getByRole('button', { name: common.cancel, exact: true });
+  const writeReview = main.getByRole('button', { name: academic.subject.writeCourse, exact: true });
+  const panel = main.getByRole('region', { name: messages.title, exact: true });
+  const editNotes = panel.getByRole('button', { name: messages.edit, exact: true });
+  const assessment = panel.getByRole('textbox', { name: messages.fields.assessment, exact: true });
+  const references = panel.getByRole('textbox', { name: messages.fields.references, exact: true });
+  const officeHours = panel.getByRole('textbox', { name: messages.fields.office_hours, exact: true });
+  await expect(editor).toBeVisible();
+  expect(reads).toEqual([]);
+  await cancelReview.click();
+  await editNotes.click();
+  await assessment.fill('Open-book exam');
+  await references.fill('See the reading list');
+  await officeHours.fill('Tuesday afternoon');
+
+  await writeReview.click();
+  await expect(editor).toBeVisible();
+  await expect(panel).toBeHidden();
+  await cancelReview.click();
+  await expect(assessment).toHaveValue('Open-book exam');
+  await expect(references).toHaveValue('See the reading list');
+  await expect(officeHours).toHaveValue('Tuesday afternoon');
+  expect(writes).toEqual([]);
+
+  const requested = page.waitForRequest(isSave);
+  const completed = page.waitForResponse(response => isSave(response.request()));
+  await panel.getByRole('button', { name: common.save, exact: true }).click();
+  await requested;
+  await writeReview.click();
+  await expect(editor).toBeVisible();
+  releaseSave();
+  expect((await completed).ok()).toBe(true);
+  await cancelReview.click();
+  await expect(panel.getByText('Open-book exam', { exact: true })).toBeVisible();
+  await expect(assessment).toHaveCount(0);
+  await editNotes.click();
+  await assessment.fill('Pending amendment');
+
+  await main.getByRole('link', { name: nav.courses, exact: true }).click();
+  await main.getByRole('link', { name: /Another course/ }).click();
+  await expect(main.getByRole('heading', { name: 'Another course', exact: true })).toBeVisible();
+  await editNotes.click();
+  await expect(assessment).toHaveValue('');
+  expect(writes).toEqual([{ method: 'PUT', body: { revision: 0, assessment: 'Open-book exam', references: 'See the reading list', office_hours: 'Tuesday afternoon' } }]);
+});
+
 function moderationTask(id, objectId, reason) {
   return {
     id, school_id: 'school', content_kind: objectId.startsWith('resource:') ? 'resource' : 'review',
