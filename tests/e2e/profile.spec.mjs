@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { member } from './demo-fixture.mjs';
-import { expect, memberTest as test, test as guest } from '../session-fixture.mjs';
+import { expect, memberTest, test } from '../session-fixture.mjs';
 
 const base = 'http://127.0.0.1:18787';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -24,7 +24,7 @@ function profiles(page, conflictFirst = false) {
   return state;
 }
 
-test('profile writes use the current browser session and origin', async ({ page }, info) => {
+memberTest('profile writes use the current browser session and origin', async ({ page }, info) => {
   const sessionId = randomUUID();
   let csrf = randomUUID();
   await page.context().addCookies([
@@ -51,7 +51,7 @@ test('profile writes use the current browser session and origin', async ({ page 
   await expect.poll(() => writes).toEqual([{ session: true, origin: base, csrf: true }]);
 });
 
-test('profile counts code points, saves visibility and keeps input after a conflict', async ({ page }, info) => {
+memberTest('profile counts code points, saves visibility and keeps input after a conflict', async ({ page }, info) => {
   const all = catalogue(info), p = all.profile, state = profiles(page, true);
   await page.goto(`${base}/me/profile?lang=${info.project.metadata.locale}`);
   const nickname = page.getByRole('textbox', { name: p.nickname, exact: true });
@@ -70,7 +70,7 @@ test('profile counts code points, saves visibility and keeps input after a confl
   expect(state.writes.at(-1)).toMatchObject({ nickname: '😀'.repeat(20), revision: 2, visibility: { grade: true, school: false } });
 });
 
-test('group card fields start off and only the allowed ones are saved', async ({ page }, info) => {
+memberTest('group card fields start off and only the allowed ones are saved', async ({ page }, info) => {
   const p = catalogue(info).profile, state = profiles(page);
   await page.goto(`${base}/me/profile?lang=${info.project.metadata.locale}`);
   const card = page.getByRole('region', { name: p.card.title });
@@ -84,7 +84,7 @@ test('group card fields start off and only the allowed ones are saved', async ({
   expect(state.writes.at(-1).visibility.grade).toBe(false);
 });
 
-test('an interrupted profile update retries the original content and key', async ({ page }, info) => {
+memberTest('an interrupted profile update retries the original content and key', async ({ page }, info) => {
   const all = catalogue(info), p = all.profile;
   const state = profiles(page), writes = [];
   await page.route('**/api/v1/profiles/me', route => {
@@ -103,7 +103,7 @@ test('an interrupted profile update retries the original content and key', async
   expect(state.profile.nickname).toBe('Example name');
 });
 
-test('saving a profile locks every submitted field until the server replies', async ({ page }, info) => {
+memberTest('saving a profile locks every submitted field until the server replies', async ({ page }, info) => {
   const p = catalogue(info).profile, state = profiles(page);
   let release;
   const response = new Promise(resolve => { release = resolve; });
@@ -132,7 +132,7 @@ test('saving a profile locks every submitted field until the server replies', as
   expect(state.writes).toEqual([expect.objectContaining({ visibility: expect.objectContaining({ school: false }), group_card_consent: expect.objectContaining({ grade: true }) })]);
 });
 
-guest('a guest opens a shared profile using only its published facts and current avatar', async ({ page }, info) => {
+test('a guest opens a shared profile using only its published facts and current avatar', async ({ page }, info) => {
   const { id, visibility } = member.profile;
   await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: { api_version: 1, capabilities: ['profiles.public'] } }));
   const reads = [];
