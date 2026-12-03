@@ -228,7 +228,7 @@ export class ResourcesApi {
   }
 
   setFiles(id: string, body: Schema['FileSet'], key: string) {
-    return this.http.json(`/api/v1/resources/items/${segment(id)}/files`, parse.resource, { method: 'PUT', body, key })
+    return this.http.json(`/api/v1/resources/items/${segment(id)}/files`, parse.resource, { method: 'PUT', body, key, headers: attachmentHeaders })
   }
 
   submit(id: string, body: Schema['Command'], key: string) {

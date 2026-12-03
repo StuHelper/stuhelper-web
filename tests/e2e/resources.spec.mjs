@@ -481,10 +481,16 @@ test('multiple attachments reuse completed uploads and replace a pending file wi
   expect(mediaWrites()).toHaveLength(2);
 
   s.uploads.get('upload-2').state = 'awaiting_approval';
+  const saving = page.waitForRequest(request =>
+    request.method() === 'PUT' && new URL(request.url()).pathname === '/api/v1/resources/items/resource/files',
+  );
   await review.click();
+  expect((await saving).headers()['x-stuhelper-resource-files']).toBe('1');
   await expect(page.getByText(m.editor.submitted, { exact: true })).toBeVisible();
   expect(fileWrites().map(call => call.body)).toEqual([{ revision: 2, submit: true, media_version_ids: ['media-version', 'media-1', 'media-2'] }]);
   expect(mediaWrites()).toHaveLength(2);
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
 
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: m.editor.replaceNamedAttachment.replace('{name}', 'original-notes.txt'), exact: true }).click();
@@ -496,6 +502,8 @@ test('multiple attachments reuse completed uploads and replace a pending file wi
   expect(s.calls.filter(call => call.path === '/items/resource' && call.method === 'PUT')).toHaveLength(0);
   expect(s.calls.filter(call => call.path === '/items/resource/submit')).toHaveLength(0);
   await expect(page.getByText(/replacement\.txt/)).toBeVisible();
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
   await layout(page, errors, locale);
 });
 
