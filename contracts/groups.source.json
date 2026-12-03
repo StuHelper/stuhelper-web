@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-groups",
-  "revision": "218ad764b692cd50abe2184185cd3c4a4ab27618",
+  "revision": "fef41ae5154fc1fc22abea46164cf52908464bcc",
   "version": "0.6.0",
   "files": {
     "contracts/groups.openapi.json": "contracts/groups.openapi.json",
