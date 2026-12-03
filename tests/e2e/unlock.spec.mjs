@@ -26,6 +26,7 @@ async function setup(page, info, options = {}) {
     if (path === '/api/v1/billing/resource-unlocks') {
       billing.unlocks.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
       if (options.unlockStatus) return route.fulfill({ status: options.unlockStatus, json: { code: options.unlockCode } });
+      if (options.purchaseResponse) await options.purchaseResponse;
       const body = billing.unlocks.at(-1).body;
       const charge = body.account === 'points' ? billing.price : options.ivory;
       if (body.expected_amount < charge) return route.fulfill({ status: 409, json: { code: 'billing_conflict', reason: 'price_changed' } });
@@ -53,6 +54,33 @@ test('buying access waits for the grant before offering the download', async ({ 
   await expect(page.getByText(u.done, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: all.resources.detail.download, exact: true })).toBeVisible();
   expect(billing.unlocks).toEqual([{ body: { resource_id: 'resource', account: 'points', expected_amount: 80 }, key: expect.any(String) }]);
+});
+
+test('leaving a resource while a purchase is pending ignores the late receipt', async ({ page }, info) => {
+  let releasePurchase;
+  const purchaseResponse = new Promise(resolve => { releasePurchase = resolve; });
+  const { all, billing } = await setup(page, info, { purchaseResponse });
+  const u = all.resources.unlock;
+  await page.getByRole('button', { name: new RegExp(u.buy.replace('{price}', '.+')) }).click();
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect.poll(() => billing.unlocks.length).toBe(1);
+
+  await page.getByRole('main').getByRole('link', { name: all.resources.detail.back, exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/resources');
+  await expect(page.getByRole('heading', { name: u.title, exact: true })).toHaveCount(0);
+  const unexpectedRead = page.waitForRequest('**/api/v1/billing/orders/order-1', { timeout: 2500 })
+    .then(request => new URL(request.url()).pathname, error => {
+      if (error.name !== 'TimeoutError') throw error;
+      return null;
+    });
+  const receipt = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/billing/resource-unlocks');
+  releasePurchase();
+  expect(await (await receipt).finished()).toBeNull();
+
+  expect(await unexpectedRead).toBeNull();
+  expect(billing.reads).toBe(0);
+  expect(billing.unlocks).toHaveLength(1);
+  await expect(page.getByText(u.done, { exact: true })).toHaveCount(0);
 });
 
 test('a resource that cannot be delivered after payment reports the refund, not success', async ({ page }, info) => {

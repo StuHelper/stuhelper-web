@@ -87,19 +87,22 @@ async function buy() {
   const chosen = quote.value
   if (!chosen || locked.value) return
   quote.value = undefined
+  const signal = startTracking()
   const result = await write.run(`unlock:${chosen.resource_id}:${chosen.account}`, chosen, (body, key) => wallet.unlockResource(body, key))
-  if (result) follow(result)
+  if (result) track(result, 0, signal)
 }
 async function retry() {
+  if (write.busy.value) return
+  const signal = startTracking()
   const result = await write.retry()
-  if (result) follow(result as Order)
+  if (result) track(result as Order, 0, signal)
 }
 
-// Poll the order until access is granted or the payment is returned; wait up to about a minute.
-function follow(current: Order) {
+function startTracking() {
   clearTimeout(timer)
-  track(current, 0, tracking.start())
+  return tracking.start()
 }
+// Poll the order until access is granted or the payment is returned; wait up to about a minute.
 function track(current: Order, attempt: number, signal: AbortSignal) {
   if (signal.aborted) return
   order.value = current
@@ -238,7 +241,7 @@ const pending = computed(() => order.value && !finalStates.includes(order.value.
           v-if="!waiting"
           type="button"
           class="btn btn-sm"
-          @click="follow(order)"
+          @click="track(order, 0, startTracking())"
         >
           {{ t('common.refresh') }}
         </button>
