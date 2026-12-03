@@ -1,6 +1,6 @@
 # StuHelper Web
 
-<!-- updated: 2026-12-01 -->
+<!-- updated: 2026-12-04 -->
 
 StuHelper 的学生端 Web 应用，基于 Vue 3、TypeScript、Vite、Vue Router 和 Reka UI 构建。页面覆盖校园目录、评价、学习资料、校园认证、存储贡献和个人中心。服务端判断资格和授权，并提供选课事实。
 
