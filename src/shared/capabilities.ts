@@ -65,7 +65,7 @@ export const feature = {
   qq: 'qq-binding.manage',
   qqConnect: 'qq-binding.connect',
   qqOnebot: 'qq-binding.onebot',
-  qqOfficial: 'qq-binding.official',
+  qqBot: 'qq-binding.bot',
   search: 'search.query',
   unlock: 'billing.resource-unlock',
   wallet: 'billing.wallet',

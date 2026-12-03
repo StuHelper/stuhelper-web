@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bot, CircleCheck, Copy, Link2, MessageSquare } from 'lucide-vue-next'
+import { CircleCheck, Copy, Link2, MessageSquare } from 'lucide-vue-next'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
@@ -7,20 +7,14 @@ import { useLeaveGuard } from '../../shared/composables/leave'
 import { useAsync, useMutation } from '../../shared/composables/async'
 import { useNow } from '../../shared/composables/clock'
 import { isolate } from '../../shared/format'
-import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { toast } from '../../shared/ui/toast'
 import { maskQq, qqErrorCode, useQqBindingApi, type BotPart, type QqCode, type QqPart, type QqStatus } from './api'
 import QqConflictReference from './QqConflictReference.vue'
 
-// The three QQ binding parts. Each is verified on its own, and binding is complete only
-// when all three are bound. The server reports completion; the page never derives it.
-// Without the module the three parts are still listed so people know what binding will
-// involve; nothing is requested and every part reads as not open yet. With the module, each
-// part has its own switch (`open`): a closed part keeps its saved state but offers no action.
-const props = withDefaults(defineProps<{ available?: boolean; open?: Partial<Record<QqPart, boolean>> }>(), { available: true, open: () => ({ onebot: true, official: true, connect: true }) })
-const partOpen = (kind: QqPart) => props.available && props.open[kind] === true
+const props = withDefaults(defineProps<{ available?: boolean; codeAvailable?: boolean; open?: Partial<Record<QqPart, boolean>> }>(), { available: true, codeAvailable: true, open: () => ({ onebot: true, connect: true }) })
+const partOpen = (kind: QqPart) => props.available && props.open[kind] === true && (kind !== 'onebot' || props.codeAvailable || status.data.value?.number_mode === 'manual')
 const { t, te, locale } = useI18n()
 const api = useQqBindingApi()
 // The clock only ticks while a verification code is on screen.
@@ -30,12 +24,9 @@ if (props.available) void status.reload()
 
 const parts = [
   { kind: 'onebot', icon: MessageSquare, tile: 'var(--c-cyan)' },
-  { kind: 'official', icon: Bot, tile: 'var(--c-blue)' },
   { kind: 'connect', icon: Link2, tile: 'var(--c-indigo)' },
 ] as const
 const bound = (value: QqStatus, kind: QqPart) => value[kind].bound
-// An account that has only the older QQ login (no UnionID yet) can still remove that login here.
-const unlinkable = (value: QqStatus, kind: QqPart) => bound(value, kind) || (kind === 'connect' && value.connect_login === 'reauthorize')
 const count = computed(() => (status.data.value ? parts.filter((part) => bound(status.data.value!, part.kind)).length : 0))
 
 /** Error codes from the QQ binding module, mapped to messages with a generic fallback. */
@@ -108,6 +99,11 @@ async function check(replace = false) {
     const latest = await api.status(request.signal)
     if (statusRequest !== request || current !== round) return
     status.data.value = latest
+    if (latest.number_mode !== 'code' && !bound(latest, kind)) {
+      closeSheet()
+      toast(t('qq.errors.number_mode_disabled'))
+      return
+    }
     if (bound(latest, kind)) {
       stopPolling()
       result.value = latest.complete ? 'complete' : 'part'
@@ -192,36 +188,49 @@ async function connect() {
   }
 }
 
-const unlinking = ref<QqPart>()
-const unlinkWrite = useMutation()
-useLeaveGuard(() => unlinkWrite.uncertain.value ? t('common.leaveUncertain') : unlinkWrite.busy.value ? t('common.leaveUnsaved') : '')
-const busy = unlinkWrite.busy
-async function unlink() {
-  const kind = unlinking.value
-  const value = status.data.value
-  if (!kind || !value || busy.value) return
-  const saved = unlinkWrite.uncertain.value ? await unlinkWrite.retry() : await unlinkWrite.run(`unlink:${kind}`, { kind, revision: value[kind].revision }, (body, key) => api.unlink(body.kind, body.revision, key))
-  if (!saved) {
-    const failure = unlinkWrite.error.value ?? ''
-    toast(messageFor(failure))
-    // The stored state moved on elsewhere: show the current one instead of the stale revision.
-    if (/revision_conflict|casdoor_conflict/.test(failure)) { unlinking.value = undefined; void status.reload() }
+const enteringNumber = ref(false)
+const number = ref('')
+const confirmation = ref('')
+const manualWrite = useMutation()
+const manualBusy = computed(() => manualWrite.busy.value || manualWrite.uncertain.value)
+const matchingNumber = computed(() => /^[1-9][0-9]{4,19}$/.test(number.value.trim()) && number.value.trim() === confirmation.value.trim())
+const needsManualUnlink = computed(() => {
+  const current = status.data.value
+  return !!current && (current.onebot.bound || current.connect.bound || current.connect_login === 'reauthorize')
+})
+useLeaveGuard(() => manualWrite.uncertain.value ? t('common.leaveUncertain') : manualWrite.busy.value ? t('common.leaveUnsaved') : '')
+function openNumber() {
+  if (status.data.value?.number_mode !== 'manual') {
+    void openCode('onebot')
     return
   }
-  // The unlink answer may carry the QQ number in an older form, so the account state is read
-  // again quietly. Apply the readback only while this unlink is still the latest known state.
-  const unlinked = saved as QqStatus
-  const current = round
-  status.data.value = unlinked
-  void api.status().then((latest) => {
-    if (current === round && status.data.value === unlinked) status.data.value = latest
-  }, () => undefined)
-  unlinking.value = undefined
-  toast(t('qq.unlinked', { part: t(`qq.parts.${kind}.title`) }))
+  number.value = ''
+  confirmation.value = ''
+  manualWrite.dismiss()
+  enteringNumber.value = true
+}
+async function saveNumber() {
+  if (manualWrite.busy.value || (!manualWrite.uncertain.value && !matchingNumber.value)) return
+  const value = { qq_number: number.value.trim(), confirm_qq_number: confirmation.value.trim() }
+  const saved = manualWrite.uncertain.value ? await manualWrite.retry() : await manualWrite.run('bind-qq-number', value, (body, key) => api.bindNumber(body, key))
+  if (!saved) {
+    const code = manualWrite.error.value
+    if (code === 'qq_binding_number_mode_disabled' || code === 'qq_binding_ownership_conflict') void status.reload()
+    return
+  }
+  const current = saved as QqStatus
+  status.data.value = current
+  enteringNumber.value = false
+  number.value = ''
+  confirmation.value = ''
+  toast(t(current.complete ? 'qq.completeToast' : 'qq.partBound', { part: t('qq.parts.onebot.title') }))
+}
+function closeNumber() {
+  if (!manualBusy.value) enteringNumber.value = false
 }
 function detail(value: QqStatus, kind: QqPart) {
-  if (!bound(value, kind)) return t(`qq.parts.${kind}.hint`)
-  return kind === 'onebot' && value.qq_number ? t('qq.parts.onebot.number', { number: isolate(maskQq(value.qq_number)) }) : t('qq.bound')
+  if (!bound(value, kind)) return t(kind === 'onebot' && value.number_mode === 'manual' ? 'qq.manualHint' : `qq.parts.${kind}.hint`)
+  return kind === 'onebot' && value.qq_number ? t(value.qq_number_verified ? 'qq.parts.onebot.number' : 'qq.manualSaved', { number: isolate(maskQq(value.qq_number)) }) : t('qq.bound')
 }
 </script>
 
@@ -308,15 +317,6 @@ function detail(value: QqStatus, kind: QqPart) {
             {{ t('qq.reauthorize') }}
           </button>
           <button
-            v-if="unlinkable(status.data.value, part.kind)"
-            class="btn btn-sm"
-            type="button"
-            :aria-label="t('qq.unlinkPart', { part: t(`qq.parts.${part.kind}.title`) })"
-            @click="unlinking = part.kind"
-          >
-            {{ t('qq.unlink') }}
-          </button>
-          <button
             v-if="!bound(status.data.value, part.kind) && part.kind === 'connect' && status.data.value.connect_login !== 'out_of_sync'"
             class="btn btn-sm btn-primary"
             type="button"
@@ -331,7 +331,7 @@ function detail(value: QqStatus, kind: QqPart) {
             class="btn btn-sm btn-primary"
             type="button"
             :aria-label="t('qq.bindPart', { part: t(`qq.parts.${part.kind}.title`) })"
-            @click="openCode(part.kind)"
+            @click="openNumber"
           >
             {{ t('qq.bind') }}
           </button>
@@ -343,6 +343,13 @@ function detail(value: QqStatus, kind: QqPart) {
       class="muted small"
     >
       {{ loginHint }}
+    </p>
+
+    <p
+      v-if="needsManualUnlink"
+      class="muted small"
+    >
+      <a href="mailto:feedback@stuhelper.com">{{ t('qq.manualUnlink') }}</a>
     </p>
 
     <SheetDialog
@@ -437,21 +444,74 @@ function detail(value: QqStatus, kind: QqPart) {
         </button>
       </div>
     </SheetDialog>
-    <ConfirmDialog
-      :open="!!unlinking"
-      :title="unlinking ? t('qq.unlinkPart', { part: t(`qq.parts.${unlinking}.title`) }) : ''"
-      :message="t(unlinking === 'connect' ? 'qq.unlinkConnectWarning' : 'qq.unlinkWarning')"
-      :confirm-label="t('qq.unlink')"
-      :busy="busy"
-      danger
-      @confirm="unlink"
-      @cancel="!busy && !unlinkWrite.uncertain.value && (unlinking = undefined)"
-    />
+    <SheetDialog
+      :open="enteringNumber"
+      :title="t('qq.bindPart', { part: t('qq.parts.onebot.title') })"
+      :description="t('qq.manualHint')"
+      @close="closeNumber"
+    >
+      <form
+        class="manual-form"
+        @submit.prevent="saveNumber"
+      >
+        <label for="qq-number">{{ t('qq.enterNumber') }}</label>
+        <input
+          id="qq-number"
+          v-model="number"
+          class="input"
+          autocomplete="off"
+          inputmode="numeric"
+          maxlength="20"
+          :disabled="manualBusy"
+          required
+        >
+        <label for="qq-number-confirmation">{{ t('qq.confirmNumber') }}</label>
+        <input
+          id="qq-number-confirmation"
+          v-model="confirmation"
+          class="input"
+          autocomplete="off"
+          inputmode="numeric"
+          maxlength="20"
+          :disabled="manualBusy"
+          :aria-invalid="!!confirmation && number.trim() !== confirmation.trim()"
+          required
+        >
+        <p
+          v-if="confirmation && number.trim() !== confirmation.trim()"
+          class="field-error"
+          role="alert"
+        >
+          {{ t('qq.numberMismatch') }}
+        </p>
+        <p
+          v-if="manualWrite.error.value"
+          class="field-error"
+          role="alert"
+        >
+          {{ messageFor(manualWrite.error.value) }}
+        </p>
+        <QqConflictReference
+          v-if="manualWrite.error.value === 'qq_binding_ownership_conflict'"
+          :reference="status.data.value?.onebot.conflict_ref"
+        />
+        <div class="form-actions">
+          <button
+            class="btn btn-primary"
+            type="submit"
+            :disabled="manualWrite.busy.value || (!matchingNumber && !manualWrite.uncertain.value)"
+          >
+            {{ t(manualWrite.uncertain.value ? 'common.retry' : 'qq.bind') }}
+          </button>
+        </div>
+      </form>
+    </SheetDialog>
   </section>
 </template>
 
 <style scoped>
 .code { padding: 1rem; border-radius: var(--radius); background: var(--fill); font-family: var(--mono); font-size: 1.375rem; font-weight: 600; letter-spacing: .08em; text-align: center; overflow-wrap: anywhere; user-select: all; }
+.manual-form { display: grid; gap: .625rem; }
 .center { text-align: center; }
 .bound-result { display: grid; justify-items: center; gap: .5rem; padding-block: 1.25rem; color: var(--success); font-size: 1.0625rem; font-weight: 600; text-align: center; }
 .bound-result svg { inline-size: 2.5rem; block-size: 2.5rem; }

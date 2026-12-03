@@ -155,13 +155,13 @@
       "tests/demo/my-courses.spec.mjs#a term with only original time text opens as a list and cannot be exported"
     ],
     "QQ-01": [
-      "tests/e2e/groups.spec.mjs#an application missing a QQ binding links to the binding and shows the deadline",
+      "tests/e2e/groups.spec.mjs#an application missing QQ Connect links to the binding and shows the deadline",
       "tests/e2e/groups.spec.mjs#facts that cannot be confirmed are named and the list refreshes on request"
     ],
     "QQ-11": [
-      "tests/e2e/groups.spec.mjs#an application missing a QQ binding links to the binding and shows the deadline",
+      "tests/e2e/groups.spec.mjs#an application missing QQ Connect links to the binding and shows the deadline",
       "tests/e2e/groups.spec.mjs#later pages load on request and the empty list explains itself",
-      "tests/e2e/groups.spec.mjs#group cards show the school and passcode, and offer only enabled QQ binding channels",
+      "tests/e2e/groups.spec.mjs#group cards show the school and passcode requirement and hide unavailable QQ actions",
       "tests/e2e/groups.spec.mjs#my groups display only the passcode hint provided for each passcode group"
     ],
     "QQ-12": [
@@ -203,7 +203,7 @@
       "tests/e2e/capabilities.spec.mjs#disabled modules hide personal entries and direct wallet sends no billing request",
       "tests/e2e/capabilities.spec.mjs#enabled modules show personal entries and discovery failure leaves them available",
       "tests/e2e/capabilities.spec.mjs#loading capabilities blocks wallet requests until discovery finishes",
-      "tests/e2e/capabilities.spec.mjs#disabled groups preserve card consent and disabled QQ lists its three parts as not open without requests",
+      "tests/e2e/capabilities.spec.mjs#disabled groups preserve card consent and disabled QQ lists both parts as not open without requests",
       "tests/e2e/capabilities.spec.mjs#disabled favorites and search send no list lookups or personal vote requests",
       "tests/e2e/capabilities.spec.mjs#disabled academic modules block direct course and review link requests",
       "tests/e2e/capabilities.spec.mjs#catalog-only deployment waits for discovery and mounts no review or resource reads",
@@ -540,15 +540,15 @@
       "tests/e2e/account-security.spec.mjs#a binding conflict gives the person a copyable case reference"
     ],
     "QQB-02": [
-      "tests/e2e/account-security.spec.mjs#QQ binding shows three parts and completes after the bot code and QQ Connect",
+      "tests/e2e/account-security.spec.mjs#QQ binding completes after the OneBot code and QQ Connect",
       "tests/e2e/account-security.spec.mjs#an unavailable QQ confirmation can retry the same request",
       "tests/e2e/account-security.spec.mjs#only the QQ Connect part opens when it alone is switched on, and QQ errors are explained",
-      "tests/e2e/account-security.spec.mjs#an account with only the older QQ login can remove it here, unless QQ is its last way to sign in"
+      "tests/e2e/account-security.spec.mjs#a legacy QQ login shows the contact for manual unlinking"
     ],
     "QQB-05": [
       "tests/e2e/account-security.spec.mjs#a stale QQ binding poll is replaced on focus",
       "tests/e2e/account-security.spec.mjs#a stale QQ binding poll is replaced on expiry",
-      "tests/e2e/account-security.spec.mjs#a slow QQ unlink readback cannot replace a newer binding"
+      "tests/e2e/account-security.spec.mjs#manual QQ number binding requires two matching entries"
     ],
     "ACAD-11": [
       "src/shared/api/http.test.ts#shows the specific review rejection returned for a write",

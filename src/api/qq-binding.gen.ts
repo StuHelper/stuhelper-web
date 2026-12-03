@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 返回当前账号三项已保存的绑定状态。OneBot QQ 号码保留前两位和末两位，中间每位替换为星号。四位及以下按原样返回。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。 */
+        /** @description 返回 QQ 互联、QQ 号码及当前号码绑定方式。本人号码保留前两位和末两位。数字 QQ 号码的所有权标识仅由验证码核验记录提供。 */
         get: operations["getBindings"];
         put?: never;
         post?: never;
@@ -30,8 +30,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 生成 5 分钟有效的一次性码，返回裸验证码、带平台前缀的可复制口令及对应平台可用机器人展示信息。使用新幂等键生成时，同一项之前未用的验证码立即失效，其他项不受影响。本项已绑定返回 qq_binding_already_bound。 */
+        /** @description 验证码模式下发放 OneBot 私聊验证码。 */
         post: operations["createCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qq-binding/number/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 手填模式下绑定两次输入一致的号码。该记录不提供 QQ 号码所有权证明。 */
+        post: operations["bindManualNumber"];
         delete?: never;
         options?: never;
         head?: never;
@@ -55,23 +72,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/qq-binding/bindings/{kind}/unlink": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 解除本人指定绑定。connect 同时清除 Casdoor QQ 登录绑定并读回，成功返回 connect_login=unbound。Casdoor 失败时本地事务回滚，使用原幂等键和请求体重试。同键同请求返回原结果。 */
-        post: operations["unlinkBinding"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/qq-binding/bot/verify": {
         parameters: {
             query?: never;
@@ -81,7 +81,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 经已认证的 OneBot 私聊核验 QQ 号码。 */
         post: operations["verifyBotCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qq-binding/bot/observe-official-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 已认证的官方机器人为纳入服务的群上报腾讯事件中的成员投递地址。只有当前 QQ 互联 OpenID 匹配时才登记地址。回包始终不包含账号信息。 */
+        post: operations["observeOfficialMember"];
         delete?: never;
         options?: never;
         head?: never;
@@ -95,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 按账号返回三项状态与修订。启用 Casdoor 同步时，返回单独的 QQ 登录状态。QQ 号码脱敏显示，成功读取记录审计。 */
+        /** @description 按账号返回两项状态与修订。启用 Casdoor 同步时，返回单独的 QQ 登录状态。QQ 号码脱敏显示，成功读取记录审计。 */
         get: operations["inspectBindings"];
         put?: never;
         post?: never;
@@ -131,11 +149,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 经管理员人工核查后解除指定账号的 QQ 号码或 QQ 互联绑定。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。 */
         post: operations["releaseConflict"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qq-binding/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 读取全站号码绑定方式，需要全站 QQ 绑定管理权限。 */
+        get: operations["getNumberSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 按修订设置全站号码绑定方式。切换至手填作废尚未提交的验证码。 */
+        patch: operations["setNumberSettings"];
         trace?: never;
     };
     "/api/v1/qq-binding/connect/confirm": {
@@ -195,24 +232,27 @@ export interface components {
             conflict_ref?: string;
         };
         Status: {
+            /** @description QQ 互联和 QQ 号码两项均已绑定。 */
             complete: boolean;
             onebot: components["schemas"]["Part"];
             connect: components["schemas"]["Part"];
-            official: components["schemas"]["Part"];
-            /** @description 已绑定 OneBot 时服务端脱敏后的 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。 */
+            /** @description 服务端脱敏后的已绑定 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。 */
             qq_number: string;
             /**
              * @description 本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。
              * @enum {string}
              */
             connect_login?: "unbound" | "reauthorize" | "linked" | "out_of_sync" | "unavailable";
+            /** @description QQ 号码是否曾由已认证的 OneBot 私聊验证码核验。 */
+            qq_number_verified: boolean;
+            number_mode: components["schemas"]["NumberMode"];
         };
         BotTarget: {
             /** @enum {string} */
-            platform: "onebot" | "official";
+            platform: "onebot";
             bot_id: string;
             display_name?: string;
-            /** @description 此目标机器人是否返回绑定结果消息。配置缺省时 OneBot 为 false，官方机器人为 true。 */
+            /** @description 目标 OneBot 是否回复验证码处理结果，缺省为 false。 */
             replies: boolean;
         };
         Code: {
@@ -240,7 +280,7 @@ export interface components {
         ConflictInspection: {
             conflict_ref: string;
             /** @enum {string} */
-            kind: "onebot" | "connect" | "official";
+            kind: "onebot" | "connect";
             requester_owner: string;
             holder_owner: string;
             holder_bound: boolean;
@@ -261,6 +301,16 @@ export interface components {
             conflict_ref?: string;
             /** @description 鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。 */
             reply?: string;
+        };
+        /**
+         * @description 当前接受的 QQ 号码绑定方式。code 为 OneBot 私聊验证码，manual 为手动重复输入号码。
+         * @enum {string}
+         */
+        NumberMode: "code" | "manual";
+        NumberSettings: {
+            number_mode: components["schemas"]["NumberMode"];
+            /** Format: int64 */
+            revision: number;
         };
     };
     responses: never;
@@ -369,7 +419,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "onebot" | "official";
+                    kind: "onebot";
                 };
             };
         };
@@ -438,6 +488,89 @@ export interface operations {
                 };
             };
             /** @description 该平台机器人未启用（qq_binding_bot_disabled），或依赖暂不可用。 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bindManualNumber: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    qq_number: string;
+                    confirm_qq_number: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 已保存号码 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 绑定归属、当前修订或幂等冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -538,103 +671,6 @@ export interface operations {
             };
         };
     };
-    unlinkBinding: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": string;
-            };
-            path: {
-                kind: "onebot" | "connect" | "official";
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /**
-                     * Format: int64
-                     * @description 本人状态返回的修订。只有 Casdoor QQ 登录绑定时仍可用当前 connect.revision，初次可为 0。
-                     */
-                    revision: number;
-                };
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Status"];
-                };
-            };
-            /** @description 业务拒绝或暂不可用 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 业务拒绝或暂不可用 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 业务拒绝或暂不可用 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 业务拒绝或暂不可用 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 修订或幂等冲突、Casdoor QQ 绑定冲突，或 QQ 是最后一种可用登录方式（qq_binding_last_sign_in_method） */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 业务拒绝或暂不可用 */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 业务拒绝或暂不可用 */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     verifyBotCode: {
         parameters: {
             query?: never;
@@ -650,7 +686,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    platform: "onebot" | "official";
+                    platform: "onebot";
                     bot_id: string;
                     user_id: string;
                     code: string;
@@ -728,6 +764,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BotVerificationError"];
+                };
+            };
+        };
+    };
+    observeOfficialMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    bot_id: string;
+                    group_openid: string;
+                    member_openid: string;
+                    union_openid: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 观察已处理 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -917,7 +1025,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "onebot" | "connect" | "official";
+                    kind: "onebot" | "connect";
                     /** Format: int64 */
                     revision: number;
                     /** @description 释放原因为单行，最多 500 个 Unicode 码点。 */
@@ -990,6 +1098,133 @@ export interface operations {
                 };
             };
             /** @description 业务拒绝或暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getNumberSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberSettings"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setNumberSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NumberSettings"];
+            };
+        };
+        responses: {
+            /** @description 已保存配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberSettings"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 绑定归属、当前修订或幂等冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
             503: {
                 headers: {
                     [name: string]: unknown;

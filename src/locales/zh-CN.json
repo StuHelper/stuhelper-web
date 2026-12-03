@@ -1878,16 +1878,11 @@
     "title": "QQ 绑定",
     "complete": "已完成",
     "progress": "已完成 {done}/{total}",
-    "requirement": "QQ 号、QQ 官方机器人和 QQ 互联三项全部绑定后，QQ 绑定方为完成。",
+    "requirement": "绑定 QQ 号和 QQ 互联后，即可完成 QQ 绑定。",
     "bound": "已绑定",
     "bind": "绑定",
     "authorize": "去授权",
-    "unlink": "解绑",
     "bindPart": "绑定{part}",
-    "unlinkPart": "解绑{part}",
-    "unlinkWarning": "解绑后 QQ 绑定会变为未完成，入群认证等依赖 QQ 绑定的功能会按未绑定处理，直到重新绑定这一项。",
-    "unlinkConnectWarning": "解绑后，这个 QQ 不能再登录本账号，QQ 互联记录也会删除。需要时可以重新绑定。",
-    "unlinked": "已解绑{part}",
     "partBound": "{part}已绑定",
     "completeToast": "QQ 绑定已完成",
     "codeLabel": "验证码",
@@ -1913,11 +1908,6 @@
         "number": "QQ 号 {number}",
         "steps": "用要绑定的 QQ 私聊 StuHelper 机器人，发送下面的验证码。"
       },
-      "official": {
-        "title": "QQ 官方机器人",
-        "hint": "私聊 StuHelper 官方机器人发送验证码",
-        "steps": "用要绑定的 QQ 私聊 StuHelper 官方机器人，发送下面的验证码。"
-      },
       "connect": {
         "title": "QQ 互联",
         "hint": "在 QQ 授权页确认后自动绑定"
@@ -1938,11 +1928,11 @@
       "forbidden": "当前账号不能绑定 QQ。",
       "unionid_permission_required": "QQ 互联应用尚未开通 UnionID 权限，暂时无法绑定，请稍后再试。",
       "redirect_uri_mismatch": "QQ 互联回调地址配置有误，暂时无法绑定，请联系管理员。",
-      "casdoor_conflict": "这个 QQ 已用于登录另一个账号。请先在那个账号解除 QQ 登录，或联系管理员。",
+      "casdoor_conflict": "这个 QQ 已用于登录另一个账号。请联系人工审核。",
       "connect_disabled": "QQ 互联绑定暂未开放。",
       "connect_unconfigured": "QQ 互联绑定尚未配置完成，请稍后再试。",
       "invalid_input": "回调参数无效或已过期，请回到账号页重新发起。",
-      "last_sign_in_method": "QQ 是这个账号目前唯一的登录方式。请先在统一登录账号中设置密码，再解绑 QQ。"
+      "number_mode_disabled": "绑定方式已变更，请刷新后重试。"
     },
     "callback": {
       "title": "QQ 互联授权",
@@ -1953,13 +1943,19 @@
       "loginPending": "QQ 互联已绑定，QQ 登录的关联还没有完成，回到账号页可查看。"
     },
     "notOpen": "暂未开放",
-    "notOpenHint": "QQ 绑定包括 QQ 号、QQ 官方机器人和 QQ 互联三项，开放后可在这里逐项绑定。",
+    "notOpenHint": "QQ 绑定开放后，可在这里绑定 QQ 号和 QQ 互联。",
     "reauthorize": "重新授权",
     "login": {
       "reauthorize": "你已经可以用 QQ 登录，但还缺 QQ 互联身份。点“去授权”再授权一次即可补全。",
       "out_of_sync": "QQ 登录关联的 QQ 与 QQ 互联绑定的不一致。请用原来绑定的 QQ 重新授权。"
     },
-    "sendTo": "发送给：{bots}"
+    "sendTo": "发送给：{bots}",
+    "enterNumber": "请输入QQ号",
+    "confirmNumber": "确认QQ号",
+    "manualHint": "请将同一个 QQ 号输入两遍。",
+    "numberMismatch": "两次输入的 QQ 号不一致。",
+    "manualUnlink": "如需解绑，请联系人工审核。",
+    "manualSaved": "QQ 号 {number}（手填）"
   },
   "security": {
     "title": "账号与安全",
@@ -2221,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "QQ 绑定状态和 QQ 号码",
-        "detail": "提供绑定状态，三项绑定全部完成时提供已绑定的 QQ 号码。"
+        "detail": "提供绑定状态。QQ 号码经过验证码核验时才提供号码。"
       },
       "profile": {
         "title": "公开资料",
@@ -2656,9 +2652,8 @@
       "removal_pending": "即将移出"
     },
     "condition": {
-      "qq_onebot": "绑定 QQ 号",
-      "qq_official": "绑定 QQ 官方机器人",
-      "qq_connect": "绑定 QQ 互联",
+      "qq_onebot": "QQ 号未核验",
+      "qq_connect": "未绑定 QQ 互联",
       "student_verification": "完成学生认证",
       "alumni_not_accepted": "本群不接受校友",
       "temporary_not_accepted": "本群不接受临时新生",
@@ -2666,7 +2661,7 @@
       "restricted": "当前账号受到入群限制"
     },
     "fact": {
-      "bot_channel": "群绑定的机器人通道",
+      "bot_channel": "群机器人渠道",
       "student_eligibility": "学生资格",
       "student_stage": "学习阶段"
     },
@@ -2675,9 +2670,8 @@
       "contact_group_admin": "请联系该群管理员处理。"
     },
     "action": {
-      "bind_qq_onebot": "去绑定 QQ 号",
-      "bind_qq_official": "去绑定 QQ 官方机器人",
-      "bind_qq_connect": "去绑定 QQ 互联",
+      "bind_qq_onebot": "核验 QQ 号",
+      "bind_qq_connect": "绑定 QQ 互联",
       "verify_student": "去学生认证"
     },
     "passwordMode": "入群方式",

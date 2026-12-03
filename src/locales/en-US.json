@@ -1878,16 +1878,11 @@
     "title": "QQ binding",
     "complete": "Complete",
     "progress": "{done} of {total} done",
-    "requirement": "QQ binding is complete only after the QQ number, the official QQ bot and QQ Connect are all bound.",
+    "requirement": "Link your QQ number and QQ Connect to complete QQ linking.",
     "bound": "Bound",
     "bind": "Bind",
     "authorize": "Authorize",
-    "unlink": "Unbind",
     "bindPart": "Bind {part}",
-    "unlinkPart": "Unbind {part}",
-    "unlinkWarning": "After unbinding, QQ binding becomes incomplete. Features that depend on it, such as group admission, treat you as unbound until you bind this part again.",
-    "unlinkConnectWarning": "After unlinking, this QQ can no longer sign in to this account and the QQ Connect record is removed. You can link it again later.",
-    "unlinked": "{part} unbound",
     "partBound": "{part} bound",
     "completeToast": "QQ binding complete",
     "codeLabel": "Verification code",
@@ -1913,11 +1908,6 @@
         "number": "QQ number {number}",
         "steps": "From the QQ you want to bind, send this code to the StuHelper bot in a private chat."
       },
-      "official": {
-        "title": "Official QQ bot",
-        "hint": "Send a code to the official StuHelper bot in a private chat",
-        "steps": "From the QQ you want to bind, send this code to the official StuHelper bot in a private chat."
-      },
       "connect": {
         "title": "QQ Connect",
         "hint": "Bound after you confirm on the QQ authorization page"
@@ -1938,11 +1928,11 @@
       "forbidden": "This account cannot bind QQ.",
       "unionid_permission_required": "The QQ Connect app does not have UnionID access yet, so binding is not possible right now. Try again later.",
       "redirect_uri_mismatch": "The QQ Connect callback address is misconfigured, so binding is not possible right now. Contact an administrator.",
-      "casdoor_conflict": "This QQ is already used to sign in to another account. Remove QQ sign-in there first, or contact an administrator.",
+      "casdoor_conflict": "This QQ account already signs in to another account. Contact support for review.",
       "connect_disabled": "QQ Connect binding is not open yet.",
       "connect_unconfigured": "QQ Connect binding is not fully set up yet. Try again later.",
       "invalid_input": "The callback is invalid or has expired. Go back to the account page and start again.",
-      "last_sign_in_method": "QQ is currently the only way to sign in to this account. Set a password in your single sign-on account first, then unlink QQ."
+      "number_mode_disabled": "The linking method changed. Refresh and try again."
     },
     "callback": {
       "title": "QQ Connect authorization",
@@ -1953,13 +1943,19 @@
       "loginPending": "QQ Connect is bound, but linking QQ sign-in is not finished yet. See the account page."
     },
     "notOpen": "Not open yet",
-    "notOpenHint": "QQ binding covers your QQ number, the official QQ bot and QQ Connect. Once it opens you can bind each one here.",
+    "notOpenHint": "You can link your QQ number and QQ Connect here when available.",
     "reauthorize": "Authorize again",
     "login": {
       "reauthorize": "You can already sign in with QQ, but the QQ Connect identity is missing. Choose Authorize once more to complete it.",
       "out_of_sync": "The QQ linked for sign-in differs from the one bound through QQ Connect. Authorize again with the QQ you bound before."
     },
-    "sendTo": "Send it to: {bots}"
+    "sendTo": "Send it to: {bots}",
+    "enterNumber": "Enter QQ number",
+    "confirmNumber": "Confirm QQ number",
+    "manualHint": "Enter the same QQ number twice.",
+    "numberMismatch": "The QQ numbers do not match.",
+    "manualUnlink": "Contact support to request unlinking.",
+    "manualSaved": "QQ number {number} (entered manually)"
   },
   "security": {
     "title": "Account and security",
@@ -2221,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "QQ binding status and QQ number",
-        "detail": "The binding status, plus the bound QQ number when all three parts are complete."
+        "detail": "The linking status, with the QQ number if verified by code."
       },
       "profile": {
         "title": "Public profile",
@@ -2656,9 +2652,8 @@
       "removal_pending": "About to be removed"
     },
     "condition": {
-      "qq_onebot": "Link your QQ number",
-      "qq_official": "Pair with the official QQ bot",
-      "qq_connect": "Link QQ Connect",
+      "qq_onebot": "QQ number verification",
+      "qq_connect": "QQ Connect binding",
       "student_verification": "Complete student verification",
       "alumni_not_accepted": "This group does not accept alumni",
       "temporary_not_accepted": "This group does not accept provisional freshmen",
@@ -2666,7 +2661,7 @@
       "restricted": "This account is restricted from joining"
     },
     "fact": {
-      "bot_channel": "the group’s bot channel",
+      "bot_channel": "Group bot channel",
       "student_eligibility": "Student eligibility",
       "student_stage": "Study stage"
     },
@@ -2675,8 +2670,7 @@
       "contact_group_admin": "Contact an administrator of this group."
     },
     "action": {
-      "bind_qq_onebot": "Link QQ number",
-      "bind_qq_official": "Pair with official QQ bot",
+      "bind_qq_onebot": "Verify QQ number",
       "bind_qq_connect": "Link QQ Connect",
       "verify_student": "Verify as a student"
     },

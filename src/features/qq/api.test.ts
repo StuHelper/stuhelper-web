@@ -14,7 +14,7 @@ it('isolates left-to-right values so right-to-left text keeps their order', () =
 })
 
 const part = { bound: true, revision: 1 }
-const bound = { complete: false, onebot: { bound: false, revision: 0 }, connect: part, official: { bound: false, revision: 0 }, qq_number: '' }
+const bound = { complete: false, onebot: { bound: false, revision: 0 }, connect: part, number_mode: 'code', qq_number_verified: false, qq_number: '' }
 const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 
 it('resends the identical confirmation while the server reports processing', async () => {

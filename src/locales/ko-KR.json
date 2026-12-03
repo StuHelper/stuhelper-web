@@ -1878,16 +1878,11 @@
     "title": "QQ 연동",
     "complete": "완료",
     "progress": "{total}개 중 {done}개 완료",
-    "requirement": "QQ 번호, QQ 공식 봇, QQ Connect 세 항목을 모두 연동해야 QQ 연동이 완료됩니다.",
+    "requirement": "QQ 번호와 QQ Connect를 연동하면 QQ 연동이 완료됩니다.",
     "bound": "연동됨",
     "bind": "연동",
     "authorize": "승인하기",
-    "unlink": "연동 해제",
     "bindPart": "{part} 연동",
-    "unlinkPart": "{part} 연동 해제",
-    "unlinkWarning": "해제하면 QQ 연동이 미완료로 바뀝니다. 그룹 가입 인증 등 QQ 연동을 사용하는 기능은 이 항목을 다시 연동할 때까지 미연동으로 처리됩니다.",
-    "unlinkConnectWarning": "연결을 해제하면 이 QQ로 더 이상 이 계정에 로그인할 수 없고 QQ Connect 기록도 삭제됩니다. 필요하면 나중에 다시 연결할 수 있습니다.",
-    "unlinked": "{part} 연동을 해제했습니다",
     "partBound": "{part} 연동됨",
     "completeToast": "QQ 연동이 완료되었습니다",
     "codeLabel": "인증 코드",
@@ -1913,11 +1908,6 @@
         "number": "QQ 번호 {number}",
         "steps": "연동할 QQ로 StuHelper 봇에게 개인 채팅으로 아래 코드를 보내세요."
       },
-      "official": {
-        "title": "QQ 공식 봇",
-        "hint": "StuHelper 공식 봇에게 개인 채팅으로 코드 보내기",
-        "steps": "연동할 QQ로 StuHelper 공식 봇에게 개인 채팅으로 아래 코드를 보내세요."
-      },
       "connect": {
         "title": "QQ Connect",
         "hint": "QQ 승인 페이지에서 확인하면 연동됩니다"
@@ -1938,11 +1928,11 @@
       "forbidden": "이 계정은 QQ를 연동할 수 없습니다.",
       "unionid_permission_required": "QQ Connect 앱에 UnionID 권한이 아직 없어 지금은 연동할 수 없습니다. 잠시 후 다시 시도하세요.",
       "redirect_uri_mismatch": "QQ Connect 콜백 주소 설정이 잘못되어 지금은 연동할 수 없습니다. 관리자에게 문의하세요.",
-      "casdoor_conflict": "이 QQ는 이미 다른 계정의 로그인에 사용되고 있습니다. 그 계정에서 QQ 로그인을 먼저 해제하거나 관리자에게 문의하세요.",
+      "casdoor_conflict": "이 QQ는 이미 다른 계정 로그인에 사용됩니다. 지원팀에 확인을 요청하세요.",
       "connect_disabled": "QQ Connect 연동은 아직 열리지 않았습니다.",
       "connect_unconfigured": "QQ Connect 연동 설정이 아직 끝나지 않았습니다. 잠시 후 다시 시도하세요.",
       "invalid_input": "콜백이 잘못되었거나 만료되었습니다. 계정 페이지에서 다시 시작하세요.",
-      "last_sign_in_method": "현재 이 계정에 로그인할 수 있는 방법은 QQ뿐입니다. 통합 로그인 계정에서 먼저 비밀번호를 설정한 뒤 QQ 연결을 해제하세요."
+      "number_mode_disabled": "연동 방식이 변경되었습니다. 새로고침한 후 다시 시도하세요."
     },
     "callback": {
       "title": "QQ Connect 승인",
@@ -1953,13 +1943,19 @@
       "loginPending": "QQ Connect는 연동되었지만 QQ 로그인 연결은 아직 끝나지 않았습니다. 계정 페이지에서 확인하세요."
     },
     "notOpen": "아직 열리지 않음",
-    "notOpenHint": "QQ 연동은 QQ 번호, QQ 공식 봇, QQ Connect 세 항목입니다. 열리면 여기에서 항목별로 연동할 수 있습니다.",
+    "notOpenHint": "기능이 열리면 여기에서 QQ 번호와 QQ Connect를 연동할 수 있습니다.",
     "reauthorize": "다시 승인",
     "login": {
       "reauthorize": "QQ로 로그인할 수 있지만 QQ Connect 정보가 없습니다. \"승인하기\"로 한 번 더 승인하면 완료됩니다.",
       "out_of_sync": "QQ 로그인에 연결된 QQ와 QQ Connect로 연동된 QQ가 다릅니다. 이전에 연동한 QQ로 다시 승인하세요."
     },
-    "sendTo": "보낼 곳: {bots}"
+    "sendTo": "보낼 곳: {bots}",
+    "enterNumber": "QQ 번호 입력",
+    "confirmNumber": "QQ 번호 확인",
+    "manualHint": "같은 QQ 번호를 두 번 입력하세요.",
+    "numberMismatch": "QQ 번호가 일치하지 않습니다.",
+    "manualUnlink": "연동 해제를 요청하려면 지원팀에 문의하세요.",
+    "manualSaved": "QQ 번호 {number} (직접 입력)"
   },
   "security": {
     "title": "계정 및 보안",
@@ -2221,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "QQ 연결 상태와 QQ 번호",
-        "detail": "연결 상태와, 세 항목이 모두 완료된 경우 연결된 QQ 번호."
+        "detail": "연동 상태와 인증 코드로 확인한 QQ 번호를 제공합니다."
       },
       "profile": {
         "title": "공개 프로필",
@@ -2656,9 +2652,8 @@
       "removal_pending": "곧 내보내짐"
     },
     "condition": {
-      "qq_onebot": "QQ 번호 연결",
-      "qq_official": "QQ 공식 봇 연결",
-      "qq_connect": "QQ Connect 연결",
+      "qq_onebot": "QQ 번호 인증 필요",
+      "qq_connect": "QQ Connect 연동 필요",
       "student_verification": "학생 인증 완료",
       "alumni_not_accepted": "이 그룹은 졸업생을 받지 않습니다",
       "temporary_not_accepted": "이 그룹은 임시 신입생을 받지 않습니다",
@@ -2675,9 +2670,8 @@
       "contact_group_admin": "이 그룹의 관리자에게 문의하세요."
     },
     "action": {
-      "bind_qq_onebot": "QQ 번호 연결하기",
-      "bind_qq_official": "QQ 공식 봇 연결하기",
-      "bind_qq_connect": "QQ Connect 연결하기",
+      "bind_qq_onebot": "QQ 번호 인증",
+      "bind_qq_connect": "QQ Connect 연동",
       "verify_student": "학생 인증하기"
     },
     "passwordMode": "가입 방식",
