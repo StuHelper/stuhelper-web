@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-catalog",
-  "revision": "470070e0c5676e3cd3f581324e2870d5aef8958b",
+  "revision": "b10c4e4e1b9dd50fb53e20c8eefbc4710cfe2ab1",
   "version": "0.24.0",
   "files": {
     "contracts/catalog.openapi.json": "contracts/catalog.openapi.json",
