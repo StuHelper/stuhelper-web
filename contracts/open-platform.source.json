@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-open-platform",
-  "revision": "ff1d3aa5715934fee8b335060fa645cd27439716",
+  "revision": "fee0fe7096666347069dd3017bc4ef8f25cf610c",
   "version": "0.1.0",
   "files": {
     "contracts/open-platform.openapi.json": "contracts/open-platform.openapi.json",

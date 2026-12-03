@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-billing",
-  "revision": "04384a7a20dcfd2b37b0156a8346e92ed12ba0b8",
+  "revision": "4e7d1751fa5c9849e122756b368a9220b22e376d",
   "version": "0.6.0",
   "files": {
     "contracts/billing.openapi.json": "contracts/billing.openapi.json",

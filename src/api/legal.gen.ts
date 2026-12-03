@@ -141,6 +141,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/legal/documents/{slug}/versions/{version}/publication-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                version: components["parameters"]["Version"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Render the saved draft in all eight languages using one consistent variable snapshot. Review the rendered versions and use the publication digest and revision in the publish request. */
+        post: operations["previewLegalDocumentPublication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/legal/documents/{slug}/versions/{version}/publish": {
         parameters: {
             query?: never;
@@ -153,7 +173,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publish a draft after validating its effective date and rendering. The email-transfer body must display configured variables for the recipient name, address, contact email, processing region, retention, suppression rules and usage data. Store used variable values and the exact rendered HTML and digest in the version. Publish all eight translations atomically with a digest per locale. Missing translations are reported as validation_failed with a missing_translation issue for each locale. */
+        /** @description Publish a draft after validating its effective date and rendering. The email-transfer body must display configured variables for the recipient name, address, contact email, processing region, retention, suppression rules and usage data. Store used variable values and the exact rendered HTML and digest in the version. Publish all eight translations atomically with a digest per locale. Missing translations are reported as validation_failed with a missing_translation issue for each locale. Reject a changed eight-language render with publication_preview_changed. A publication digest from the saved draft preview is required. */
         post: operations["publishLegalDocumentVersion"];
         delete?: never;
         options?: never;
@@ -448,6 +468,15 @@ export interface components {
             digest: string;
             locale: components["schemas"]["DocumentLocale"];
         };
+        PublicationPreview: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: date */
+            effective_date: string;
+            /** @description SHA-256 binding the draft revision, effective date and all eight rendered language representations. */
+            publication_digest: string;
+            locales: components["schemas"]["Preview"][];
+        };
         Variable: {
             /** @description document_version and effective_date are reserved for document-version metadata. */
             key: string;
@@ -505,6 +534,8 @@ export interface components {
         PublishDocument: {
             /** @description Set to true only for the review-faq document. */
             require_reread: boolean;
+            /** @description SHA-256 binding the draft revision, effective date and all eight rendered language representations. */
+            publication_digest: string;
         };
         /** @description When required is true, document contains the FAQ to display. Omitted when no confirmation is required, including before the FAQ is published. */
         ReadingConfirmationStatus: {
@@ -574,7 +605,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description revision_conflict, idempotency_conflict, invalid_status, or already_exists, or capacity_exceeded */
+        /** @description revision_conflict, idempotency_conflict, invalid_status, already_exists, capacity_exceeded or publication_preview_changed */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -1018,6 +1049,39 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    previewLegalDocumentPublication: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Session CSRF token. Mutations and preview also require an Origin allowed by the session configuration. */
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                slug: components["parameters"]["Slug"];
+                version: components["parameters"]["Version"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved draft publication preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPreview"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["Unavailable"];
         };
