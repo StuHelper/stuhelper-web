@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-notifications",
-  "revision": "bcf0054c47d9045b6f8b14811c4d66efa5b2d6da",
+  "revision": "dfce0255027882a07fde781ff2338835f10e6eda",
   "version": "0.7.0",
   "files": {
     "contracts/notifications.openapi.json": "contracts/notifications.openapi.json",

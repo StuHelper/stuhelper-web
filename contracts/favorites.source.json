@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-favorites",
-  "revision": "386d10b090b3a7833b8e2275d37d3c179e9570b9",
+  "revision": "818009b6d98cfcd224ac6020f16b2a8093804000",
   "version": "0.5.0",
   "files": {
     "contracts/favorites.openapi.json": "contracts/favorites.openapi.json",

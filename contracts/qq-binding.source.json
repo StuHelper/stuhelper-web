@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-qq-binding",
-  "revision": "573d9dfef0a8b23c811a47b2ebe7a02a64e3b023",
+  "revision": "22f81102e62b1b2ad0e74a0ecbde92793ddb8222",
   "version": "0.6.0",
   "files": {
     "contracts/qq-binding.openapi.json": "contracts/qq-binding.openapi.json",

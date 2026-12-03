@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-verification",
-  "revision": "32c3ebc0ba6392e77934b05381fdc2c14d5c32e4",
+  "revision": "9273642dce4de8304c07590de3e5b9cb2d1dfb39",
   "version": "0.9.0",
   "files": {
     "contracts/verification.openapi.yaml": "contracts/verification.openapi.yaml",
