@@ -375,7 +375,16 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     return result(row?.id ?? 'x')
   }
   if (p.startsWith('/reviews/')) { const r = [...reviews, ...replies].find((x) => x.id === p.split('/').at(-1)); return r ? json(r) : nope('not_found', 404) }
-  if (p === '/moderation/tasks' && method === 'GET') return json(tasks)
+  if ((p === '/moderation/tasks/page' || p === '/moderation/tasks') && method === 'GET') {
+    const after = u.searchParams.get('after')
+    const limit = Number(u.searchParams.get('limit') ?? 20)
+    const start = after ? tasks.findIndex(task => `demo-task:${task.id}` === after) + 1 : 0
+    if ((after && start === 0) || !Number.isInteger(limit) || limit < 1 || limit > 100) return nope('invalid_input', 400)
+    const items = tasks.slice(start, start + limit)
+    const last = items.at(-1)
+    const next_cursor = last && start + items.length < tasks.length ? `demo-task:${last.id}` : ''
+    return p.endsWith('/page') ? json({ items, next_cursor }) : json(items)
+  }
   if (p === '/moderation/tasks') { const b = await body(init); const row = { id: nid('tk'), school_id: d.SCHOOL, content_kind: 'review', submission: { evidence: [], ...b }, object_revision: 1, revision: 1, state: 'waiting', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; tasks.unshift(row); return json(row) }
 
   if (p === '/resources/capabilities') return json({ ...d.capabilities, terms: demoUploadTerms(u.origin) })

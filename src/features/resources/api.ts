@@ -30,6 +30,7 @@ export type PreviewKind = 'pdf' | 'image' | 'text'
 
 const resources = resourcesContract.components.schemas
 const media = mediaContract.components.schemas
+const attachmentHeaders = { 'X-StuHelper-Resource-Files': '1' }
 const parse = {
   capabilities: schemaOf<Capabilities>(resources, 'Capabilities'),
   categories: schemaOf<Schema['CategoryPage']>(resources, 'CategoryPage'),
@@ -55,6 +56,10 @@ function demoLegalLink(url: string) {
 
 // Nginx limits idle periods to 300 s. Allow a longer total time for large files.
 const transferTimeout = 30 * 60_000
+
+export function resourceFiles(version: Version | undefined): ResourceFile[] {
+  return version?.files ?? (version?.file ? [version.file] : [])
+}
 
 export const pageSize = 25
 /** Upper bound for inline browser preview so large archives or scans do not exhaust memory. */
@@ -147,7 +152,7 @@ export class ResourcesApi {
   constructor(private readonly http: Http) {}
 
   async capabilities(signal?: AbortSignal) {
-    const result = await this.http.json('/api/v1/resources/capabilities', parse.capabilities, { signal })
+    const result = await this.http.json('/api/v1/resources/capabilities', parse.capabilities, { signal, headers: attachmentHeaders })
     if (!httpsUrl(result.terms.url) && !demoLegalLink(result.terms.url)) throw new ApiError('incompatible')
     return result
   }
@@ -166,7 +171,7 @@ export class ResourcesApi {
   }
 
   list(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/resources', parse.page, { query: { limit: pageSize, ...query }, signal })
+    return this.http.json('/api/v1/resources', parse.page, { query: { limit: pageSize, ...query }, signal, headers: attachmentHeaders })
   }
 
   mine(query: Query, signal?: AbortSignal) {
@@ -190,7 +195,7 @@ export class ResourcesApi {
   }
 
   item(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/resources/items/${segment(id)}`, parse.resource, { signal })
+    return this.http.json(`/api/v1/resources/items/${segment(id)}`, parse.resource, { signal, headers: attachmentHeaders })
   }
 
   /** Resources a membership plan covers; not_found means the plan has no coverage configured. */
@@ -215,15 +220,19 @@ export class ResourcesApi {
   }
 
   updateDraft(id: string, body: Schema['DraftWrite'], key: string) {
-    return this.http.json(`/api/v1/resources/items/${segment(id)}`, parse.resource, { method: 'PUT', body, key })
+    return this.http.json(`/api/v1/resources/items/${segment(id)}`, parse.resource, { method: 'PUT', body, key, headers: attachmentHeaders })
   }
 
   attachFile(id: string, body: Schema['FileLink'], key: string) {
     return this.http.json(`/api/v1/resources/items/${segment(id)}/file`, parse.resource, { method: 'POST', body, key })
   }
 
+  setFiles(id: string, body: Schema['FileSet'], key: string) {
+    return this.http.json(`/api/v1/resources/items/${segment(id)}/files`, parse.resource, { method: 'PUT', body, key, headers: attachmentHeaders })
+  }
+
   submit(id: string, body: Schema['Command'], key: string) {
-    return this.http.json(`/api/v1/resources/items/${segment(id)}/submit`, parse.resource, { method: 'POST', body, key })
+    return this.http.json(`/api/v1/resources/items/${segment(id)}/submit`, parse.resource, { method: 'POST', body, key, headers: attachmentHeaders })
   }
 
   createRequest(id: string, body: RequestInput, key: string) {
@@ -238,14 +247,14 @@ export class ResourcesApi {
     return this.http.json('/api/v1/resources/packages', parse.package, { method: 'POST', body, key })
   }
 
-  async download(id: string, filename: string, size: number, signal?: AbortSignal) {
+  async download(id: string, filename: string, size: number, signal?: AbortSignal, fileVersionID?: string) {
     // Allow some slack over the recorded size for transfer framing.
-    saveBlob(await this.http.blob(`/api/v1/resources/items/${segment(id)}/download`, size + (4 << 20), { signal, timeout: transferTimeout }), filename)
+    saveBlob(await this.http.blob(`/api/v1/resources/items/${segment(id)}/download`, size + (4 << 20), { query: { file_version_id: fileVersionID }, signal, timeout: transferTimeout }), filename)
   }
 
   /** Authorized inline bytes for preview, subject to the exact same eligibility and access checks as download. */
-  preview(id: string, size: number, signal?: AbortSignal) {
-    return this.http.blob(`/api/v1/resources/items/${segment(id)}/preview`, size + (4 << 20), { signal })
+  preview(id: string, size: number, signal?: AbortSignal, fileVersionID?: string) {
+    return this.http.blob(`/api/v1/resources/items/${segment(id)}/preview`, size + (4 << 20), { query: { file_version_id: fileVersionID }, signal })
   }
 
   async downloadPart(pack: Package, part: number, limit: number, signal?: AbortSignal) {

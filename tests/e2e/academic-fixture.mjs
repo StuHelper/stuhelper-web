@@ -70,6 +70,7 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
     if(p===`/api/v1/reviews/${reviewId}`)return fulfill(route,review);
     if(p==='/api/v1/reviews/me/overview')return fulfill(route,{review_count:0,draft_count:0,pending_courses:{state:'available',reason:'',count:0,items:[]}});
     if(p==='/api/v1/reviews/me/entries')return fulfill(route,{items:[],next:''});
+    if(p==='/api/v1/moderation/tasks/page')return fulfill(route,{items:[],next_cursor:''});
     if(p.startsWith('/api/v1/reviews/me/')||p==='/api/v1/moderation/tasks')return fulfill(route,[]);
     return fulfill(route,{code:'not_found'},404);
   });

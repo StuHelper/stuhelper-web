@@ -6,10 +6,11 @@ import { expect, memberTest as test } from '../session-fixture.mjs';
 import { fixture, routes } from './resource-fixture.mjs';
 import { member } from './demo-fixture.mjs';
 
-async function setup(page, info, target = '/resources?school_id=school&course_id=course') {
+async function setup(page, info, target = '/resources?school_id=school&course_id=course', configure = () => {}) {
   const locale = info.project.metadata.locale;
   const all = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
   const s = fixture(), errors = [];
+  configure(s);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (e) => { if (/\[intlify\].*(Not found|Fall back)/i.test(e.text())) errors.push(e.text()); });
   await routes(page, s);
@@ -460,6 +461,49 @@ test('owned file reuse avoids content transfer and keeps separate review', async
   expect(puts()).toHaveLength(0);
   await page.getByRole('button', { name: m.editor.submit, exact: true }).click();
   await expect(page.getByText(m.versionState.pending, { exact: true })).toBeVisible();
+  await layout(page, errors, locale);
+});
+
+test('multiple attachments reuse completed uploads and replace a pending file without editing metadata', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/resources/items/resource/edit', state => {
+    state.capabilities.max_resource_files = 10;
+    state.resource = { ...state.resource, state: 'draft', current: undefined, proposal: { ...state.version, state: 'pending' } };
+    state.uncertainFile = 'second.txt';
+  });
+  const content = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+  const fileWrites = () => s.calls.filter(call => call.path === '/items/resource/files' && call.method === 'PUT');
+  const mediaWrites = () => s.calls.filter(call => call.path.endsWith('/content') && call.method === 'PUT');
+  const review = page.getByRole('button', { name: m.editor.replaceAndResubmit, exact: true });
+  await page.getByLabel(m.editor.chooseFile, { exact: true }).setInputFiles([content('first.txt'), content('second.txt')]);
+  await review.click();
+  await expect(page.getByText(all.errors.upload_result_unconfirmed, { exact: false })).toBeVisible();
+  expect(fileWrites()).toHaveLength(0);
+  expect(mediaWrites()).toHaveLength(2);
+
+  s.uploads.get('upload-2').state = 'awaiting_approval';
+  const saving = page.waitForRequest(request =>
+    request.method() === 'PUT' && new URL(request.url()).pathname === '/api/v1/resources/items/resource/files',
+  );
+  await review.click();
+  expect((await saving).headers()['x-stuhelper-resource-files']).toBe('1');
+  await expect(page.getByText(m.editor.submitted, { exact: true })).toBeVisible();
+  expect(fileWrites().map(call => call.body)).toEqual([{ revision: 2, submit: true, media_version_ids: ['media-version', 'media-1', 'media-2'] }]);
+  expect(mediaWrites()).toHaveLength(2);
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: m.editor.replaceNamedAttachment.replace('{name}', 'original-notes.txt'), exact: true }).click();
+  await (await chooser).setFiles(content('replacement.txt'));
+  await review.click();
+  await expect.poll(() => fileWrites().length).toBe(2);
+  expect(fileWrites()[1].body).toEqual({ revision: 3, submit: true, media_version_ids: ['media-3', 'media-1', 'media-2'] });
+  expect(s.resource.proposal.metadata).toEqual(s.metadata);
+  expect(s.calls.filter(call => call.path === '/items/resource' && call.method === 'PUT')).toHaveLength(0);
+  expect(s.calls.filter(call => call.path === '/items/resource/submit')).toHaveLength(0);
+  await expect(page.getByText(/replacement\.txt/)).toBeVisible();
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
   await layout(page, errors, locale);
 });
 

@@ -260,12 +260,13 @@ function rowCourseName(courseId: string | undefined) {
 // Second line of a file row. The age is the first detail to fold away on a narrow screen.
 const metaPieces = (item: Resource) => {
   const file = item.current?.file
+  const files = item.current?.files
   const extension = file?.filename.includes('.') ? file.filename.split('.').at(-1)?.toUpperCase() ?? '' : ''
   return [
     { key: 'course', text: rowCourseName(item.current?.metadata.associations.course_id) ?? '', class: 'wrap' },
     { key: 'category', text: localName(item.current?.category.names ?? {}, locale.value), class: '' },
-    { key: 'type', text: extension, class: '' },
-    { key: 'size', text: file ? format.value.bytes(file.size) : '', class: '' },
+    { key: 'type', text: files ? '' : extension, class: '' },
+    { key: 'size', text: files ? t('resources.detail.attachmentCount', { count: format.value.number(files.length) }) : file ? format.value.bytes(file.size) : '', class: '' },
     { key: 'age', text: format.value.ago(item.current?.created_at), class: 'optional' },
   ].filter((piece) => piece.text)
 }
@@ -273,7 +274,7 @@ const downloading = ref('')
 async function download(item: Resource) {
   const file = item.current?.file
   if (!file || downloading.value) return
-  if (!item.download_allowed) {
+  if (!item.download_allowed || item.current?.files) {
     void router.push(`/resources/items/${encodeURIComponent(item.id)}`)
     return
   }
@@ -630,7 +631,7 @@ async function download(item: Resource) {
               >
                 {{ label }}
               </h2>
-              <!-- One file per row: title first, then course · category · type · size · age. The
+              <!-- One resource per row: title first, then course · category · file info · age. The
                    description stays on the detail page. Download (or the way to unlock) is at the
                    row's end; in batch mode a labelled checkbox replaces the actions. -->
               <ul class="rows files">
@@ -681,7 +682,7 @@ async function download(item: Resource) {
                         type="button"
                         :disabled="downloading === item.id"
                         :aria-busy="downloading === item.id"
-                        :aria-label="t('browse.downloadItem', { p0: item.current.metadata.title })"
+                        :aria-label="item.current.files ? t('resources.detail.attachmentCount', { count: format.number(item.current.files.length) }) : t('browse.downloadItem', { p0: item.current.metadata.title })"
                         @click="download(item)"
                       >
                         <Download aria-hidden="true" />
