@@ -1099,7 +1099,8 @@
                   "revision": {
                     "type": "integer",
                     "format": "int64",
-                    "minimum": 1
+                    "minimum": 0,
+                    "description": "待解除绑定项的当前修订号。只有处于初始修订且仅在 Casdoor 关联 QQ 登录的互联绑定可以使用 0。"
                   },
                   "reason": {
                     "type": "string",
@@ -1107,6 +1108,16 @@
                     "maxLength": 500,
                     "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029][^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$",
                     "description": "释放原因为单行，最多 500 个 Unicode 码点。"
+                  }
+                },
+                "not": {
+                  "properties": {
+                    "kind": {
+                      "enum": ["onebot"]
+                    },
+                    "revision": {
+                      "maximum": 0
+                    }
                   }
                 },
                 "required": [

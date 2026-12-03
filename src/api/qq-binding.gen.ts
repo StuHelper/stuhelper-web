@@ -1026,7 +1026,10 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     kind: "onebot" | "connect";
-                    /** Format: int64 */
+                    /**
+                     * Format: int64
+                     * @description 待解除绑定项的当前修订号。只有处于初始修订且仅在 Casdoor 关联 QQ 登录的互联绑定可以使用 0。
+                     */
                     revision: number;
                     /** @description 释放原因为单行，最多 500 个 Unicode 码点。 */
                     reason: string;
