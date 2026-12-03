@@ -17,25 +17,24 @@ async function server(page, respond) {
   return seen;
 }
 
-test('an application missing a QQ binding links to the binding and shows the deadline', async ({ page }, info) => {
+test('an application missing QQ Connect links to the binding and shows the deadline', async ({ page }, info) => {
   const { groups: g, qq } = catalogue(info);
   const unbound = { bound: false, revision: 0 };
   await page.route('**/api/v1/qq-binding/me', route => route.fulfill({ json: {
-    complete: false, onebot: unbound, official: unbound, connect: unbound, qq_number: '', connect_login: 'unbound',
+    complete: false, onebot: unbound, connect: unbound, qq_number: '', qq_number_verified: false, number_mode: 'code', connect_login: 'unbound',
   } }));
-  await server(page, (route) => route.fulfill({ json: { items: [group('g1', 'Algorithms Q&A', { joined: false, state: 'awaiting_verification', deadline: '2026-11-12T04:00:00Z', eligibility: 'ineligible', missing_conditions: ['qq_onebot', 'password'], next_actions: ['bind_qq_onebot', 'submit_password'] })], next_cursor: '' } }));
+  await server(page, (route) => route.fulfill({ json: { items: [group('g1', 'Algorithms Q&A', { joined: false, state: 'awaiting_verification', deadline: '2026-11-12T04:00:00Z', eligibility: 'ineligible', missing_conditions: ['qq_connect', 'password'], next_actions: ['bind_qq_connect', 'submit_password'] })], next_cursor: '' } }));
   await page.goto(`${base}/me/groups?lang=${info.project.metadata.locale}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Algorithms Q&A' });
   const conditions = card.getByRole('list');
   await expect(card.getByText(g.eligibility.ineligible, { exact: true })).toBeVisible();
-  await expect(conditions.getByText(g.condition.qq_onebot, { exact: true })).toBeVisible();
-  await expect(conditions.getByText(g.condition.qq_official, { exact: true })).toHaveCount(0);
-  await expect(conditions.getByText(g.condition.qq_connect, { exact: true })).toHaveCount(0);
+  await expect(conditions.getByText(g.condition.qq_connect, { exact: true })).toBeVisible();
+  await expect(conditions.getByText(g.condition.qq_onebot, { exact: true })).toHaveCount(0);
   await expect(card.getByText(g.hint.submit_password, { exact: true })).toBeVisible();
   await expect(card.locator('time')).toHaveAttribute('datetime', '2026-11-12T04:00:00Z');
-  await card.getByRole('link', { name: g.action.bind_qq_onebot, exact: true }).click();
-  await expect(page).toHaveURL(/\/me\/account#qq-onebot$/);
-  await expect(page.locator('#qq-onebot').getByRole('button', { name: fill(qq.bindPart, { part: qq.parts.onebot.title }), exact: true })).toBeVisible();
+  await card.getByRole('link', { name: g.action.bind_qq_connect, exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/account#qq-connect$/);
+  await expect(page.locator('#qq-connect').getByRole('button', { name: fill(qq.bindPart, { part: qq.parts.connect.title }), exact: true })).toBeVisible();
 });
 
 test('facts that cannot be confirmed are named and the list refreshes on request', async ({ page }, info) => {
@@ -73,18 +72,17 @@ test('an empty list and a failed load each say so', async ({ page }, info) => {
   await expect(page.getByText(all.groups.empty, { exact: true })).toBeVisible();
 });
 
-test('group cards show the school and passcode, and offer only enabled QQ binding channels', async ({ page }, info) => {
+test('group cards show the school and passcode requirement and hide unavailable QQ actions', async ({ page }, info) => {
   const all = catalogue(info), g = all.groups;
-  await page.route('**/api/v1/system/capabilities', (route) => route.fulfill({ json: { api_version: 1, capabilities: ['groups.read', 'qq-binding.manage', 'qq-binding.official'] } }));
+  await page.route('**/api/v1/system/capabilities', (route) => route.fulfill({ json: { api_version: 1, capabilities: ['groups.read', 'qq-binding.manage', 'qq-binding.onebot'] } }));
   await page.route('**/api/v1/verification/schools**', (route) => route.fulfill({ json: [{ id: 'school', name: 'Demo University', enabled: true, methods: ['school_sso'], notice_version: 'v1', opening_date: '2026-09-01', newcomer_days: 30, email_domain: 'demo.edu', material_types: [], revision: 1 }] }));
-  await server(page, (route) => route.fulfill({ json: { items: [group('g1', 'Security Lab', { requires_password: true, eligibility: 'ineligible', missing_conditions: ['qq_onebot', 'qq_official', 'qq_connect', 'password'], next_actions: ['bind_qq_onebot', 'bind_qq_official', 'bind_qq_connect', 'verify_student'] })], next_cursor: '' } }));
+  await server(page, (route) => route.fulfill({ json: { items: [group('g1', 'Security Lab', { requires_password: true, eligibility: 'ineligible', missing_conditions: ['qq_connect', 'qq_onebot', 'password'], next_actions: ['bind_qq_connect', 'bind_qq_onebot', 'verify_student'] })], next_cursor: '' } }));
   await page.goto(`${base}/me/groups?lang=${info.project.metadata.locale}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Security Lab' });
   await expect(card.getByText('Demo University', { exact: true })).toBeVisible();
   await expect(card.getByText(g.passwordRequired, { exact: true })).toBeVisible();
-  await expect(card.getByRole('link', { name: g.action.bind_qq_onebot, exact: true })).toHaveCount(0);
   await expect(card.getByRole('link', { name: g.action.bind_qq_connect, exact: true })).toHaveCount(0);
-  await expect(card.getByRole('link', { name: g.action.bind_qq_official, exact: true })).toHaveAttribute('href', '/me/account#qq-official');
+  await expect(card.getByRole('link', { name: g.action.bind_qq_onebot, exact: true })).toHaveAttribute('href', '/me/account#qq-onebot');
   await expect(card.getByRole('link', { name: g.action.verify_student, exact: true })).toBeVisible();
 });
 

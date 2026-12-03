@@ -1878,16 +1878,11 @@
     "title": "QQ 連携",
     "complete": "完了",
     "progress": "{total} 件中 {done} 件完了",
-    "requirement": "QQ 番号、QQ 公式ボット、QQ Connect の 3 つをすべて連携すると、QQ 連携が完了します。",
+    "requirement": "QQ 番号と QQ 互聯を連携すると、QQ の連携が完了します。",
     "bound": "連携済み",
     "bind": "連携",
     "authorize": "認可する",
-    "unlink": "連携を解除",
     "bindPart": "{part}を連携",
-    "unlinkPart": "{part}の連携を解除",
-    "unlinkWarning": "解除すると QQ 連携は未完了になります。グループ参加認証など QQ 連携を使う機能は、この項目を再び連携するまで未連携として扱います。",
-    "unlinkConnectWarning": "連携を解除すると、この QQ ではこのアカウントにログインできなくなり、QQ Connect の記録も削除されます。必要なときは再度連携できます。",
-    "unlinked": "{part}の連携を解除しました",
     "partBound": "{part}を連携しました",
     "completeToast": "QQ 連携が完了しました",
     "codeLabel": "認証コード",
@@ -1913,11 +1908,6 @@
         "number": "QQ 番号 {number}",
         "steps": "連携する QQ から StuHelper ボットに個別チャットで次のコードを送信してください。"
       },
-      "official": {
-        "title": "QQ 公式ボット",
-        "hint": "StuHelper 公式ボットに個別チャットでコードを送信",
-        "steps": "連携する QQ から StuHelper 公式ボットに個別チャットで次のコードを送信してください。"
-      },
       "connect": {
         "title": "QQ Connect",
         "hint": "QQ の認可ページで確認すると連携されます"
@@ -1938,11 +1928,11 @@
       "forbidden": "このアカウントでは QQ を連携できません。",
       "unionid_permission_required": "QQ Connect アプリで UnionID の権限がまだ有効になっていないため、現在は連携できません。しばらくしてからお試しください。",
       "redirect_uri_mismatch": "QQ Connect のコールバック先の設定に誤りがあるため、現在は連携できません。管理者にお問い合わせください。",
-      "casdoor_conflict": "この QQ は別のアカウントのログインに使われています。先にそちらで QQ ログインを解除するか、管理者にお問い合わせください。",
+      "casdoor_conflict": "この QQ は別のアカウントへのログインに使われています。サポートに確認をご依頼ください。",
       "connect_disabled": "QQ Connect の連携はまだ公開されていません。",
       "connect_unconfigured": "QQ Connect の連携設定がまだ完了していません。しばらくしてからお試しください。",
       "invalid_input": "コールバックが無効か期限切れです。アカウントページからやり直してください。",
-      "last_sign_in_method": "現在、このアカウントにログインできる方法は QQ だけです。先にシングルサインオンのアカウントでパスワードを設定してから、QQ の連携を解除してください。"
+      "number_mode_disabled": "連携方法が変更されました。ページを更新して再試行してください。"
     },
     "callback": {
       "title": "QQ Connect の認可",
@@ -1953,13 +1943,19 @@
       "loginPending": "QQ Connect は連携しましたが、QQ ログインの関連付けはまだ完了していません。アカウントページで確認してください。"
     },
     "notOpen": "未公開",
-    "notOpenHint": "QQ 連携は QQ 番号、QQ 公式ボット、QQ Connect の 3 項目です。公開後にここで項目ごとに連携できます。",
+    "notOpenHint": "利用可能になると、ここで QQ 番号と QQ 互聯を連携できます。",
     "reauthorize": "再認可",
     "login": {
       "reauthorize": "QQ でログインできますが、QQ Connect の情報が不足しています。「認可へ」からもう一度認可すると完了します。",
       "out_of_sync": "QQ ログインに関連付けた QQ と QQ Connect で連携した QQ が一致しません。以前連携した QQ で再認可してください。"
     },
-    "sendTo": "送信先：{bots}"
+    "sendTo": "送信先：{bots}",
+    "enterNumber": "QQ 番号を入力",
+    "confirmNumber": "QQ 番号を確認",
+    "manualHint": "同じ QQ 番号を 2 回入力してください。",
+    "numberMismatch": "QQ 番号が一致しません。",
+    "manualUnlink": "連携の解除はサポートにご依頼ください。",
+    "manualSaved": "QQ 番号 {number}（手入力）"
   },
   "security": {
     "title": "アカウントとセキュリティ",
@@ -2221,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "QQ 連携状態と QQ 番号",
-        "detail": "連携状態と、3 項目すべて完了している場合の QQ 番号。"
+        "detail": "連携状況と、確認コードで認証済みの場合は QQ 番号を提供します。"
       },
       "profile": {
         "title": "公開プロフィール",
@@ -2656,9 +2652,8 @@
       "removal_pending": "まもなく退出処理"
     },
     "condition": {
-      "qq_onebot": "QQ 番号を連携する",
-      "qq_official": "QQ 公式ボットと連携する",
-      "qq_connect": "QQ Connect と連携する",
+      "qq_onebot": "QQ 番号の認証",
+      "qq_connect": "QQ 互聯の連携",
       "student_verification": "学生認証を完了する",
       "alumni_not_accepted": "このグループは卒業生を受け付けていません",
       "temporary_not_accepted": "このグループは仮登録の新入生を受け付けていません",
@@ -2666,7 +2661,7 @@
       "restricted": "このアカウントは参加が制限されています"
     },
     "fact": {
-      "bot_channel": "グループのボット接続先",
+      "bot_channel": "グループのボット接続",
       "student_eligibility": "学生資格",
       "student_stage": "学習段階"
     },
@@ -2675,9 +2670,8 @@
       "contact_group_admin": "このグループの管理者に連絡してください。"
     },
     "action": {
-      "bind_qq_onebot": "QQ 番号を連携",
-      "bind_qq_official": "QQ 公式ボットと連携",
-      "bind_qq_connect": "QQ Connect と連携",
+      "bind_qq_onebot": "QQ 番号を認証",
+      "bind_qq_connect": "QQ 互聯を連携",
       "verify_student": "学生認証へ"
     },
     "passwordMode": "参加方式",

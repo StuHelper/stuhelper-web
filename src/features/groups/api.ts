@@ -15,7 +15,6 @@ export const pageSize = 50
 /** Where each suggested next step is done on this site; other steps happen in QQ. */
 export const actionRoutes: Partial<Record<NextAction, { to: string; capability?: string }>> = {
   bind_qq_onebot: { to: '/me/account#qq-onebot', capability: feature.qqOnebot },
-  bind_qq_official: { to: '/me/account#qq-official', capability: feature.qqOfficial },
   bind_qq_connect: { to: '/me/account#qq-connect', capability: feature.qqConnect },
   verify_student: { to: '/me/verification' },
 }

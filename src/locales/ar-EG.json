@@ -1878,16 +1878,11 @@
     "title": "ربط QQ",
     "complete": "مكتمل",
     "progress": "اكتمل {done} من {total}",
-    "requirement": "لا يكتمل ربط QQ إلا بعد ربط رقم QQ وبوت QQ الرسمي وQQ Connect جميعها.",
+    "requirement": "اربط رقم QQ وحساب QQ Connect لإكمال الربط.",
     "bound": "مربوط",
     "bind": "ربط",
     "authorize": "تفويض",
-    "unlink": "إلغاء الربط",
     "bindPart": "ربط {part}",
-    "unlinkPart": "إلغاء ربط {part}",
-    "unlinkWarning": "بعد إلغاء الربط يصبح ربط QQ غير مكتمل، وتعاملك الميزات التي تعتمد عليه، مثل قبول الانضمام إلى المجموعات، كأنك غير مربوط حتى تربط هذا العنصر من جديد.",
-    "unlinkConnectWarning": "بعد إلغاء الربط، لن يتمكن QQ هذا من تسجيل الدخول إلى هذا الحساب وسيُحذف سجل QQ Connect. يمكنك ربطه مجددًا لاحقًا.",
-    "unlinked": "تم إلغاء ربط {part}",
     "partBound": "تم ربط {part}",
     "completeToast": "اكتمل ربط QQ",
     "codeLabel": "رمز التحقق",
@@ -1913,11 +1908,6 @@
         "number": "رقم QQ {number}",
         "steps": "من حساب QQ الذي تريد ربطه، أرسل هذا الرمز إلى بوت StuHelper في محادثة خاصة."
       },
-      "official": {
-        "title": "بوت QQ الرسمي",
-        "hint": "أرسل رمزًا إلى بوت StuHelper الرسمي في محادثة خاصة",
-        "steps": "من حساب QQ الذي تريد ربطه، أرسل هذا الرمز إلى بوت StuHelper الرسمي في محادثة خاصة."
-      },
       "connect": {
         "title": "QQ Connect",
         "hint": "يُربط بعد التأكيد في صفحة تفويض QQ"
@@ -1938,11 +1928,11 @@
       "forbidden": "لا يمكن لهذا الحساب ربط QQ.",
       "unionid_permission_required": "تطبيق QQ Connect لا يملك صلاحية UnionID بعد، لذا لا يمكن الربط الآن. حاول لاحقًا.",
       "redirect_uri_mismatch": "عنوان العودة في QQ Connect مُعدّ بشكل خاطئ، لذا لا يمكن الربط الآن. تواصل مع المسؤول.",
-      "casdoor_conflict": "حساب QQ هذا مستخدم لتسجيل الدخول إلى حساب آخر. أزل تسجيل الدخول عبر QQ هناك أولًا أو تواصل مع المسؤول.",
+      "casdoor_conflict": "يُستخدم حساب QQ هذا لتسجيل الدخول إلى حساب آخر. تواصل مع الدعم للمراجعة.",
       "connect_disabled": "ربط QQ Connect غير متاح بعد.",
       "connect_unconfigured": "لم يكتمل إعداد ربط QQ Connect بعد. حاول لاحقًا.",
       "invalid_input": "رد الاتصال غير صالح أو منتهي. ارجع إلى صفحة الحساب وابدأ من جديد.",
-      "last_sign_in_method": "QQ هو حاليًا الطريقة الوحيدة لتسجيل الدخول إلى هذا الحساب. عيّن كلمة مرور في حساب الدخول الموحد أولًا، ثم ألغِ ربط QQ."
+      "number_mode_disabled": "تغيّرت طريقة الربط. حدّث الصفحة ثم حاول مرة أخرى."
     },
     "callback": {
       "title": "تفويض QQ Connect",
@@ -1953,13 +1943,19 @@
       "loginPending": "تم ربط QQ Connect، لكن ربط تسجيل الدخول عبر QQ لم يكتمل بعد. راجع صفحة الحساب."
     },
     "notOpen": "غير متاح بعد",
-    "notOpenHint": "يشمل ربط QQ رقم QQ وروبوت QQ الرسمي وQQ Connect. عند إتاحته يمكنك ربط كل عنصر هنا.",
+    "notOpenHint": "يمكنك ربط رقم QQ وحساب QQ Connect هنا عند إتاحة الميزة.",
     "reauthorize": "التفويض مجددًا",
     "login": {
       "reauthorize": "يمكنك تسجيل الدخول عبر QQ، لكن هوية QQ Connect غير مكتملة. اختر التفويض مرة أخرى لإكمالها.",
       "out_of_sync": "حساب QQ المرتبط بتسجيل الدخول يختلف عن المرتبط عبر QQ Connect. فوّض مجددًا باستخدام حساب QQ الذي ربطته سابقًا."
     },
-    "sendTo": "أرسله إلى: {bots}"
+    "sendTo": "أرسله إلى: {bots}",
+    "enterNumber": "أدخل رقم QQ",
+    "confirmNumber": "أكّد رقم QQ",
+    "manualHint": "أدخل رقم QQ نفسه مرتين.",
+    "numberMismatch": "رقما QQ غير متطابقين.",
+    "manualUnlink": "تواصل مع الدعم لطلب إلغاء الربط.",
+    "manualSaved": "رقم QQ ‏{number} (إدخال يدوي)"
   },
   "security": {
     "title": "الحساب والأمان",
@@ -2221,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "حالة ربط QQ ورقم QQ",
-        "detail": "حالة الربط، ورقم QQ المرتبط عند اكتمال الأجزاء الثلاثة."
+        "detail": "حالة الربط، ورقم QQ إذا جرى التحقق منه بالرمز."
       },
       "profile": {
         "title": "الملف العام",
@@ -2656,8 +2652,7 @@
       "removal_pending": "ستتم الإزالة قريبًا"
     },
     "condition": {
-      "qq_onebot": "ربط رقم QQ",
-      "qq_official": "ربط بوت QQ الرسمي",
+      "qq_onebot": "التحقق من رقم QQ",
       "qq_connect": "ربط QQ Connect",
       "student_verification": "إكمال التحقق من صفة الطالب",
       "alumni_not_accepted": "لا تقبل هذه المجموعة الخريجين",
@@ -2666,7 +2661,7 @@
       "restricted": "هذا الحساب ممنوع من الانضمام"
     },
     "fact": {
-      "bot_channel": "قناة بوت المجموعة",
+      "bot_channel": "قناة روبوت المجموعة",
       "student_eligibility": "صفة الطالب",
       "student_stage": "المرحلة الدراسية"
     },
@@ -2675,8 +2670,7 @@
       "contact_group_admin": "تواصل مع أحد مشرفي هذه المجموعة."
     },
     "action": {
-      "bind_qq_onebot": "اربط رقم QQ",
-      "bind_qq_official": "اربط بوت QQ الرسمي",
+      "bind_qq_onebot": "تحقق من رقم QQ",
       "bind_qq_connect": "اربط QQ Connect",
       "verify_student": "التحقق كطالب"
     },

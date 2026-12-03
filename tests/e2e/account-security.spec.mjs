@@ -7,14 +7,14 @@ const fill = (text, values) => Object.entries(values).reduce((out, [key, value])
 
 // QQ binding server following the qq-binding contract.
 function qq(page, initial = {}, login = 'unbound') {
-  const state = { parts: { onebot: { bound: true, revision: 1 }, official: { bound: false, revision: 0 }, connect: { bound: false, revision: 0 }, ...initial }, writes: [], codeRequests: 0, codeHeaders: [], login };
-  const status = () => ({ complete: Object.values(state.parts).every((part) => part.bound), ...structuredClone(state.parts), qq_number: state.parts.onebot.bound ? state.qqNumber ?? '2840137956' : '', connect_login: state.login });
+  const state = { parts: { onebot: { bound: true, revision: 1 }, connect: { bound: false, revision: 0 }, ...initial }, writes: [], codeRequests: 0, codeHeaders: [], login, mode: 'code', verified: true };
+  const status = () => ({ complete: Object.values(state.parts).every((part) => part.bound), ...structuredClone(state.parts), qq_number: state.parts.onebot.bound ? state.qqNumber ?? '28******56' : '', connect_login: state.login, number_mode: state.mode, qq_number_verified: state.parts.onebot.bound && state.verified });
   page.route('**/api/v1/qq-binding/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api/v1/qq-binding', '');
     if (request.method() === 'GET' && path === '/me') {
       // The bot reports the code shortly after it was generated.
-      if (state.codeRequests && !state.parts.official.bound && !state.holdBinding) state.parts.official = { bound: true, revision: 1 };
+      if (state.codeRequests && !state.parts.onebot.bound && !state.holdBinding) state.parts.onebot = { bound: true, revision: 1 };
       const current = status();
       return state.respondStatus ? state.respondStatus(route, current) : route.fulfill({ json: current });
     }
@@ -23,19 +23,17 @@ function qq(page, initial = {}, login = 'unbound') {
     if (path === '/codes') {
       state.codeRequests++;
       state.codeHeaders.push(request.headers());
-      // By default the official bot replies in the chat and the OneBot bot stays silent.
-      const bot = body.kind === 'onebot' ? { platform: 'onebot', bot_id: '2118785781', display_name: 'StuHelper QQ', replies: false } : { platform: 'official', bot_id: '3889001', display_name: 'StuHelper', replies: true };
-      if (state.holdCode?.kind === body.kind) await state.holdCode.until;
-      return route.fulfill({ json: { code: 'ABCDEFGHIJKLMNOP', copy_text: `StuHelper/${body.kind === 'onebot' ? 'OB' : 'QQ'}-ABCDEFGHIJKLMNOP`, bots: [bot], expires_at: state.expiresAt ?? new Date(Date.now() + 300_000).toISOString(), notice_key: 'qq_binding.only_own_code' } });
+      const bot = { platform: 'onebot', bot_id: '2118785781', display_name: 'StuHelper QQ', replies: false };
+      if (state.holdCode && state.codeRequests === 1) await state.holdCode;
+      const code = state.codeRequests > 1 ? 'BCDEFGHIJKLMNOPQ' : 'ABCDEFGHIJKLMNOP';
+      return route.fulfill({ json: { code, copy_text: `StuHelper/OB-${code}`, bots: [bot], expires_at: state.expiresAt ?? new Date(Date.now() + 300_000).toISOString(), notice_key: 'qq_binding.only_own_code' } });
     }
     if (path === '/connect/start') return route.fulfill({ json: { url: 'https://qq.example.invalid/authorize', expires_at: new Date(Date.now() + 300_000).toISOString() } });
     if (path === '/connect/confirm') { state.parts.connect = { bound: true, revision: 1 }; state.login = 'linked'; return route.fulfill({ json: status() }); }
     if (path === '/connect/cancel') return route.fulfill({ json: status() });
-    const unlink = /^\/bindings\/(\w+)\/unlink$/.exec(path);
-    if (unlink) {
-      if (unlink[1] === 'connect' && state.onlySignIn) return route.fulfill({ status: 409, json: { code: 'qq_binding_last_sign_in_method' } });
-      state.parts[unlink[1]] = { bound: false, revision: state.parts[unlink[1]].revision + 1 };
-      if (unlink[1] === 'connect') state.login = 'unbound';
+    if (path === '/number/manual') {
+      state.parts.onebot = { bound: true, revision: 1 };
+      state.verified = false;
       return route.fulfill({ json: status() });
     }
     return route.fulfill({ status: 404, json: { code: 'qq_binding_not_found' } });
@@ -55,24 +53,23 @@ async function closure(page) {
   return state;
 }
 
-test('QQ binding shows three parts and completes after the bot code and QQ Connect', async ({ page }, info) => {
-  const all = catalogue(info), q = all.qq, state = qq(page);
+test('QQ binding completes after the OneBot code and QQ Connect', async ({ page }, info) => {
+  const all = catalogue(info), q = all.qq, state = qq(page, { onebot: { bound: false, revision: 0 } });
   await closure(page);
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
-  await expect(page.getByText(fill(q.progress, { done: '1', total: '3' }))).toBeVisible();
+  await expect(page.getByText(fill(q.progress, { done: '0', total: '2' }))).toBeVisible();
   await expect(page.getByText(q.requirement)).toBeVisible();
-  await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.official.title }) }).click();
-  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/QQ-ABCDEFGHIJKLMNOP');
-  await expect(page.getByText(fill(q.sendTo, { bots: 'StuHelper' }))).toBeVisible();
+  await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.onebot.title }) }).click();
+  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/OB-ABCDEFGHIJKLMNOP');
+  await expect(page.getByText(fill(q.sendTo, { bots: 'StuHelper QQ' }))).toBeVisible();
   await expect(page.getByText(q.ownCodeOnly)).toBeVisible();
-  // The official bot replies in the chat; the dialog also reports the result once the server sees the code.
-  await expect(page.getByText(q.waitingReply)).toBeVisible();
+  await expect(page.getByText(q.waiting)).toBeVisible();
   expect(state.codeHeaders[0]).toHaveProperty('accept-language', info.project.metadata.locale);
   expect(state.codeHeaders[0]).not.toHaveProperty('x-stuhelper-qq-bot-replies');
-  await expect(page.getByRole('dialog').getByText(fill(q.partBound, { part: q.parts.official.title }))).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('dialog').getByText(fill(q.partBound, { part: q.parts.onebot.title }))).toBeVisible({ timeout: 10_000 });
   await page.getByRole('dialog').getByRole('button', { name: all.common.close, exact: true }).last().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(state.writes[0]).toMatchObject({ path: '/codes', body: { kind: 'official' } });
+  expect(state.writes[0]).toMatchObject({ path: '/codes', body: { kind: 'onebot' } });
   // QQ returns to the registered /me/qq/callback page, which confirms the binding once.
   await page.route('https://qq.example.invalid/authorize', route => route.fulfill({
     status: 302, headers: { location: `${base}/me/qq/callback?state=s1&code=c1` },
@@ -86,19 +83,19 @@ test('QQ binding shows three parts and completes after the bot code and QQ Conne
   await expect(page.getByText(q.complete, { exact: true }).first()).toBeVisible();
 });
 
-test('declining QQ Connect cancels the state, and unbinding one part makes binding incomplete', async ({ page }, info) => {
-  const all = catalogue(info), q = all.qq, state = qq(page, { official: { bound: true, revision: 1 }, connect: { bound: true, revision: 1 } });
+test('declining QQ Connect cancels the state and unlinking is directed to support', async ({ page }, info) => {
+  const q = catalogue(info).qq, state = qq(page, { connect: { bound: true, revision: 1 } });
   await closure(page);
   await page.goto(`${base}/me/qq/callback?state=s2&error=access_denied&lang=${info.project.metadata.locale}`);
   await expect(page.getByText(q.callback.declined)).toBeVisible();
   expect(state.writes.at(-1)).toMatchObject({ path: '/connect/cancel', body: { state: 's2' } });
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
-  await expect(page.getByText(q.complete, { exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: fill(q.unlinkPart, { part: q.parts.onebot.title }) }).click();
-  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toContainText(q.unlinkWarning);
-  await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: q.unlink, exact: true }).click();
-  await expect(page.getByText(fill(q.progress, { done: '2', total: '3' }))).toBeVisible();
-  expect(state.writes.at(-1)).toMatchObject({ path: '/bindings/onebot/unlink', body: { revision: 1 } });
+  const section = page.locator('[aria-labelledby="qq-title"]');
+  await expect(section.getByText(q.complete, { exact: true })).toBeVisible();
+  await expect(section.locator('.group-row')).toHaveCount(2);
+  await expect(section.getByRole('button')).toHaveCount(0);
+  await expect(section.getByRole('link', { name: q.manualUnlink })).toHaveAttribute('href', 'mailto:feedback@stuhelper.com');
+  expect(state.writes).toHaveLength(1);
 });
 
 test('closure needs the points acknowledgement and the typed phrase, and can be cancelled while cooling', async ({ page }, info) => {
@@ -207,7 +204,7 @@ test('only the QQ Connect part opens when it alone is switched on, and QQ errors
   const section = page.locator('[aria-labelledby="qq-title"]');
   // Someone who already signs in with QQ is told that one more authorization completes the binding.
   await expect(section.getByText(q.login.reauthorize)).toBeVisible();
-  for (const kind of ['onebot', 'official']) {
+  for (const kind of ['onebot']) {
     const row = section.locator('.group-row').filter({ hasText: q.parts[kind].title });
     await expect(row.getByText(q.notOpen, { exact: true })).toBeVisible();
     await expect(row.getByRole('button')).toHaveCount(0);
@@ -217,50 +214,32 @@ test('only the QQ Connect part opens when it alone is switched on, and QQ errors
   expect(state.writes).toEqual([]);
 });
 
-test('an account with only the older QQ login can remove it here, unless QQ is its last way to sign in', async ({ page }, info) => {
+test('a legacy QQ login shows the contact for manual unlinking', async ({ page }, info) => {
   const q = catalogue(info).qq, state = qq(page, {}, 'reauthorize');
-  state.onlySignIn = true;
   await closure(page);
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
-  const connect = page.locator('[aria-labelledby="qq-title"] .group-row').filter({ hasText: q.parts.connect.title });
-  const unlink = connect.getByRole('button', { name: fill(q.unlinkPart, { part: q.parts.connect.title }), exact: true });
-  await expect(connect.getByRole('button', { name: fill(q.bindPart, { part: q.parts.connect.title }), exact: true })).toBeVisible();
-  await unlink.click();
-  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
-  await expect(dialog).toContainText(q.unlinkConnectWarning);
-  await dialog.getByRole('button', { name: q.unlink, exact: true }).click();
-  await expect(page.getByText(q.errors.last_sign_in_method)).toBeVisible();
-  expect(state.login).toBe('reauthorize');
-  state.onlySignIn = false;
-  await dialog.getByRole('button', { name: q.unlink, exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(unlink).toHaveCount(0);
-  await expect(connect.getByRole('button', { name: fill(q.bindPart, { part: q.parts.connect.title }), exact: true })).toBeVisible();
-  const writes = state.writes.filter((write) => write.path === '/bindings/connect/unlink');
-  expect(writes.map((write) => write.body)).toEqual([{ revision: 0 }, { revision: 0 }]);
+  const section = page.locator('[aria-labelledby="qq-title"]');
+  await expect(section.getByRole('button', { name: fill(q.bindPart, { part: q.parts.connect.title }), exact: true })).toBeVisible();
+  await expect(section.getByRole('link', { name: q.manualUnlink })).toBeVisible();
+  expect(state.writes).toEqual([]);
 });
 
-test('a silent bot says so, and a slow code answer from a closed dialog never fills the next one', async ({ page }, info) => {
+test('a slow OneBot code response never replaces a reopened dialog', async ({ page }, info) => {
   const q = catalogue(info).qq, state = qq(page, { onebot: { bound: false, revision: 0 } });
   state.holdBinding = true;
   let release;
-  state.holdCode = { kind: 'onebot', until: new Promise((resolve) => { release = resolve; }) };
+  state.holdCode = new Promise((resolve) => { release = resolve; });
   await closure(page);
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
   await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.onebot.title }) }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  // Close while the OneBot code is still on its way, then open the official bot instead.
-  await page.getByRole('dialog').getByRole('button', { name: catalogue(info).common.close, exact: true }).first().click();
-  await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.official.title }) }).click();
-  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/QQ-ABCDEFGHIJKLMNOP');
-  release();
-  await page.waitForTimeout(500);
-  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/QQ-ABCDEFGHIJKLMNOP');
-  expect(state.writes.filter((write) => write.path === '/codes').map((write) => write.body.kind)).toEqual(['onebot', 'official']);
-  // The OneBot bot stays silent and the page says so.
+  await expect.poll(() => state.codeRequests).toBe(1);
   await page.getByRole('dialog').getByRole('button', { name: catalogue(info).common.close, exact: true }).first().click();
   await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.onebot.title }) }).click();
-  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/OB-ABCDEFGHIJKLMNOP');
+  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/OB-BCDEFGHIJKLMNOPQ');
+  release();
+  await expect(page.getByLabel(q.codeLabel, { exact: true })).toHaveText('StuHelper/OB-BCDEFGHIJKLMNOPQ');
+  expect(state.writes.filter((write) => write.path === '/codes').map((write) => write.body.kind)).toEqual(['onebot', 'onebot']);
   await expect(page.getByText(q.waiting)).toBeVisible();
   await expect(page.getByText(q.waitingReply)).toHaveCount(0);
 });
@@ -310,7 +289,7 @@ async function freshBotStatus(page, info, trigger) {
     expect(reads).toBe(2);
     releaseOld();
     await dialog.getByRole('button', { name: all.common.close, exact: true }).last().click();
-    await expect(page.getByRole('button', { name: fill(q.unlinkPart, { part: q.parts.onebot.title }) })).toBeVisible();
+    await expect(page.getByRole('link', { name: q.manualUnlink })).toBeVisible();
   } finally {
     releaseOld();
     releaseFresh();
@@ -320,45 +299,24 @@ async function freshBotStatus(page, info, trigger) {
 test('a stale QQ binding poll is replaced on focus', ({ page }, info) => freshBotStatus(page, info, 'focus'));
 test('a stale QQ binding poll is replaced on expiry', ({ page }, info) => freshBotStatus(page, info, 'expiry'));
 
-test('a slow QQ unlink readback cannot replace a newer binding', async ({ page }, info) => {
-  const all = catalogue(info), q = all.qq;
-  const state = qq(page, { onebot: { bound: false, revision: 0 }, official: { bound: true, revision: 1 } });
+test('manual QQ number binding requires two matching entries', async ({ page }, info) => {
+  const q = catalogue(info).qq;
+  const state = qq(page, { onebot: { bound: false, revision: 0 }, connect: { bound: true, revision: 1 } });
+  state.mode = 'manual';
   await closure(page);
-  state.holdBinding = true;
-  state.qqNumber = '28******56';
-  let oldReadStarted = false;
-  let releaseOld;
-  const oldRead = new Promise((resolve) => { releaseOld = resolve; });
-  state.respondStatus = async (route, current) => {
-    if (!oldReadStarted && state.writes.some(({ path }) => path === '/bindings/official/unlink')) {
-      oldReadStarted = true;
-      await oldRead;
-      return route.fulfill({ json: current, headers: { 'x-qq-test-snapshot': 'old' } });
-    }
-    return route.fulfill({ json: current });
-  };
-
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
-  await page.getByRole('button', { name: fill(q.unlinkPart, { part: q.parts.official.title }) }).click();
-  const confirmation = page.getByRole('alertdialog').or(page.getByRole('dialog'));
-  await confirmation.getByRole('button', { name: q.unlink, exact: true }).click();
-  await expect.poll(() => oldReadStarted).toBe(true);
-
-  try {
-    await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.onebot.title }) }).click();
-    await expect(page.getByLabel(q.codeLabel, { exact: true })).toBeVisible();
-    state.parts.onebot = { bound: true, revision: 1 };
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText(fill(q.partBound, { part: q.parts.onebot.title }))).toBeVisible();
-
-    const readback = page.waitForResponse((response) => response.headers()['x-qq-test-snapshot'] === 'old');
-    releaseOld();
-    await (await readback).finished();
-    await dialog.getByRole('button', { name: all.common.close, exact: true }).last().click();
-    await expect(page.getByText(/28\*{6}56/)).toBeVisible();
-    await expect(page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.official.title }) })).toBeVisible();
-  } finally {
-    releaseOld();
-  }
+  await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.onebot.title }) }).click();
+  const dialog = page.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: q.bind, exact: true });
+  await dialog.getByLabel(q.enterNumber, { exact: true }).fill('2840137956');
+  await dialog.getByLabel(q.confirmNumber, { exact: true }).fill('2840137957');
+  await expect(dialog.getByText(q.numberMismatch)).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  expect(state.writes).toEqual([]);
+  await dialog.getByLabel(q.confirmNumber, { exact: true }).fill('2840137956');
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/28\*{6}56/)).toBeVisible();
+  expect(state.writes).toEqual([{ path: '/number/manual', body: { qq_number: '2840137956', confirm_qq_number: '2840137956' }, key: expect.any(String) }]);
+  await expect(page.getByRole('link', { name: q.manualUnlink })).toBeVisible();
 });

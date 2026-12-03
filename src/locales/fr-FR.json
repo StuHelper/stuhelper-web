@@ -1878,16 +1878,11 @@
     "title": "Liaison QQ",
     "complete": "Terminée",
     "progress": "{done} sur {total} terminées",
-    "requirement": "La liaison QQ n’est terminée que lorsque le numéro QQ, le bot QQ officiel et QQ Connect sont tous liés.",
+    "requirement": "Associez votre numéro QQ et QQ Connect pour terminer.",
     "bound": "Lié",
     "bind": "Lier",
     "authorize": "Autoriser",
-    "unlink": "Délier",
     "bindPart": "Lier {part}",
-    "unlinkPart": "Délier {part}",
-    "unlinkWarning": "Après la suppression du lien, la liaison QQ devient incomplète. Les fonctions qui en dépendent, comme l’admission dans les groupes, vous considèrent comme non lié jusqu’à ce que vous liiez à nouveau cet élément.",
-    "unlinkConnectWarning": "Après la dissociation, ce QQ ne pourra plus se connecter à ce compte et l’enregistrement QQ Connect sera supprimé. Vous pourrez le lier de nouveau plus tard.",
-    "unlinked": "{part} délié",
     "partBound": "{part} lié",
     "completeToast": "Liaison QQ terminée",
     "codeLabel": "Code de vérification",
@@ -1913,11 +1908,6 @@
         "number": "Numéro QQ {number}",
         "steps": "Depuis le QQ à lier, envoyez ce code au bot StuHelper en message privé."
       },
-      "official": {
-        "title": "Bot QQ officiel",
-        "hint": "Envoyez un code au bot officiel StuHelper en message privé",
-        "steps": "Depuis le QQ à lier, envoyez ce code au bot officiel StuHelper en message privé."
-      },
       "connect": {
         "title": "QQ Connect",
         "hint": "Lié après confirmation sur la page d’autorisation QQ"
@@ -1938,11 +1928,11 @@
       "forbidden": "Ce compte ne peut pas lier QQ.",
       "unionid_permission_required": "L’application QQ Connect n’a pas encore l’accès UnionID ; la liaison est impossible pour l’instant. Réessayez plus tard.",
       "redirect_uri_mismatch": "L’adresse de rappel QQ Connect est mal configurée ; la liaison est impossible pour l’instant. Contactez un administrateur.",
-      "casdoor_conflict": "Ce QQ sert déjà à se connecter à un autre compte. Retirez d’abord la connexion QQ sur ce compte, ou contactez un administrateur.",
+      "casdoor_conflict": "Ce compte QQ permet déjà de se connecter à un autre compte. Contactez l’assistance pour examen.",
       "connect_disabled": "La liaison QQ Connect n’est pas encore ouverte.",
       "connect_unconfigured": "La liaison QQ Connect n’est pas encore entièrement configurée. Réessayez plus tard.",
       "invalid_input": "Le rappel est invalide ou a expiré. Revenez à la page du compte et recommencez.",
-      "last_sign_in_method": "QQ est actuellement le seul moyen de se connecter à ce compte. Définissez d’abord un mot de passe dans votre compte d’authentification unique, puis dissociez QQ."
+      "number_mode_disabled": "La méthode d’association a changé. Actualisez la page et réessayez."
     },
     "callback": {
       "title": "Autorisation QQ Connect",
@@ -1953,13 +1943,19 @@
       "loginPending": "QQ Connect est lié, mais l’association de la connexion QQ n’est pas terminée. Consultez la page du compte."
     },
     "notOpen": "Pas encore ouvert",
-    "notOpenHint": "La liaison QQ comprend votre numéro QQ, le bot QQ officiel et QQ Connect. Une fois ouverte, vous pourrez lier chaque élément ici.",
+    "notOpenHint": "Vous pourrez associer votre numéro QQ et QQ Connect ici.",
     "reauthorize": "Autoriser à nouveau",
     "login": {
       "reauthorize": "Vous pouvez déjà vous connecter avec QQ, mais l’identité QQ Connect manque. Choisissez Autoriser une fois de plus pour la compléter.",
       "out_of_sync": "Le QQ associé à la connexion diffère de celui lié via QQ Connect. Autorisez à nouveau avec le QQ lié auparavant."
     },
-    "sendTo": "À envoyer à : {bots}"
+    "sendTo": "À envoyer à : {bots}",
+    "enterNumber": "Saisir le numéro QQ",
+    "confirmNumber": "Confirmer le numéro QQ",
+    "manualHint": "Saisissez deux fois le même numéro QQ.",
+    "numberMismatch": "Les numéros QQ ne correspondent pas.",
+    "manualUnlink": "Contactez l’assistance pour demander la dissociation.",
+    "manualSaved": "Numéro QQ {number} (saisi manuellement)"
   },
   "security": {
     "title": "Compte et sécurité",
@@ -2221,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "Statut de liaison QQ et numéro QQ",
-        "detail": "Le statut de liaison, et le numéro QQ lié lorsque les trois éléments sont terminés."
+        "detail": "Le statut de liaison et le numéro QQ si celui-ci a été vérifié par code."
       },
       "profile": {
         "title": "Profil public",
@@ -2656,9 +2652,8 @@
       "removal_pending": "Retrait imminent"
     },
     "condition": {
-      "qq_onebot": "Associer votre numéro QQ",
-      "qq_official": "Associer le bot QQ officiel",
-      "qq_connect": "Associer QQ Connect",
+      "qq_onebot": "Vérification du numéro QQ",
+      "qq_connect": "Association de QQ Connect",
       "student_verification": "Terminer la vérification étudiante",
       "alumni_not_accepted": "Ce groupe n’accepte pas les anciens élèves",
       "temporary_not_accepted": "Ce groupe n’accepte pas les nouveaux inscrits provisoires",
@@ -2666,7 +2661,7 @@
       "restricted": "Ce compte n’est pas autorisé à rejoindre le groupe"
     },
     "fact": {
-      "bot_channel": "le canal du bot du groupe",
+      "bot_channel": "Canal du bot du groupe",
       "student_eligibility": "Statut étudiant",
       "student_stage": "Cycle d’études"
     },
@@ -2675,8 +2670,7 @@
       "contact_group_admin": "Contactez un administrateur de ce groupe."
     },
     "action": {
-      "bind_qq_onebot": "Associer le numéro QQ",
-      "bind_qq_official": "Associer le bot QQ officiel",
+      "bind_qq_onebot": "Vérifier le numéro QQ",
       "bind_qq_connect": "Associer QQ Connect",
       "verify_student": "Vérifier mon statut étudiant"
     },
