@@ -142,7 +142,7 @@ test('own vote receipts link to the review and a withdrawal removes only the sel
   await page.route(`**/api/v1/reviews/${ids.down}/actions`, route => {
     expect(route.request().postDataJSON()).toEqual({ action: 'vote', vote: 0 });
     votes = votes.filter(vote => vote.id !== ids.down);
-    return route.fulfill({ json: { id: ids.down, state: 'published', revision: 2 } });
+    return route.fulfill({ json: { id: ids.down } });
   });
   await page.goto(`${base}/me/votes?lang=${info.project.metadata.locale}`);
   await expect(page).toHaveURL(/\/me\/votes\?/);

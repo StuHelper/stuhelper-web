@@ -348,7 +348,10 @@ test('course review fields follow reading order and additional teachers expand i
   await open.click();
   const editor = page.locator('form.editor');
   const rows = editor.locator('.editor-body > .form-row');
-  await expect(rows.locator('.row-label')).toHaveText([a.editor.term, a.editor.teacher, a.editor.sections.ratings, a.editor.title, a.editor.body, a.grade.label, a.editor.sections.identity]);
+  await expect(rows.locator('.row-label')).toHaveText([
+    a.editor.term, a.editor.teacher, a.editor.sections.ratings, a.editor.title,
+    a.editor.body, a.grade.label, a.assessment.title, a.editor.sections.identity,
+  ]);
   await expect(panel).toHaveCount(0);
   await expect(statistics).toHaveCount(0);
   await expect(facts.getByText('Test College', { exact: true })).toBeVisible();
