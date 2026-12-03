@@ -474,6 +474,46 @@ test('reopening an inline preview requests current access and clears denied cont
   expect(attempts).toBe(3);
 });
 
+test('switching attachments discards a late preview and reopening rechecks access', async ({ page }, info) => {
+  const { m, s } = await setup(page, info, '/resources/items/resource', (state) => {
+    const second = { ...state.file, version_id: 'second-media-version', filename: 'updated-notes.txt' };
+    state.resource = { ...state.resource, current: { ...state.version, files: [state.file, second] } };
+  });
+  const [first, second] = s.resource.current.files;
+  const requested = [];
+  let releaseFirst;
+  const pendingFirst = new Promise(resolve => { releaseFirst = resolve; });
+  await page.route('**/api/v1/resources/items/resource/preview**', async route => {
+    const version = new URL(route.request().url()).searchParams.get('file_version_id');
+    requested.push(version);
+    if (version === first.version_id) {
+      await pendingFirst;
+      return route.fulfill({ body: 'late first attachment', contentType: 'text/plain' }).catch(() => {});
+    }
+    if (version === second.version_id && requested.filter(id => id === version).length === 1) {
+      return route.fulfill({ body: 'second attachment', contentType: 'text/plain' });
+    }
+    return route.fulfill({ status: 403, json: { code: 'permission_denied' } });
+  });
+  const row = (file) => page.getByRole('listitem').filter({ hasText: file.filename });
+  const content = page.locator('pre.preview-text');
+  try {
+    await row(first).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect.poll(() => requested).toEqual([first.version_id]);
+    await row(second).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect(content).toHaveText('second attachment');
+    releaseFirst();
+    await row(second).getByRole('button', { name: m.detail.hidePreview, exact: true }).click();
+    await expect(content).toHaveCount(0);
+    await row(second).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect(row(second)).toHaveCount(0);
+    await expect(content).toHaveCount(0);
+    expect(requested).toEqual([first.version_id, second.version_id, second.version_id]);
+  } finally {
+    releaseFirst();
+  }
+});
+
 test('a sensitive-content rejection names the fields to revise and keeps the saved draft', async ({ page }, info) => {
   const locale = info.project.metadata.locale;
   const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));

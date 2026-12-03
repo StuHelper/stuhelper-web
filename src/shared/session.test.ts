@@ -25,26 +25,32 @@ const session = { authenticated: true, content_school_id: 'school', profile: { i
 describe('application session', () => {
   it('reloads the verification summary when the account changes during revalidation', async () => {
     let id = session.profile.id
-    const account = createSessionStore(async () => Response.json({ ...session, profile: { ...session.profile, id } }))
+    let school = session.content_school_id
+    const account = createSessionStore(async () => Response.json({ ...session, content_school_id: school, profile: { ...session.profile, id } }))
     const summary = (verified: boolean) => Response.json({
       identity_verified: verified, campus_eligibility: false, teacher_verified: false,
       evaluated_at: '2026-01-01T00:00:00Z', next_evaluation_at: null, revision: 1,
     })
     let finish!: (value: Response) => void
     const next = new Promise<Response>(resolve => { finish = resolve })
-    const reads: string[] = []
+    const reads: Array<{ account: string; school: string | null }> = []
     const access = createAccessStore(async input => {
-      if (String(input) !== '/api/v1/verification/summary') return Response.json([])
-      reads.push(id)
+      const url = new URL(String(input), window.location.origin)
+      if (url.pathname !== '/api/v1/verification/summary') return Response.json([])
+      reads.push({ account: id, school: url.searchParams.get('school_id') })
       return id === session.profile.id ? summary(true) : next
     }, account)
     await account.reload()
     await vi.waitFor(() => expect(access.summary.value?.identity_verified).toBe(true))
     await account.reload()
-    expect(reads).toEqual([id])
+    expect(reads).toEqual([{ account: id, school }])
     id = '00000000-0000-4000-8000-000000000002'
+    school = 'other-school'
     await account.reload()
-    expect(reads).toEqual([session.profile.id, id])
+    expect(reads).toEqual([
+      { account: session.profile.id, school: session.content_school_id },
+      { account: id, school },
+    ])
     expect(access.summary.value).toBeUndefined()
     finish(summary(false))
     await vi.waitFor(() => expect(access.summary.value?.identity_verified).toBe(false))

@@ -419,7 +419,8 @@
       "tests/e2e/resources.spec.mjs#a late folder package stays out of the next directory"
     ],
     "RS-26": [
-      "tests/e2e/resources.spec.mjs#reopening an inline preview requests current access and clears denied content"
+      "tests/e2e/resources.spec.mjs#reopening an inline preview requests current access and clears denied content",
+      "tests/e2e/resources.spec.mjs#switching attachments discards a late preview and reopening rechecks access"
     ],
     "LEGAL-02": [
       "tests/e2e/legal.spec.mjs#a contents jump moves keyboard focus into the chosen legal article",
