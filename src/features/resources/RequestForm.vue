@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMutation } from '../../shared/composables/async'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -8,30 +8,43 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { useResourcesApi, type Receipt, type RequestInput } from './api'
+import { markAccepted, requestDraft } from './requestDrafts'
 
 // Withdrawal requests (owner), infringement complaints (anyone) and appeals of
 // a previous decision. Submitting a request never changes the resource itself.
-const props = withDefaults(defineProps<{ resourceId?: string; owned?: boolean; previousTaskId?: string }>(), { resourceId: undefined, owned: false, previousTaskId: undefined })
+// `draftKey` keeps the form's input and its pending write across unmounts (see requestDrafts.ts),
+// for forms inside a panel the reader can close.
+// `allowNew` follows the server's current eligibility (for appeals, the receipt's latest
+// `can_appeal`). When it is false the form sends no new request; a write of unknown outcome may
+// still be retried, because that retry repeats the original request with its original key.
+const props = withDefaults(defineProps<{ resourceId?: string; owned?: boolean; previousTaskId?: string; draftKey?: string; allowNew?: boolean }>(), { resourceId: undefined, owned: false, previousTaskId: undefined, draftKey: undefined, allowNew: true })
 const emit = defineEmits<{ saved: [receipt: Receipt] }>()
 const { t } = useI18n()
 const api = useResourcesApi()
-const write = useMutation()
-const kind = ref<RequestInput['kind']>(props.previousTaskId ? 'appeal' : props.owned ? 'withdrawal' : 'complaint')
-const enteredId = ref('')
+const initialKind: RequestInput['kind'] = props.previousTaskId ? 'appeal' : props.owned ? 'withdrawal' : 'complaint'
+const kept = props.draftKey ? requestDraft(props.draftKey, initialKind) : undefined
+const write = kept?.write ?? useMutation()
+const kind = kept ? toRef(kept.fields, 'kind') : ref<RequestInput['kind']>(initialKind)
+const enteredId = kept ? toRef(kept.fields, 'enteredId') : ref('')
 const resource = computed(() => props.resourceId ?? enteredId.value.trim())
 const { reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId } = useModerationReason()
-const category = ref<ViolationCategory | ''>('')
-const contact = ref('')
-const evidence = ref('')
+const category = kept ? toRef(kept.fields, 'category') : ref<ViolationCategory | ''>('')
+const contact = kept ? toRef(kept.fields, 'contact') : ref('')
+const evidence = kept ? toRef(kept.fields, 'evidence') : ref('')
+if (kept) {
+  reason.value = kept.fields.reason
+  watch(reason, (value) => { kept.fields.reason = value })
+}
 const lines = computed(() => evidence.value.split('\n').map(line => line.trim()).filter(Boolean))
 const evidenceInvalid = computed(() => lines.value.length > 4 || lines.value.some(line => [...line].length > 2000))
-const receipt = ref<Receipt>()
+const receipt = kept ? toRef(kept.fields, 'receipt') : ref<Receipt>()
 const complaint = computed(() => kind.value === 'complaint')
 const locked = computed(() => write.busy.value || write.uncertain.value || !!receipt.value)
 
 async function submit() {
   const id = resource.value
-  if (!id) return
+  // A received request is final for this form; sending it again would use a new key.
+  if (!id || !props.allowNew || receipt.value) return
   if (!reasonText.value || reasonTooLong.value || evidenceInvalid.value || (complaint.value && !category.value)) return
   const body: RequestInput = {
     kind: kind.value,
@@ -42,18 +55,23 @@ async function submit() {
     ...(props.previousTaskId ? { previous_task_id: props.previousTaskId } : {}),
   }
   const result = await write.run(`request:${id}:${kind.value}`, body, (value, key) => api.createRequest(id, value, key))
-  if (result) {
-    receipt.value = result
-    emit('saved', result)
-  }
+  if (result) accepted(result)
 }
 async function retry() {
+  // The retried request returns the original receipt.
   const result = await write.retry()
-  if (result) {
-    // The retried request returns the original receipt.
-    receipt.value = result as Receipt
-    emit('saved', receipt.value)
+  if (result) accepted(result as Receipt)
+}
+// A kept form keeps only the receipt once received; the typed text is released (also when the
+// answer arrives after the form was closed, since this runs on the kept record).
+function accepted(result: Receipt) {
+  if (kept) {
+    markAccepted(kept, result)
+    reason.value = ''
+  } else {
+    receipt.value = result
   }
+  emit('saved', result)
 }
 </script>
 
@@ -64,6 +82,7 @@ async function retry() {
   >
     <h2>{{ t(previousTaskId ? 'resources.request.appealTitle' : 'resources.request.title') }}</h2>
     <fieldset
+      v-if="!(kept && receipt)"
       class="stack"
       :disabled="locked"
     >
@@ -150,6 +169,12 @@ async function retry() {
       :success="receipt ? t('resources.request.received') : ''"
       @retry="retry"
     />
+    <p
+      v-if="!allowNew && !receipt"
+      class="notice notice-info"
+    >
+      {{ t('resources.request.appealClosed') }}
+    </p>
     <div
       v-if="!receipt"
       class="form-actions"
@@ -157,7 +182,7 @@ async function retry() {
       <button
         class="btn btn-primary"
         type="submit"
-        :disabled="locked || !reasonText || reasonTooLong || evidenceInvalid || (complaint && !category)"
+        :disabled="!allowNew || locked || !reasonText || reasonTooLong || evidenceInvalid || (complaint && !category)"
       >
         {{ t('common.submit') }}
       </button>

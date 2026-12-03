@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { BookOpen, FileText, Folder, FolderPlus, Layers, MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { errorCode } from '../../shared/api/errors'
+import { ApiError, errorCode } from '../../shared/api/errors'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
 import AppSelect from '../../shared/ui/AppSelect.vue'
@@ -13,6 +13,8 @@ import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import SearchField from '../../shared/ui/SearchField.vue'
+import EmptyState from '../../shared/ui/EmptyState.vue'
+import { useEdgeFade } from '../../shared/composables/edgeFade'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
@@ -37,16 +39,8 @@ const q = ref(page.values.value.q)
 const query = ref(page.values.value.q)
 const sort = ref<FavoriteSort>(initialSort === 'name' ? 'name' : 'newest')
 
-const folders = useAsync((signal) => api.allFolders(signal))
+const folders = useAsync((signal) => api.allFolders(signal), { keepData: true })
 void folders.reload()
-/** Refresh folder counts after a write without replacing the page with a skeleton. */
-async function refreshFolders() {
-  try {
-    folders.data.value = await api.allFolders()
-  } catch {
-    // The counts stay as they were; the next full load shows the current values.
-  }
-}
 const folderRows = computed(() => folders.data.value ?? [])
 const total = computed(() => folderRows.value.reduce((sum, row) => sum + row.item_count, 0))
 const defaultFolder = computed(() => folderRows.value.find((row) => row.is_default))
@@ -73,6 +67,7 @@ watch(q, (value) => {
   clearTimeout(typing)
   typing = setTimeout(() => { query.value = value.trim() }, 300)
 })
+onBeforeUnmount(() => clearTimeout(typing))
 
 const tabs = computed(() => ([['all', 'kindAll'], ['course', 'kindCourse'], ['teacher', 'kindTeacher'], ['resource', 'kindResource']] as const).map(([value, label]) => ({ value, label: t(`favorites.${label}`) })))
 const links: Record<FavoriteKind, string> = { course: 'courses', teacher: 'teachers', resource: 'resources/items' }
@@ -85,15 +80,23 @@ const folderOf = (id: string) => folderRows.value.find((row) => row.id === id)
 
 // Creating and renaming use the same inline field in the folder list.
 const folderNav = ref<HTMLElement>()
+const folderFade = useEdgeFade(folderNav)
 const allButton = ref<HTMLButtonElement>()
-const editing = ref<'new' | 'rename' | ''>('')
+const editing = ref<'new' | { folderId: string }>()
+const editedFolder = computed(() => typeof editing.value === 'object' ? folderOf(editing.value.folderId) : undefined)
 const name = ref('')
 const saving = ref(false)
 const nameError = ref('')
-const trimmed = computed(() => name.value.trim())
-const nameTaken = computed(() => folderRows.value.some((row) => folderName(row) === trimmed.value && !(editing.value === 'rename' && row.id === folder.value)))
+const normalizedName = computed(() => name.value.trim().normalize('NFC'))
+const nameLength = computed(() => [...normalizedName.value].length)
+const nameIssue = computed(() => {
+  if (nameLength.value > 20) return t('favorites.folderNameTooLong', { max: 20 })
+  if (normalizedName.value && folderRows.value.some((row) =>
+    row.name === normalizedName.value && row.id !== editedFolder.value?.id)) return t('favorites.folderNameTaken')
+  return ''
+})
 watch(name, () => { nameError.value = '' })
-const nameValid = computed(() => !!trimmed.value && [...trimmed.value].length <= 20 && !nameTaken.value)
+const nameValid = computed(() => !nameIssue.value && (nameLength.value > 0 || editedFolder.value?.is_default))
 function focusInput() {
   void nextTick(() => {
     const field = folderNav.value?.querySelector<HTMLInputElement>('.folder-input')
@@ -101,32 +104,37 @@ function focusInput() {
     field?.select()
   })
 }
-function startEdit(mode: 'new' | 'rename') {
-  editing.value = mode
+function startEdit(target?: FolderRow) {
+  editing.value = target ? { folderId: target.id } : 'new'
   nameError.value = ''
-  name.value = mode === 'rename' && selected.value ? folderName(selected.value) : ''
+  name.value = target?.name ?? ''
   focusInput()
 }
 async function saveEdit() {
-  if (!nameValid.value || saving.value) return
-  const mode = editing.value
-  const current = selected.value
-  if (mode === 'rename' && current && trimmed.value === folderName(current)) {
-    editing.value = ''
+  if (!nameValid.value || saving.value || folders.status.value !== 'ready') return
+  const current = editedFolder.value
+  if (editing.value !== 'new' && !current) return
+  if (current?.name === normalizedName.value) {
+    editing.value = undefined
     return
   }
   saving.value = true
   try {
-    const saved = mode === 'new'
-      ? await api.createFolder({ name: trimmed.value }, crypto.randomUUID())
-      : await api.renameFolder(current!.id, { name: trimmed.value, revision: current!.revision }, crypto.randomUUID())
-    toast(t(mode === 'new' ? 'favorites.folderCreated' : 'favorites.folderRenamed'))
-    editing.value = ''
-    await refreshFolders()
-    folder.value = saved.id
+    const saved = current
+      ? await api.renameFolder(current.id, { name: normalizedName.value, revision: current.revision }, crypto.randomUUID())
+      : await api.createFolder({ name: normalizedName.value }, crypto.randomUUID())
+    toast(t(current ? 'favorites.folderRenamed' : 'favorites.folderCreated'))
+    editing.value = undefined
+    await folders.reload()
+    if (!current) folder.value = saved.id
   } catch (failure) {
-    // A taken name and a stale revision both return 409; keep the field open either way.
-    nameError.value = errorCode(failure) === 'conflict' ? t('favorites.folderNameTaken') : errorText(errorCode(failure))
+    const reason = failure instanceof ApiError ? failure.details?.reason : undefined
+    if (reason === 'revision_conflict') {
+      await folders.reload()
+      nameError.value = t('favorites.folderRevisionChanged')
+    } else {
+      nameError.value = reason === 'folder_name_conflict' ? t('favorites.folderNameTaken') : errorText(errorCode(failure))
+    }
   } finally {
     saving.value = false
   }
@@ -145,14 +153,14 @@ async function editKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    editing.value = ''
+    editing.value = undefined
     restoreFocus()
   }
 }
 function editBlur() {
   if (!editing.value || saving.value || nameError.value) return
   if (nameValid.value) void saveEdit()
-  else editing.value = ''
+  else editing.value = undefined
 }
 const deletingFolder = ref<FolderRow>()
 const deletingBusy = ref(false)
@@ -171,7 +179,7 @@ async function confirmRemoveFolder() {
     if (folder.value === current.id) folder.value = ''
     deletingFolder.value = undefined
     toast(t('favorites.folderDeleted', { p0: folderName(current), p1: defaultFolder.value ? folderName(defaultFolder.value) : t('favorites.defaultFolder') }))
-    await refreshFolders()
+    await folders.reload()
   } catch (failure) {
     toast(errorText(errorCode(failure)))
   } finally {
@@ -202,7 +210,7 @@ async function update(row: Favorite, work: () => Promise<void>) {
     void rows.reload()
   } finally {
     working.value = new Set([...working.value].filter((id) => id !== row.id))
-    void refreshFolders()
+    void folders.reload()
   }
 }
 function move(row: Favorite, to: FolderRow) {
@@ -242,16 +250,20 @@ function replace(row: Favorite, next: Favorite | undefined) {
   >
     <AsyncState
       :status="folders.status.value"
+      :refreshing="folders.status.value === 'loading' && !!folders.data.value"
       :error="folders.error.value"
       @retry="folders.reload()"
     >
       <div class="favorites">
         <div class="layout">
           <aside class="side">
+            <!-- On narrow screens the folders scroll sideways; the hidden edge fades out. -->
             <nav
               ref="folderNav"
               class="folders"
+              :class="{ 'fade-start': folderFade.start.value, 'fade-end': folderFade.end.value }"
               :aria-label="t('favorites.folders')"
+              @scroll.passive="folderFade.measure"
             >
               <button
                 ref="allButton"
@@ -268,17 +280,16 @@ function replace(row: Favorite, next: Favorite | undefined) {
                 class="folder-row"
               >
                 <div
-                  v-if="editing === 'rename' && folder === x.id"
+                  v-if="editedFolder?.id === x.id"
                   class="folder folder-editing"
                 >
                   <Folder aria-hidden="true" />
                   <input
                     v-model="name"
                     class="folder-input"
-                    maxlength="20"
                     :aria-label="t('favorites.renameFolder', { p0: folderName(x) })"
-                    :aria-invalid="nameTaken || !!nameError"
-                    :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
+                    :aria-invalid="!!nameIssue || !!nameError"
+                    :aria-describedby="nameIssue || nameError ? 'folder-name-error' : undefined"
                     :disabled="saving"
                     @keydown="editKeydown"
                     @blur="editBlur"
@@ -294,13 +305,14 @@ function replace(row: Favorite, next: Favorite | undefined) {
                   <Folder aria-hidden="true" /><span class="truncate">{{ folderName(x) }}</span><small>{{ format.number(x.item_count) }}</small>
                 </button>
                 <DropdownMenuRoot
-                  v-if="folder === x.id && editing !== 'rename'"
+                  v-if="folder === x.id && editedFolder?.id !== x.id"
                   :modal="false"
                 >
                   <DropdownMenuTrigger
                     class="btn btn-sm btn-icon plain folder-more"
                     :aria-label="t('favorites.manageFolderItem', { p0: folderName(x) })"
                     :title="t('favorites.manageFolder')"
+                    :disabled="saving"
                   >
                     <MoreHorizontal aria-hidden="true" />
                   </DropdownMenuTrigger>
@@ -313,7 +325,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
                     >
                       <DropdownMenuItem
                         class="menu-item"
-                        @select="startEdit('rename')"
+                        @select="startEdit(x)"
                       >
                         <Pencil aria-hidden="true" />{{ t('favorites.rename') }}
                       </DropdownMenuItem>
@@ -337,10 +349,9 @@ function replace(row: Favorite, next: Favorite | undefined) {
                   <input
                     v-model="name"
                     class="folder-input"
-                    maxlength="20"
                     :aria-label="t('favorites.newFolderName')"
-                    :aria-invalid="nameTaken || !!nameError"
-                    :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
+                    :aria-invalid="!!nameIssue || !!nameError"
+                    :aria-describedby="nameIssue || nameError ? 'folder-name-error' : undefined"
                     :placeholder="t('favorites.folderName')"
                     :disabled="saving"
                     @keydown="editKeydown"
@@ -352,18 +363,19 @@ function replace(row: Favorite, next: Favorite | undefined) {
                 v-else
                 class="folder add"
                 type="button"
-                @click="startEdit('new')"
+                :disabled="saving"
+                @click="startEdit()"
               >
                 <FolderPlus aria-hidden="true" /><span>{{ t('favorites.newFolder') }}</span>
               </button>
             </nav>
             <p
-              v-if="editing && (nameTaken || nameError)"
+              v-if="editing && (nameIssue || nameError)"
               id="folder-name-error"
               class="error small"
               role="alert"
             >
-              {{ nameTaken ? t('favorites.folderNameTaken') : nameError }}
+              {{ nameIssue || nameError }}
             </p>
           </aside>
 
@@ -418,46 +430,47 @@ function replace(row: Favorite, next: Favorite | undefined) {
                 @more="rows.loadMore()"
               >
                 <template #empty>
-                  <div class="card empty stack">
-                    <Folder
-                      class="empty-icon"
-                      aria-hidden="true"
-                    />
-                    <template v-if="query">
-                      <p>{{ t('favorites.noMatch', { p0: query }) }}</p>
-                      <button
-                        class="btn btn-sm center"
-                        type="button"
-                        @click="q = ''; query = ''"
-                      >
-                        {{ t('favorites.clearSearch') }}
-                      </button>
-                    </template>
-                    <template v-else>
-                      <p>{{ selected ? t('favorites.folderEmpty', { p0: heading }) : t('favorites.empty') }}</p>
-                      <p class="subtle">
-                        {{ t('favorites.emptyHint') }}
-                      </p>
-                      <RouterLink
-                        class="btn btn-sm btn-primary center"
-                        to="/courses"
-                      >
-                        {{ t('favorites.browseCourses') }}
-                      </RouterLink>
-                    </template>
-                  </div>
+                  <EmptyState
+                    v-if="query"
+                    class="card"
+                    tone="search"
+                    :text="t('favorites.noMatch', { p0: query })"
+                  >
+                    <button
+                      class="btn btn-sm"
+                      type="button"
+                      @click="q = ''; query = ''"
+                    >
+                      {{ t('favorites.clearSearch') }}
+                    </button>
+                  </EmptyState>
+                  <EmptyState
+                    v-else
+                    class="card"
+                    :icon="Folder"
+                    :text="selected ? t('favorites.folderEmpty', { p0: heading }) : t('favorites.empty')"
+                    :hint="t('favorites.emptyHint')"
+                  >
+                    <RouterLink
+                      class="btn btn-sm btn-primary"
+                      to="/courses"
+                    >
+                      {{ t('favorites.browseCourses') }}
+                    </RouterLink>
+                  </EmptyState>
                 </template>
+                <!-- One saved item per row: the title opens it directly, the second line says what it is,
+                     which folder holds it and when it was saved. Moving and removing are in the row menu. -->
                 <TransitionGroup
                   tag="ul"
                   name="fav"
-                  class="cards"
+                  class="rows"
                 >
                   <li
                     v-for="f in rows.items.value"
                     :key="f.id"
-                    class="card fav"
                   >
-                    <div class="head">
+                    <div class="row-item fav">
                       <span
                         class="icon-tile"
                         :style="{ '--tile': tiles[f.kind] }"
@@ -465,59 +478,60 @@ function replace(row: Favorite, next: Favorite | undefined) {
                         :is="icons[f.kind]"
                         aria-hidden="true"
                       /></span>
-                      <div class="group-body">
+                      <div class="row-main">
                         <RouterLink
-                          class="card-title"
+                          class="row-title ugc"
+                          dir="auto"
                           :to="target(f)"
                         >
                           {{ title(f) }}
                         </RouterLink>
-                        <span class="subtle truncate">{{ kindLabel(f.kind) }}</span>
+                        <p class="row-meta">
+                          <span>{{ kindLabel(f.kind) }}</span>
+                          <bdi
+                            v-if="!folder && folderOf(f.folder_id)"
+                            class="wrap"
+                          >{{ folderName(folderOf(f.folder_id)!) }}</bdi>
+                          <span class="optional">{{ t('favorites.savedAt', { p0: format.ago(f.created_at) }) }}</span>
+                        </p>
                       </div>
-                      <DropdownMenuRoot :modal="false">
-                        <DropdownMenuTrigger
-                          class="btn btn-sm btn-icon plain"
-                          :aria-label="t('favorites.manageItem', { p0: title(f) })"
-                          :disabled="working.has(f.id)"
-                        >
-                          <MoreHorizontal aria-hidden="true" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuPortal>
-                          <DropdownMenuContent
-                            class="menu"
-                            align="end"
-                            :side-offset="6"
+                      <div class="row-end">
+                        <DropdownMenuRoot :modal="false">
+                          <DropdownMenuTrigger
+                            class="btn btn-sm btn-icon plain row-menu"
+                            :aria-label="t('favorites.manageItem', { p0: title(f) })"
+                            :disabled="working.has(f.id)"
                           >
-                            <DropdownMenuLabel class="menu-label">
-                              {{ t('favorites.moveTo') }}
-                            </DropdownMenuLabel>
-                            <DropdownMenuItem
-                              v-for="x in folderRows.filter((y) => y.id !== f.folder_id)"
-                              :key="x.id"
-                              class="menu-item"
-                              @select="move(f, x)"
+                            <MoreHorizontal aria-hidden="true" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuPortal>
+                            <DropdownMenuContent
+                              class="menu"
+                              align="end"
+                              :side-offset="6"
                             >
-                              <Folder aria-hidden="true" />{{ folderName(x) }}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator class="menu-sep" />
-                            <DropdownMenuItem
-                              class="menu-item"
-                              @select="remove(f)"
-                            >
-                              <Trash2 aria-hidden="true" />{{ t('favorites.remove') }}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenuPortal>
-                      </DropdownMenuRoot>
-                    </div>
-                    <div class="foot">
-                      <span class="subtle truncate"><template v-if="!folder && folderOf(f.folder_id)">{{ folderName(folderOf(f.folder_id)!) }} · </template>{{ t('favorites.savedAt', { p0: format.ago(f.created_at) }) }}</span>
-                      <RouterLink
-                        class="btn btn-sm"
-                        :to="target(f)"
-                      >
-                        {{ t('favorites.viewDetails') }}
-                      </RouterLink>
+                              <DropdownMenuLabel class="menu-label">
+                                {{ t('favorites.moveTo') }}
+                              </DropdownMenuLabel>
+                              <DropdownMenuItem
+                                v-for="x in folderRows.filter((y) => y.id !== f.folder_id)"
+                                :key="x.id"
+                                class="menu-item"
+                                @select="move(f, x)"
+                              >
+                                <Folder aria-hidden="true" />{{ folderName(x) }}
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator class="menu-sep" />
+                              <DropdownMenuItem
+                                class="menu-item"
+                                @select="remove(f)"
+                              >
+                                <Trash2 aria-hidden="true" />{{ t('favorites.remove') }}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenuPortal>
+                        </DropdownMenuRoot>
+                      </div>
                     </div>
                   </li>
                 </TransitionGroup>
@@ -544,7 +558,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
 /* 收藏页放在个人中心框架里，文件夹栏按内容区宽度而不是窗口宽度切换成竖排。 */
 .favorites { container-type: inline-size; }
 .layout { display: grid; gap: 1rem; }
-.side { display: grid; gap: .5rem; min-width: 0; align-content: start; }
+.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-width: 0; align-content: start; }
 .folders { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; }
 .folder { display: inline-flex; flex: none; align-items: center; gap: .5rem; min-height: 38px; padding: .25rem .75rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font: inherit; font-size: .875rem; text-align: start; cursor: pointer; transition: background-color .15s, color .15s; }
 .folder svg { flex: none; width: 1rem; height: 1rem; color: var(--label-3); }
@@ -571,14 +585,15 @@ function replace(row: Favorite, next: Favorite | undefined) {
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .toolbar .d-search { flex: 1 1 12rem; }
 .toolbar .d-search :deep(input) { height: 38px; font-size: .9375rem; }
-.cards { position: relative; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
-.fav { display: grid; gap: .75rem; grid-template-rows: 1fr auto; padding: 1rem; transition: box-shadow .3s; }
-.fav:hover { box-shadow: var(--shadow-lift); }
-.head { display: flex; align-items: flex-start; gap: .75rem; min-width: 0; }
-.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.foot > .subtle { flex: 1 1 6rem; min-width: 0; }
-.empty-icon { justify-self: center; width: 2rem; height: 2rem; color: var(--label-3); }
-.center { justify-self: center; }
+.rows { position: relative; }
+.fav .icon-tile { width: 28px; height: 28px; }
+.fav .icon-tile svg { width: 16px; height: 16px; }
+@media (pointer: coarse) { .row-menu { width: 40px; min-height: 40px; } }
+.folders { --fade-start: right; --fade-end: left; }
+.folders:dir(rtl) { --fade-start: left; --fade-end: right; }
+.folders.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px); }
+.folders.fade-start { mask-image: linear-gradient(to var(--fade-start), transparent, #000 24px); }
+.folders.fade-start.fade-end { mask-image: linear-gradient(to var(--fade-end), transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 .fav-move { transition: transform .35s var(--ease-out); }
 .fav-enter-active { transition: opacity .25s, transform .25s; }
 .fav-leave-active { position: absolute; opacity: 0; transition: opacity .15s; }
@@ -587,7 +602,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
 @container (min-width: 44rem) {
   .layout { grid-template-columns: 12rem minmax(0, 1fr); gap: 1.5rem; }
   .side { position: sticky; inset-block-start: calc(var(--nav-height) + 1rem); align-self: start; }
-  .folders { flex-direction: column; overflow: visible; }
+  .folders { flex-direction: column; overflow: visible; mask-image: none; }
   .folder-row { display: flex; width: 100%; }
   .folder { width: 100%; background: transparent; border-radius: var(--radius-sm); }
   .folder span { flex: 1; }

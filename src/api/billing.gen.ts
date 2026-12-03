@@ -599,7 +599,7 @@ export interface paths {
         put?: never;
         /**
          * 处理需要人工核实的支付订单
-         * @description 要求 billing.manage，且订单为 needs_review。retry_query 将下次查询时间设为当前时间并安排一轮只读查询，不重置累计次数、首轮时间或审计。confirm_succeeded/confirm_failed 根据渠道核实结果原子结清。相同幂等键返回首次结果，不同内容冲突。
+         * @description 要求 billing.manage。常规核查处理待核对订单。晚到支付核查登记本地结算或渠道已冲正的结果，要求提供依据，接口不会触发渠道付款。
          */
         post: operations["reviewPayment"];
         delete?: never;
@@ -861,7 +861,7 @@ export interface components {
              * @description billing_conflict 的细分冲突原因
              * @enum {string}
              */
-            reason?: "idempotency_mismatch" | "stale_version" | "option_disabled" | "unsupported_account" | "invalid_state" | "duplicate_reference";
+            reason?: "idempotency_mismatch" | "stale_version" | "price_changed" | "option_disabled" | "unsupported_account" | "invalid_state" | "duplicate_reference";
         };
         Wallet: {
             /** Format: int64 */
@@ -938,9 +938,15 @@ export interface components {
              * @enum {string}
              */
             state: "submitted" | "processing" | "succeeded" | "failed" | "rejected" | "awaiting_details" | "awaiting_manual" | "awaiting_payment" | "expired" | "cancelled" | "needs_review" | "review_query_pending" | "paid" | "fulfilled" | "refunded";
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 实际交易金额。资料解锁和会员购买使用 account 对应单位（整数积分或 Ivory 最小单位），其他订单使用 Ivory 最小单位，免费会员授予为 0。
+             */
             amount_minor: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 购买积分订单获得的积分数。资料解锁或会员订单的扣款额使用 amount_minor。
+             */
             points: number;
             reference: string;
             channel: string;
@@ -984,6 +990,11 @@ export interface components {
             valid_from?: string;
             /** Format: date-time */
             valid_until?: string;
+            /**
+             * Format: int64
+             * @description 本人充值订单可申请退款的当前额度，使用 Ivory 最小单位。订单尚未付款、余额已用尽或账号已冻结时省略。渠道是否支持原路退款由审核时决定。
+             */
+            readonly refundable_amount_minor?: number;
         };
         Channel: {
             id: string;
@@ -1139,18 +1150,22 @@ export interface components {
         ReviewInput: {
             target: components["schemas"]["Target"];
             approve: boolean;
+            /** @description 必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。 */
             reason: string;
             manual: boolean;
         };
         ReceiptInput: {
             receipt_reference: string;
         };
+        /** @description 所有付款结果都记录渠道和原因。succeeded 为 true 时 payment_reference 必填且须有非空白正文。 */
         ManualInput: {
             target: components["schemas"]["Target"];
             succeeded: boolean;
-            payment_reference: string;
+            /** @description 付款成功必须填写真实渠道流水。失败时可以省略或留空，提供的失败流水也不占用成功流水。UTF-8 最多 256 字节。 */
+            payment_reference?: string;
+            /** @description 必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。 */
             reason: string;
-            /** @description 实际人工付款渠道的稳定标识；与 payment_reference 共同跨用户唯一。不同付款账户必须使用不同渠道标识。 */
+            /** @description 实际人工付款渠道的稳定标识。只有付款成功才唯一占用该渠道的流水号。 */
             payment_channel: string;
         };
         Callback: {
@@ -1200,9 +1215,15 @@ export interface components {
              * @enum {string}
              */
             state: "submitted" | "processing" | "succeeded" | "failed" | "rejected" | "awaiting_details" | "awaiting_manual" | "awaiting_payment" | "expired" | "cancelled" | "needs_review" | "review_query_pending" | "paid" | "fulfilled" | "refunded";
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 实际交易金额。资料解锁和会员购买使用 account 对应单位（整数积分或 Ivory 最小单位），其他订单使用 Ivory 最小单位，免费会员授予为 0。
+             */
             amount_minor: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 购买积分订单获得的积分数。资料解锁或会员订单的扣款额使用 amount_minor。
+             */
             points: number;
             reference: string;
             channel: string;
@@ -1247,6 +1268,7 @@ export interface components {
             valid_from?: string;
             /** Format: date-time */
             valid_until?: string;
+            late_payment?: components["schemas"]["LatePayment"];
         };
         AdminRefundPage: {
             items: components["schemas"]["AdminOrder"][];
@@ -1288,11 +1310,11 @@ export interface components {
         PaymentReviewInput: {
             target: components["schemas"]["Target"];
             /** @enum {string} */
-            action: "retry_query" | "confirm_succeeded" | "confirm_failed";
+            action: "retry_query" | "confirm_succeeded" | "confirm_failed" | "confirm_late_settled" | "confirm_late_returned";
             reason: string;
             /** @description 渠道核实依据编号；仅保存引用，不提交支付载荷。 */
             evidence_reference: string;
-            /** @description 核实充值成功时确认的原渠道交易号 */
+            /** @description 核实充值成功时确认的原渠道交易号，可为无已知交易号的晚到充值补充。 */
             provider_reference?: string;
         };
         ResourcePrice: {
@@ -1378,6 +1400,19 @@ export interface components {
             /** Format: int64 */
             limit: number;
             object_scoped: boolean;
+        };
+        /** @description 已由渠道确认成功、原订单已处于另一终态的支付差异。异常队列只返回待核实记录。 */
+        LatePayment: {
+            /** @enum {string} */
+            state: "needs_review" | "settled" | "returned";
+            /** @enum {string} */
+            original_state: "failed" | "expired" | "cancelled";
+            /** Format: int64 */
+            amount_minor: number;
+            /** @description 已知渠道交易号；空字符串表示尚待核实。 */
+            provider_reference: string;
+            /** Format: date-time */
+            created_at: string;
         };
     };
     responses: never;
@@ -3942,8 +3977,8 @@ export interface operations {
             query?: {
                 /** @description 按订单类型筛选；省略时返回全部类型的异常订单 */
                 kind?: "topup" | "purchase" | "refund" | "purchase_refund" | "resource_unlock" | "membership";
-                /** @description 异常订单状态；省略时返回 needs_review、review_query_pending 和 paid 三类待处理订单 */
-                state?: "needs_review" | "review_query_pending" | "paid";
+                /** @description 异常类型；省略时返回全部类型。late_payment 只返回未结案的晚到渠道成功，订单 state 保留本地终态。 */
+                state?: "needs_review" | "review_query_pending" | "paid" | "late_payment";
                 after?: string;
                 limit?: number;
             };
@@ -4117,9 +4152,9 @@ export interface operations {
                     account: "points" | "ivory";
                     /**
                      * Format: int64
-                     * @description 用户确认的预期支付额度；当前实际价格高于该值时返回 409
+                     * @description 用户确认的所选账户报价。实际价格更高时返回 409 price_changed；实际价格等于或低于报价时按实际价格扣款。
                      */
-                    expected_amount?: number;
+                    expected_amount: number;
                 };
             };
         };
@@ -4911,9 +4946,9 @@ export interface operations {
                     account: "points" | "ivory";
                     /**
                      * Format: int64
-                     * @description 用户确认的预期支付额度；当前实际价格高于该值时返回 409
+                     * @description 用户确认的所选账户报价。实际价格更高时返回 409 price_changed；实际价格等于或低于报价时按实际价格扣款。
                      */
-                    expected_amount?: number;
+                    expected_amount: number;
                 };
             };
         };

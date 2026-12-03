@@ -8,16 +8,20 @@ import { useLeaveGuard } from '../../shared/composables/leave'
 import { useSession } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
+import AppSelect from '../../shared/ui/AppSelect.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
-import { useAcademic, type DisclosureKey, type Draft, type Grade, type Result, type ReviewAction, type ReviewInput, type ReviewKind } from './api'
+import { useAcademic, type AssessmentMethod, type DisclosureKey, type Draft, type Grade, type Result, type ReviewInput, type ReviewKind } from './api'
 import { askConfirm } from '../../shared/ui/confirm'
 import { CircleHelp, ShieldCheck } from 'lucide-vue-next'
 import FaqReadingDialog from './FaqReadingDialog.vue'
+import { reviewFaqSlug, useLegalApi } from '../legal/api'
 import { useVerification } from '../verification/api'
 import ChoiceGroup from './ChoiceGroup.vue'
 import EnrollmentBadge from './EnrollmentBadge.vue'
 import GradeInput from './GradeInput.vue'
 import RatingInput from './RatingInput.vue'
+import { useWritingPresence } from './writing'
+import { assessmentMethods } from './assessment'
 
 /**
  * Write a course review, a mentor review or a reply. The server's composer
@@ -29,7 +33,9 @@ import RatingInput from './RatingInput.vue'
  */
 const props = withDefaults(defineProps<{ kind: ReviewKind; targetId: string; schoolId: string; parentId?: string; draft?: Draft; initialTermId?: string; initialTeacherIds?: readonly string[]; leaveQuery?: readonly string[]; inline?: boolean; placeholder?: string }>(), { parentId: undefined, draft: undefined, initialTermId: undefined, initialTeacherIds: undefined, leaveQuery: undefined, inline: false, placeholder: undefined })
 const emit = defineEmits<{ submitted: [result: Result]; cancel: [] }>()
-const { t } = useI18n()
+// A full review form hides the shell's global write entries; an inline reply editor does not.
+if (!props.inline && !props.parentId) useWritingPresence()
+const { t, locale } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const session = useSession()
@@ -49,6 +55,7 @@ const term = ref(original?.term_id ?? props.initialTermId ?? '')
 // An own enrollment opened from the review launcher brings its term and all of its teachers.
 const teachers = ref<string[]>(original?.teacher_ids?.slice() ?? props.initialTeacherIds?.slice() ?? [])
 const grade = ref<Grade | undefined>(original?.grade)
+const assessmentMethod = ref<AssessmentMethod | ''>(original?.assessment_method ?? '')
 const gradeIncomplete = ref(false)
 const signed = ref(original?.signed ?? false)
 const ratings = ref<number[]>(original?.ratings.slice() ?? [0, 0, 0, 0, 0])
@@ -120,7 +127,12 @@ function input(): ReviewInput {
     ratings: props.kind === 'course' ? ratings.value.slice() : [0, 0, 0, 0, 0],
     signed: signed.value,
     ...(disclosures.value.length ? { disclosures: disclosures.value.slice() } : {}),
-    ...(props.kind === 'course' ? { term_id: term.value, teacher_ids: teachers.value.slice(), ...(grade.value ? { grade: grade.value } : {}) } : {}),
+    ...(props.kind === 'course' ? {
+      term_id: term.value,
+      teacher_ids: teachers.value.slice(),
+      ...(grade.value ? { grade: grade.value } : {}),
+      ...(assessmentMethod.value ? { assessment_method: assessmentMethod.value } : {}),
+    } : {}),
   }
 }
 const baseline = ref(JSON.stringify(input()))
@@ -248,7 +260,7 @@ async function submit(saveDraft: boolean) {
   const payload = input()
   let result: Result | undefined
   if (withdrawn) {
-    const action: ReviewAction = { action: saveDraft ? 'save_withdrawn' : 'republish', revision: revision.value, input: payload }
+    const action = { action: saveDraft ? 'save_withdrawn' : 'republish', revision: revision.value, input: payload } as const
     result = await write.run(`withdrawn:${draftId.value}:${action.action}`, action, (body, key) => api.act(draftId.value, body, key))
   } else if (saveDraft) {
     result = await write.run('draft:save', { ...(draftId.value ? { id: draftId.value } : {}), revision: revision.value, input: payload }, (body, key) => api.saveDraft(body, key))
@@ -263,19 +275,63 @@ async function submit(saveDraft: boolean) {
   if (result) settled(result)
 }
 
-// The first course review waits until its author has read the review FAQ. The dialog opens
-// on that rejection; once confirmed, the same text is sent again as a new request (the
-// rejected one had no effect). Closing the dialog keeps everything typed.
+// A course review author reads the review FAQ before writing: opening the editor checks
+// whether this account still has to, and shows the FAQ at once. Closing it unread keeps the
+// editor usable; publishing is then refused by the server and the FAQ opens again, and once
+// confirmed there the same text is sent as a new request (the refused one had no effect).
+const legal = useLegalApi()
 const faqOpen = ref(false)
-watch(() => write.error.value, (code) => { if (code === 'review_faq_confirmation_required') faqOpen.value = true })
+const faqForPublish = ref(false)
+const faqCheck = new AbortController()
+watch(() => write.error.value, (code) => {
+  if (code !== 'review_faq_confirmation_required') return
+  faqCheck.abort()
+  faqForPublish.value = true
+  faqOpen.value = true
+})
+async function checkFaqOnOpen() {
+  if (props.kind !== 'course' || props.inline || textOnly.value || session.state.value !== 'member') return
+  try {
+    const status = await legal.readingStatus(reviewFaqSlug, locale.value, faqCheck.signal)
+    if (status.required && !faqCheck.signal.aborted) {
+      faqForPublish.value = false
+      faqOpen.value = true
+    }
+  } catch {
+    // The check is a courtesy before writing; the server still checks on publish.
+  }
+}
+onMounted(() => void checkFaqOnOpen())
+onBeforeUnmount(() => faqCheck.abort())
+// Where focus goes when the FAQ closes. The FAQ that opens with the editor was not opened from
+// anything in the form: its opener is the "write" button the editor replaced, or the page's main
+// region that took focus after a route change (?write=1). Focus goes straight to the first field
+// of the form, so the next Tab continues in the editor. The FAQ that a refused publication
+// opened returns focus to the publish button itself; only when that has left the page does
+// focus go to the first field. The dialog restores focus in a timeout after it leaves the page,
+// so this runs after that one.
+const form = ref<HTMLFormElement>()
+function focusFormAfterFaq(forPublish: boolean) {
+  void nextTick(() => setTimeout(() => {
+    const active = document.activeElement
+    if (forPublish && active instanceof HTMLElement && active !== document.body && active.isConnected) return
+    form.value?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')?.focus()
+  }))
+}
+
 async function faqConfirmed() {
   faqOpen.value = false
+  focusFormAfterFaq(faqForPublish.value)
+  if (!faqForPublish.value) return
+  faqForPublish.value = false
   write.dismiss()
   await submit(false)
 }
 
 function closeFaq() {
   faqOpen.value = false
+  focusFormAfterFaq(faqForPublish.value)
+  faqForPublish.value = false
   write.dismiss()
 }
 
@@ -315,6 +371,7 @@ async function useLatest() {
   term.value = data.input.term_id ?? ''
   teachers.value = data.input.teacher_ids?.slice() ?? []
   grade.value = data.input.grade
+  assessmentMethod.value = data.input.assessment_method ?? ''
   signed.value = data.input.signed
   ratings.value = data.input.ratings.slice()
   disclosures.value = data.input.disclosures?.slice() ?? []
@@ -346,6 +403,7 @@ async function cancel() {
   <!-- An inline editor sits inside a review card (a reply under it): no card of its own,
        no heading, the text field first and the actions on one line. -->
   <form
+    ref="form"
     class="editor stack"
     :class="inline ? 'inline' : 'card'"
     novalidate
@@ -613,6 +671,30 @@ async function cancel() {
         </div>
       </div>
 
+      <label
+        v-if="kind === 'course' && !textOnly"
+        class="form-row"
+      >
+        <span class="row-label">{{ t('academic.assessment.title') }}</span>
+        <AppSelect
+          :model-value="assessmentMethod"
+          :disabled="locked"
+          :aria-label="t('academic.assessment.title')"
+          @update:model-value="assessmentMethod = assessmentMethods.find((method) => method === $event) ?? ''"
+        >
+          <option value="">
+            {{ t('common.notSpecified') }}
+          </option>
+          <option
+            v-for="method in assessmentMethods"
+            :key="method"
+            :value="method"
+          >
+            {{ t(`academic.assessment.methods.${method}`) }}
+          </option>
+        </AppSelect>
+      </label>
+
       <!-- Inline, the signed switch moves to the action line; this row stays only for
            disclosures a reply must choose. -->
       <div
@@ -675,9 +757,11 @@ async function cancel() {
       </div>
     </fieldset>
 
+    <!-- The first-review FAQ requirement is explained by its own dialog, so the form does not
+         repeat it as a red error; every other failure still shows here. -->
     <MutationNotice
       :busy="write.busy.value"
-      :error="write.error.value"
+      :error="write.error.value === 'review_faq_confirmation_required' ? '' : write.error.value"
       :uncertain="write.uncertain.value"
       :success="success"
       @retry="retry"
@@ -791,6 +875,7 @@ async function cancel() {
     <FaqReadingDialog
       v-if="faqOpen"
       :open="faqOpen"
+      :publish="faqForPublish"
       @confirmed="faqConfirmed"
       @close="closeFaq"
     />
@@ -832,6 +917,18 @@ async function cancel() {
 @container (max-width: 36rem) {
   .form-row { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .row-label { padding-block-start: 0; text-align: start; }
+}
+/* The full form keeps one reading column (label column + 46rem) instead of spanning a wide card,
+   and its fields sit on the card's surface with a hairline edge rather than a heavy grey block. */
+.editor:not(.inline) .editor-body { max-inline-size: calc(6.5rem + 1.25rem + var(--reading)); }
+.editor:not(.inline) :is(.input, .textarea) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--separator); }
+.editor:not(.inline) :is(.input, .textarea):hover:not(:disabled) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--fill-strong), inset 0 0 0 1px var(--separator); }
+.editor:not(.inline) :is(.input, .textarea):focus { box-shadow: 0 0 0 1.5px var(--accent-fill), 0 0 0 5px var(--accent-soft); }
+.editor:not(.inline) .input[aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--danger); }
+/* Narrow: the count stays in the flow on its own short line at the end, and the hint takes the full width below. */
+@container (max-width: 36rem) {
+  .field-foot { flex-direction: column-reverse; gap: .25rem; }
+  .field-foot .counter { align-self: flex-end; padding-block-start: 0; }
 }
 .field-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
 .counter { color: var(--label-3); font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 400; }

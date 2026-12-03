@@ -3,11 +3,13 @@ import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
 import { Flag, MessageCircle, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-vue-next'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { useMutation } from '../../shared/composables/async'
+import { useOverflow } from '../../shared/composables/overflow'
 import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
 import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -20,12 +22,14 @@ import RatingBands from './RatingBands.vue'
 // The thread renders cards for its replies, so it is loaded on use to avoid an import cycle.
 const ReviewThread = defineAsyncComponent(() => import('./ReviewThread.vue'))
 
-const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; standalone?: boolean; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), standalone: false, appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
+const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
 const emit = defineEmits<{ updated: [review: Review]; removed: [id: string]; reply: [review: Review] }>()
 const { t } = useI18n()
 const format = useFormat()
 const router = useRouter()
 const api = useAcademic()
+const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.reviewsWrite))
 const write = useMutation()
 const authorName = useAuthorName()
 
@@ -108,19 +112,9 @@ const session = useSession()
 // The reader's short account code, repeated faintly over the review text.
 const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
 const expanded = ref(false)
-const overflowing = ref(false)
-let bodyObserver: ResizeObserver | undefined
-const measureBody = () => { if (bodyElement.value && !expanded.value) overflowing.value = bodyElement.value.scrollHeight > bodyElement.value.clientHeight + 1 }
-onMounted(() => {
-  if (!props.compact || !bodyElement.value) return
-  measureBody()
-  if (typeof ResizeObserver === 'undefined') return
-  bodyObserver = new ResizeObserver(measureBody)
-  bodyObserver.observe(bodyElement.value)
-})
-onBeforeUnmount(() => {
-  bodyObserver?.disconnect()
-})
+// The body is measured where the browser has just laid it out, and the measurement follows the
+// node: the reading protection removes the body and creates a new one when it lifts (see useOverflow).
+const overflowing = useOverflow(bodyElement, { observe: () => props.compact, measure: () => !expanded.value })
 
 // What the pending write does once it succeeds, so a retry of the original request finishes it too.
 let finish: (result: never) => void | Promise<void> = () => {}
@@ -132,7 +126,7 @@ async function act(action: ReviewAction) {
   if (result) await acted(action, result)
 }
 
-async function acted(action: ReviewAction, result: { state: string }) {
+async function acted(action: ReviewAction, result: { id: string; state?: string }) {
   if (action.action === 'append') appendBody.value = ''
   if (result.state === 'withdrawn') {
     await router.push({ path: '/me/reviews', query: { tab: 'drafts' } })
@@ -157,7 +151,6 @@ const lowScoreLimit = -10
 const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
 // In a list, replies are written in the card, opened only by its "reply" button.
 const composing = ref(false)
-const threadKey = ref(0)
 function replied() {
   emit('updated', { ...props.review, reply_count: (props.review.reply_count ?? 0) + 1 })
 }
@@ -238,10 +231,10 @@ async function retry() {
         <h3
           v-if="review.title"
           class="review-title"
+          dir="auto"
         >
-          <span v-if="standalone || shielded">{{ shielded ? '' : review.title }}</span>
           <RouterLink
-            v-else
+            v-if="!shielded"
             :to="reviewLink(review)"
           >
             {{ review.title }}
@@ -265,18 +258,32 @@ async function retry() {
             v-if="answers"
             class="review-answers"
           >{{ t('academic.replies.answers', { name: answers }) }}</span>
+          <!-- Date, term and teacher are isolated pieces: each keeps its own direction (a Chinese name
+               inside an Arabic page) and stays on one line, while the list may wrap between them.
+               The separators are drawn by CSS so they follow the interface direction. -->
           <span class="subtle review-meta">
-            <time
+            <bdi
               v-if="review.published_at"
-              :datetime="review.published_at"
-            >{{ format.dateTime(review.published_at) }}</time>
-            <template v-if="term"> · {{ term.name }}</template>
-            <template v-if="hideTarget && review.kind === 'course' && isRoot"> · {{ teacherText }}</template>
+              class="meta-piece"
+            ><time :datetime="review.published_at">{{ format.dateTime(review.published_at) }}</time></bdi>
+            <bdi
+              v-if="term"
+              class="meta-piece"
+            >{{ term.name }}</bdi>
+            <bdi
+              v-if="hideTarget && review.kind === 'course' && isRoot"
+              class="meta-piece"
+              :class="{ long: teacherText.length > 12 }"
+            >{{ teacherText }}</bdi>
           </span>
           <EnrollmentBadge
             v-if="review.kind === 'course' && isRoot && review.enrollment_status"
             :status="review.enrollment_status"
           />
+          <span
+            v-if="review.assessment_method"
+            class="review-meta"
+          >{{ t(`academic.assessment.methods.${review.assessment_method}`) }}</span>
         </p>
       </div>
       <div class="review-corner">
@@ -300,14 +307,14 @@ async function retry() {
     </header>
 
     <p
-      v-if="target && !standalone && isRoot && !hideTarget"
+      v-if="target && isRoot && !hideTarget"
       class="review-context small"
     >
       <RouterLink :to="subjectPath(target)">
-        {{ target.name }}
+        <bdi>{{ target.name }}</bdi>
       </RouterLink>
       <template v-if="review.kind === 'course'">
-        · {{ teacherText }}
+        · <bdi>{{ teacherText }}</bdi>
       </template>
     </p>
 
@@ -327,7 +334,7 @@ async function retry() {
     </p>
     <p
       v-if="shielded"
-      class="review-shielded"
+      class="protect-hidden"
       role="note"
     >
       {{ t('academic.protect.hidden') }}
@@ -335,7 +342,8 @@ async function retry() {
     <p
       v-else
       ref="bodyElement"
-      class="review-body prewrap"
+      class="review-body prewrap ugc"
+      dir="auto"
       :class="{ clamped: compact && !expanded }"
     >
       {{ review.body }}
@@ -343,48 +351,62 @@ async function retry() {
     <section
       v-for="item in shielded ? [] : review.appends"
       :key="item.id"
-      class="stack-sm"
+      class="review-followup"
     >
-      <strong>{{ t('academic.followUp') }}</strong>
-      <p class="prewrap">
+      <span class="review-followup-label">{{ t('academic.followUp') }}</span>
+      <p
+        class="prewrap ugc review-append"
+        dir="auto"
+      >
         {{ item.body }}
       </p>
       <small v-if="review.mine && item.review_requested">{{ t('verification.states.pending_review') }}</small>
       <small v-else-if="review.mine && item.state === 'rejected'">{{ t('verification.states.rejected') }}</small>
     </section>
     <form
-      v-if="(standalone || appendable) && review.mine && isRoot && published"
-      class="stack-sm"
+      v-if="canWrite && appendable && review.mine && isRoot && published"
+      class="review-followup review-followup-form"
       @submit.prevent="act({ action: 'append', revision: review.revision, body: appendBody.trim() })"
     >
-      <p
-        v-if="Number.isFinite(appendRetryAt)"
-        class="small muted"
-        role="status"
-      >
-        {{ t('academic.followUpOpensAt', { time: format.dateTime(appendRetryAt, { dateStyle: 'medium', timeStyle: 'medium' }) }) }}
-      </p>
-      <p
-        v-else-if="appendWaiting && review.published_at"
-        class="small muted"
-      >
-        {{ t('academic.followUpOpensAt', { time: format.dateTime(Date.parse(review.published_at) + editWindowMs) }) }}
-      </p>
-      <label>{{ t('academic.followUp') }}
-        <textarea
-          v-model="appendBody"
-          maxlength="4000"
-          required
-          :disabled="locked"
-        />
-      </label>
-      <button
-        type="submit"
-        class="btn btn-sm"
-        :disabled="locked || !appendBody.trim() || appendWaiting"
-      >
-        {{ t('academic.submitFollowUp') }}
-      </button>
+      <label
+        class="review-followup-label"
+        :for="`append-${review.id}`"
+      >{{ t('academic.followUp') }}</label>
+      <textarea
+        :id="`append-${review.id}`"
+        v-model="appendBody"
+        class="textarea"
+        rows="2"
+        maxlength="4000"
+        required
+        dir="auto"
+        :disabled="locked"
+        :aria-describedby="Number.isFinite(appendRetryAt) || (appendWaiting && review.published_at) ? `append-${review.id}-wait` : undefined"
+      />
+      <div class="review-followup-actions">
+        <p
+          v-if="Number.isFinite(appendRetryAt)"
+          :id="`append-${review.id}-wait`"
+          class="small muted"
+          role="status"
+        >
+          {{ t('academic.followUpOpensAt', { time: format.dateTime(appendRetryAt, { dateStyle: 'medium', timeStyle: 'medium' }) }) }}
+        </p>
+        <p
+          v-else-if="appendWaiting && review.published_at"
+          :id="`append-${review.id}-wait`"
+          class="small muted"
+        >
+          {{ t('academic.followUpOpensAt', { time: format.dateTime(Date.parse(review.published_at) + editWindowMs) }) }}
+        </p>
+        <button
+          type="submit"
+          class="btn btn-sm btn-primary"
+          :disabled="locked || !appendBody.trim() || appendWaiting"
+        >
+          {{ t('academic.submitFollowUp') }}
+        </button>
+      </div>
     </form>
     <button
       v-if="compact && (overflowing || expanded)"
@@ -426,7 +448,7 @@ async function retry() {
       />
       <div class="row review-actions">
         <button
-          v-if="(replyEnabled || (compact && isRoot)) && published"
+          v-if="canWrite && (replyEnabled || (compact && isRoot)) && published"
           class="btn btn-sm btn-ghost reply-action"
           type="button"
           :disabled="locked"
@@ -434,7 +456,7 @@ async function retry() {
         >
           <MessageCircle aria-hidden="true" />{{ t('academic.review.reply') }}
         </button>
-        <template v-if="review.can_edit">
+        <template v-if="canWrite && review.can_edit">
           <span
             v-if="editCountdownText"
             class="subtle mono"
@@ -477,9 +499,8 @@ async function retry() {
           </button>
         </template>
       </div>
-      <!-- Replies are answered, not voted on; only reviews carry a vote. -->
       <div
-        v-if="published && !nested"
+        v-if="canWrite && published"
         class="vote-pill"
         role="group"
         :aria-label="t('academic.review.votes')"
@@ -594,7 +615,7 @@ async function retry() {
 
     <ReviewThread
       v-if="compact && isRoot && published"
-      :key="`${threadKey}:${focusReply ?? ''}`"
+      :key="focusReply ?? ''"
       :root="review"
       :preview="review.reply_preview"
       :count="review.reply_count"
@@ -627,7 +648,6 @@ async function retry() {
 @media print { .review { visibility: hidden; } }
 /* 输入框和行内回复编辑器保持正常选择与粘贴。 */
 .review :is(input, textarea, select, .editor) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-.review-shielded { margin: 0; padding: .625rem .75rem; border-radius: var(--radius-sm); background: var(--fill); color: var(--label-2); font-size: .8125rem; }
 .review.reply { box-shadow: none; background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .review-head { display: flex; align-items: flex-start; gap: .625rem; }
 .review-avatar { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--fill-strong); color: var(--label-2); font-size: .875rem; font-weight: 600; }
@@ -635,7 +655,11 @@ async function retry() {
 .review-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; margin: 0; }
 .review-name { font-size: .875rem; font-weight: 550; }
 .review-title + .review-byline .review-name { color: var(--label-2); font-size: .8125rem; }
-.review-meta { font-size: .8125rem; }
+.review-meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .3125rem; font-size: .8125rem; }
+/* Short pieces such as a date or a two- or three-character name never break inside; long ones still may. */
+.meta-piece { white-space: nowrap; }
+.meta-piece:not(:last-child)::after { content: "·"; margin-inline-start: .3125rem; }
+.meta-piece.long { white-space: normal; }
 .review-corner { display: flex; flex: none; align-items: center; gap: .25rem; margin-block-start: -.125rem; margin-inline-end: -.375rem; }
 .corner-action { min-height: 30px; padding-inline: .5rem; color: var(--label-3); font-size: .8125rem; }
 .corner-action:hover { color: var(--label); }
@@ -644,6 +668,18 @@ async function retry() {
 .review-title a { color: inherit; }
 .review-title a:hover { color: var(--accent); text-decoration: none; }
 .review-context { color: var(--label-2); }
+/* Long text reads at about 40 Chinese characters a line; the card and its action row stay full width. */
+/* Follow-ups sit under the review body as a quiet indented block, like a postscript. */
+.review-followup { display: grid; gap: .375rem; padding-inline-start: .875rem; border-inline-start: 2px solid var(--separator); }
+.review-followup-label { color: var(--label-2); font-size: .75rem; font-weight: 600; letter-spacing: .02em; }
+.review-followup .review-append { margin: 0; }
+.review-followup-form { border-inline-start-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.review-followup-form .textarea { inline-size: 100%; min-block-size: 4.5rem; resize: vertical; }
+.review-followup-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem .75rem; }
+.review-followup-actions p { flex: 1; min-inline-size: 12rem; margin: 0; }
+/* A title is one short line: it keeps its own direction (dir="auto") but lines up with the
+   interface's start edge beside the byline, so a Chinese title sits on the right in Arabic. */
+.review-title { text-align: match-parent; }
 .review-body.clamped { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; }
 .review-more { justify-self: start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .875rem; font-weight: 550; cursor: pointer; }
 .review-more:hover { text-decoration: underline; text-underline-offset: .15em; }
@@ -659,12 +695,13 @@ async function retry() {
 .vote svg { width: 15px; height: 15px; }
 .vote:hover:not(:disabled) { border-color: var(--vote); background: color-mix(in srgb, var(--vote) 12%, transparent); }
 .vote:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
-.vote[aria-pressed="true"] { border-color: var(--vote); background: var(--vote); color: #fff; }
+/* In dark mode the selected fill is the bright green or red, so the label turns dark to keep 4.5:1. */
+.vote[aria-pressed="true"] { border-color: var(--vote); background: var(--vote); color: light-dark(#fff, #161617); }
 .vote[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--vote) 88%, #000); }
 .vote[aria-pressed="true"] svg { fill: currentColor; stroke-width: 1.75; }
 .vote:disabled { opacity: .5; cursor: default; }
 .vote-count { min-width: 1ch; }
-.vote-score { min-width: 2ch; color: var(--label); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.vote-score { min-width: 2ch; color: var(--label); font-size: .875rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 .vote-score.zero { color: var(--label-3); }
 .vote-score.positive { color: var(--success); }
 .vote-score.negative { color: var(--danger); }
@@ -714,6 +751,19 @@ async function retry() {
   .review-foot { gap: .375rem; }
   .review-actions .btn-ghost { min-height: 30px; padding-inline: .375rem; font-size: .8125rem; }
   .vote { height: 28px; padding-inline: .4375rem; }
+}
+/* Touch screens: every vote, reply and report target is at least 40px tall, 44px where controls crowd,
+   with 8px between groups. The real button grows rather than a pseudo-element, so neighbouring
+   targets never overlap. A nested reply moves its actions to a second line, at the logical end. */
+@media (pointer: coarse) {
+  .vote-pill { gap: .5rem; }
+  .vote { height: auto; min-block-size: 40px; padding-inline: .625rem; border-radius: 10px; }
+  .review-foot { gap: .5rem; }
+  .review-actions { gap: .5rem; }
+  .review-actions .btn-ghost, .review.nested .review-actions .btn { height: auto; min-block-size: 40px; padding-inline: .625rem; }
+  .corner-action, .review.nested .corner-action { height: auto; min-block-size: 44px; min-inline-size: 44px; }
+  .review-more { min-block-size: 40px; padding-inline: .75rem; margin-inline-start: -.75rem; }
+  .review.nested > .review-foot { grid-column: 1 / -1; grid-row: auto; justify-content: flex-end; }
 }
 .review-panel { padding: 1rem; border-radius: var(--radius); background: var(--fill); cursor: auto; }
 .review-panel .input, .review-panel .textarea { background: var(--surface); }

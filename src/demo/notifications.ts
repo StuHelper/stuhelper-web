@@ -26,28 +26,36 @@ function boxOf(key: string) {
 }
 const inBox = (box: string | null) => items.filter((item) => !box || boxOf(item.title_key) === box)
 
+function unreadSummary() {
+  const unread = items.filter((item) => !item.read_at)
+  const by_box = Object.fromEntries(boxNames.map((box) => [box, unread.filter((item) => boxOf(item.title_key) === box).length]))
+  const by_type = Object.fromEntries(['interaction', 'business', 'security', 'account'].map((type) => [type, unread.filter((item) => item.type === type).length]))
+  return { count: unread.length, by_box, by_type }
+}
+
 export async function notificationsRoute(p: string, method: string, init?: RequestInit, query = new URLSearchParams()): Promise<Response | undefined> {
   if (!p.startsWith('/notifications')) return undefined
-  if (p === '/notifications') return json({ items: inBox(query.get('box')), next_cursor: '' })
-  if (p === '/notifications/unread-count') {
-    const unread = items.filter((item) => !item.read_at)
-    const by_box = Object.fromEntries(boxNames.map((box) => [box, unread.filter((item) => boxOf(item.title_key) === box).length]))
-    const by_type = Object.fromEntries(['interaction', 'business', 'security', 'account'].map((type) => [type, unread.filter((item) => item.type === type).length]))
-    return json({ count: unread.length, by_box, by_type })
-  }
-  if (p === '/notifications/read-all') {
+  if (p === '/notifications' && method === 'GET') return json({ items: inBox(query.get('box')), next_cursor: '' })
+  if (p === '/notifications/unread-count' && method === 'GET') return json(unreadSummary())
+  if (p === '/notifications/read-all' && method === 'POST') {
     for (const item of inBox(query.get('box'))) item.read_at ??= new Date().toISOString()
-    return new Response(null, { status: 204 })
+    return json(unreadSummary())
   }
   if (p === '/notifications/preferences') {
     if (method === 'PUT') Object.assign(preferences, JSON.parse(String(init?.body ?? '{}')))
     return json(preferences)
   }
-  const read = /^\/notifications\/([^/]+)\/read$/.exec(p)
-  const item = read && items.find((entry) => entry.id === decodeURIComponent(read[1]!))
-  if (item) {
-    item.read_at ??= new Date().toISOString()
-    return new Response(null, { status: 204 })
+  const target = /^\/notifications\/([^/]+)(\/read)?$/.exec(p)
+  const index = target ? items.findIndex((entry) => entry.id === decodeURIComponent(target[1]!)) : -1
+  if (index >= 0) {
+    if (target?.[2] && method === 'POST') {
+      items[index]!.read_at ??= new Date().toISOString()
+      return json(unreadSummary())
+    }
+    if (!target?.[2] && method === 'DELETE') {
+      items.splice(index, 1)
+      return json(unreadSummary())
+    }
   }
   return json({ code: 'not_found' }, 404)
 }

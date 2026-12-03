@@ -21,13 +21,23 @@ test('switching language keeps an unsaved review', async ({ page }) => {
 test('switching the draft tab asks before destroying unsaved input', async ({ page }) => {
   const z = catalogue('zh-CN');
   await page.goto('/me/reviews?tab=drafts&lang=zh-CN');
-  await page.getByRole('button', { name: z.me.continueEditing ?? '继续编辑', exact: true }).first().click();
+  await page.getByRole('button', { name: z.me.continueEditing, exact: true }).first().click();
+  const faq = page.getByRole('dialog', { name: z.academic.faq.titleWrite, exact: true });
+  await faq.getByRole('button', { name: z.common.close, exact: true }).click();
+  await expect(faq).toHaveCount(0);
+
   const body = page.getByLabel(z.academic.editor.body, { exact: true });
   await body.fill('Unsaved draft text');
-  await page.getByRole('tab', { name: z.me.reviewTabs.entries, exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: z.common.cancel, exact: true }).click();
+  const entries = page.getByRole('tab', { name: z.me.reviewTabs.entries, exact: true });
+  const leave = page.getByRole('dialog', { name: z.common.leaveUnsaved, exact: true });
+  await entries.click();
+  await leave.getByRole('button', { name: z.common.cancel, exact: true }).click();
   await expect(body).toHaveValue('Unsaved draft text');
   await expect(page).toHaveURL(/tab=drafts/);
+  await entries.click();
+  await leave.getByRole('button', { name: z.common.confirm, exact: true }).click();
+  await expect(entries).toHaveAttribute('aria-selected', 'true');
+  await expect(body).toHaveCount(0);
 });
 
 test('the course directory takes an old department link and keeps the address clean', async ({ page }) => {

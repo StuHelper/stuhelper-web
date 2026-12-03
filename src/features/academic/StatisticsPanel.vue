@@ -160,6 +160,22 @@ defineExpose({ refresh: refreshAll })
         />
 
         <section
+          v-if="kind === 'course' && charts.data.value?.assessment_methods?.length"
+          class="stats-block"
+        >
+          <h3>{{ t('academic.assessment.allTerms') }}</h3>
+          <dl class="facts">
+            <div
+              v-for="{ method, count } in charts.data.value.assessment_methods"
+              :key="method"
+            >
+              <dt>{{ t(`academic.assessment.methods.${method}`) }}</dt>
+              <dd>{{ format.number(count) }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
           v-if="terms.length"
           class="stats-block"
         >
@@ -243,7 +259,8 @@ defineExpose({ refresh: refreshAll })
 .stats { display: grid; gap: .875rem; container-type: inline-size; }
 .stats-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .stats-head h2 { font-size: 1.125rem; }
-.count { display: inline-grid; place-items: center; min-width: 1.5rem; padding: 0 .375rem; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: .75rem; font-weight: 650; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+/* 统计里的独立样本数用中性胶囊：12px、等宽数字；列表里的辅助计数（收藏夹、资料目录）只用弱化文字。 */
+.count { display: inline-grid; place-items: center; min-width: 1.5rem; padding: 0 .4375rem; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 600; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 .segmented { display: inline-flex; margin-inline-start: auto; padding: 2px; border-radius: var(--pill); background: var(--fill); }
 .segmented button { min-height: 28px; padding: 0 .75rem; border: 0; border-radius: var(--pill); background: none; color: var(--label-2); font: inherit; font-size: .8125rem; cursor: pointer; }
 .segmented button[aria-checked="true"] { background: var(--surface); color: var(--label); font-weight: 600; box-shadow: var(--shadow-card); }
@@ -253,7 +270,10 @@ defineExpose({ refresh: refreshAll })
 .stats-block h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; font-size: .875rem; font-weight: 600; }
 .stats-block h3 .subtle { font-size: .75rem; font-weight: 400; }
 /* 学期网格：每格学期名和评价数，下面五项评分各占一行。 */
-.term-grid { display: grid; gap: .375rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); margin: 0; padding: 0; list-style: none; }
+/* auto-fit 让少量学期铺满一行；四个以内时整体限宽 44rem，免得三张卡在宽屏上拉得过长。
+   9rem 下限让 375px 手机仍放两张，窄卡里评分改为名称和等级词一行、条在下一行。 */
+.term-grid { display: grid; gap: .375rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); max-inline-size: 44rem; margin: 0; padding: 0; list-style: none; }
+.term-grid:has(> li:nth-child(5)) { max-inline-size: none; }
 .term { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: .375rem .5rem; padding: .5rem .625rem; border-radius: var(--radius-sm); background: var(--fill); }
 .term-name { font-size: .8125rem; font-weight: 600; }
 .term .count { background: var(--surface); }

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { coursePath } from '../academic/paths'
-import { Eye, Maximize2 } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Download, Eye, Maximize2 } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { errorCode } from '../../shared/api/errors'
 import { useAsync, useTask } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
@@ -14,7 +13,7 @@ import StatusTag from '../../shared/ui/StatusTag.vue'
 import { rememberPage } from '../../shared/recent'
 import { useErrorText } from '../../shared/ui/messages'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { attributeText, localName, maxPreviewBytes, previewKind, typeLabel, useResourcesApi } from './api'
+import { attributeText, localName, maxPreviewBytes, previewKind, resourceFiles, type ResourceFile, typeLabel, useResourcesApi } from './api'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import RequestForm from './RequestForm.vue'
 import UnlockPanel from './UnlockPanel.vue'
@@ -26,6 +25,7 @@ const format = useFormat()
 const errorText = useErrorText()
 const api = useResourcesApi()
 const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const download = useTask()
 const requesting = ref(false)
 const entry = useAsync((signal) => api.item(props.id, signal))
@@ -35,36 +35,48 @@ const entryValue = computed(() => entry.data.value)
 
 const previewOpen = ref(false)
 const previewFullscreen = ref(false)
-const previewBusy = ref(false)
-const previewError = ref('')
 const accessRevokedError = ref('')
 const previewUrl = ref('')
-const previewText = ref('')
-const previewLoadedVersion = ref('')
-let previewAbort: AbortController | undefined
+const selectedPreview = ref('')
 
-const currentFile = computed(() => entryValue.value?.current?.file)
+const currentFiles = computed(() => resourceFiles(entryValue.value?.current))
+const currentFile = computed(() => currentFiles.value.find((file) => file.version_id === selectedPreview.value) ?? currentFiles.value[0])
 const inlineKind = computed(() => (entryValue.value?.download_allowed ? previewKind(currentFile.value) : undefined))
 const canPreview = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size <= maxPreviewBytes)
 const previewOversized = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size > maxPreviewBytes)
+const preview = useAsync(async (signal) => {
+  const file = currentFile.value
+  const kind = inlineKind.value
+  if (!file || !kind) return
+  const blob = await api.preview(props.id, file.size, signal, currentFiles.value.length > 1 ? file.version_id : undefined)
+  if (kind === 'text') return { text: await blob.text() }
+  const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
+  return { blob: blob.slice(0, blob.size, mime) }
+})
+watch(preview.data, (contents, _, cleanup) => {
+  const url = contents?.blob ? URL.createObjectURL(contents.blob) : ''
+  previewUrl.value = url
+  if (url) cleanup(() => URL.revokeObjectURL(url))
+})
 
 function clearPreview() {
-  previewAbort?.abort()
-  previewAbort = undefined
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = ''
-  previewText.value = ''
-  previewError.value = ''
-  previewLoadedVersion.value = ''
-  previewBusy.value = false
+  preview.clear()
   previewOpen.value = false
   previewFullscreen.value = false
 }
 
-onBeforeUnmount(clearPreview)
+watch(() => currentFile.value?.version_id, clearPreview, { flush: 'sync' })
+watch(preview.error, (code) => {
+  if (code === 'forbidden' || code === 'unauthenticated') {
+    clearPreview()
+    accessRevokedError.value = code
+    entry.clear()
+  }
+})
 
 watch(() => props.id, () => {
   accessRevokedError.value = ''
+  selectedPreview.value = ''
   clearPreview()
   requesting.value = route.query.action === 'withdraw'
   void entry.reload()
@@ -73,63 +85,28 @@ watch(() => route.query.action, (action) => {
   if (action === 'withdraw') requesting.value = true
 })
 
-async function loadPreview() {
-  const item = entryValue.value
-  const file = item?.current?.file
-  const kind = inlineKind.value
-  if (!item || !file || !kind || previewBusy.value) return
-  if (previewLoadedVersion.value === file.version_id && (previewUrl.value || previewText.value !== '')) return
-  previewAbort?.abort()
-  const controller = new AbortController()
-  previewAbort = controller
-  previewBusy.value = true
-  previewError.value = ''
-  try {
-    const blob = await api.preview(item.id, file.size, controller.signal)
-    if (controller.signal.aborted) return
-    const buffer = await blob.arrayBuffer()
-    if (controller.signal.aborted) return
-    if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-    previewUrl.value = ''
-    previewText.value = ''
-    if (kind === 'text') {
-      previewText.value = new TextDecoder('utf-8', { fatal: false }).decode(buffer)
-    } else {
-      const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
-      previewUrl.value = URL.createObjectURL(new Blob([buffer], { type: mime }))
-    }
-    previewLoadedVersion.value = file.version_id
-  } catch (failure) {
-    if (controller.signal.aborted) return
-    const code = errorCode(failure)
-    previewError.value = code
-    if (code === 'forbidden' || code === 'unauthenticated') {
-      clearPreview()
-      accessRevokedError.value = code
-      entry.clear()
-    }
-  } finally {
-    if (previewAbort === controller) previewBusy.value = false
+function togglePreview() {
+  if (previewOpen.value) {
+    clearPreview()
+  } else {
+    previewOpen.value = true
+    void preview.reload()
   }
 }
 
-function togglePreview() {
-  previewOpen.value = !previewOpen.value
-  if (previewOpen.value) void loadPreview()
-  else previewFullscreen.value = false
+function previewAttachment(file: ResourceFile) {
+  selectedPreview.value = file.version_id
+  togglePreview()
 }
 
 function openFullscreen() {
-  previewOpen.value = true
   previewFullscreen.value = true
-  void loadPreview()
 }
 
-async function save() {
+async function save(file = currentFiles.value[0]) {
   const item = entryValue.value
-  const file = item?.current?.file
   if (!item || !file) return
-  await download.run(() => api.download(item.id, file.filename, file.size))
+  await download.run(() => api.download(item.id, file.filename, file.size, undefined, currentFiles.value.length > 1 ? file.version_id : undefined))
   // Access was revoked: stop showing protected details.
   if (download.error.value === 'forbidden' || download.error.value === 'unauthenticated') {
     clearPreview()
@@ -169,27 +146,42 @@ function accessReason(code: string) {
       v-if="entryValue && version"
       class="stack-lg"
     >
+      <!-- Right under the title, one line of facts (category · type · size · state · date · course)
+           replaces the eyebrow and the separate status row. Download leads the actions, so it is
+           the first full-width button on a phone; preview follows, then the quieter actions. -->
       <PageHeader
-        :eyebrow="localName(version.category.names ?? {}, locale)"
         back="/resources"
         :back-label="t('resources.detail.back')"
         :title="version.metadata.title ?? ''"
       >
-        <div class="row">
-          <StatusTag :tone="entryValue.state === 'published' ? 'success' : entryValue.state === 'blocked' ? 'danger' : 'warning'">
+        <p class="row-meta detail-facts">
+          <span>{{ localName(version.category.names ?? {}, locale) }}</span>
+          <span v-if="version.file">{{ typeLabel(version.file.content_type) }}</span>
+          <span v-if="version.files">{{ t('resources.detail.attachmentCount', { count: format.number(version.files.length) }) }}</span>
+          <span v-else-if="version.file">{{ format.bytes(version.file.size) }}</span>
+          <span><StatusTag :tone="entryValue.state === 'published' ? 'success' : entryValue.state === 'blocked' ? 'danger' : 'warning'">
             {{ t(`resources.state.${entryValue.state}`) }}
-          </StatusTag>
-          <span class="subtle">{{ format.date(version.created_at ?? '') }}</span>
-        </div>
+          </StatusTag></span>
+          <span>{{ format.date(version.created_at ?? '') }}</span>
+          <RouterLink
+            v-if="version.metadata.associations.course_id"
+            :to="coursePath(version.metadata.associations.course_id ?? '')"
+          >
+            {{ t('resources.detail.course') }}
+          </RouterLink>
+        </p>
         <template #actions>
-          <FavoriteButton
-            v-if="capabilities.has(feature.favorites)"
-            :id="id"
-            kind="resource"
-            text
-          />
           <button
-            v-if="canPreview"
+            v-if="entryValue.download_allowed && currentFiles.length === 1"
+            class="btn btn-primary"
+            type="button"
+            :disabled="download.busy.value"
+            @click="void save()"
+          >
+            <Download aria-hidden="true" />{{ t('resources.detail.download') }}
+          </button>
+          <button
+            v-if="canPreview && currentFiles.length === 1"
             class="btn"
             type="button"
             :aria-expanded="previewOpen"
@@ -197,23 +189,21 @@ function accessReason(code: string) {
           >
             <Eye aria-hidden="true" />{{ t(previewOpen ? 'resources.detail.hidePreview' : 'resources.detail.preview') }}
           </button>
-          <button
-            v-if="entryValue.download_allowed && entryValue.current?.file"
-            class="btn btn-primary"
-            type="button"
-            :disabled="download.busy.value"
-            @click="void save()"
-          >
-            {{ t('resources.detail.download') }}
-          </button>
+          <FavoriteButton
+            v-if="capabilities.has(feature.favorites)"
+            :id="id"
+            kind="resource"
+            text
+          />
           <RouterLink
-            v-if="entryValue.owned"
+            v-if="entryValue.owned && canWrite"
             class="btn"
             :to="`/resources/items/${encodeURIComponent(entryValue.id)}/edit`"
           >
             {{ t('resources.edit') }}
           </RouterLink>
           <button
+            v-if="canWrite"
             class="btn btn-ghost"
             type="button"
             :aria-expanded="requesting"
@@ -253,6 +243,13 @@ function accessReason(code: string) {
           </StatusTag>
         </div>
         <p
+          v-if="entryValue.operation_state === 'failed' && entryValue.operation_error_code === 'resources_publication_failed'"
+          class="notice notice-error"
+          role="status"
+        >
+          {{ t('errors.publication_failed') }}
+        </p>
+        <p
           v-if="entryValue.current"
           class="small muted"
         >
@@ -263,14 +260,19 @@ function accessReason(code: string) {
             <dt>{{ t('resources.editor.title') }}</dt>
             <dd>{{ entryValue.proposal.metadata.title }}</dd>
           </div>
-          <div v-if="entryValue.proposal.file">
+          <div
+            v-for="file in resourceFiles(entryValue.proposal)"
+            :key="file.version_id"
+          >
             <dt>{{ t('resources.detail.proposalFile') }}</dt>
-            <dd>{{ entryValue.proposal.file.filename }} · {{ format.bytes(entryValue.proposal.file.size) }} · {{ typeLabel(entryValue.proposal.file.content_type) }}</dd>
-          </div>
-          <div v-if="entryValue.proposal.file?.sha256">
-            <dt>{{ t('resources.detail.checksum') }}</dt>
-            <dd class="mono">
-              {{ entryValue.proposal.file.sha256.slice(0, 16) }}
+            <dd class="attachment-name">
+              {{ file.filename }} · {{ format.bytes(file.size) }} · {{ typeLabel(file.content_type) }}
+            </dd>
+            <dd
+              class="mono"
+              :aria-label="t('resources.detail.checksum')"
+            >
+              {{ file.sha256.slice(0, 16) }}
             </dd>
           </div>
         </dl>
@@ -281,6 +283,44 @@ function accessReason(code: string) {
       >
         {{ t('resources.detail.pendingVersion') }}
       </p>
+
+      <section
+        v-if="currentFiles.length > 1"
+        class="card stack"
+      >
+        <h2>{{ t('resources.detail.attachments') }}</h2>
+        <ul class="list stack-sm">
+          <li
+            v-for="file in currentFiles"
+            :key="file.version_id"
+            class="row-between"
+          >
+            <span class="attachment-name">{{ file.filename }} · {{ format.bytes(file.size) }}</span>
+            <div
+              v-if="entryValue.download_allowed"
+              class="row"
+            >
+              <button
+                v-if="previewKind(file) && file.size <= maxPreviewBytes"
+                class="btn btn-sm"
+                type="button"
+                :aria-expanded="previewOpen && selectedPreview === file.version_id"
+                @click="previewAttachment(file)"
+              >
+                {{ t(previewOpen && selectedPreview === file.version_id ? 'resources.detail.hidePreview' : 'resources.detail.preview') }}
+              </button>
+              <button
+                class="btn btn-sm"
+                type="button"
+                :disabled="download.busy.value"
+                @click="void save(file)"
+              >
+                <Download aria-hidden="true" />{{ t('resources.detail.download') }}
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <section
         v-if="previewOpen && canPreview"
@@ -307,22 +347,22 @@ function accessReason(code: string) {
           </div>
         </div>
         <p
-          v-if="previewBusy"
+          v-if="preview.status.value === 'loading'"
           class="subtle"
           role="status"
         >
           {{ t('common.loading') }}
         </p>
         <div
-          v-else-if="previewError"
+          v-else-if="preview.error.value"
           class="notice notice-error row"
           role="alert"
         >
-          <span>{{ errorText(previewError) }}</span>
+          <span>{{ errorText(preview.error.value) }}</span>
           <button
             class="btn btn-sm"
             type="button"
-            @click="void loadPreview()"
+            @click="void preview.reload()"
           >
             {{ t('common.retry') }}
           </button>
@@ -340,9 +380,9 @@ function accessReason(code: string) {
           :alt="version.metadata.title ?? t('resources.detail.previewTitle')"
         >
         <pre
-          v-else-if="inlineKind === 'text' && previewLoadedVersion"
+          v-else-if="preview.data.value?.text !== undefined"
           class="preview-text prewrap"
-        >{{ previewText || t('resources.detail.emptyPreview') }}</pre>
+        >{{ preview.data.value.text || t('resources.detail.emptyPreview') }}</pre>
       </section>
 
       <div class="layout-aside">
@@ -409,18 +449,11 @@ function accessReason(code: string) {
           >
             {{ t('resources.detail.previewTooLarge', { size: format.bytes(maxPreviewBytes) }) }}
           </p>
-          <RouterLink
-            v-if="version.metadata.associations.course_id"
-            class="btn btn-sm"
-            :to="coursePath(version.metadata.associations.course_id ?? '')"
-          >
-            {{ t('resources.detail.course') }}
-          </RouterLink>
         </aside>
       </div>
 
       <section
-        v-if="requesting"
+        v-if="canWrite && requesting"
         class="card"
       >
         <RequestForm
@@ -454,9 +487,9 @@ function accessReason(code: string) {
             :alt="version.metadata.title ?? t('resources.detail.previewTitle')"
           >
           <pre
-            v-else-if="inlineKind === 'text' && previewLoadedVersion"
+            v-else-if="preview.data.value?.text !== undefined"
             class="preview-text fullscreen prewrap"
-          >{{ previewText || t('resources.detail.emptyPreview') }}</pre>
+          >{{ preview.data.value.text || t('resources.detail.emptyPreview') }}</pre>
           <div class="form-actions">
             <button
               class="btn"
@@ -471,7 +504,7 @@ function accessReason(code: string) {
     </div>
   </AsyncState>
   <section
-    v-if="!entryValue && ['forbidden', 'not_found'].includes(entry.error.value || download.error.value)"
+    v-if="canWrite && !entryValue && ['forbidden', 'not_found'].includes(entry.error.value || download.error.value)"
     class="stack-sm"
   >
     <p class="muted small row">
@@ -493,7 +526,15 @@ function accessReason(code: string) {
 </template>
 
 <style scoped>
+.attachment-name { overflow-wrap: anywhere; }
 .single { grid-template-columns: 1fr; }
+.detail-facts { gap: .25rem 0; font-size: .875rem; }
+.detail-facts :deep(.tag) { vertical-align: 1px; }
+/* Phones: the actions wrap in pairs below the facts; download takes the first, wider place. */
+@media (max-width: 640px) {
+  :deep(.page-actions) { gap: .5rem; }
+  :deep(.page-actions > .btn), :deep(.page-actions > a.btn) { flex: 1 1 auto; min-height: 44px; }
+}
 .preview-frame { width: 100%; height: min(72dvh, 42rem); border: .5px solid var(--separator); border-radius: var(--radius); background: var(--fill); }
 .preview-frame.fullscreen { height: min(78dvh, 52rem); }
 .preview-image { display: block; max-width: 100%; max-height: 70dvh; margin-inline: auto; border-radius: var(--radius); object-fit: contain; }

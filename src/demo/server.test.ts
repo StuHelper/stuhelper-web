@@ -2,23 +2,72 @@
 import { expect, it, vi } from 'vitest'
 import { installDemoFetch, setPersona } from './server'
 import { teacherLevels } from './store'
+import { entryIds, replies, reviews } from './data'
 import { Http } from '../shared/api/http'
+import { AcademicApi } from '../features/academic/api'
+import { decodeReviewResponse, textEncodingHeader } from '../features/academic/text-encoding'
 import { LegalApi } from '../features/legal/api'
-import { boxes, boxOf, NotificationsApi } from '../features/notifications/api'
+import { boxes, NotificationsApi } from '../features/notifications/api'
 import { ResourcesApi } from '../features/resources/api'
 import { createSessionStore } from '../shared/session'
 
-it('uses one statistics source for a teacher', async () => {
+it('negotiates demo review encoding from Request headers on all four read endpoints', async () => {
   installDemoFetch()
-  const response = await window.fetch('/api/v1/reviews/statistics?target_id=p3')
-  const body = await response.json() as { dimensions: { level: number }[] }
-  expect(body.dimensions.map((row) => row.level)).toEqual(teacherLevels('p3'))
+  for (const path of ['/reviews?kind=course&target_id=c3', `/reviews/${entryIds.r1}`, '/reviews/me/entries', `/reviews/me/entries/${entryIds.r16}`]) {
+    const url = '/api/v1' + path
+    const plain = await (await window.fetch(url)).json()
+    const response = await window.fetch(new Request(new URL(url, window.location.href), { headers: { [textEncodingHeader]: 'v1' } }))
+    expect(response.headers.get('Content-Type')).toBe('application/vnd.stuhelper.review-text.v1+json')
+    const encoded = await response.json()
+    expect(encoded).toMatchObject({ text_encoding: 'v1', nonce: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/) })
+    expect(decodeReviewResponse(encoded)).toEqual(plain)
+  }
+  const draft = await window.fetch('/api/v1/reviews/me/drafts', { headers: { [textEncodingHeader]: 'v1' } })
+  expect(await draft.json()).toEqual(expect.any(Array))
+})
+
+const publicEntryId = /^[0-9A-Za-z]{12}$/
+
+it('serves reviews and replies by case-sensitive public IDs and rejects legacy IDs', async () => {
+  installDemoFetch()
+  for (const row of reviews) expect([row.id, row.root_id]).toEqual([expect.stringMatching(publicEntryId), row.id])
+  for (const row of replies) for (const id of [row.id, row.root_id, row.parent_id]) expect(id).toMatch(publicEntryId)
+  const api = new AcademicApi(new Http(window.fetch.bind(window)))
+  await expect(api.review(entryIds.reply1)).resolves.toMatchObject({ id: entryIds.reply1, root_id: entryIds.r1 })
+  // A spelling that differs only in case and an old 64-bit entry ID are different, unknown IDs.
+  for (const id of [entryIds.r1.toLowerCase(), '7340032001234567890']) await expect(api.review(id)).rejects.toMatchObject({ code: 'not_found' })
+  const posted = await window.fetch(`/api/v1/reviews/${entryIds.r1}/replies`, { method: 'POST', body: JSON.stringify({ kind: 'reply', target_id: 'c3', body: 'demo' }) })
+  const reply = await posted.json() as { id: string }
+  expect(reply.id).toMatch(publicEntryId)
+  await expect(api.review(reply.id)).resolves.toMatchObject({ root_id: entryIds.r1, parent_id: entryIds.r1 })
+})
+
+it('keeps directory bands separate from review ratings in demo mode', async () => {
+  installDemoFetch()
+  const api = new AcademicApi(new Http(window.fetch.bind(window)))
+  for (const kind of ['course', 'teacher'] as const) {
+    const directory = await api.directory({ kind })
+    expect(directory.items.length).toBeGreaterThan(0)
+    expect(directory.items.flatMap(item => item.dimensions).some(band => 'ratio' in band)).toBe(false)
+  }
+  const statistics = await api.statistics({ target_id: 'p3' })
+  expect(statistics.dimensions.map((band) => band.level)).toEqual(teacherLevels('p3'))
+  expect(statistics.dimensions[0]?.ratio).toEqual(expect.any(Number))
+  const summaries = await api.summaries('teacher', ['p3'], true)
+  expect(summaries.items[0]?.dimensions[0]?.ratio).toEqual(expect.any(Number))
+  expect(summaries.items[0]?.terms?.[0]?.dimensions[0]?.ratio).toEqual(expect.any(Number))
 })
 
 it('returns a contract-valid personal resource page in demo mode', async () => {
   installDemoFetch()
-  const page = await new ResourcesApi(new Http(window.fetch.bind(window))).mine({})
+  const api = new ResourcesApi(new Http(window.fetch.bind(window)))
+  const page = await api.mine({})
   expect(page.total).toBe(page.items.length)
+  // The page's course names resolve through the own-record references, so the list shows them.
+  const courseIds = page.items.map((item) => (item.proposal ?? item.current)?.metadata.associations.course_id).filter((id): id is string => !!id)
+  expect(courseIds.length).toBeGreaterThan(0)
+  const names = await api.myReferences(courseIds)
+  for (const id of courseIds) expect(names.get(id)?.name).toEqual(expect.any(String))
 })
 
 it('serves current, fixed and paged public legal documents to a guest', async () => {
@@ -80,5 +129,6 @@ it.each([undefined, ...boxes])('returns a contract-valid demo notifications page
   const api = new NotificationsApi(new Http(window.fetch.bind(window)))
   const page = await api.list(box, '')
 
-  expect(new Set(page.items.map(boxOf))).toEqual(new Set(box ? [box] : boxes))
+  const ids = { interaction: ['n3', 'n6'], review: ['n1'], verification: ['n2'], system: ['n5', 'n4'] }
+  expect(page.items.map((item) => item.id)).toEqual(box ? ids[box] : ['n3', 'n2', 'n1', 'n6', 'n5', 'n4'])
 })

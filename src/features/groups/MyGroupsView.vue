@@ -38,9 +38,9 @@ const tone: Record<MyGroup['eligibility'], string> = { eligible: 'tag-success', 
 // Steps done in QQ or by the group's administrators have no page here; they are shown as text.
 const inQq = (group: MyGroup) => group.next_actions.filter((action) => !actionRoutes[action] && action !== 'refresh')
 const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
-  if (action === 'bind_qq' && !capabilities.has(feature.qq)) return []
-  const to = actionRoutes[action]
-  return to && available(to) ? [{ action, to }] : []
+  const link = actionRoutes[action]
+  if (!link || !available(link.to) || (link.capability && !capabilities.has(feature.qq, link.capability))) return []
+  return [{ action, to: link.to }]
 })
 </script>
 
@@ -104,7 +104,13 @@ const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
             </dd>
             <template v-if="group.requires_password">
               <dt>{{ t('groups.passwordMode') }}</dt>
-              <dd>{{ t('groups.passwordRequired') }}</dd>
+              <dd>
+                <span>{{ t('groups.passwordRequired') }}</span>
+                <bdi
+                  v-if="group.password_hint"
+                  class="subtle password-hint"
+                >{{ group.password_hint }}</bdi>
+              </dd>
             </template>
             <template v-if="group.deadline">
               <dt>{{ t('groups.deadline') }}</dt>
@@ -164,6 +170,7 @@ const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
 .group-body { flex: 1; min-width: 0; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
 .facts dt { color: var(--label-2); }
-.facts dd { margin: 0; }
+.facts dd { min-width: 0; margin: 0; }
+.password-hint { display: block; overflow-wrap: anywhere; }
 .bullets { margin: 0; padding-inline-start: 1.25rem; list-style: disc; }
 </style>

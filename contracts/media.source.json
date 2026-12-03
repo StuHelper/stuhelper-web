@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-media",
-  "revision": "82536193f5ba763ab68dc93ec0a87fd0df8a5d0d",
+  "revision": "10e0746a1952bd35d109ff85229cf2969b62b8f9",
   "version": "1.0.0",
   "files": {
     "contracts/media.openapi.json": "contracts/media.openapi.json",

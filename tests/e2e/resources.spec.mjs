@@ -4,17 +4,20 @@ import fs from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 import { fixture, routes } from './resource-fixture.mjs';
+import { member } from './demo-fixture.mjs';
 
-async function setup(page, info, target = '/resources?school_id=school&course_id=course') {
+async function setup(page, info, target = '/resources?school_id=school&course_id=course', configure = () => {}) {
   const locale = info.project.metadata.locale;
   const all = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
   const s = fixture(), errors = [];
+  configure(s);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (e) => { if (/\[intlify\].*(Not found|Fall back)/i.test(e.text())) errors.push(e.text()); });
   await routes(page, s);
   await page.goto(`http://127.0.0.1:18787${target}${target.includes('?') ? '&' : '?'}lang=${locale}`);
   return { all, m: all.resources, s, errors, locale };
 }
+const posts = (s) => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
 async function layout(page, errors, locale) {
   await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -195,13 +198,208 @@ test('current denial clears resource data and request receipts survive navigatio
   s.reject = false;
   await page.goto(`http://127.0.0.1:18787/me/requests?lang=${locale}`);
   await expect(page).toHaveURL(/\/me\/requests/);
-  await page.getByRole('button', { name: all.me.checkStatus, exact: true }).click();
+  // The row button names its receipt; the details open in a side panel (a sheet on phones).
+  const checkStatus = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  await checkStatus.click();
   await expect(page.getByText('Processed decision')).toBeVisible();
   await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
-  await page.getByLabel(m.request.reason, { exact: true }).fill('Additional authorization evidence');
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  await reason.fill('Additional authorization evidence');
+  // Closing the panel keeps the typed appeal and returns focus to the row button.
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Processed decision')).toHaveCount(0);
+  await expect(checkStatus).toBeFocused();
+  await checkStatus.click();
+  await expect(reason).toHaveValue('Additional authorization evidence');
+  // A send whose answer is lost stays pending with this receipt across close and reopen, and
+  // is resent with its original idempotency key.
+  const posts = () => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
+  s.lose = true;
   await page.getByRole('button', { name: all.common.submit, exact: true }).click();
-  await expect.poll(() => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST').length).toBe(1);
-  expect(s.calls.find((x) => x.path.endsWith('/requests') && x.method === 'POST').body.previous_task_id).toBe('previous-task');
+  await expect.poll(() => posts().length).toBe(1);
+  await expect(page.getByRole('button', { name: all.common.retryOriginal, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await checkStatus.click();
+  await expect(reason).toHaveValue('Additional authorization evidence');
+  await page.getByRole('button', { name: all.common.retryOriginal, exact: true }).click();
+  await expect.poll(() => posts().length).toBe(2);
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  expect(posts()[1].key).toBe(posts()[0].key);
+  expect(posts()[1].body).toEqual(posts()[0].body);
+  expect(posts()[0].body.previous_task_id).toBe('previous-task');
+  await layout(page, errors, locale);
+});
+
+test('a kept appeal follows the latest receipt eligibility and only the original lost request may be resent', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/requests');
+  const checkStatus = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  const submit = page.getByRole('button', { name: all.common.submit, exact: true });
+  const posts = () => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
+  await checkStatus.click();
+  await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
+  await reason.fill('Typed before eligibility ended');
+  await page.keyboard.press('Escape');
+  // The receipt is read again and no longer allows an appeal: the unsent draft stays closed and
+  // there is no way to send it.
+  s.appealClosed = true;
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toHaveCount(0);
+  await expect(reason).toHaveCount(0);
+  await expect(submit).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Eligible again: the draft comes back as typed. Its send loses the answer, and then the
+  // receipt stops allowing appeals while the outcome is unknown.
+  s.appealClosed = false;
+  await checkStatus.click();
+  await expect(reason).toHaveValue('Typed before eligibility ended');
+  s.lose = true;
+  await submit.click();
+  await expect.poll(() => posts().length).toBe(1);
+  await page.keyboard.press('Escape');
+  s.appealClosed = true;
+  await checkStatus.click();
+  // The form returns for the original request only: no new submission, a retry of the same one.
+  await expect(reason).toHaveValue('Typed before eligibility ended');
+  await expect(page.getByText(m.request.appealClosed, { exact: true })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(posts()).toHaveLength(1);
+  await page.getByRole('button', { name: all.common.retryOriginal, exact: true }).click();
+  await expect.poll(() => posts().length).toBe(2);
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  expect(posts()[1].key).toBe(posts()[0].key);
+  expect(posts()[1].body).toEqual(posts()[0].body);
+  // Once received, reopening shows the accepted appeal even when the receipt allows appeals
+  // again, and offers no new submission.
+  await page.keyboard.press('Escape');
+  s.appealClosed = false;
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toHaveCount(0);
+  expect(posts()).toHaveLength(2);
+  await layout(page, errors, locale);
+});
+
+test('an accepted appeal is not sent again while the receipt still allows appeals, and a late answer updates the list', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/requests');
+  const statusButtons = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
+  const checkStatus = statusButtons.first();
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  const submit = page.getByRole('button', { name: all.common.submit, exact: true });
+  const appeal = page.getByRole('button', { name: all.me.appeal, exact: true });
+  const received = page.getByText(m.request.received, { exact: true });
+  const posts = () => s.calls.filter((x) => x.path.endsWith('/requests') && x.method === 'POST');
+  const lists = () => s.calls.filter((x) => x.path === '/requests' && x.method === 'GET');
+  await expect(statusButtons).toHaveCount(1);
+
+  // The answer arrives only after the panel was closed: the list still shows the new receipt.
+  let release;
+  s.hold = new Promise((resolve) => { release = resolve; });
+  await checkStatus.click();
+  await appeal.click();
+  await reason.fill('Licence attached');
+  await submit.click();
+  await expect.poll(() => posts().length).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(reason).toHaveCount(0);
+  const listed = lists().length;
+  release();
+  await expect.poll(() => lists().length).toBeGreaterThan(listed);
+  await expect(statusButtons).toHaveCount(2);
+
+  // The resources service accepts the appeal before moderation picks it up, so the original
+  // receipt can still read can_appeal=true. The accepted appeal is shown, and nothing can send
+  // the same appeal again with a new key.
+  // The accepted form keeps only the receipt: the typed reason is released.
+  const settled = lists().length;
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(received).toBeVisible();
+  await expect(reason).toHaveCount(0);
+  await expect(appeal).toHaveCount(0);
+  await expect(submit).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await checkStatus.click();
+  await expect(received).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  expect(posts()).toHaveLength(1);
+  // Reopening an already accepted receipt does not read the list again (which would jump back to
+  // its first page).
+  expect(lists().length).toBe(settled);
+  expect(posts()[0].body.previous_task_id).toBe('previous-task');
+  await layout(page, errors, locale);
+});
+
+test('an account change closes the request panel and leaves nothing the previous account typed', async ({ page }, info) => {
+  // The clock lets the bell's unread count go stale, so the next refresh asks the server again.
+  await page.clock.install();
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/requests');
+  const checkStatus = page.getByRole('button', { name: new RegExp(`^${all.me.checkStatus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  const values = () => page.evaluate(() => [...document.querySelectorAll('input, textarea')].map((field) => field.value).join('\n'));
+  const lists = () => s.calls.filter((x) => x.path === '/requests' && x.method === 'GET');
+  await checkStatus.click();
+  await page.getByRole('button', { name: all.me.appeal, exact: true }).click();
+  await page.getByLabel(m.request.reason, { exact: true }).fill('Account A reason');
+  await page.getByLabel(m.request.contact, { exact: true }).fill('Account A contact');
+  await page.getByLabel(m.request.evidence, { exact: true }).fill('Account A evidence');
+  await page.getByRole('button', { name: all.common.submit, exact: true }).click();
+  await expect(page.getByText(m.request.received, { exact: true })).toBeVisible();
+  // Once received, the form holds the receipt only, not what was typed.
+  expect(await values()).not.toContain('Account A');
+
+  // A second, unsent draft stays in the open panel while the session turns out to be account B.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: m.detail.complain, exact: true }).click();
+  await page.getByLabel(m.request.reason, { exact: true }).first().fill('Account A complaint');
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  const accountB = { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } };
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: accountB }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  const listed = lists().length;
+  // The bell refreshes when the page becomes visible; its 403 makes the session check again.
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  // The panel closes, the old forms are gone, and the list is read again for account B.
+  await expect(page.getByText('Processed decision')).toHaveCount(0);
+  await expect(page.getByText(m.request.received, { exact: true })).toHaveCount(0);
+  await expect.poll(() => lists().length).toBeGreaterThan(listed);
+  expect(await values()).not.toContain('Account A');
+  // Account B opens the same receipt with a fresh form.
+  await page.unroute('**/api/v1/notifications/unread-count');
+  await checkStatus.click();
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await expect(page.getByText(m.request.received, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: all.me.appeal, exact: true })).toBeVisible();
+  expect(await values()).not.toContain('Account A');
+  await layout(page, errors, locale);
+});
+
+test('another account on a resource page closes the withdrawal form the previous account was filling in', async ({ page }, info) => {
+  await page.clock.install();
+  const { m, s, errors, locale } = await setup(page, info, '/resources/items/resource?action=withdraw');
+  const values = () => page.evaluate(() => [...document.querySelectorAll('input, textarea')].map((field) => field.value).join('\n'));
+  await page.getByLabel(m.request.reason, { exact: true }).fill('Account A reason');
+  await page.getByLabel(m.request.contact, { exact: true }).fill('Account A contact');
+  await page.getByLabel(m.request.evidence, { exact: true }).fill('Account A evidence');
+  const details = () => s.calls.filter((x) => x.path === '/items/resource' && x.method === 'GET').length;
+  const read = details();
+  let sessions = 0;
+  await page.route('**/api/v1/auth/session', (route) => { sessions++; return route.fulfill({ json: { ...member, profile: { ...member.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Second student' } } }); });
+  await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => sessions).toBeGreaterThan(0);
+  // The page is read again for account B, with no trace of A's unsent request.
+  await expect.poll(details).toBeGreaterThan(read);
+  await expect(page.getByRole('heading', { name: 'Fixture notes', exact: true })).toBeVisible();
+  await expect.poll(values).not.toContain('Account A');
+  expect(posts(s)).toHaveLength(0);
   await layout(page, errors, locale);
 });
 
@@ -218,6 +416,141 @@ test('folder packages list every part and allow individual retry', async ({ page
   await expect.poll(() => s.calls.filter((x) => x.path === '/packages/package/parts/1').length).toBe(2);
   expect(s.calls.find((x) => x.path === '/packages').body).toEqual({ directory_id: 'folder' });
   await layout(page, errors, locale);
+});
+
+test('a late folder package stays out of the next directory', async ({ page }, info) => {
+  const { all, m, s, locale } = await setup(page, info);
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/resources/packages', async route => {
+    await wait;
+    return route.fulfill({ json: {
+      id: 'late-package',
+      parts: [{ number: 1, bytes: 5, files: [s.file] }],
+      expires_at: '2035-01-01T00:00:00Z',
+    } });
+  });
+  const folder = page.getByRole('button', { name: fixtureName(locale, '资料目录', 'Resource folder'), exact: true });
+  const makePackage = page.getByRole('button', { name: m.browse.downloadFolder, exact: true });
+  await folder.click();
+  try {
+    const request = page.waitForRequest('**/api/v1/resources/packages');
+    await makePackage.click();
+    expect((await request).postDataJSON()).toEqual({ directory_id: 'folder' });
+    await page.getByRole('button', { name: m.browse.root, exact: true }).click();
+    await expect(folder).toBeVisible();
+    await page.getByRole('button', { name: all.browse.batchDownload, exact: true }).click();
+    const checkbox = page.getByRole('checkbox', { name: m.browse.select.replace('{title}', s.metadata.title), exact: true });
+    await expect(checkbox).toBeDisabled();
+    release();
+    await expect(checkbox).toBeEnabled();
+    await expect(page.getByRole('heading', { name: m.package.title, exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test('reopening an inline preview requests current access and clears denied content', async ({ page }, info) => {
+  const { m } = await setup(page, info, '/resources/items/resource');
+  let attempts = 0;
+  await page.route('**/api/v1/resources/items/resource/preview', route => {
+    attempts++;
+    return attempts === 3
+      ? route.fulfill({ status: 403, json: { code: 'permission_denied' } })
+      : route.fulfill({ body: attempts === 1 ? 'first' : 'later', headers: { 'content-type': 'application/octet-stream' } });
+  });
+  const preview = page.getByRole('button', { name: m.detail.preview, exact: true });
+  const hide = page.getByRole('button', { name: m.detail.hidePreview, exact: true }).first();
+  const content = page.locator('pre.preview-text');
+  for (const text of ['first', 'later']) {
+    await preview.click();
+    await expect(content).toHaveText(text);
+    await hide.click();
+    await expect(content).toHaveCount(0);
+  }
+  await preview.click();
+  await expect(preview).toHaveCount(0);
+  await expect(content).toHaveCount(0);
+  expect(attempts).toBe(3);
+});
+
+test('switching attachments discards a late preview and reopening rechecks access', async ({ page }, info) => {
+  const { m, s } = await setup(page, info, '/resources/items/resource', (state) => {
+    const second = { ...state.file, version_id: 'second-media-version', filename: 'updated-notes.txt' };
+    state.resource = { ...state.resource, current: { ...state.version, files: [state.file, second] } };
+  });
+  const [first, second] = s.resource.current.files;
+  const requested = [];
+  let releaseFirst;
+  const pendingFirst = new Promise(resolve => { releaseFirst = resolve; });
+  await page.route('**/api/v1/resources/items/resource/preview**', async route => {
+    const version = new URL(route.request().url()).searchParams.get('file_version_id');
+    requested.push(version);
+    if (version === first.version_id) {
+      await pendingFirst;
+      return route.fulfill({ body: 'late first attachment', contentType: 'text/plain' }).catch(() => {});
+    }
+    if (version === second.version_id && requested.filter(id => id === version).length === 1) {
+      return route.fulfill({ body: 'second attachment', contentType: 'text/plain' });
+    }
+    return route.fulfill({ status: 403, json: { code: 'permission_denied' } });
+  });
+  const row = (file) => page.getByRole('listitem').filter({ hasText: file.filename });
+  const content = page.locator('pre.preview-text');
+  try {
+    await row(first).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect.poll(() => requested).toEqual([first.version_id]);
+    await row(second).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect(content).toHaveText('second attachment');
+    releaseFirst();
+    await row(second).getByRole('button', { name: m.detail.hidePreview, exact: true }).click();
+    await expect(content).toHaveCount(0);
+    await row(second).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect(row(second)).toHaveCount(0);
+    await expect(content).toHaveCount(0);
+    expect(requested).toEqual([first.version_id, second.version_id, second.version_id]);
+  } finally {
+    releaseFirst();
+  }
+});
+
+test('a sensitive-content rejection names the fields to revise and keeps the saved draft', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const s = fixture();
+  s.resource = { ...s.resource, state: 'draft', current: undefined, proposal: { ...s.version, state: 'draft' } };
+  await routes(page, s);
+  const writes = [];
+  await page.route('**/api/v1/resources/items/resource/submit', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { code: 'resources_sensitive_content' } });
+  });
+  await page.goto(`/resources/items/resource/edit?lang=${locale}`);
+  await page.getByRole('button', { name: messages.resources.editor.submit, exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(messages.errors.sensitive_content);
+  await expect(page.getByText(messages.resources.editor.submitted, { exact: true })).toHaveCount(0);
+  await page.locator('.stepper').getByRole('button', { name: messages.resources.editor.step1 }).click();
+  await expect(page.getByLabel(messages.resources.editor.title, { exact: true })).toHaveValue(s.metadata.title);
+  expect(writes).toEqual([{ revision: s.resource.revision }]);
+});
+
+test('a terminal delivery failure is named alongside the proposal without replacing the published file', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const s = fixture();
+  s.resource = {
+    ...s.resource,
+    proposal: { ...s.version, id: 'failed-version', state: 'rejected', metadata: { ...s.metadata, title: 'Undelivered revision' } },
+    operation_state: 'failed',
+    operation_error_code: 'resources_publication_failed',
+  };
+  await routes(page, s);
+  await page.goto(`/resources/items/resource?lang=${locale}`);
+  await expect(page.getByRole('heading', { name: s.metadata.title, exact: true })).toBeVisible();
+  const proposal = page.getByRole('region', { name: messages.resources.detail.proposalTitle });
+  await expect(proposal.getByText('Undelivered revision', { exact: true })).toBeVisible();
+  await expect(proposal.getByRole('status')).toContainText(messages.errors.publication_failed);
+  await expect(page.getByRole('button', { name: messages.resources.detail.download, exact: true })).toBeVisible();
 });
 
 test('a storage write without a receipt checks the same upload before any retry', async ({ page }, info) => {
@@ -263,6 +596,49 @@ test('owned file reuse avoids content transfer and keeps separate review', async
   expect(puts()).toHaveLength(0);
   await page.getByRole('button', { name: m.editor.submit, exact: true }).click();
   await expect(page.getByText(m.versionState.pending, { exact: true })).toBeVisible();
+  await layout(page, errors, locale);
+});
+
+test('multiple attachments reuse completed uploads and replace a pending file without editing metadata', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/resources/items/resource/edit', state => {
+    state.capabilities.max_resource_files = 10;
+    state.resource = { ...state.resource, state: 'draft', current: undefined, proposal: { ...state.version, state: 'pending' } };
+    state.uncertainFile = 'second.txt';
+  });
+  const content = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+  const fileWrites = () => s.calls.filter(call => call.path === '/items/resource/files' && call.method === 'PUT');
+  const mediaWrites = () => s.calls.filter(call => call.path.endsWith('/content') && call.method === 'PUT');
+  const review = page.getByRole('button', { name: m.editor.replaceAndResubmit, exact: true });
+  await page.getByLabel(m.editor.chooseFile, { exact: true }).setInputFiles([content('first.txt'), content('second.txt')]);
+  await review.click();
+  await expect(page.getByText(all.errors.upload_result_unconfirmed, { exact: false })).toBeVisible();
+  expect(fileWrites()).toHaveLength(0);
+  expect(mediaWrites()).toHaveLength(2);
+
+  s.uploads.get('upload-2').state = 'awaiting_approval';
+  const saving = page.waitForRequest(request =>
+    request.method() === 'PUT' && new URL(request.url()).pathname === '/api/v1/resources/items/resource/files',
+  );
+  await review.click();
+  expect((await saving).headers()['x-stuhelper-resource-files']).toBe('1');
+  await expect(page.getByText(m.editor.submitted, { exact: true })).toBeVisible();
+  expect(fileWrites().map(call => call.body)).toEqual([{ revision: 2, submit: true, media_version_ids: ['media-version', 'media-1', 'media-2'] }]);
+  expect(mediaWrites()).toHaveLength(2);
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: m.editor.replaceNamedAttachment.replace('{name}', 'original-notes.txt'), exact: true }).click();
+  await (await chooser).setFiles(content('replacement.txt'));
+  await review.click();
+  await expect.poll(() => fileWrites().length).toBe(2);
+  expect(fileWrites()[1].body).toEqual({ revision: 3, submit: true, media_version_ids: ['media-3', 'media-1', 'media-2'] });
+  expect(s.resource.proposal.metadata).toEqual(s.metadata);
+  expect(s.calls.filter(call => call.path === '/items/resource' && call.method === 'PUT')).toHaveLength(0);
+  expect(s.calls.filter(call => call.path === '/items/resource/submit')).toHaveLength(0);
+  await expect(page.getByText(/replacement\.txt/)).toBeVisible();
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
   await layout(page, errors, locale);
 });
 
@@ -406,17 +782,15 @@ test('inline preview, directory picker, file-type filter, group order and expire
 test('transient list download failures toast in place and my-resources withdrawal auto-opens request form', async ({ page }, info) => {
   const { all, m, errors, locale } = await setup(page, info);
   await page.route('**/api/v1/resources/items/resource/download', (route) => route.fulfill({ status: 503, json: { code: 'unavailable' } }));
-  if (page.viewportSize().width <= 760) {
-    await page.getByRole('button', { name: all.browse.moreActionsFor.replace('{p0}', 'Fixture notes'), exact: true }).click();
-    await page.getByRole('menuitem', { name: all.browse.download, exact: true }).click();
-  } else {
-    await page.getByRole('button', { name: all.browse.downloadItem.replace('{p0}', 'Fixture notes'), exact: true }).click();
-  }
+  // Download is a visible row button at every width.
+  await page.getByRole('button', { name: all.browse.downloadItem.replace('{p0}', 'Fixture notes'), exact: true }).click();
   await expect(page.getByText(all.errors.unavailable, { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/resources(\?|$)/);
 
   await page.goto(`http://127.0.0.1:18787/me/resources?lang=${locale}`);
-  await page.getByRole('link', { name: all.me.requestWithdrawal, exact: true }).click();
+  // Withdrawal is in each resource row's menu, at every width; it still opens the request form.
+  await page.getByRole('button', { name: all.browse.moreActionsFor.replace('{p0}', 'Fixture notes'), exact: true }).click();
+  await page.getByRole('menuitem', { name: all.me.requestWithdrawal, exact: true }).click();
   await expect(page.getByLabel(m.request.reason, { exact: true })).toBeVisible();
   await layout(page, errors, locale);
 });
@@ -468,7 +842,7 @@ test('an uploader can correct owned metadata using its saved category when categ
   const state = fixture();
   const saved = structuredClone(state.metadata);
   await routes(page, state);
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: {
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: {
     campus_eligibility: false, teacher_verified: false, identity_verified: false,
     evaluated_at: '2026-11-01T00:00:00Z', revision: 1, next_evaluation_at: null,
   } }));
@@ -544,4 +918,26 @@ test('editing an original resource asks again when its consent was given to olde
   // The fixture serves terms v1; a consent to v0 must not stay ticked.
   await expect(await open({ accepted: true, version: 'v0', digest: 'b'.repeat(64) })).not.toBeChecked();
   await expect(await open({ accepted: true, version: 'v1', digest: 'a'.repeat(64) })).toBeChecked();
+});
+
+test('on a 320px screen a long request state and its action stay inside the request row', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const { m, s, errors, locale } = await setup(page, info, '/me/resources');
+  s.receipt = { ...s.receipt, state: 'decided', resource_title: 'Fixture notes with a long descriptive title for the narrow row' };
+  await page.goto(`http://127.0.0.1:18787/me/requests?lang=${locale}`);
+  const row = page.locator('.request-row').first();
+  await expect(row.getByText(m.request.state.decided, { exact: true })).toBeVisible();
+  const box = await row.boundingBox();
+  // Every piece (title, time, state tag and the button) lies inside the row and the viewport.
+  const pieces = await row.locator('.row-title, .row-meta > *, .tag, .status-button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  for (const piece of pieces) {
+    expect(piece.left).toBeGreaterThanOrEqual(box.x - 1);
+    expect(piece.right).toBeLessThanOrEqual(Math.min(box.x + box.width, 320) + 1);
+  }
+  // The text column and the action do not overlap; the button takes a real press.
+  const meta = await row.locator('.row-meta').boundingBox(), button = await row.locator('.status-button').boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(meta.y + meta.height - 1);
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(page.getByText('Processed decision')).toBeVisible();
+  await layout(page, errors, locale);
 });

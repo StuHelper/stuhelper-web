@@ -7,6 +7,8 @@ import type { components as Reviews } from '../../api/reviews.gen'
 import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
+import { decodeReviewResponse, textEncodingHeader, textEncodingVersion } from './text-encoding'
+import { whenUnobserved } from '../../shared/protection'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
 
@@ -36,7 +38,14 @@ export type Band = Reviews['schemas']['Band']
 export type Draft = Reviews['schemas']['DraftView']
 export type DraftWrite = Reviews['schemas']['DraftWrite']
 export type ReviewAction = Reviews['schemas']['Action']
+export type ReviewActionResult = Reviews['schemas']['ReviewActionResult']
+export type AssessmentMethod = Reviews['schemas']['AssessmentMethod']
+export type TeacherNote = Reviews['schemas']['TeacherNote']
+export type TeacherNotes = Reviews['schemas']['TeacherNotes']
+export type TeacherNoteInput = Reviews['schemas']['TeacherNoteInput']
 export type Result = Reviews['schemas']['Result']
+/** Result of saving or deleting a draft. Its ID is the private draft ID, or the public ID of a withdrawn entry. */
+export type DraftResult = Reviews['schemas']['DraftResult']
 export type Composer = Reviews['schemas']['Composer']
 export type DisclosureKey = Reviews['schemas']['DisclosureKey']
 export type DisclosureOption = Reviews['schemas']['DisclosureOption']
@@ -47,12 +56,23 @@ export type Reference = Reviews['schemas']['Reference']
 export type ReviewSummary = Reviews['schemas']['ReviewSummary']
 export type ReviewSummaries = Reviews['schemas']['ReviewSummaries']
 export type OwnOverview = Reviews['schemas']['OwnOverview']
+export type ReadingState = Reviews['schemas']['ReadingRestriction']
+export type ReadingAppealReceipt = Reviews['schemas']['ReadingAppealReceipt']
 /** The name fields a review card shows. Catalog objects and own-record references both provide them. */
 export type NamedObject = { id: string; kind: string; name: string }
 
 const catalog = catalogContract.components.schemas
 const reviews = reviewsContract.components.schemas
 const moderation = moderationContract.components.schemas
+
+// Community review reads carry title and body in text encoding v1; see text-encoding.ts.
+const reviewTextHeaders = { [textEncodingHeader]: textEncodingVersion }
+// Base64url expands UTF-8. A page can contain 20 roots with three replies each,
+// or up to 100 own entries. Details and other endpoints use the default limit.
+const reviewPageBytes = 10 * 1024 * 1024
+function encoded<T>(validate: (value: unknown) => T) {
+  return (value: unknown) => validate(decodeReviewResponse(value))
+}
 
 const parse = {
   object: schemaOf<CatalogObject>(catalog, 'Object'),
@@ -76,13 +96,19 @@ const parse = {
   draft: schemaOf<Draft>(reviews, 'DraftView'),
   drafts: schemaOf<Draft[]>(reviews, 'DraftView', true),
   result: schemaOf<Result>(reviews, 'Result'),
+  voteCancellation: schemaOf<Reviews['schemas']['VoteCancellationReceipt']>(reviews, 'VoteCancellationReceipt'),
+  teacherNote: schemaOf<TeacherNote>(reviews, 'TeacherNote'),
+  teacherNotes: schemaOf<TeacherNotes>(reviews, 'TeacherNotes'),
+  draftResult: schemaOf<DraftResult>(reviews, 'DraftResult'),
   composer: schemaOf<Composer>(reviews, 'Composer'),
   references: schemaOf<Reviews['schemas']['References']>(reviews, 'References'),
   presentation: schemaOf<PresentationView>(reviews, 'PresentationView'),
   summaries: schemaOf<ReviewSummaries>(reviews, 'ReviewSummaries'),
   overview: schemaOf<OwnOverview>(reviews, 'OwnOverview'),
+  readingState: schemaOf<ReadingState>(reviews, 'ReadingRestriction'),
+  appealReceipt: schemaOf<ReadingAppealReceipt>(reviews, 'ReadingAppealReceipt'),
   task: schemaOf<Task>(moderation, 'TaskView'),
-  tasks: schemaOf<Task[]>(moderation, 'TaskView', true),
+  taskPage: schemaOf<Moderation['schemas']['TaskPage']>(moderation, 'TaskPage'),
 }
 
 /** The five course dimensions, in contract order. */
@@ -246,12 +272,13 @@ export class AcademicApi {
     saveBlob(await this.http.blob('/api/v1/catalog/me/schedule/calendar', 1 << 20, { query: { term_id: termId }, signal }), 'stuhelper-schedule.ics')
   }
 
+  // Wait while the client-side detector reports that developer tools are open.
   reviews(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal })
+    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes }))
   }
 
   review(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
+    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders }))
   }
 
   statistics(query: Query, signal?: AbortSignal) {
@@ -290,11 +317,11 @@ export class AcademicApi {
   }
 
   myEntries(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews/me/entries', parse.reviewPage, { query, signal })
+    return this.http.json('/api/v1/reviews/me/entries', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes })
   }
 
   myEntry(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
+    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders })
   }
 
   myDrafts(query: Query, signal?: AbortSignal) {
@@ -310,23 +337,54 @@ export class AcademicApi {
   }
 
   myTasks(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/moderation/tasks', parse.tasks, { query, signal })
+    return this.http.json('/api/v1/moderation/tasks/page', parse.taskPage, { query, signal })
+  }
+
+  myTask(id: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/moderation/tasks/${segment(id)}`, parse.task, { signal })
   }
 
   publish(input: ReviewInput, key: string) {
     return this.http.json('/api/v1/reviews', parse.result, { method: 'POST', body: input, key })
   }
 
+  /** Whether this account may read community reviews now, and the case behind a restriction. */
+  readingRestriction(signal?: AbortSignal) {
+    return this.http.json('/api/v1/reviews/me/reading-restriction', parse.readingState, { signal })
+  }
+
+  /** Appeal one's own reading restriction. The path is built from the case id, never taken from a response. */
+  appealReading(caseId: string, message: string, key: string) {
+    return this.http.json(`/api/v1/reviews/me/reading-cases/${segment(caseId)}/appeals`, parse.appealReceipt, { method: 'POST', body: { message }, key })
+  }
+
   reply(parentId: string, input: ReviewInput, key: string) {
     return this.http.json(`/api/v1/reviews/${segment(parentId)}/replies`, parse.result, { method: 'POST', body: input, key })
   }
 
+  act(id: string, action: ReviewAction & { action: 'save_withdrawn' | 'republish' }, key: string): Promise<Result>
+  act(id: string, action: ReviewAction, key: string): Promise<ReviewActionResult>
   act(id: string, action: ReviewAction, key: string) {
-    return this.http.json(`/api/v1/reviews/${segment(id)}/actions`, parse.result, { method: 'POST', body: action, key })
+    const path = `/api/v1/reviews/${segment(id)}/actions`
+    const options = { method: 'POST', body: action, key }
+    if (action.action === 'vote' && action.vote === 0) return this.http.json(path, parse.voteCancellation, options)
+    return this.http.json(path, parse.result, options)
+  }
+
+  teacherNotes(courseId: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, parse.teacherNotes, { signal })
+  }
+
+  saveTeacherNote(courseId: string, input: TeacherNoteInput, key: string) {
+    return this.http.json(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, parse.teacherNote, { method: 'PUT', body: input, key })
+  }
+
+  async removeTeacherNote(courseId: string, revision: number, key: string) {
+    await this.http.send(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, { method: 'DELETE', body: { revision }, key })
   }
 
   saveDraft(draft: DraftWrite, key: string) {
-    return this.http.json('/api/v1/reviews/me/drafts', parse.result, { method: 'POST', body: draft, key })
+    return this.http.json('/api/v1/reviews/me/drafts', parse.draftResult, { method: 'POST', body: draft, key })
   }
 
   publishDraft(id: string, body: { revision: number; input: ReviewInput }, key: string) {
@@ -334,7 +392,7 @@ export class AcademicApi {
   }
 
   deleteDraft(id: string, body: { revision: number }, key: string) {
-    return this.http.json(`/api/v1/reviews/me/drafts/${segment(id)}`, parse.result, { method: 'DELETE', body, key })
+    return this.http.json(`/api/v1/reviews/me/drafts/${segment(id)}`, parse.draftResult, { method: 'DELETE', body, key })
   }
 
   submitTask(submission: Submission, key: string) {

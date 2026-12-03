@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import ChipScroller from '../../shared/ui/ChipScroller.vue'
-import { hue } from '../../shared/hue'
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { Download, Folder, Lock, SlidersHorizontal, Upload } from 'lucide-vue-next'
+import { ChevronRight, Download, Folder, Lock, SlidersHorizontal, Upload } from 'lucide-vue-next'
 import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { errorCode } from '../../shared/api/errors'
 import { usePageFilters } from '../../shared/pageFilters'
-import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import FilterBar from '../../shared/ui/FilterBar.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
-import RowMore from '../../shared/ui/RowMore.vue'
 import SearchField from '../../shared/ui/SearchField.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { useErrorText } from '../../shared/ui/messages'
@@ -27,6 +26,7 @@ import CatalogPicker from './CatalogPicker.vue'
 import { parseAttributes, readTrail, rememberTrail } from './browseState'
 import FieldInput from './FieldInput.vue'
 import FileThumb from './FileThumb.vue'
+import { categoryTone } from './categoryTone'
 import PackagePanel from './PackagePanel.vue'
 
 // Browse published resources. Search, filters and folder live in page state
@@ -38,9 +38,12 @@ const format = useFormat()
 const errorText = useErrorText()
 const router = useRouter()
 const api = useResourcesApi()
+const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const catalog = useAcademic()
 const campus = useCampusId()
 const packing = useMutation()
+const packageRequests = useRequestScope()
 const page = usePageFilters(['q', 'category', 'course_id', 'dir', 'attrs', 'file_type', 'sort'] as const)
 const applied = computed(() => {
   const f = page.values.value
@@ -67,6 +70,8 @@ const setup = useAsync(async (signal) => {
   const [capabilities, categories] = await Promise.all([api.capabilities(signal), api.categories(signal)])
   return { capabilities, categories }
 })
+// Category colours follow the current category list (see categoryTone).
+const categoryOrder = computed(() => setup.data.value?.categories.map((item) => item.id) ?? [])
 const defaultTypes = ['pdf', 'zip', 'docx', 'pptx', 'txt', 'png', 'jpg']
 const fileTypes = computed(() => {
   const configured = (setup.data.value?.capabilities.allowed_types ?? []).map(typeExtension).filter((ext): ext is string => !!ext)
@@ -163,17 +168,22 @@ function leaveTo(depth: number) {
 }
 
 async function createPackage(request: Schema['PackageRequest']) {
+  const signal = packageRequests.start()
   await packing.run('package:' + JSON.stringify(request), request, async (body, key) => {
-    const result = await api.createPackage(body, key)
-    // A successful retry uses the same frozen selection as the initial request.
-    pack.value = { result, request: body }
-    return result
+    try {
+      const result = await api.createPackage(body, key)
+      if (!signal.aborted) pack.value = { result, request: body }
+      return result
+    } catch (failure) {
+      const code = errorCode(failure)
+      if (!signal.aborted && (code === 'forbidden' || code === 'unauthenticated')) {
+        results.clear()
+        selected.value = []
+      }
+      throw failure
+    }
   })
-  if (packing.error.value === 'forbidden' || packing.error.value === 'unauthenticated') {
-    // Access was revoked: stop showing protected rows.
-    results.clear()
-    selected.value = []
-  }
+  if (signal.aborted) packing.dismiss()
 }
 function reload() {
   void results.reload()
@@ -184,7 +194,8 @@ function reload() {
 watch(() => draft.category, (value, previous) => {
   if (previous !== undefined && filtering.value) draftFields.value = {}
 })
-watch(page.signature, () => {
+watch([page.signature, campus], () => {
+  packageRequests.cancel()
   text.value = applied.value.q
   trail.value = readTrail(applied.value.dir)
   selected.value = []
@@ -241,6 +252,7 @@ watch(text, (value) => {
 // Batch download starts with an explicit selection mode, as in the list design.
 const selecting = ref(false)
 function toggleSelecting() {
+  packageRequests.cancel()
   selecting.value = !selecting.value
   selected.value = []
 }
@@ -256,12 +268,24 @@ function rowCourseName(courseId: string | undefined) {
   if (!courseId || courseId === applied.value.course) return ''
   return recentRows.value.find((row) => row.course.id === courseId)?.course.name ?? lookedUpCourses.value.get(courseId) ?? ''
 }
-const meta = (item: Resource) => [rowCourseName(item.current?.metadata.associations.course_id), localName(item.current?.category.names ?? {}, locale.value), item.current?.file ? format.value.bytes(item.current.file.size) : '', format.value.ago(item.current?.created_at)].filter(Boolean).join(' · ')
+// Second line of a file row. The age is the first detail to fold away on a narrow screen.
+const metaPieces = (item: Resource) => {
+  const file = item.current?.file
+  const files = item.current?.files
+  const extension = file?.filename.includes('.') ? file.filename.split('.').at(-1)?.toUpperCase() ?? '' : ''
+  return [
+    { key: 'course', text: rowCourseName(item.current?.metadata.associations.course_id) ?? '', class: 'wrap' },
+    { key: 'category', text: localName(item.current?.category.names ?? {}, locale.value), class: '' },
+    { key: 'type', text: files ? '' : extension, class: '' },
+    { key: 'size', text: files ? t('resources.detail.attachmentCount', { count: format.value.number(files.length) }) : file ? format.value.bytes(file.size) : '', class: '' },
+    { key: 'age', text: format.value.ago(item.current?.created_at), class: 'optional' },
+  ].filter((piece) => piece.text)
+}
 const downloading = ref('')
 async function download(item: Resource) {
   const file = item.current?.file
   if (!file || downloading.value) return
-  if (!item.download_allowed) {
+  if (!item.download_allowed || item.current?.files) {
     void router.push(`/resources/items/${encodeURIComponent(item.id)}`)
     return
   }
@@ -284,18 +308,21 @@ async function download(item: Resource) {
 
 <template>
   <div class="stack-lg">
+    <!-- The title and "upload" share the first line; "my resources" is a light link beside it. -->
     <PageHeader
+      class="resources-head"
       :title="t('nav.resources')"
       :description="t('browse.resourcesDescription')"
     >
       <template #actions>
         <RouterLink
-          class="btn btn-sm"
+          class="btn btn-sm btn-ghost mine-link"
           to="/me/resources"
         >
           {{ t('me.resources') }}
         </RouterLink>
         <RouterLink
+          v-if="canWrite"
           class="btn btn-sm btn-primary"
           :to="{ path: '/resources/new', query: { course_id: applied.course || undefined }, state: { directory_id: applied.dir || undefined } }"
         >
@@ -350,12 +377,13 @@ async function download(item: Resource) {
           </option>
         </AppSelect>
         <button
-          class="btn btn-sm"
+          class="btn btn-sm filter-open"
           type="button"
           :disabled="!setup.data.value"
+          :aria-label="t('common.filters')"
           @click="openFilters"
         >
-          <SlidersHorizontal aria-hidden="true" />{{ t('common.filters') }}
+          <SlidersHorizontal aria-hidden="true" /><span class="filter-text">{{ t('common.filters') }}</span>
         </button>
       </div>
       <div class="row-between">
@@ -381,25 +409,37 @@ async function download(item: Resource) {
           >
             <span
               class="d-chip-dot"
-              :style="{ '--hue': hue(c.id) }"
+              :style="{ '--hue': categoryTone(c.id, categoryOrder) }"
               aria-hidden="true"
             />{{ localName(c.names, locale) }}
           </button>
         </ChipScroller>
-        <button
-          class="btn btn-sm"
-          type="button"
-          :aria-pressed="selecting"
-          @click="toggleSelecting"
-        >
-          {{ selecting ? t('browse.cancelSelection') : t('browse.batchDownload') }}
-        </button>
       </div>
-      <FilterBar
-        :items="activeFilters"
-        :total="results.status.value === 'ready' ? t('browse.totalFiles', { p0: format.number(total) }) : undefined"
-        @clear-all="clearAll"
-      />
+      <!-- List toolbar: applied filters and the total, with batch download (and the selected count) at the end. -->
+      <div class="list-tools">
+        <FilterBar
+          class="list-tools-filters"
+          :items="activeFilters"
+          :total="results.status.value === 'ready' ? t('browse.totalFiles', { p0: format.number(total) }) : undefined"
+          @clear-all="clearAll"
+        />
+        <div class="list-tools-end">
+          <span
+            v-if="selecting"
+            class="subtle"
+            aria-live="polite"
+          >{{ t('resources.browse.selected', { count: format.number(selected.length) }) }}</span>
+          <button
+            v-if="canWrite"
+            class="btn btn-sm"
+            type="button"
+            :aria-pressed="selecting"
+            @click="toggleSelecting"
+          >
+            {{ selecting ? t('browse.cancelSelection') : t('browse.batchDownload') }}
+          </button>
+        </div>
+      </div>
       <p
         v-if="setup.status.value === 'error' && results.status.value !== 'error'"
         class="field-error row"
@@ -477,7 +517,7 @@ async function download(item: Resource) {
         >
           <nav
             v-if="directory"
-            class="row small"
+            class="crumbs small"
             :aria-label="t('resources.browse.folderPath')"
           >
             <button
@@ -506,27 +546,42 @@ async function download(item: Resource) {
               >{{ localName(item.names, locale) || t('resources.browse.currentFolder') }}</span>
             </template>
           </nav>
-          <div class="row">
-            <button
+          <!-- Folders use the same rows as files: a folder mark, the name, and a chevron to enter. -->
+          <ul
+            v-if="directories.items.value.length"
+            class="rows"
+          >
+            <li
               v-for="item in directories.items.value"
               :key="item.id"
-              class="btn btn-sm"
-              type="button"
-              @click="enter(item)"
             >
-              <Folder aria-hidden="true" />{{ localName(item.names, locale) }}
-            </button>
-            <button
-              v-if="directories.next.value"
-              class="btn btn-sm btn-ghost"
-              type="button"
-              @click="directories.loadMore"
-            >
-              {{ t('common.loadMore') }}
-            </button>
-          </div>
+              <button
+                class="row-item folder-row"
+                type="button"
+                @click="enter(item)"
+              >
+                <span
+                  class="folder-mark"
+                  aria-hidden="true"
+                ><Folder /></span>
+                <span class="row-main"><span class="row-title">{{ localName(item.names, locale) }}</span></span>
+                <ChevronRight
+                  class="chevron"
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          </ul>
+          <button
+            v-if="directories.next.value"
+            class="btn btn-sm btn-ghost"
+            type="button"
+            @click="directories.loadMore"
+          >
+            {{ t('common.loadMore') }}
+          </button>
           <div
-            v-if="directory"
+            v-if="directory && canWrite"
             class="row"
           >
             <button
@@ -589,77 +644,75 @@ async function download(item: Resource) {
               >
                 {{ label }}
               </h2>
-              <ul class="files">
+              <!-- One resource per row: title first, then course · category · file info · age. The
+                   description stays on the detail page. Download (or the way to unlock) is at the
+                   row's end; in batch mode a labelled checkbox replaces the actions. -->
+              <ul class="rows files">
                 <li
                   v-for="item in rows"
                   :key="item.id"
-                  class="card file"
                 >
-                  <label
-                    v-if="selecting && item.download_allowed"
-                    class="pick-wrap"
-                  ><input
-                    v-model="selected"
-                    class="pick"
-                    type="checkbox"
-                    :value="item.id"
-                    :aria-label="t('resources.browse.select', { title: item.current?.metadata.title ?? '' })"
-                    :disabled="packing.busy.value || packing.uncertain.value"
-                  ></label>
-                  <FileThumb
-                    :filename="item.current?.file?.filename"
-                    :seed="item.current?.category.id"
-                  />
-                  <div class="group-body body">
-                    <RouterLink
-                      class="card-title"
-                      :to="`/resources/items/${encodeURIComponent(item.id)}`"
-                    >
-                      {{ item.current?.metadata.title }}
-                    </RouterLink>
-                    <p
-                      v-if="item.current?.metadata.description"
-                      class="muted small clamp-2"
-                    >
-                      {{ item.current.metadata.description }}
-                    </p>
-                    <p class="subtle">
-                      {{ meta(item) }}
-                    </p>
-                  </div>
-                  <div
-                    v-if="!selecting"
-                    class="ops"
-                  >
-                    <button
-                      v-if="item.download_allowed && item.current?.file"
-                      class="btn btn-sm btn-icon btn-quiet desk"
-                      type="button"
-                      :disabled="downloading === item.id"
-                      :aria-busy="downloading === item.id"
-                      :aria-label="t('browse.downloadItem', { p0: item.current.metadata.title })"
-                      @click="download(item)"
-                    >
-                      <Download aria-hidden="true" />
-                    </button>
-                    <RouterLink
-                      v-else
-                      class="btn btn-sm btn-icon btn-quiet desk"
-                      :to="`/resources/items/${encodeURIComponent(item.id)}`"
-                      :aria-label="t('browse.unlockItem', { p0: item.current?.metadata.title ?? '' })"
-                    >
-                      <Lock aria-hidden="true" />
-                    </RouterLink>
-                    <FavoriteButton
-                      :id="item.id"
-                      kind="resource"
-                      quiet
+                  <div class="row-item file">
+                    <label
+                      v-if="selecting && item.download_allowed"
+                      class="pick-wrap row-start"
+                    ><input
+                      v-model="selected"
+                      class="pick"
+                      type="checkbox"
+                      :value="item.id"
+                      :aria-label="t('resources.browse.select', { title: item.current?.metadata.title ?? '' })"
+                      :disabled="packing.busy.value || packing.uncertain.value"
+                    ></label>
+                    <FileThumb
+                      :filename="item.current?.file?.filename"
+                      :tone="categoryTone(item.current?.category.id, categoryOrder)"
                     />
-                    <RowMore
-                      v-if="item.download_allowed && item.current?.file"
-                      :label="t('browse.moreActionsFor', { p0: item.current.metadata.title })"
-                      :items="[{ label: t('browse.download'), icon: Download, action: () => download(item) }]"
-                    />
+                    <div class="row-main">
+                      <RouterLink
+                        class="row-title ugc"
+                        dir="auto"
+                        :to="`/resources/items/${encodeURIComponent(item.id)}`"
+                      >
+                        {{ item.current?.metadata.title }}
+                      </RouterLink>
+                      <p class="row-meta">
+                        <bdi
+                          v-for="piece in metaPieces(item)"
+                          :key="piece.key"
+                          :class="piece.class"
+                        >{{ piece.text }}</bdi>
+                      </p>
+                    </div>
+                    <div
+                      v-if="!selecting"
+                      class="row-end"
+                    >
+                      <button
+                        v-if="item.download_allowed && item.current?.file"
+                        class="btn btn-sm btn-icon btn-quiet"
+                        type="button"
+                        :disabled="downloading === item.id"
+                        :aria-busy="downloading === item.id"
+                        :aria-label="item.current.files ? t('resources.detail.attachmentCount', { count: format.number(item.current.files.length) }) : t('browse.downloadItem', { p0: item.current.metadata.title })"
+                        @click="download(item)"
+                      >
+                        <Download aria-hidden="true" />
+                      </button>
+                      <RouterLink
+                        v-else
+                        class="btn btn-sm btn-icon btn-quiet"
+                        :to="`/resources/items/${encodeURIComponent(item.id)}`"
+                        :aria-label="t('browse.unlockItem', { p0: item.current?.metadata.title ?? '' })"
+                      >
+                        <Lock aria-hidden="true" />
+                      </RouterLink>
+                      <FavoriteButton
+                        :id="item.id"
+                        kind="resource"
+                        quiet
+                      />
+                    </div>
                   </div>
                 </li>
               </ul>
@@ -760,19 +813,36 @@ async function download(item: Resource) {
 <style scoped>
 .filters { gap: .5rem; }
 .mini { width: auto; min-height: 42px; padding-block: .375rem; border-radius: var(--pill); background-color: var(--surface); box-shadow: var(--shadow-card); font-size: .9375rem; flex: 0 1 13rem; }
-.files { display: grid; gap: .625rem; }
-.file { display: flex; align-items: flex-start; gap: .875rem; padding: 1rem; transition: box-shadow .3s; }
-.file:hover { box-shadow: var(--shadow-lift); }
-.body { gap: .25rem; }
-.clamp-2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.ops { position: relative; display: flex; flex: none; gap: .25rem; }
 /* Downloading is the reason to be here, so the actions are always visible; they only get stronger on hover. */
 @media (hover: hover) and (min-width: 761px) {
-  .ops .btn { opacity: .7; transition: opacity .15s, background-color .2s, color .2s; }
-  .file:hover .ops .btn, .file:focus-within .ops .btn, .ops .btn[aria-pressed="true"] { opacity: 1; }
+  .row-end .btn { opacity: .7; transition: opacity .15s, background-color .2s, color .2s; }
+  .file:hover .row-end .btn, .file:focus-within .row-end .btn, .row-end .btn[aria-pressed="true"] { opacity: 1; }
 }
-@media (max-width: 760px) { .ops .desk { display: none; } }
-@media (max-width: 640px) { .file { flex-wrap: nowrap; gap: .625rem; padding: .875rem; } .ops { gap: .125rem; } .file .body { flex: 1 1 0; min-width: 0; } }
+.folder-row { width: 100%; min-height: 48px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.folder-row:hover { background: var(--fill); }
+.folder-mark { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--fill); color: var(--label-2); }
+.folder-mark svg { width: 17px; height: 17px; }
+.crumbs { display: flex; align-items: center; gap: .125rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.crumbs > * { flex: none; }
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.list-tools-filters { flex: 1 1 16rem; min-width: 0; }
+.list-tools-end { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; }
+/* Narrow: title and upload on one line, no description; search alone, then course, sort and an icon-only filter button. */
+@media (max-width: 640px) {
+  .resources-head :deep(.page-header-main) { flex-wrap: nowrap; align-items: center; gap: .5rem; }
+  .resources-head :deep(.page-header-copy) { flex: 1 1 auto; }
+  .resources-head :deep(.page-description) { display: none; }
+  .resources-head :deep(.page-actions) { flex-wrap: nowrap; width: auto; }
+  .resources-head :deep(.page-actions > :first-child) { flex: none; }
+  .resources-head :deep(.page-actions .btn) { white-space: nowrap; }
+  .mine-link { padding-inline: .5rem; }
+  .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; }
+  .filters > :first-child { grid-column: 1 / -1; }
+  .filters .mini { min-height: 44px; }
+  .filters:not(:has(.narrow-only)) { grid-template-columns: minmax(0, 1fr) 44px; }
+  .filter-open { width: 44px; min-height: 44px; padding: 0; }
+  .filter-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .layout { display: grid; gap: 1rem; }
 .results { min-width: 0; }
 .folders { display: grid; gap: .5rem; }

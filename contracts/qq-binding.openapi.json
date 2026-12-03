@@ -2,13 +2,13 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper QQ Binding",
-    "version": "0.4.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/api/v1/qq-binding/me": {
       "get": {
         "operationId": "getBindings",
-        "description": "返回当前账号三项已保存的绑定状态。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。",
+        "description": "返回当前账号三项已保存的绑定状态。OneBot QQ 号码保留前两位和末两位，中间每位替换为星号。四位及以下按原样返回。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。",
         "security": [
           {
             "sessionCookie": []
@@ -118,11 +118,21 @@
               "maxLength": 128,
               "pattern": "^[ -~]*[!-~][ -~]*$"
             }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "网页当前语言。首次发码保存一个受支持语言，仅在此码成功验证及成功请求重放时使用。同幂等键重试保留原语言。缺省时使用适配器提供的偏好。",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "成功",
+            "description": "发码成功，目标机器人包含各自的回复开关。",
             "content": {
               "application/json": {
                 "schema": {
@@ -515,6 +525,16 @@
               "maxLength": 128,
               "pattern": "^[ -~]*[!-~][ -~]*$"
             }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "适配器提供的用户语言偏好，缺少可用语言时回退简体中文。不参与幂等请求内容比较。",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
@@ -533,7 +553,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -553,7 +573,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -563,7 +583,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -573,7 +593,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -583,7 +603,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -593,7 +613,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/BotVerificationError"
                 }
               }
             }
@@ -748,7 +768,7 @@
             }
           }
         },
-        "description": "按账号返回三项状态与修订，QQ 号码脱敏显示，不返回 openid 或 unionid；成功读取记录审计。"
+        "description": "按账号返回三项状态与修订。启用 Casdoor 同步时，返回单独的 QQ 登录状态。QQ 号码脱敏显示，成功读取记录审计。"
       }
     },
     "/api/v1/qq-binding/admin/conflicts/{conflict_ref}": {
@@ -994,7 +1014,8 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 500,
-                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029][^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$",
+                    "description": "释放原因为单行，最多 500 个 Unicode 码点。"
                   }
                 },
                 "required": [
@@ -1375,7 +1396,7 @@
           },
           "qq_number": {
             "type": "string",
-            "description": "已绑定 OneBot 时服务端脱敏后的 QQ 号码（保留末两位），未绑定时为空字符串。"
+            "description": "已绑定 OneBot 时服务端脱敏后的 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。"
           },
           "connect_login": {
             "type": "string",
@@ -1386,7 +1407,7 @@
               "out_of_sync",
               "unavailable"
             ],
-            "description": "本人状态查询中的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示两侧 OpenID 状态不一致。"
+            "description": "本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。"
           }
         },
         "required": [
@@ -1416,11 +1437,16 @@
           "display_name": {
             "type": "string",
             "maxLength": 128
+          },
+          "replies": {
+            "type": "boolean",
+            "description": "此目标机器人是否返回绑定结果消息。配置缺省时 OneBot 为 false，官方机器人为 true。"
           }
         },
         "required": [
           "platform",
-          "bot_id"
+          "bot_id",
+          "replies"
         ]
       },
       "Code": {
@@ -1443,7 +1469,8 @@
             "items": {
               "$ref": "#/components/schemas/BotTarget"
             },
-            "description": "当前验证码对应平台可用的目标机器人展示列表。"
+            "description": "当前验证码对应平台可用的目标机器人展示列表。",
+            "minItems": 1
           },
           "expires_at": {
             "type": "string",
@@ -1492,6 +1519,11 @@
           },
           "notice_key": {
             "type": "string"
+          },
+          "reply": {
+            "type": "string",
+            "maxLength": 850,
+            "description": "鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。"
           }
         }
       },
@@ -1543,6 +1575,29 @@
           "holder_revision",
           "created_at",
           "expires_at"
+        ]
+      },
+      "BotVerificationError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "qq_binding_already_bound 表示本项已绑定；qq_binding_ownership_conflict 仅表示身份属于其他账号。"
+          },
+          "conflict_ref": {
+            "type": "string",
+            "pattern": "^QQC-[A-Z2-7]{16}$",
+            "description": "当 code 为 qq_binding_ownership_conflict 时返回的归属冲突核查单号，不含占用方信息。"
+          },
+          "reply": {
+            "type": "string",
+            "maxLength": 850,
+            "description": "鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。"
+          }
+        },
+        "required": [
+          "code"
         ]
       }
     },

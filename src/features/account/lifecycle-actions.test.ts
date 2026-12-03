@@ -58,13 +58,13 @@ describe('member lifecycle actions', () => {
     const writes: unknown[]=[]
     const root=await open(MyReviewsView,'/me/reviews?tab=requests',async(input,init)=>{
       const path=String(input).split('?')[0]
-      if(path==='/api/v1/moderation/tasks'){
-        if(init?.method==='POST'){
-          writes.push(JSON.parse(String(init.body)))
-          if(writes.length===1)return Response.json({code:'invalid_input'},{status:400})
-          return Response.json(task)
-        }
-        return Response.json([task,{...task,id:'ended',state:'applied'}])
+      if(path==='/api/v1/moderation/tasks/page'){
+        return Response.json({items:[task,{...task,id:'ended',state:'applied'}],next_cursor:''})
+      }
+      if(path==='/api/v1/moderation/tasks' && init?.method==='POST'){
+        writes.push(JSON.parse(String(init.body)))
+        if(writes.length===1)return Response.json({code:'invalid_input'},{status:400})
+        return Response.json(task)
       }
       if(path?.endsWith('overview'))return Response.json({review_count:0,draft_count:0,pending_courses:{state:'unavailable',count:0,items:[]}})
       return Response.json({items:[],missing_ids:[]})

@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useNow } from '../../shared/composables/clock'
+import { useAsync } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { isolate } from '../../shared/format'
 import { useSession } from '../../shared/session'
@@ -19,7 +20,7 @@ import StatusTag from '../../shared/ui/StatusTag.vue'
 import { toast } from '../../shared/ui/toast'
 import { safeNext, useAccess } from '../account/access'
 import MeLayout from '../account/MeLayout.vue'
-import { maskedIdentity, stages } from './api'
+import { maskedIdentity, stages, useVerification } from './api'
 import CameraCapture from './CameraCapture.vue'
 import MaterialThumb from './MaterialThumb.vue'
 import MethodPicker from './MethodPicker.vue'
@@ -38,14 +39,39 @@ const props = withDefaults(defineProps<{ scope?: 'student' | 'identity' }>(), { 
 const { t, te, locale } = useI18n()
 const format = useFormat()
 const flow = useVerificationFlow()
+const route = useRoute()
+const api = useVerification()
 // Seconds left of a cooldown the server set after repeated failed checks.
 const now = useNow(1000, () => flow.cooldownUntil.value > now.value)
 const cooldownSeconds = computed(() => Math.max(0, Math.ceil((flow.cooldownUntil.value - now.value) / 1000)))
 // During a cooldown the countdown replaces the generic "too many attempts" message.
 const shownError = computed(() => (cooldownSeconds.value > 0 && flow.error.value === 'rate_limited' ? '' : flow.error.value))
+const canChangeToManual = computed(() => shownError.value === 'school_manual_review_required'
+  && flow.availableMethods.value.includes('manual_material_review') && flow.methodAllowed('manual_material_review'))
+function changeToManual() {
+  flow.backToMethod()
+  flow.chooseMethod('manual_material_review')
+}
 const { form, removal } = flow
 const session = useSession()
 watch(() => session.state.value, state => { if (state === 'member') void flow.reload() }, { immediate: true })
+const applicationLink = computed(() => {
+  const id = route.query.application
+  return props.scope === 'student' && typeof id === 'string' && id.length <= 128 ? id : ''
+})
+const linked = useAsync(signal => api.get('Application', `/api/v1/verification/applications/${encodeURIComponent(applicationLink.value)}`, signal))
+watch([applicationLink, () => session.state.value, () => session.session.value?.profile.id], ([id, state]) => {
+  if (id && state === 'member') void linked.reload()
+  else linked.clear()
+}, { immediate: true })
+const linkedApplication = computed(() => {
+  const item = linked.data.value
+  if (item?.id === applicationLink.value && flow.isStudentApplication(item)) {
+    return flow.applications.value.find(row => row.id === item.id) ?? item
+  }
+  return undefined
+})
+const linkedError = computed(() => linked.error.value || (linked.status.value === 'ready' && !linkedApplication.value ? 'not_found' : ''))
 if (props.scope === 'identity') flow.selectMode('identity')
 // 实名认证通过后不再需要表单。实名提交只更新状态，不产生认证申请，所以申请和学习经历只在学生认证页显示。
 // 状态确认前不显示实名表单，否则已实名的用户会先看到待实名的页面。
@@ -96,8 +122,20 @@ const adding = ref(false)
 const pickingSchool = ref(false)
 // Applications and requests still waiting on someone are shown; finished ones are folded into the history.
 const openApplicationStates = ['in_progress', 'pending_review', 'supplement_required']
-const openApplications = computed(() => flow.applications.value.filter((item) => openApplicationStates.includes(item.state)))
-const pastApplications = computed(() => flow.applications.value.filter((item) => !openApplicationStates.includes(item.state)))
+const openApplications = computed(() => {
+  const rows = flow.applications.value.filter(item => openApplicationStates.includes(item.state))
+  const target = linkedApplication.value
+  return target && !rows.some(item => item.id === target.id) ? [target, ...rows] : rows
+})
+const pastApplications = computed(() => flow.applications.value.filter(item => !openApplicationStates.includes(item.state) && item.id !== linkedApplication.value?.id))
+const applicationCardID = (id: string) => `student-application-${id}`
+watch(() => linkedApplication.value?.id, async (id) => {
+  if (!id) return
+  await nextTick()
+  const card = document.getElementById(applicationCardID(id))
+  card?.focus({ preventScroll: true })
+  card?.scrollIntoView({ block: 'nearest' })
+})
 const openRequests = computed(() => flow.requests.value.filter((item) => item.state === 'pending'))
 const pastRequests = computed(() => flow.requests.value.filter((item) => item.state !== 'pending'))
 const applicationTone = (state: string) => (state === 'approved' ? 'success' : state === 'rejected' ? 'danger' : openApplicationStates.includes(state) ? 'warning' : 'neutral')
@@ -114,7 +152,7 @@ const hasVisibleInput = computed(() => {
   }
   return (codeStep.value && form.code) || (step.value === 3 && flow.active.value?.school_challenge?.state === 'waiting_sms' && flow.smsCode.value)
 })
-useLeaveGuard(() => (flow.busy.value || hasVisibleInput.value ? t('common.leaveUnsaved') : ''))
+useLeaveGuard(() => (flow.busy.value || hasVisibleInput.value ? t('common.leaveUnsaved') : ''), { query: ['application'] })
 const activeCredential = computed(() => flow.credentials.value.find((row) => row.state === 'active'))
 // While the person is working through the steps, the unfinished application is the one on screen; the status does not point at it again.
 const shownStanding = computed(() => (flow.active.value && flow.standing.value === 'draft' ? 'none' : flow.standing.value))
@@ -156,7 +194,6 @@ function resumeStanding() {
 watch(() => flow.standing.value, (now, before) => { if (now === 'verified' && before !== 'verified') adding.value = false })
 
 // Back to the page that required verification, once and only on a real change.
-const route = useRoute()
 const router = useRouter()
 const access = useAccess()
 const next = computed(() => safeNext(route.query.next))
@@ -209,6 +246,11 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
     />
 
     <div class="stack-lg">
+      <ErrorNotice
+        v-if="linkedError"
+        :code="linkedError"
+        @retry="linked.reload"
+      />
       <div
         v-if="next && flow.summary.value?.campus_eligibility"
         class="notice notice-success"
@@ -606,7 +648,16 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
             :checking="flow.checking.value"
             :remaining="cooldownSeconds"
           />
-          <ActionError :code="flow.errorTarget.value === 'form' ? shownError : ''" />
+          <ActionError :code="flow.errorTarget.value === 'form' ? shownError : ''">
+            <button
+              v-if="canChangeToManual"
+              class="btn btn-sm"
+              type="button"
+              @click="changeToManual"
+            >
+              {{ t('verification.methods.manual_material_review') }}
+            </button>
+          </ActionError>
           <div
             v-if="!flow.transferAsking.value"
             class="form-actions"
@@ -1155,8 +1206,10 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
         <ul class="list applications">
           <li
             v-for="application in openApplications"
+            :id="applicationCardID(application.id)"
             :key="application.id"
             class="card row-between"
+            tabindex="-1"
           >
             <div class="stack-sm">
               <span class="row"><strong>{{ flow.schoolName(application.school_id) || t('common.unknown') }}</strong><StatusTag :tone="applicationTone(application.state)">{{ label('verification.states', application.state) }}</StatusTag></span>
@@ -1279,7 +1332,7 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
 .steps li.done + li::before, .steps li.current::before { background: var(--accent-fill); }
 .step-dot { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 650; font-variant-numeric: tabular-nums; transition: background-color .3s, color .3s; }
 .steps .current { color: var(--label); font-weight: 600; }
-.steps .current .step-dot { background: var(--accent-fill); color: var(--on-accent); }
+.steps .current .step-dot { background: var(--button-fill); color: var(--on-accent); }
 .steps .done .step-dot { background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%232d5bff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7.5 2.8 2.8L11 4.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
 .step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-title { font-size: clamp(1.25rem, 1.1rem + .6vw, 1.5rem); }

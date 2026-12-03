@@ -74,6 +74,8 @@
     "back": "뒤로"
   },
   "errors": {
+    "publication_failed": "자료를 제공하지 못했습니다.",
+    "sensitive_content": "제목이나 설명을 수정한 뒤 다시 제출하세요.",
     "online_identity_unsupported": "현재 이 신분증은 온라인으로 확인할 수 없습니다.",
     "market_consent_required": "외부 본인 확인 안내를 읽고 별도의 동의란에 표시해 주세요.",
     "market_consent_changed": "안내 또는 동의 상태가 변경되었습니다. 다시 읽고 선택해 주세요.",
@@ -130,7 +132,7 @@
     "real_name_mismatch": "실명 정보 확인에 실패했습니다. 입력한 정보를 확인하고 다시 시도하거나 다른 인증 방법을 선택하세요.",
     "real_name_no_record": "학적 자료에 해당 기록이 없습니다. 독립 본인 확인 화면에서 외부 확인을 선택할 수 있습니다.",
     "email_identity_mismatch": "정보를 확인할 수 없습니다. 확인 후 다시 시도하거나 다른 인증 방법을 선택하세요.",
-    "email_identity_no_record": "인증할 수 없습니다. 다른 인증 방법을 선택하세요.",
+    "school_manual_review_required": "학교에서 본인 정보를 확인했습니다. 학적 기록은 담당자의 검토가 필요합니다.",
     "school_credentials_rejected": "학교 계정 또는 비밀번호가 올바르지 않습니다. 다시 시도하세요.",
     "school_account_locked": "학교 계정이 잠겨 있습니다. 학교에 잠금 해제를 요청한 후 다시 시도하세요.",
     "school_account_disabled": "학교 계정이 비활성화되었습니다. 학교에 문의하거나 다른 인증 방법을 선택하세요.",
@@ -178,7 +180,10 @@
     "market_result_unknown": "시간 초과 등으로 외부 확인 결과를 확정할 수 없습니다. 같은 정보는 다시 보내지 않아 중복 과금되지 않습니다. 나중에 본인 확인 상태를 확인해 주세요.",
     "market_identity_mismatch": "외부 확인 결과 성명과 신분증 번호가 일치하지 않습니다. 두 항목을 확인해 주세요.",
     "market_identity_no_record": "외부 업체의 자료에 이 신분증 기록이 없습니다. 번호를 확인해 주세요.",
-    "review_faq_confirmation_required": "첫 강의 평가를 게시하기 전에 강의 평가 자주 묻는 질문을 읽어 주세요."
+    "review_faq_confirmation_required": "첫 강의 평가를 게시하기 전에 강의 평가 자주 묻는 질문을 읽어 주세요.",
+    "automation_request_rejected": "이 클라이언트로는 커뮤니티 평가를 읽을 수 없습니다. 일반 브라우저로 사이트에 접속해 주세요.",
+    "reading_suspended": "이 계정은 현재 커뮤니티 강의 평가를 열람할 수 없습니다.",
+    "readingSuspendedDetails": "자세히 보기 및 이의 신청"
   },
   "connection": {
     "label": "서비스 연결 상태",
@@ -378,7 +383,11 @@
     "menu": {
       "favorites": "내 즐겨찾기",
       "settings": "계정 설정",
-      "signOut": "로그아웃"
+      "signOut": "로그아웃",
+      "appearance": "화면 모드",
+      "themeSystem": "시스템 설정",
+      "themeLight": "라이트",
+      "themeDark": "다크"
     },
     "status": {
       "verified": "인증됨",
@@ -390,11 +399,34 @@
     "signingOut": "로그아웃하는 중…",
     "signedOut": {
       "device": "이 기기에서 로그아웃했습니다.",
-      "all": "로그인된 모든 기기에서 로그아웃했습니다."
+      "all": "로그인된 모든 기기에서 로그아웃했습니다.",
+      "allUnconfirmed": "모든 기기에서 로그아웃되었는지 확인할 수 없습니다. 다시 로그인한 후 재시도하세요."
     },
     "upstreamStillActive": "통합 로그인 세션은 여전히 활성 상태일 수 있습니다."
   },
   "academic": {
+    "assessment": {
+      "title": "평가 방식",
+      "allTerms": "전체 학기의 평가 방식",
+      "methods": {
+        "closed_book": "자료 열람 금지 시험",
+        "open_book": "자료 열람 허용 시험",
+        "project_or_paper": "프로젝트 또는 논문",
+        "presentation": "발표",
+        "mixed": "혼합 평가"
+      }
+    },
+    "teacherNotes": {
+      "title": "담당 교원 안내",
+      "edit": "내 안내 수정",
+      "remove": "내 안내 삭제",
+      "confirmRemove": "이 과목 페이지에서 내가 게시한 안내를 삭제할까요?",
+      "fields": {
+        "assessment": "평가 안내",
+        "references": "참고 자료",
+        "office_hours": "상담 시간"
+      }
+    },
     "course": "강의",
     "teacher": "교수",
     "offering": "개설 상세",
@@ -456,7 +488,12 @@
       "englishName": "영문명",
       "formerCodes": "이전 과목 번호",
       "formerNames": "이전 이름",
-      "hours": "수업 시간"
+      "hours": "수업 시간",
+      "courseMissing": "강의를 찾을 수 없습니다",
+      "teacherMissing": "교수를 찾을 수 없습니다",
+      "missingHint": "주소가 잘못되었거나 내용이 삭제되었거나 현재 볼 수 없습니다.",
+      "browseCourses": "강의 목록 보기",
+      "browseTeachers": "교수 목록 보기"
     },
     "offerings": {
       "title": "개설 이력",
@@ -701,6 +738,7 @@
       "appeal": "처리 재검토"
     },
     "taskState": {
+      "cancelled": "철회됨",
       "waiting": "대기 중",
       "decided": "결정 적용 대기",
       "applied": "처리 완료",
@@ -768,7 +806,8 @@
       "needSchoolData": "학교 데이터 인증을 켜면 수강한 강의가 여기에 표시됩니다.",
       "enable": "켜기",
       "recent": "최근 본 강의",
-      "allCourses": "내 강의 전체 보기"
+      "allCourses": "내 강의 전체 보기",
+      "pick": "다른 강의 평가"
     },
     "faq": {
       "title": "게시 전에 강의 평가 자주 묻는 질문을 읽어 주세요",
@@ -779,10 +818,34 @@
       "confirming": "확인하는 중…",
       "tooEarly": "읽은 시간이 아직 부족합니다. 잠시 후 다시 확인해 주세요.",
       "changed": "자주 묻는 질문이 방금 업데이트되었습니다. 새 버전을 읽어 주세요. 작성한 평가는 그대로 남아 있습니다.",
-      "link": "강의 평가 자주 묻는 질문"
+      "link": "강의 평가 자주 묻는 질문",
+      "ready": "다 읽었습니다. 이제 게시할 수 있습니다",
+      "readyWrite": "다 읽었습니다. 이제 평가를 작성할 수 있습니다",
+      "confirmRead": "읽었습니다, 평가 작성하기",
+      "descriptionWrite": "강의 평가를 작성하기 전에 아래 내용을 모두 읽어 주세요. 20초 이상 읽고 끝까지 스크롤하면 확인할 수 있습니다.",
+      "titleWrite": "평가 작성 전에 강의 평가 자주 묻는 질문을 읽어 주세요",
+      "contents": "질문 목록"
     },
     "protect": {
       "hidden": "개발자 도구가 열려 있는 동안에는 평가 내용을 표시하지 않습니다. 닫으면 계속 읽을 수 있습니다."
+    },
+    "readingAccess": {
+      "caseResolved": "이 건의 처리가 완료되었습니다.",
+      "title": "평가 열람 권한",
+      "description": "계정이 커뮤니티 강의 평가를 열람할 수 있는지, 제한 종료 시각과 이의 신청 방법을 확인합니다.",
+      "clear": "이 계정은 커뮤니티 강의 평가를 열람할 수 있습니다.",
+      "temporary": "이 계정은 {time}까지 커뮤니티 강의 평가를 열람할 수 없습니다.",
+      "permanent": "이 계정은 커뮤니티 강의 평가 열람이 제한되었습니다.",
+      "reason": "이 계정에서 비정상적인 자동화 접근이 감지되었습니다. 로그인, 평가 작성 및 기타 기능에는 영향이 없습니다.",
+      "case": "처리 번호: {id}",
+      "appealLabel": "이의 신청 내용",
+      "appealPlaceholder": "사용하는 기기와 브라우저, 당시 하던 작업 등 이용 상황을 적어 주세요.",
+      "count": "{count} / {max}자",
+      "appeal": "이의 신청 제출",
+      "appealed": "이의 신청이 {time}에 제출되었습니다. 곧 검토하겠습니다.",
+      "clearTitle": "평가를 읽을 수 있습니다",
+      "limitedTitle": "평가 읽기가 제한되었습니다",
+      "appealTitle": "이의 신청"
     }
   },
   "me": {
@@ -856,7 +919,7 @@
       "manageIdentity": "본인 인증 관리"
     },
     "sessions": {
-      "title": "로그인 기기",
+      "title": "로그아웃",
       "hint": "로그아웃은 StuHelper 세션만 종료하며 다른 앱은 로그인 상태로 유지됩니다.",
       "deviceConfirm": "이 기기에서 StuHelper 로그아웃할까요?",
       "allConfirm": "모든 기기에서 StuHelper 로그아웃할까요? 다른 기기는 다시 로그인해야 합니다."
@@ -871,7 +934,8 @@
     "addEvidence": "증거 추가",
     "addEvidenceHint": "심사 대기 중인 이의 신청에 새 증거를 추가합니다.",
     "evidenceText": "추가할 증거",
-    "evidenceAdded": "기존 이의 신청에 증거를 추가했습니다."
+    "evidenceAdded": "기존 이의 신청에 증거를 추가했습니다.",
+    "currentStillAvailable": "현재 버전은 계속 다운로드 가능"
   },
   "resources": {
     "eyebrow": "자료 공유",
@@ -949,6 +1013,8 @@
       "emptyPreview": "파일 내용이 비어 있습니다.",
       "previewTooLarge": "{size} 초과 파일은 페이지 내 미리보기를 지원하지 않으므로 직접 다운로드해 주세요.",
       "proposalTitle": "검토 대기 버전 정보",
+      "attachments": "첨부 파일",
+      "attachmentCount": "첨부 파일 {count}개",
       "proposalFile": "제출된 파일",
       "checksum": "파일 체크섬"
     },
@@ -1026,6 +1092,19 @@
       "saved": "정보가 저장되었습니다",
       "limits": "파일당 최대 {size}. 지원 형식: {types}",
       "noProfile": "현재 파일을 업로드할 수 없습니다.",
+      "addAttachments": "첨부 파일 추가",
+      "replaceAttachment": "교체",
+      "replaceNamedAttachment": "{name} 교체",
+      "removeAttachment": "제거",
+      "removeNamedAttachment": "{name} 제거",
+      "keepAttachment": "유지",
+      "attachmentLimit": "첨부 파일 최대 {count}개",
+      "saveAttachments": "첨부 파일 저장",
+      "discardAttachmentChanges": "첨부 파일 변경사항 취소",
+      "replaceAndResubmit": "저장하고 다시 심사 요청",
+      "attachmentResubmitHint": "저장하면 변경된 첨부 파일을 다시 심사합니다.",
+      "attachmentTargetChanged": "선택한 첨부 파일이 변경되었습니다. 교체를 취소하고 다시 선택하세요.",
+      "attachmentConsent": "자료 정보에서 현재 업로드 라이선스에 동의하세요.",
       "currentFile": "현재 파일: {name} ({size})",
       "browseFile": "찾아보기",
       "noFile": "선택한 파일 없음",
@@ -1104,7 +1183,8 @@
         "decided": "결정이 내려져 적용 중이며 자료 상태는 결과를 따릅니다.",
         "applied": "처리 결과가 적용되었습니다.",
         "failed": "적용에 실패했습니다. 원래 신청을 다시 처리할 수 있습니다."
-      }
+      },
+      "appealClosed": "이 접수 건은 현재 이의를 제기할 수 없으므로 초안은 전송되지 않습니다."
     },
     "unlock": {
       "title": "접근 권한 구매",
@@ -1536,6 +1616,7 @@
     "partial": "일부 계정이 아직 갱신되지 않아 사용 가능 용량이 적게 표시될 수 있습니다.",
     "observed": "업데이트: {time}",
     "accepted": "제출했습니다. 적용되면 이 페이지에 표시됩니다.",
+    "labelSaved": "별칭을 저장했습니다.",
     "signInHint": "로그인하면 기여 내역을 확인하고 관리할 수 있습니다.",
     "create": "저장소 기여 추가",
     "noOptions": "사용 가능한 저장소가 없습니다. 먼저 클라우드 계정을 연결하세요.",
@@ -1758,6 +1839,8 @@
     "folderName": "폴더 이름",
     "newFolder": "새 폴더",
     "folderNameTaken": "같은 이름의 폴더가 있습니다.",
+    "folderNameTooLong": "폴더 이름은 최대 {max}자까지 입력할 수 있습니다.",
+    "folderRevisionChanged": "이 폴더가 다른 곳에서 변경되었습니다. 현재 이름을 확인하고 다시 저장하세요.",
     "sort": "정렬",
     "newest": "최근 저장",
     "byName": "이름순",
@@ -1811,10 +1894,17 @@
     "expiresIn": "{minutes}분 {seconds}초 후 만료",
     "expired": "인증 코드가 만료되었습니다. 새로 생성하세요.",
     "ownCodeOnly": "여기에서 직접 생성한 코드만 보내세요. 다른 사람의 코드를 보내거나 내 코드를 넘겨주면 내 QQ가 그 사람의 계정에 연동됩니다.",
-    "waiting": "보내면 이 화면이 자동으로 업데이트됩니다.",
+    "waiting": "봇은 메시지에 답장하지 않습니다. 보내고 나면 결과가 여기에 자동으로 표시됩니다.",
+    "waitingReply": "봇이 결과를 답장으로 보내며, 이 화면도 자동으로 업데이트됩니다.",
     "copy": "코드 복사",
     "copied": "코드를 복사했습니다",
     "copyFailed": "복사할 수 없습니다. 코드를 직접 선택하세요.",
+    "conflict": {
+      "reference": "연결 확인 번호",
+      "copy": "확인 번호 {reference} 복사",
+      "copied": "확인 번호를 복사했습니다",
+      "copyFailed": "복사할 수 없습니다. 확인 번호를 선택해 직접 복사하세요."
+    },
     "newCode": "새 코드",
     "parts": {
       "onebot": {
@@ -1934,6 +2024,8 @@
     "previewSavedOnly": "미리보기에는 저장된 내용이 표시됩니다. 저장해야 새 변경 사항이 보입니다.",
     "previewTitle": "공개 프로필 미리보기",
     "previewDescription": "다른 사람에게 보이는 모습",
+    "publicTitle": "공개 프로필",
+    "openPublic": "공개 프로필 열기",
     "nickname": "닉네임",
     "nicknameRequired": "닉네임을 입력하세요.",
     "tooLong": "최대 {max}자까지 입력할 수 있습니다.",
@@ -1980,8 +2072,10 @@
     "frozen": "계정이 동결되어 충전과 교환을 할 수 없습니다. 문의 사항은 관리자에게 연락하세요.",
     "frozenIvory": "동결 금액 {amount} Ivory",
     "debt": "차감 예정 포인트 {points}",
-    "expiringTitle": "만료 예정 포인트",
-    "expiring": "{date} 만료: 포인트 {points}",
+    "expiringTitle": "포인트 만료",
+    "nearestExpiry": "가장 가까운 만료일은 {date}입니다.",
+    "expiringSoon": "7일 이내에 {points}포인트가 만료됩니다.",
+    "priceChanged": "가격이 변경되었습니다. 새 가격을 확인한 뒤 다시 확정해 주세요.",
     "pointsAmount": "포인트 {amount}",
     "emptyLedger": "계정 내역이 없습니다.",
     "emptyOrders": "주문이 없습니다.",
@@ -1990,7 +2084,8 @@
     "tabs": {
       "label": "계정 기록",
       "ledger": "내역",
-      "orders": "주문"
+      "orders": "주문",
+      "rewards": "보상"
     },
     "entryKind": {
       "reward": "콘텐츠 보상",
@@ -2063,14 +2158,18 @@
     "refund": {
       "action": "환불 신청",
       "title": "충전 환불 신청",
-      "hint": "심사 후 원래 결제 수단으로 환불됩니다. 이미 사용한 Ivory는 환불할 수 없습니다.",
+      "hint": "승인 후 원래 결제 수단으로 환불하거나 수동으로 지급합니다.",
       "amount": "환불 금액(Ivory)",
       "limit": "최대 {amount} Ivory",
       "invalidAmount": "0보다 크고 소수점 둘째 자리까지인 금액을 입력하세요.",
       "tooMuch": "{amount} Ivory를 초과할 수 없습니다.",
       "reason": "환불 사유",
       "submit": "환불 신청 제출",
-      "submitted": "환불을 신청했습니다. 주문에서 진행 상황을 확인하세요."
+      "submitted": "환불을 신청했습니다. 주문에서 진행 상황을 확인하세요.",
+      "withdraw": "환불 요청 철회",
+      "withdrawConfirm": "철회하면 이 환불을 위해 보류된 Ivory를 다시 사용할 수 있습니다.",
+      "withdrawn": "환불 요청을 철회했습니다.",
+      "withdrawConflict": "환불 상태가 변경되었습니다. 최신 주문을 확인해 주세요."
     },
     "receipt": {
       "action": "수취 정보 입력",
@@ -2086,6 +2185,24 @@
       "name": "수취인 이름",
       "account": "수취 계좌",
       "onFile": "수취 정보가 등록되어 있습니다. 변경하려면 새 정보를 입력하세요."
+    },
+    "rewards": {
+      "history": "보상 내역",
+      "emptyHistory": "보상 내역이 없습니다.",
+      "rules": "현재 보상 규칙",
+      "emptyRules": "활성 보상 규칙이 없습니다.",
+      "state": {
+        "granted": "지급됨",
+        "disabled": "규칙 비활성",
+        "limit_reached": "한도 도달로 미지급",
+        "expired": "포인트 만료",
+        "revoked": "회수됨"
+      },
+      "recovery": "회수된 금액: {removed}. 차감 예정: {debt}.",
+      "accountLimit": "계정별로 {period} 동안 최대 {limit}회 받을 수 있습니다.",
+      "objectLimit": "항목별로 {period} 동안 최대 {limit}회 받을 수 있습니다.",
+      "validity": "보상 포인트의 유효 기간은 {period}입니다.",
+      "progress": "이번 기간 지급 횟수: {granted}회, 남은 횟수: {remaining}회."
     }
   },
   "platform": {
@@ -2147,7 +2264,8 @@
         "pending": "심사 중",
         "changes_requested": "수정 필요",
         "active": "사용 중",
-        "suspended": "중지됨"
+        "suspended": "중지됨",
+        "archived": "보관됨"
       },
       "note": "관리자 설명: {note}",
       "clientId": "클라이언트 ID",
@@ -2158,11 +2276,11 @@
       "clientTypes": {
         "confidential": {
           "title": "서버 앱",
-          "detail": "서버에 클라이언트 시크릿을 보관하고 토큰으로 교환합니다."
+          "detail": "클라이언트 비밀 키를 서버에 저장하고 PKCE S256과 함께 사용해 코드를 교환합니다."
         },
         "public": {
-          "title": "공개 클라이언트",
-          "detail": "시크릿을 보관하지 않는 모바일 앱이나 브라우저로, PKCE만 사용합니다."
+          "title": "네이티브 공개 클라이언트",
+          "detail": "네이티브 앱에서 PKCE S256으로 코드를 교환합니다. 클라이언트 비밀 키는 필요하지 않습니다."
         }
       },
       "redirects": "리디렉션 URI",
@@ -2223,7 +2341,8 @@
         "recorded": "처리 결과를 기록했습니다.",
         "pendingBadge": "회신 대기 철회 알림"
       },
-      "secretCloseConfirm": "이 시크릿은 한 번만 표시되며 닫은 뒤에는 다시 볼 수 없습니다. 먼저 복사하거나 저장 완료를 눌러 닫아 주세요."
+      "secretCloseConfirm": "이 시크릿은 한 번만 표시되며 닫은 뒤에는 다시 볼 수 없습니다. 먼저 복사하거나 저장 완료를 눌러 닫아 주세요.",
+      "suspendedRecovery": "앱의 접근 권한을 복구하려면 플랫폼 관리자에게 문의하세요."
     },
     "consent": {
       "title": "앱 권한",
@@ -2233,11 +2352,17 @@
       "heading": "“{name}”이(가) StuHelper 정보 접근을 요청합니다",
       "client": "클라이언트 ID: {id} · 허용 후 {host}(으)로 돌아갑니다",
       "choose": "이 앱이 읽을 수 있는 정보 선택",
-      "limits": "앱은 선택한 정보 중 플랫폼이 승인한 정보만 읽을 수 있습니다. 신분증, 인증 자료, 지갑 기록은 제공되지 않습니다.",
+      "limits": "앱은 위에 나열된 정보를 읽을 수 있습니다. 신분증, 인증 자료 및 지갑 기록은 제공하지 않습니다.",
       "withdraw": "“연결된 앱”에서 언제든 철회할 수 있습니다. 철회한 뒤에도 앱 계정은 유지됩니다.",
       "expires": "이 요청은 {time}까지 유효합니다.",
-      "approve": "선택 항목 허용({count})",
-      "deny": "거부"
+      "approve": "접근 허용({count}개)",
+      "deny": "거부",
+      "currentScopes": "현재 접근 범위",
+      "currentExpiry": "현재 접근 권한은 {time}에 만료됩니다.",
+      "finalScopes": "승인 후 전체 접근 범위",
+      "renewal": "승인하면 위 정보에 {duration} 동안 접근할 수 있습니다.",
+      "restartRequired": "접근 범위 또는 만료 시점이 바뀌었습니다. 현재 접근 범위를 다시 확인한 뒤 승인하세요.",
+      "restart": "접근 범위 다시 확인"
     }
   },
   "teacher": {
@@ -2303,6 +2428,8 @@
     "description": "반응, 처리 결과, 인증 결과, 시스템 알림을 모았습니다.",
     "unread": "읽지 않은 알림: {count}",
     "always": "처리 결과, 보안 및 계정 알림은 항상 전달됩니다.",
+    "delete": "‘{title}’ 알림 삭제",
+    "deleted": "알림을 삭제했습니다.",
     "readAll": "모두 읽음으로 표시",
     "allRead": "모든 알림을 읽음으로 표시했습니다.",
     "empty": "아직 알림이 없습니다.",
@@ -2324,6 +2451,7 @@
         "rejected": "자료 삭제 요청이 거절되었습니다"
       },
       "report": {
+        "content_reviewed": "내가 게시한 콘텐츠에 대한 신고 검토가 완료되었습니다.",
         "approved": "신고가 처리되었습니다",
         "rejected": "신고는 검토 결과 받아들여지지 않았습니다"
       },
@@ -2421,11 +2549,6 @@
         "label": "답글 알림 받기",
         "on": "답글 알림을 켰습니다.",
         "off": "답글 알림을 껐습니다."
-      },
-      "like_enabled": {
-        "label": "좋아요 알림 받기",
-        "on": "좋아요 알림을 켰습니다.",
-        "off": "좋아요 알림을 껐습니다."
       }
     }
   },
@@ -2441,6 +2564,10 @@
     "noMatch": "일치하는 내용이 없습니다.",
     "typeToSearch": "검색어를 입력하세요.",
     "allResults": "전체 결과 보기",
+    "sort": {
+      "relevance": "관련도순",
+      "recent": "최신순"
+    },
     "all": "전체",
     "submit": "검색",
     "filter": "결과 유형",
@@ -2499,7 +2626,8 @@
       "taughtCourses": "담당 강의 수",
       "ratedCourses": "집계 포함 강의 수",
       "radar": "5개 항목 평가 레이더 차트",
-      "radarEmpty": "선택한 항목에 레이더 차트를 그릴 만큼의 평가가 아직 없습니다."
+      "radarEmpty": "선택한 항목에 레이더 차트를 그릴 만큼의 평가가 아직 없습니다.",
+      "scrollHint": "옆으로 밀어 나머지 항목을 보세요. 행 이름은 고정됩니다."
     }
   },
   "groups": {
@@ -2528,7 +2656,9 @@
       "removal_pending": "곧 내보내짐"
     },
     "condition": {
-      "qq_binding": "QQ 연결",
+      "qq_onebot": "QQ 번호 연결",
+      "qq_official": "QQ 공식 봇 연결",
+      "qq_connect": "QQ Connect 연결",
       "student_verification": "학생 인증 완료",
       "alumni_not_accepted": "이 그룹은 졸업생을 받지 않습니다",
       "temporary_not_accepted": "이 그룹은 임시 신입생을 받지 않습니다",
@@ -2536,6 +2666,7 @@
       "restricted": "이 계정은 가입이 제한되어 있습니다"
     },
     "fact": {
+      "bot_channel": "그룹 봇 채널",
       "student_eligibility": "학생 자격",
       "student_stage": "학습 단계"
     },
@@ -2544,7 +2675,9 @@
       "contact_group_admin": "이 그룹의 관리자에게 문의하세요."
     },
     "action": {
-      "bind_qq": "QQ 연결하기",
+      "bind_qq_onebot": "QQ 번호 연결하기",
+      "bind_qq_official": "QQ 공식 봇 연결하기",
+      "bind_qq_connect": "QQ Connect 연결하기",
       "verify_student": "학생 인증하기"
     },
     "passwordMode": "가입 방식",
@@ -2886,7 +3019,6 @@
     "eyebrow": "StuHelper 법률 문서",
     "effective": "시행일",
     "effectiveOn": "{date} 시행",
-    "latest": "최신",
     "contents": "목차",
     "print": "인쇄",
     "seal": "{version} · 게시 {time}",

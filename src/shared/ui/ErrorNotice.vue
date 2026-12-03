@@ -22,8 +22,16 @@ const errorText = useErrorText()
     >
       {{ t('common.goHome') }}
     </RouterLink>
+    <!-- A reading restriction has its own page with the end time and the appeal form. -->
+    <RouterLink
+      v-else-if="code === 'reading_suspended'"
+      class="btn btn-sm"
+      to="/me/reading-access"
+    >
+      {{ t('errors.readingSuspendedDetails') }}
+    </RouterLink>
     <button
-      v-if="retryable && (code !== 'not_found' || notFoundRetryMessage)"
+      v-if="retryable && code !== 'reading_suspended' && code !== 'automation_request_rejected' && (code !== 'not_found' || notFoundRetryMessage)"
       class="btn btn-sm"
       type="button"
       @click="emit('retry')"

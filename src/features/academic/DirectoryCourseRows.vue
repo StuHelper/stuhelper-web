@@ -25,6 +25,13 @@ const sub = (row: DirectoryItem) => {
   const credits = knownCredits(row.object)
   return [row.object.code, credits === undefined ? '' : t('academic.subject.credits', { credits: format.value.number(credits) })].filter(Boolean).join(' · ')
 }
+// Phones fold everything into one line: code, then the college (or, inside a college group,
+// the credits or category), then the review count; the verdict follows at the end.
+const phoneLine = (row: DirectoryItem, compact: boolean) => {
+  const credits = knownCredits(row.object)
+  const second = compact ? (credits === undefined ? row.categories[0]?.name : t('academic.subject.credits', { credits: format.value.number(credits) })) : row.departments[0]?.name
+  return [row.object.code, second, reviewText(row.review_count)].filter(Boolean).join(' · ')
+}
 const inCompare = (id: string) => compareList.course.includes(id)
 // An em dash marks "no reviews" in the narrow count column; it is a symbol, not text.
 const dash = '\u2014'
@@ -51,7 +58,7 @@ const dash = '\u2014'
           :to="coursePath(r.object)"
         >{{ r.object.name }}</RouterLink>
         <span class="subtle truncate">{{ sub(r) }}</span>
-        <span class="subtle phone"><span class="truncate">{{ [!compact && r.departments[0]?.name, r.categories[0]?.name, reviewText(r.review_count)].filter(Boolean).join(' · ') }}</span><RatingLevel
+        <span class="subtle phone"><span class="truncate">{{ phoneLine(r, compact) }}</span><RatingLevel
           v-if="level(r)"
           :level="level(r)"
         /></span>
@@ -99,6 +106,7 @@ const dash = '\u2014'
           quiet
         />
         <RowMore
+          phone-only
           :label="t('browse.moreActionsFor', { p0: r.object.name })"
           :items="[{ label: t('browse.quickView'), icon: Eye, action: () => emit('open', r) }, { label: inCompare(r.object.id) ? t('browse.removeFromCompare') : t('browse.addToCompare'), icon: Scale, action: () => emit('compare', r.object.id) }]"
         />
@@ -119,16 +127,8 @@ li.line:hover { background: var(--accent-soft); }
 .name:hover { color: var(--accent); text-decoration: none; }
 .main .subtle { font-size: .75rem; }
 .phone { display: none; }
-@container (min-width: 30rem) {
-  li.line.compact { min-height: 40px; padding-block: .125rem; }
-  .line.compact .main { display: flex; align-items: baseline; gap: .625rem; }
-  .line.compact .main .subtle { flex: none; }
-}
-@container (min-width: 58rem) {
-  li.line:not(.compact) { min-height: 40px; padding-block: .125rem; }
-  .line:not(.compact) .main { display: flex; align-items: baseline; gap: .625rem; }
-  .line:not(.compact) .main .subtle { flex: none; }
-}
+/* Desktop rows keep two lines (name, then code · credits) at about 44–48px, beside the scan columns. */
+li.line { min-height: 48px; padding-block: .25rem; }
 .cell { min-width: 0; color: var(--label-2); font-variant-numeric: tabular-nums; }
 .cell.none { color: var(--label-3); }
 /* A category stays on one line; a name longer than the column is cut with its full text in the tooltip. */
@@ -153,6 +153,7 @@ li.line:hover { background: var(--accent-soft); }
   .line, .line.compact { grid-template-columns: minmax(0, 1fr) auto; }
   .head, .cell, .line.compact .rec { display: none; }
   .phone { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+  .main > .subtle.truncate:not(.phone) { display: none; }
   .phone :deep(.d-level) { flex: none; font-size: .75rem; }
   .name { white-space: normal; }
   .line { padding: .5rem .875rem; }

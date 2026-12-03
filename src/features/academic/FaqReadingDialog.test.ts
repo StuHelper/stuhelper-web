@@ -167,3 +167,23 @@ it('does not continue publication when the dialog closes during confirmation', a
   expect(signal?.aborted).toBe(true)
   expect(confirmed).not.toHaveBeenCalled()
 })
+
+it('lists the questions and moves reading and focus to the one chosen', async () => {
+  api.startReading.mockImplementationOnce(() => Promise.resolve({
+    ...attempt('v1'),
+    document: { ...attempt('v1').document, html: '<h2>One</h2><p>a</p><h2>Two</h2><p>b</p><h2>Three</h2><p>c</p>' },
+  }))
+  await mount()
+  const contents = host.querySelector('nav')!
+  expect(contents.getAttribute('aria-label')).toBe(t('academic.faq.contents'))
+  expect(contents.getAttribute('dir')).toBe('rtl')
+  const items = [...contents.querySelectorAll('button')]
+  expect(items.map((item) => item.textContent?.replace(/\s+/g, ''))).toEqual(['1One', '2Two', '3Three'])
+  items[2]!.click()
+  await nextTick()
+  expect(document.activeElement?.textContent).toBe('Three')
+  expect(items[2]!.getAttribute('aria-current')).toBe('location')
+  expect(items.filter((item) => item.hasAttribute('aria-current'))).toHaveLength(1)
+  // Jumping does not count as reading: the end and the time are still required.
+  expect(confirm().disabled).toBe(true)
+})

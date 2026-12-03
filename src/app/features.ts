@@ -10,11 +10,3 @@
  * VITE_DEMO_MY_COURSES=1 shows the page, so the closed design can be reviewed and tested.
  */
 export const myCoursesEnabled = !!import.meta.env.VITE_DEMO && import.meta.env.VITE_DEMO_MY_COURSES === '1'
-
-/**
- * The teacher directory. The server returns only teachers marked by the catalog
- * module (taught a recorded class, or matched to the school's faculty homepage
- * site), from backend v0.1.27 / Next v0.1.21 on. The switch stays so the list can
- * be turned off again without touching every entry point.
- */
-export const teacherDirectoryEnabled = true

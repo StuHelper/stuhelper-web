@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { Building2, BookOpen, FileText, FolderOpen, GraduationCap, History, Search } from 'lucide-vue-next'
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { withFilters } from '../../shared/pageFilters'
-import { errorCode } from '../../shared/api/errors'
+import { useAsync } from '../../shared/composables/async'
 import { recentPages } from '../../shared/recent'
 import { useErrorText } from '../../shared/ui/messages'
 import { useAccess } from '../account/access'
-import { targetRoute, useSearchApi, type SearchItem, type SearchKind } from './api'
+import { searchText, targetRoute, useSearchApi, type SearchKind } from './api'
 import { useAcademic } from '../academic/api'
 import { cardsByIds, type CourseCard } from '../academic/courseCard'
 import CourseCardLine from '../academic/CourseCardLine.vue'
@@ -25,67 +25,42 @@ const access = useAccess()
 const api = useSearchApi()
 const open = ref(false)
 const q = ref('')
+const query = computed(() => searchText(q.value))
 const active = ref(0)
-const results = shallowRef<SearchItem[]>([])
+const results = useAsync(async signal => (await api.search({ q: query.value, limit: 8 }, '', signal)).items)
 // Course hits gain the facts of a course list row once they are looked up; until then,
 // or if the lookup fails, the hit shows its title alone.
 const academic = useAcademic()
-const cards = shallowRef(new Map<string, CourseCard>())
-const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
-const failure = ref('')
+const cards = useAsync((signal) => cardsByIds(academic, courseIds.value, signal))
+const courseIds = computed(() => (results.data.value ?? []).filter((item) => item.target.kind === 'course').map((item) => item.target.id))
+watch(courseIds, (ids) => {
+  if (ids.length) void cards.reload()
+  else cards.clear()
+})
 const icons: Record<SearchKind, Component> = { school: Building2, course: BookOpen, teacher: GraduationCap, review: FileText, resource: FolderOpen }
 const verified = computed(() => access.state.value === 'verified')
 // Key names are not translated; they match the keyboard.
 const hotkeyLabel = 'Ctrl K'
 
-interface Hit { to: string; title: string; kind: string; icon: Component; card?: CourseCard }
+interface Hit { key: string; to: string; title: string; kind: string; icon: Component; card?: CourseCard }
 const hits = computed<Hit[]>(() => {
-  if (!q.value.trim()) return recentPages().map((page) => ({ to: page.path, title: page.title, kind: t('search.recent'), icon: History }))
-  return results.value.map((item) => {
-    const card = item.target.kind === 'course' ? cards.value.get(item.target.id) : undefined
-    return { to: card ? coursePath(card.object) : targetRoute(item.target), title: item.title, kind: t(`search.kinds.${item.target.kind}`), icon: icons[item.target.kind], card }
+  if (!query.value) return recentPages().map((page) => ({ key: page.path, to: page.path, title: page.title, kind: t('search.recent'), icon: History }))
+  return (results.data.value ?? []).map((item) => {
+    const { id, kind } = item.target
+    const card = kind === 'course' ? cards.data.value?.get(id) : undefined
+    return { key: `${kind}:${id}`, to: card ? coursePath(card.object) : targetRoute(item.target), title: item.title, kind: t(`search.kinds.${kind}`), icon: icons[kind], card }
   })
 })
 
-let controller: AbortController | undefined
-let timer: ReturnType<typeof setTimeout> | undefined
-function cancel() {
-  controller?.abort()
-  clearTimeout(timer)
-}
-// Access may resolve after the viewer starts typing, so a change in either restarts the query.
-watch([q, verified], ([value], previous) => {
-  if (value !== previous?.[0]) active.value = 0
-  cancel()
-  const text = value.trim()
-  if (!text || !verified.value) {
-    results.value = []
-    status.value = 'idle'
-    return
-  }
-  status.value = 'loading'
-  // Wait for a pause in typing so each keystroke does not become a request.
-  timer = setTimeout(async () => {
-    controller = new AbortController()
-    try {
-      const signal = controller.signal
-      results.value = (await api.search(text, '', '', signal, 8)).items
-      status.value = 'ready'
-      const courses = results.value.filter((item) => item.target.kind === 'course').map((item) => item.target.id)
-      if (courses.length) void cardsByIds(academic, courses, signal).then((found) => { if (!signal.aborted) cards.value = found }).catch(() => undefined)
-    } catch (error) {
-      if (controller.signal.aborted) return
-      failure.value = errorCode(error)
-      status.value = 'error'
-    }
-  }, 250)
-})
-watch(open, (value) => {
-  if (value) {
-    q.value = ''
-    active.value = 0
-  } else cancel()
-})
+// The previous hits stop being selectable before the debounce period starts.
+watch([query, verified, open], ([text, allowed, showing], _, onCleanup) => {
+  active.value = 0
+  results.clear()
+  if (!text || !allowed || !showing) return
+  const timer = setTimeout(() => { void results.reload() }, 250)
+  onCleanup(() => clearTimeout(timer))
+}, { flush: 'sync' })
+watch(open, (showing) => { if (!showing) q.value = '' })
 
 function go(to?: RouteLocationRaw) {
   if (!to) return
@@ -94,9 +69,10 @@ function go(to?: RouteLocationRaw) {
 }
 function submit() {
   const hit = hits.value[active.value]
-  if (hit && (status.value === 'ready' || !q.value.trim())) return go(hit.to)
-  if (q.value.trim()) go(withFilters('/search', { q: q.value.trim() }))
+  if (hit) return go(hit.to)
+  if (query.value && verified.value) showAll()
 }
+function showAll() { go(withFilters('/search', { q: query.value })) }
 function move(step: number) {
   const count = hits.value.length
   if (count) active.value = (active.value + step + count) % count
@@ -108,10 +84,7 @@ function hotkey(event: KeyboardEvent) {
   }
 }
 onMounted(() => window.addEventListener('keydown', hotkey))
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', hotkey)
-  cancel()
-})
+onBeforeUnmount(() => window.removeEventListener('keydown', hotkey))
 </script>
 
 <template>
@@ -142,27 +115,26 @@ onBeforeUnmount(() => {
             :placeholder="t('search.placeholder')"
             :aria-label="t('search.title')"
             role="combobox"
-            aria-expanded="true"
-            :aria-controls="!failure && hits.length ? 'palette-list' : undefined"
+            :aria-expanded="!!hits.length"
+            :aria-controls="hits.length ? 'palette-list' : undefined"
             :aria-activedescendant="hits.length ? `palette-${active}` : undefined"
-            maxlength="200"
             @keydown.down.prevent="move(1)"
             @keydown.up.prevent="move(-1)"
             @keydown.enter.prevent="submit"
           >
         </div>
         <p
-          v-if="q.trim() && !verified && access.state.value !== 'loading'"
+          v-if="query && !verified && access.state.value !== 'loading'"
           class="hint"
         >
           {{ t('search.needsVerification') }}
         </p>
         <p
-          v-else-if="status === 'error'"
+          v-else-if="results.status.value === 'error'"
           class="hint"
           role="alert"
         >
-          {{ errorText(failure) }}
+          {{ errorText(results.error.value) }}
         </p>
         <ul
           v-else-if="hits.length"
@@ -173,7 +145,7 @@ onBeforeUnmount(() => {
           <li
             v-for="(hit, index) in hits"
             :id="`palette-${index}`"
-            :key="hit.to"
+            :key="hit.key"
             role="option"
             :aria-selected="index === active"
             :class="{ on: index === active }"
@@ -198,14 +170,15 @@ onBeforeUnmount(() => {
         <p
           v-else
           class="hint"
+          role="status"
         >
-          {{ status === 'loading' ? t('search.searching') : q.trim() ? t('search.noMatch') : t('search.typeToSearch') }}
+          {{ !query ? t('search.typeToSearch') : results.status.value === 'ready' ? t('search.noMatch') : t('search.searching') }}
         </p>
         <button
-          v-if="q.trim() && verified"
+          v-if="query && verified"
           class="all"
           type="button"
-          @click="go(withFilters('/search', { q: q.trim() }))"
+          @click="showAll"
         >
           {{ t('search.allResults') }}
         </button>

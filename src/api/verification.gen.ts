@@ -1039,24 +1039,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/verification/jobs/{id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["retryJob"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1518,7 +1500,7 @@ export interface components {
             /** @enum {string} */
             kind: "mail";
             /** @enum {string} */
-            state: "pending" | "running" | "manual" | "done";
+            state: "pending" | "running" | "failed";
             attempts: number;
             code: string;
         };
@@ -1604,7 +1586,7 @@ export interface components {
                 "application/json": components["schemas"]["RateLimitedProblem"];
             };
         };
-        /** @description Stable error. 400 invalid_input, 401 authentication_required, 403 permission_denied/email_transfer_consent_required/market_consent_required, 404 not_found, 409 conflict/identity_owned/email_transfer_consent_changed/market_consent_changed, 410 expired, 422 online_identity_unsupported/information_mismatch/real_name_mismatch/real_name_no_record/email_identity_mismatch/email_identity_no_record/school_credentials_rejected/school_account_locked/school_account_disabled/school_account_unavailable/method_identity_not_allowed, 429 rate_limited, 503 dependency_unavailable/method_unavailable. No provider error or identity data is included. */
+        /** @description Stable error. 400 invalid_input, 401 authentication_required, 403 permission_denied/email_transfer_consent_required/market_consent_required, 404 not_found, 409 conflict/identity_owned/email_transfer_consent_changed/market_consent_changed, 410 expired, 422 online_identity_unsupported/information_mismatch/real_name_mismatch/real_name_no_record/email_identity_mismatch/school_manual_review_required/school_credentials_rejected/school_account_locked/school_account_disabled/school_account_unavailable/method_identity_not_allowed, 429 rate_limited, 503 dependency_unavailable/method_unavailable. No provider error or identity data is included. */
         Problem: {
             headers: {
                 /** @description Remaining cooldown seconds when rate-limited. */
@@ -3448,7 +3430,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Outstanding delivery jobs in the authorized school scope. */
+            /** @description Outstanding and failed delivery jobs in the authorized school scope. Failed jobs retain their diagnostic code until cleanup. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3457,33 +3439,6 @@ export interface operations {
                     "application/json": components["schemas"]["Job"][];
                 };
             };
-            default: components["responses"]["Problem"];
-        };
-    };
-    retryJob: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Retry a rolled-back local write after dependency_unavailable with the same key and body. Operations with external attempts retain their outcome. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Retry a manual-queue job using its original delivery key. An expired email challenge is never sent. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Job"];
-                };
-            };
-            202: components["responses"]["Processing"];
             default: components["responses"]["Problem"];
         };
     };

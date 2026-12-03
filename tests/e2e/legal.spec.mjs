@@ -111,6 +111,37 @@ test('long published versions fit the history cards at a 375 pixel viewport', as
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+test('a contents jump moves keyboard focus into the chosen legal article', async ({ page }, info) => {
+  const c = catalogue(info);
+  const body = '<h2>Article 1 Introduction</h2><p>Current terms.</p><h2>Article 2 Your choices</h2><p>How to exercise them.</p>';
+  await routeDocuments(page, route => route.fulfill({ json: publishedDocument('terms', '3.0', { body }) }));
+  await open(page, '/legal/terms', info);
+  const contents = page.getByRole('navigation', { name: c.legal.contents });
+  await expect(contents).toBeVisible();
+  const toggle = contents.getByRole('button');
+  if (await toggle.isVisible()) await toggle.click();
+  const articleName = 'Article 2 Your choices';
+  await contents.getByRole('link', { name: articleName, exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: articleName, exact: true })).toBeFocused();
+  await expect(page).toHaveURL(/#article-2$/);
+  if (await toggle.isVisible()) await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('future legal publications show their effective date and keep the current link separate', async ({ page }, info) => {
+  const c = catalogue(info);
+  const effectiveDate = '2032-01-03';
+  const upcoming = publishedDocument('terms', '4.0', { effectiveDate });
+  await routeDocuments(page, route => route.fulfill({ json: { items: [metadata(upcoming), metadata(current)] } }));
+  await open(page, '/legal/terms/versions', info);
+  const main = page.getByRole('main');
+  const first = main.getByRole('listitem').first();
+  await expect(first).toContainText(upcoming.version);
+  const date = new Intl.DateTimeFormat(info.project.metadata.locale, { calendar: 'gregory', dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${effectiveDate}T00:00:00Z`));
+  await expect(first).toContainText(c.legal.effectiveOn.replace('{date}', date));
+  await expect(first.locator('.legal-pill')).toHaveCount(0);
+  await expect(main.getByRole('link', { name: c.legal.current })).toHaveAttribute('href', '/legal/terms');
+});
+
 test('legal history follows the server offset and retries an unavailable next page', async ({ page }, info) => {
   const c = catalogue(info);
   const upcoming = publishedDocument('terms', '4.0', { effectiveDate: '2027-01-01' });

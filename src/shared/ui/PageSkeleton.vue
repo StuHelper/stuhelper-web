@@ -69,12 +69,31 @@ const { t } = useI18n()
         aria-hidden="true"
       />
     </div>
-    <template v-else>
-      <span
+    <!-- Lists are grouped rows: an icon and two lines (title, details), 56px tall like the real rows. -->
+    <div
+      v-else
+      class="skeleton-group"
+    >
+      <div
         v-for="row in 3"
         :key="row"
-        aria-hidden="true"
-      />
-    </template>
+        class="skeleton-row"
+      >
+        <span
+          class="sk-icon"
+          aria-hidden="true"
+        />
+        <div class="sk-lines">
+          <span
+            class="sk-title"
+            aria-hidden="true"
+          />
+          <span
+            class="sk-detail"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+    </div>
   </div>
 </template>

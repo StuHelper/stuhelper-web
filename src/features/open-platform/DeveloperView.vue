@@ -4,7 +4,7 @@ import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
 import { useFormat } from '../../app/i18n'
-import { useMutation, usePaged } from '../../shared/composables/async'
+import { createRequestScope, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -25,6 +25,7 @@ const api = usePlatformApi()
 const apps = usePaged<Application>((after, signal) => api.apps(after, signal))
 void apps.reload()
 const stateTone = (state: Application['state']) => (state === 'active' ? 'success' : state === 'changes_requested' ? 'warning' : state === 'suspended' ? 'danger' : 'info')
+const canResubmit = (app: Application) => !app.archived_at && (app.state === 'pending' || app.state === 'changes_requested')
 function replace(app: Application) {
   const exists = apps.items.value.some((item) => item.id === app.id)
   apps.items.value = exists ? apps.items.value.map((item) => (item.id === app.id ? app : item)) : [app, ...apps.items.value]
@@ -146,63 +147,51 @@ function rotated(app: Application, credential: Credential) {
 const noticesFor = shallowRef<Application>()
 const notices = usePaged<Notice>((after, signal) => api.notices(noticesFor.value!.id, after, signal))
 const pendingNotices = ref<Record<string, boolean>>({})
-const scans = new Map<string, AbortController>()
-async function checkPending(id: string, after = '') {
-  scans.get(id)?.abort()
-  const controller = new AbortController()
-  scans.set(id, controller)
-  const visited = new Set<string>()
+const pendingRequests = new Map<string, ReturnType<typeof createRequestScope>>()
+const pendingQueue = useRequestScope()
+async function checkPending(id: string) {
+  const request = pendingRequests.get(id) ?? createRequestScope()
+  pendingRequests.set(id, request)
+  const signal = request.start()
   try {
-    do {
-      if (visited.has(after)) throw new Error('invalid notice cursor')
-      visited.add(after)
-      const page = await api.notices(id, after, controller.signal)
-      if (controller.signal.aborted) return
-      if (page.items.some(item => !item.acknowledgement)) {
-        pendingNotices.value[id] = true
-        return
-      }
-      after = page.next
-    } while (after)
-    pendingNotices.value[id] = false
+    const pending = await api.hasPendingNotices(id, signal)
+    if (!signal.aborted) pendingNotices.value[id] = pending
   } catch (failure) {
-    if (!controller.signal.aborted) toast(errorText(errorCode(failure)))
+    if (!signal.aborted) toast(errorText(errorCode(failure)))
   } finally {
-    if (scans.get(id) === controller) scans.delete(id)
+    if (!signal.aborted) pendingRequests.delete(id)
   }
 }
-watch(() => apps.items.value, async (list, _previous, onCleanup) => {
-  let active = true
-  onCleanup(() => { active = false })
+watch(() => apps.items.value, async (list) => {
+  const signal = pendingQueue.start()
   for (const app of list) {
-    if (!active) return
-    if (pendingNotices.value[app.id] === undefined && !scans.has(app.id)) await checkPending(app.id)
+    if (signal.aborted) return
+    if (pendingNotices.value[app.id] === undefined && !pendingRequests.has(app.id)) await checkPending(app.id)
   }
 })
-watch(() => notices.items.value, (list) => {
-  const app = noticesFor.value
-  if (!app || notices.status.value !== 'ready') return
-  const pending = list.some(item => !item.acknowledgement)
-  if (pending || !notices.next.value) {
-    scans.get(app.id)?.abort()
-    pendingNotices.value[app.id] = pending
-  } else {
-    void checkPending(app.id, notices.next.value)
-  }
-})
-onScopeDispose(() => { for (const controller of scans.values()) controller.abort() })
+onScopeDispose(() => pendingRequests.forEach(request => request.cancel()))
 function openNotices(app: Application) {
   noticesFor.value = app
   void notices.reload()
+  void checkPending(app.id)
 }
 const answering = shallowRef<Notice>()
 const answer = reactive({ status: 'deleted' as NonNullable<Notice['acknowledgement']>, note: '' })
 const ack = useMutation()
 const noteRequired = computed(() => answer.status === 'retention_exception')
+const noticeStatuses = {
+  unanswered: ['received', 'deleted', 'retention_exception'],
+  received: ['deleted', 'retention_exception'],
+  retention_exception: ['deleted'],
+  deleted: [],
+} as const
+const nextStatuses = (notice: Notice) => noticeStatuses[notice.acknowledgement ?? 'unanswered']
+const awaitingResult = (notice: Notice) => !notice.acknowledgement || notice.acknowledgement === 'received'
 function startAnswer(notice: Notice) {
   answering.value = notice
   answer.status = 'deleted'
   answer.note = ''
+  ack.dismiss()
 }
 async function sendAnswer() {
   const app = noticesFor.value
@@ -218,6 +207,7 @@ async function retryAnswer() {
 function answered(notice: Notice) {
   notices.items.value = notices.items.value.map((item) => (item.id === notice.id ? notice : item))
   answering.value = undefined
+  void checkPending(notice.app_id)
   toast(t('platform.developer.notices.recorded'))
 }
 </script>
@@ -256,8 +246,8 @@ function answered(notice: Notice) {
             <h2 class="d-title">
               {{ app.name }}
             </h2>
-            <StatusTag :tone="stateTone(app.state)">
-              {{ t(`platform.developer.state.${app.state}`) }}
+            <StatusTag :tone="app.archived_at ? 'info' : stateTone(app.state)">
+              {{ t(`platform.developer.state.${app.archived_at ? 'archived' : app.state}`) }}
             </StatusTag>
           </div>
           <p
@@ -266,6 +256,12 @@ function answered(notice: Notice) {
             :class="app.state === 'changes_requested' ? 'notice-warning' : 'notice-info'"
           >
             {{ t('platform.developer.note', { note: app.note }) }}
+          </p>
+          <p
+            v-if="app.state === 'suspended' && !app.archived_at"
+            class="muted small"
+          >
+            {{ t('platform.developer.suspendedRecovery') }}
           </p>
           <dl class="facts">
             <div>
@@ -318,7 +314,7 @@ function answered(notice: Notice) {
           </div>
           <div class="row">
             <button
-              v-if="app.state !== 'active'"
+              v-if="canResubmit(app)"
               class="btn btn-sm"
               type="button"
               @click="edit(app)"
@@ -555,7 +551,7 @@ function answered(notice: Notice) {
           >
             <div class="row-between">
               <b>{{ t(`platform.developer.notices.reason.${notice.reason}`) }}</b>
-              <StatusTag :tone="notice.acknowledgement ? 'success' : 'warning'">
+              <StatusTag :tone="awaitingResult(notice) ? 'warning' : 'success'">
                 {{ notice.acknowledgement ? t(`platform.developer.notices.status.${notice.acknowledgement}`) : t('platform.developer.notices.unanswered') }}
               </StatusTag>
             </div>
@@ -578,9 +574,10 @@ function answered(notice: Notice) {
               {{ t('platform.developer.note', { note: notice.note }) }}
             </p>
             <button
-              v-if="!notice.acknowledgement && answering?.id !== notice.id"
+              v-if="nextStatuses(notice).length && answering?.id !== notice.id"
               class="btn btn-sm"
               type="button"
+              :disabled="ack.busy.value || ack.uncertain.value"
               @click="startAnswer(notice)"
             >
               {{ t('platform.developer.notices.answer') }}
@@ -599,7 +596,7 @@ function answered(notice: Notice) {
                   {{ t('platform.developer.notices.result') }}
                 </legend>
                 <label
-                  v-for="status in (['received', 'deleted', 'retention_exception'] as const)"
+                  v-for="status in nextStatuses(notice)"
                   :key="status"
                   class="check"
                 >

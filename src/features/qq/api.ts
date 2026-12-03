@@ -31,9 +31,13 @@ export class QqBindingApi {
     return this.http.json('/api/v1/qq-binding/me', parse.status, { signal })
   }
 
-  /** A one-time code for a bot part. A new key invalidates the previous unused code of that part. */
-  code(kind: BotPart, key: string) {
-    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key })
+  /**
+   * A one-time code for a bot part. A new key invalidates the previous unused code of that part.
+   * The response says for each target bot whether it replies; the server words any reply in
+   * `locale`, the language the page is shown in.
+   */
+  code(kind: BotPart, key: string, locale: string, signal?: AbortSignal) {
+    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key, signal, headers: { 'Accept-Language': locale } })
   }
 
   /** The QQ Connect authorization address. The browser leaves the site to open it. */
@@ -72,6 +76,10 @@ export class QqBindingApi {
 
 export function useQqBindingApi() {
   return new QqBindingApi(useHttp())
+}
+
+export function qqErrorCode(code: string) {
+  return code.replace(/^qq_binding_/, '')
 }
 
 /** Hide the middle digits of the caller's QQ number on screen; the first and last two stay visible. */

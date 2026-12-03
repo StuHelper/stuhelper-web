@@ -11,24 +11,30 @@ const order = (values) => ({ points: 0, reference: '', channel: '', reason: '', 
 
 // Billing server following the billing contract. Writes are recorded with their idempotency keys.
 async function billing(page, options = {}) {
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: { api_version: 1, capabilities: ['billing.wallet', options.ledgerOnly ? 'billing.ledger-only' : 'billing.commerce'] } }));
   const state = {
     wallet: { points: 133, permanent_points: 125, expiring_points: 8, expiring_soon_points: 0, ivory_minor: 2000, frozen_ivory_minor: 0, debt_points: 0, frozen: false, ...options.wallet },
     channels: options.channels ?? [{ id: 'demo-pay', enabled: true, amounts_minor: [1000, 3000], original_refunds: true }],
     offers: options.offers ?? [{ id: 'points-120', enabled: true, amount_minor: 1000, points: 120, valid_seconds: 30 * 86400, version: 3 }, { id: 'points-400', enabled: true, amount_minor: 3000, points: 400, valid_seconds: 0, version: 1 }],
-    orders: options.orders ?? [order({ id: 'paid', kind: 'topup', state: 'succeeded', amount_minor: 3000, channel: 'demo-pay' })],
+    orders: options.orders ?? [order({ id: 'paid', kind: 'topup', state: 'succeeded', amount_minor: 3000, refundable_amount_minor: 3000, channel: 'demo-pay' })],
+    reads: [],
     writes: [],
     topupFailures: options.topupFailures ?? 0,
   };
+  const cancellationReceipts = new Map();
   await page.route('**/api/v1/billing/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api/v1/billing', '');
     if (request.method() === 'GET') {
+      state.reads.push(path);
       if (path === '/wallet') return route.fulfill({ json: state.wallet });
       if (path === '/lots') return route.fulfill({ json: { items: [{ id: 'lot', asset: 'points', original: 8, remaining: 8, held: 0, expired: 0, consumed: 0, expires_at: '2026-11-20T00:00:00Z', created_at: '2026-11-01T00:00:00Z' }], next: '' } });
       if (path === '/ledger') return route.fulfill({ json: { items: [{ id: 'e1', asset: 'points', kind: 'reward', amount: 8, reference: 'r', created_at: '2026-11-02T00:00:00Z' }, { id: 'e2', asset: 'ivory', kind: 'topup', amount: 3000, reference: 'paid', created_at: '2026-11-01T00:00:00Z' }], next: '' } });
       if (path === '/orders') return route.fulfill({ json: { items: state.orders, next: '' } });
       if (path === '/channels') return route.fulfill({ json: { items: state.channels } });
       if (path === '/offers') return route.fulfill({ json: { items: state.offers } });
+      if (path === '/rewards') return route.fulfill({ json: options.rewards ?? { items: [], next: '' } });
+      if (path === '/reward-rules') return route.fulfill({ json: options.rewardRules ?? { items: [], next: '' } });
     }
     const body = request.postData() ? request.postDataJSON() : undefined;
     state.writes.push({ path, body, key: request.headers()['idempotency-key'] });
@@ -55,6 +61,18 @@ async function billing(page, options = {}) {
     if (path === '/refunds/refund/receipt') {
       state.orders = state.orders.map((item) => (item.id === 'refund' ? { ...item, state: 'awaiting_manual', receipt_reference: body.receipt_reference } : item));
       return route.fulfill({ json: state.orders[0] });
+    }
+    const cancelling = state.orders.find((row) => path === `/refunds/${row.id}/cancel`);
+    if (cancelling) {
+      const key = request.headers()['idempotency-key'];
+      if (cancellationReceipts.has(key)) return route.fulfill({ json: cancellationReceipts.get(key) });
+      if (!['submitted', 'awaiting_details'].includes(cancelling.state)) return route.fulfill({ status: 409, json: { code: 'billing_conflict', reason: 'invalid_state' } });
+      cancelling.state = 'cancelled';
+      state.wallet.ivory_minor += cancelling.amount_minor;
+      state.wallet.frozen_ivory_minor -= cancelling.amount_minor;
+      cancellationReceipts.set(key, { ...cancelling });
+      if (options.dropFirstCancellation) return route.abort('failed');
+      return route.fulfill({ json: cancelling });
     }
     return route.fulfill({ status: 404, json: { code: 'billing_not_found' } });
   });
@@ -160,4 +178,154 @@ test('a refund stores and replaces payout details without showing the stored acc
   await dialog.getByRole('button', { name: all.common.submit, exact: true }).click();
   await expect(page.getByText(w.state.awaiting_manual, { exact: true })).toBeVisible();
   expect({ reads, writes, record }).toEqual({ reads: 1, writes: 1, record: { ...payee, account: 'sample-02' } });
+});
+
+test('ledger-only wallet shows history without making commerce requests', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  const state = await billing(page, { ledgerOnly: true, orders: [
+    order({ id: 'pending-topup', kind: 'topup', state: 'awaiting_payment', amount_minor: 3100, channel: 'demo-pay' }),
+    order({ id: 'historical-refund', kind: 'refund', state: 'awaiting_details', amount_minor: 500 }),
+    order({ id: 'refundable-topup', kind: 'topup', state: 'succeeded', amount_minor: 1000, refundable_amount_minor: 1000, channel: 'demo-pay' }),
+  ] });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await expect(page.getByText(w.entryKind.reward, { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: w.tabs.orders, exact: true }).click();
+  await expect(page.getByText(w.state.awaiting_payment, { exact: true })).toBeVisible();
+  await expect(page.getByText(w.state.awaiting_details, { exact: true })).toBeVisible();
+  for (const name of [w.topup.action, w.buy.action, w.topup.resume, w.payee.title, w.refund.action, w.receipt.action, w.refund.withdraw].filter(Boolean)) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  expect(state.reads).not.toContain('/channels');
+  expect(state.reads).not.toContain('/offers');
+  expect(state.writes).toEqual([]);
+});
+
+test('closing an order check keeps the next payment sheet on its own order', async ({ page }, info) => {
+  const all = catalogue(info), w = all.wallet;
+  await billing(page, { orders: [
+    order({ id: 'first', kind: 'topup', state: 'awaiting_payment', amount_minor: 3100, channel: 'first-channel' }),
+    order({ id: 'second', kind: 'topup', state: 'awaiting_payment', amount_minor: 4200, channel: 'second-channel' }),
+  ] });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/billing/orders/first/refresh', async route => {
+    await gate;
+    await route.fulfill({ json: order({ id: 'first', kind: 'topup', state: 'succeeded', amount_minor: 3100, channel: 'first-channel' }) }).catch(() => {});
+  });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await page.getByRole('tab', { name: w.tabs.orders, exact: true }).click();
+  const resume = page.getByRole('button', { name: w.topup.resume, exact: true });
+  const dialog = page.getByRole('dialog');
+  const check = dialog.getByRole('button', { name: w.topup.check, exact: true });
+  await resume.first().click();
+  const started = page.waitForRequest('**/billing/orders/first/refresh');
+  await check.click();
+  await started;
+  try {
+    await dialog.getByRole('button', { name: all.common.close, exact: true }).first().click();
+    await resume.last().click();
+    await expect(dialog.getByText(fill(w.topup.orderAmount, { price: cny(info, 4200), amount: ivory(info, 4200) }), { exact: true })).toBeVisible();
+    // B may start its own check while A is still waiting for its response.
+    await expect(check).toBeEnabled({ timeout: 1500 });
+  } finally {
+    release();
+  }
+  await expect(dialog.getByText(fill(w.topup.orderAmount, { price: cny(info, 4200), amount: ivory(info, 4200) }), { exact: true })).toBeVisible();
+});
+
+test('a manual-only or retired channel can be refunded up to the available balance', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  const state = await billing(page, { channels: [{ id: 'other', enabled: true, amounts_minor: [1000], original_refunds: false }], orders: [
+    order({ id: 'retired-topup', kind: 'topup', state: 'succeeded', amount_minor: 3100, refundable_amount_minor: 850, channel: 'retired' }),
+    order({ id: 'manual-topup', kind: 'topup', state: 'succeeded', amount_minor: 2200, refundable_amount_minor: 600, channel: 'other' }),
+    order({ id: 'spent-topup', kind: 'topup', state: 'succeeded', amount_minor: 2100, channel: 'other' }),
+  ] });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await page.getByRole('tab', { name: w.tabs.orders, exact: true }).click();
+  const refund = page.getByRole('button', { name: w.refund.action, exact: true });
+  await expect(refund).toHaveCount(2);
+  await refund.first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel(w.refund.amount, { exact: true })).toHaveValue('8.50');
+  await dialog.getByLabel(w.refund.amount, { exact: true }).fill('8.51');
+  await expect(dialog.getByText(fill(w.refund.tooMuch, { amount: ivory(info, 850) }), { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: w.refund.submit, exact: true })).toBeDisabled();
+  await dialog.getByLabel(w.refund.amount, { exact: true }).fill('8.50');
+  await dialog.getByLabel(w.refund.reason, { exact: true }).fill('Synthetic payout');
+  await dialog.getByRole('button', { name: w.refund.submit, exact: true }).click();
+  await expect.poll(() => state.writes.at(-1)?.body).toEqual({ topup_id: 'retired-topup', amount_minor: 850, reason: 'Synthetic payout' });
+});
+
+test('withdrawing a pending refund retries the same request and releases the held balance', async ({ page }, info) => {
+  const all = catalogue(info), w = all.wallet;
+  const state = await billing(page, { dropFirstCancellation: true, wallet: { frozen_ivory_minor: 500, ivory_minor: 1500 }, orders: [
+    order({ id: 'pending', kind: 'refund', state: 'submitted', amount_minor: 500 }),
+    order({ id: 'being-paid', kind: 'refund', state: 'awaiting_manual', amount_minor: 300 }),
+  ] });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await page.getByRole('tab', { name: w.tabs.orders, exact: true }).click();
+  const withdrawal = page.getByRole('button', { name: w.refund.withdraw, exact: true });
+  await expect(withdrawal).toHaveCount(1);
+  await withdrawal.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await dialog.getByRole('button', { name: all.common.retryOriginal, exact: true }).click();
+  await expect(page.getByText(w.state.cancelled, { exact: true })).toBeVisible();
+  await expect(page.getByText(ivory(info, 2000), { exact: true })).toBeVisible();
+  expect(state.writes).toEqual(Array(2).fill({ path: '/refunds/pending/cancel', body: undefined, key: state.writes[0].key }));
+  expect(state.wallet.frozen_ivory_minor).toBe(0);
+});
+
+test('a refund entering payout during confirmation shows the refreshed state and keeps funds held', async ({ page }, info) => {
+  const all = catalogue(info), w = all.wallet;
+  const state = await billing(page, { wallet: { frozen_ivory_minor: 500, ivory_minor: 1500 }, orders: [
+    order({ id: 'pending', kind: 'refund', state: 'awaiting_details', amount_minor: 500 }),
+  ] });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await page.getByRole('tab', { name: w.tabs.orders, exact: true }).click();
+  const withdrawal = page.getByRole('button', { name: w.refund.withdraw, exact: true });
+  await withdrawal.click();
+  state.orders[0].state = 'awaiting_manual';
+  await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
+  await expect(page.getByText(w.refund.withdrawConflict, { exact: true })).toBeVisible();
+  await expect(page.getByText(w.state.awaiting_manual, { exact: true })).toBeVisible();
+  await expect(withdrawal).toHaveCount(0);
+  expect(state.wallet.frozen_ivory_minor).toBe(500);
+});
+
+test('wallet uses the nearest expiry and seven-day amount from the authoritative balance', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  const state = await billing(page, { ledgerOnly: true, wallet: { nearest_expires_at: '2031-06-03T00:00:00Z', expiring_soon_points: 8 } });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  const details = page.getByRole('list', { name: w.expiringTitle, exact: true });
+  await expect(details).toContainText(fill(w.expiringSoon, { points: number(info, 8) }));
+  await expect(details).toContainText(number(info, 2031).replace(/[^\p{N}]/gu, ''));
+  expect(state.reads).not.toContain('/lots');
+});
+
+test('a ledger-only wallet shows past rewards and current rules without enabling trade', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  const state = await billing(page, { ledgerOnly: true, rewards: { items: [{ event_id: 'sample-event', rule_id: 'course-review', version: 2, points: 5, state: 'granted', occurred_at: '2026-11-10T00:00:00Z', lot_id: 'lot1', revoked: true, revoked_points: 3, debt_points: 2 }], next: '' }, rewardRules: { items: [{ id: 'upload', points: 10, valid_seconds: 172800, period_seconds: 86400, limit: 3, object_scoped: false, granted_count: 1, remaining_count: 2 }], next: '' } });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await page.getByRole('tab', { name: w.tabs.rewards, exact: true }).click();
+  const history = page.getByRole('region', { name: w.rewards.history });
+  const rules = page.getByRole('region', { name: w.rewards.rules });
+  await expect(history.getByText('course-review', { exact: true })).toBeVisible();
+  await expect(history.getByText(w.rewards.state.revoked, { exact: true })).toBeVisible();
+  await expect(rules.getByText('upload', { exact: true })).toBeVisible();
+  await expect(rules.getByText(fill(w.rewards.progress, { granted: number(info, 1), remaining: number(info, 2) }))).toBeVisible();
+  expect(state.reads.filter(path => path === '/rewards' || path === '/reward-rules').sort()).toEqual(['/reward-rules', '/rewards']);
+  expect(state.writes).toEqual([]);
+});
+
+test('order history shows the actual points charged for memberships and resource unlocks', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  await billing(page, { ledgerOnly: true, orders: [
+    order({ id: 'membership', kind: 'membership', state: 'fulfilled', amount_minor: 350, account: 'points' }),
+    order({ id: 'unlock', kind: 'resource_unlock', state: 'fulfilled', amount_minor: 90, account: 'points' }),
+  ] });
+  await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await page.getByRole('tab', { name: w.tabs.orders, exact: true }).click();
+  await expect(page.getByText(fill(w.orderTitle.membership, { price: fill(w.pointsAmount, { amount: number(info, 350) }) }), { exact: true })).toBeVisible();
+  await expect(page.getByText(fill(w.orderTitle.resource_unlock, { price: fill(w.pointsAmount, { amount: number(info, 90) }) }), { exact: true })).toBeVisible();
 });

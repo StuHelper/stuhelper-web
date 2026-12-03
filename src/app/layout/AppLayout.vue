@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { teacherDirectoryEnabled } from '../features'
-import { BookOpen, Compass, FolderOpen, GraduationCap, Scale, UserRound } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
+import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, Scale, UserRound } from 'lucide-vue-next'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { extras } from '../../shared/extras'
@@ -12,6 +12,8 @@ import NotificationBell from '../../features/notifications/NotificationBell.vue'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
 import { products } from '../products'
 import ReviewLauncher from '../../features/academic/ReviewLauncher.vue'
+import { writingReview } from '../../features/academic/writing'
+import { accountScopeKey } from '../accountScope'
 import AccountMenu from './AccountMenu.vue'
 import LocaleSelect from './LocaleSelect.vue'
 import ThemeToggle from './ThemeToggle.vue'
@@ -22,6 +24,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const section = computed(() => route.meta.section)
 const capabilities = useCapabilities()
+const canWriteReview = computed(() => capabilities.has(feature.reviewsWrite) && !writingReview.value)
 const linkAvailable = useLinkAvailable()
 const campusSections = ['home', 'courses', 'teachers', 'resources']
 const product = computed(() => {
@@ -30,18 +33,27 @@ const product = computed(() => {
   if (campusSections.includes(section.value ?? '') || route.path === '/search') return 'campus'
   return 'account'
 })
+// A course page has its own "write a review" button for that course.
+const onCoursePage = computed(() => route.meta.title === 'academic.course')
+// The review launcher lists the member's own courses and the search palette recent pages and a
+// typed query in their dialogs; another account gets fresh ones.
+const accountScope = inject(accountScopeKey, ref(0))
 const promotional = computed(() => ['portal', 'api', 'store'].includes(product.value))
 const productLinks = [
   { to: '/campus', label: 'nav.campus', product: 'campus' },
   { to: products.api.path, name: products.api.name, product: 'api' },
   { to: '/store', name: products.store.name, product: 'store' },
 ] as const
+// On a phone the bar keeps one product link and moves the rest into the menu: the current
+// product, or the campus when the page (portal, account) belongs to no product link.
+const inBar = (link: (typeof productLinks)[number]) =>
+  link.product === product.value || (link.product === 'campus' && !productLinks.some((item) => item.product === product.value))
 // Comparing sits beside courses in the sub-navigation, so the courses entry
 // yields to it on the comparison page.
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
   { to: '/campus', label: 'nav.discover', icon: Compass, active: () => section.value === 'home' },
   { to: '/courses', label: 'nav.courses', icon: BookOpen, active: () => section.value === 'courses' && route.path !== '/compare' },
-  ...(teacherDirectoryEnabled ? [{ to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' }] : []),
+  { to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' },
   { to: '/resources', label: 'nav.resources', icon: FolderOpen, active: () => section.value === 'resources' },
   { to: '/compare', label: 'search.compare.title', icon: Scale, active: () => route.path === '/compare' },
 ]
@@ -50,7 +62,7 @@ const subnav: { to: string; label: string; icon: Component; active: () => boolea
 const tabs: { to: string; label: string; section: string; icon: Component }[] = [
   { to: '/campus', label: 'nav.discover', section: 'home', icon: Compass },
   { to: '/courses', label: 'nav.courses', section: 'courses', icon: BookOpen },
-  ...(teacherDirectoryEnabled ? [{ to: '/teachers', label: 'nav.teachers', section: 'teachers', icon: GraduationCap }] : []),
+  { to: '/teachers', label: 'nav.teachers', section: 'teachers', icon: GraduationCap },
   { to: '/resources', label: 'nav.resources', section: 'resources', icon: FolderOpen },
   { to: '/me', label: 'nav.me', section: 'me', icon: UserRound },
 ]
@@ -126,7 +138,7 @@ watch(() => route.path, async (_path, previous) => {
   >{{ t('shell.skip') }}</a>
   <div
     class="shell"
-    :class="{ 'has-tabbar': !promotional, 'has-review-launcher': product === 'campus' }"
+    :class="{ 'has-tabbar': !promotional, 'has-review-launcher': product === 'campus' && canWriteReview }"
     :data-product="product"
   >
     <header
@@ -163,13 +175,52 @@ watch(() => route.path, async (_path, previous) => {
               v-for="link in productLinks"
               :key="link.to"
               :to="link.to"
+              :class="{ 'other-product': !inBar(link) }"
               :aria-current="product === link.product ? 'page' : undefined"
             >
               {{ 'label' in link ? t(link.label) : link.name }}
             </RouterLink>
+            <!-- The narrowest phones (and long translations) cannot fit every product: the bar keeps
+                 the current one and lists the rest in a keyboard-accessible menu instead of
+                 cutting them off at the edge. -->
+            <DropdownMenuRoot
+              :modal="false"
+              :dir="locale === 'ar-EG' ? 'rtl' : 'ltr'"
+            >
+              <DropdownMenuTrigger
+                class="product-menu"
+                :aria-label="t('nav.products')"
+              >
+                <ChevronDown aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuContent
+                  class="menu"
+                  align="start"
+                  :side-offset="8"
+                >
+                  <DropdownMenuItem
+                    v-for="link in productLinks"
+                    :key="link.to"
+                    as-child
+                  >
+                    <RouterLink
+                      class="menu-item"
+                      :to="link.to"
+                      :aria-current="product === link.product ? 'page' : undefined"
+                    >
+                      {{ 'label' in link ? t(link.label) : link.name }}
+                    </RouterLink>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenuPortal>
+            </DropdownMenuRoot>
           </nav>
           <div class="nav-tools">
-            <SearchPalette v-if="!promotional && capabilities.has(feature.search)" />
+            <SearchPalette
+              v-if="!promotional && capabilities.has(feature.search)"
+              :key="accountScope"
+            />
             <component
               :is="tool"
               v-for="(tool, index) in extras.navTools"
@@ -211,7 +262,12 @@ watch(() => route.path, async (_path, previous) => {
             </RouterLink>
           </div>
           <!-- Writing a course review is one click away on every campus page. -->
-          <ReviewLauncher variant="bar" />
+          <ReviewLauncher
+            v-if="canWriteReview"
+            :key="accountScope"
+            variant="bar"
+            :secondary="onCoursePage"
+          />
         </div>
       </nav>
     </header>
@@ -262,10 +318,13 @@ watch(() => route.path, async (_path, previous) => {
     </footer>
     <!-- Phones have no sub-navigation, so the review entry floats above the tab bar. -->
     <div
-      v-if="product === 'campus'"
+      v-if="product === 'campus' && canWriteReview"
       class="launcher-phone"
     >
-      <ReviewLauncher variant="fab" />
+      <ReviewLauncher
+        :key="accountScope"
+        variant="fab"
+      />
     </div>
     <nav
       v-if="!promotional"
@@ -298,7 +357,7 @@ watch(() => route.path, async (_path, previous) => {
 </template>
 
 <style scoped>
-.skip-link { position: fixed; inset-block-start: .5rem; inset-inline-start: .5rem; z-index: 100; padding: .5rem 1rem; border-radius: var(--pill); background: var(--accent-fill); color: #fff; transform: translateY(-200%); }
+.skip-link { position: fixed; inset-block-start: .5rem; inset-inline-start: .5rem; z-index: 100; padding: .5rem 1rem; border-radius: var(--pill); background: var(--button-fill); color: #fff; transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 .shell { display: flex; flex-direction: column; min-height: 100dvh; }
 /*
@@ -326,6 +385,7 @@ watch(() => route.path, async (_path, previous) => {
 .nav-links a:hover { color: var(--label); text-decoration: none; }
 .nav-links a[aria-current="page"] { color: var(--label); font-weight: 600; }
 .nav-links a:active { transform: scale(.94); }
+.product-menu { display: none; }
 .nav-tools { container: nav-tools / inline-size; display: flex; flex: 1; justify-content: flex-end; align-items: center; gap: .375rem; min-width: 0; }
 /* 空间不足时只收窄搜索框，头像和其他按钮保持原尺寸。 */
 .nav-tools > :deep(*) { flex-shrink: 0; }
@@ -360,6 +420,11 @@ watch(() => route.path, async (_path, previous) => {
   .bar-setting { display: none; }
   .footer-settings { display: flex; gap: .25rem; margin-inline-start: auto; }
   .nav-links a { padding-inline: .625rem; font-size: .875rem; }
+  .nav-links a.other-product { display: none; }
+  .product-menu { display: inline-flex; align-items: center; gap: .25rem; min-block-size: 40px; min-inline-size: 40px; justify-content: center; padding: 0 .375rem; border: 0; border-radius: var(--pill); background: none; color: var(--label-2); font: inherit; font-size: .875rem; cursor: pointer; }
+  .product-menu:hover, .product-menu[data-state="open"] { background: var(--fill); color: var(--label); }
+  .product-menu svg { width: 16px; height: 16px; }
+  /* Appearance and language also sit in the account menu here (AccountMenu), not only in the footer. */
 }
 
 @media (max-width: 760px) {
@@ -391,11 +456,12 @@ watch(() => route.path, async (_path, previous) => {
     backdrop-filter: var(--glass-filter);
     -webkit-backdrop-filter: var(--glass-filter);
   }
-  .tabbar-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; padding-inline: 2px; border-radius: var(--pill); color: var(--label-2); font-size: .6875rem; font-weight: 550; line-height: 1.1; transition: transform .3s var(--spring), background-color .3s, color .2s; }
+  .tabbar-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; padding-inline: 2px; border-radius: var(--pill); color: var(--label-2); font-size: 11px; font-weight: 550; line-height: 1.15; transition: transform .3s var(--spring), background-color .3s, color .2s; }
   .tabbar-item:hover { text-decoration: none; }
   .tabbar-item:active { transform: scale(.9); }
-  .tabbar-item svg { width: 23px; height: 23px; }
-  .tabbar-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabbar-item svg { flex: none; width: 22px; height: 22px; }
+  /* Long labels (Arabic, Russian) take two balanced lines instead of an ellipsis; the item stays 52px tall. */
+  .tabbar-item span { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; text-align: center; text-wrap: balance; overflow-wrap: break-word; }
   .tabbar-item[aria-current="page"] { background: var(--fill); color: var(--accent); }
 }
 </style>

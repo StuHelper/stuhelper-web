@@ -1,45 +1,75 @@
 <script setup lang="ts">
-import { teacherDirectoryEnabled } from '../../app/features'
-import { Building2, BookOpen, FileText, FolderOpen, GraduationCap, Search, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
+import { Building2, BookOpen, FileText, FolderOpen, GraduationCap, Search, ThumbsDown, ThumbsUp, X } from 'lucide-vue-next'
 import { computed, ref, shallowRef, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { feature, useCapabilities } from '../../shared/capabilities'
+import EmptyState from '../../shared/ui/EmptyState.vue'
 import { usePageFilters } from '../../shared/pageFilters'
 import { usePaged } from '../../shared/composables/async'
+import AppSelect from '../../shared/ui/AppSelect.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
-import { targetRoute, useSearchApi, type SearchItem, type SearchKind } from './api'
+import { searchText, targetRoute, useSearchApi, type SearchItem, type SearchKind } from './api'
 import { useAcademic } from '../academic/api'
 import { cardsByIds, type CourseCard } from '../academic/courseCard'
 import CourseCardLine from '../academic/CourseCardLine.vue'
+import CatalogPicker from '../resources/CatalogPicker.vue'
 
-// Full search results with a type filter. The query and filter live in page
+// Full search with combined filters. The query lives in page
 // state, so the address stays /search while reload and back keep the results.
 const { t } = useI18n()
-const page = usePageFilters(['q', 'kind'] as const)
+const keys = ['q', 'kind', 'school_id', 'course_id', 'teacher_id', 'sort'] as const
+const page = usePageFilters(keys)
 const api = useSearchApi()
-const kinds = (['school', 'course', 'teacher', 'review', 'resource'] as const).filter((kind) => teacherDirectoryEnabled || kind !== 'teacher')
+const capabilities = useCapabilities()
+const kinds: readonly SearchKind[] = ['school', 'course', 'teacher', 'review', 'resource']
 const icons: Record<SearchKind, Component> = { school: Building2, course: BookOpen, teacher: GraduationCap, review: FileText, resource: FolderOpen }
 
 // Before a query is entered the page lists the reviews the caller voted on that
 // are still readable to them; the server applies current permissions per page.
 const readableVotes = usePaged((cursor, signal) => api.myVotes(cursor, signal))
 
-const q = computed(() => page.values.value.q.trim().slice(0, 200))
+const q = computed(() => searchText(page.values.value.q))
 const kind = computed<SearchKind | ''>(() => (kinds as readonly string[]).includes(page.values.value.kind) ? page.values.value.kind as SearchKind : '')
+const school = computed({
+  get: () => page.values.value.school_id || undefined,
+  set: (value) => page.replace({ school_id: value, course_id: undefined, teacher_id: undefined }),
+})
+const course = computed({
+  get: () => page.values.value.course_id || undefined,
+  set: (value) => page.replace({ course_id: value }),
+})
+const teacher = computed({
+  get: () => page.values.value.teacher_id || undefined,
+  set: (value) => page.replace({ teacher_id: value }),
+})
+const sort = computed({
+  get: () => page.values.value.sort === 'recent' ? 'recent' : 'relevance',
+  set: (value) => page.replace({ sort: value === 'recent' ? value : undefined }),
+})
 const draft = ref(q.value)
 const filter = computed({
   get: () => kind.value || 'all',
   set: (value: string) => page.replace({ kind: value === 'all' ? undefined : value }),
 })
 const tabs = computed(() => [{ value: 'all', label: t('search.all') }, ...kinds.map((value) => ({ value, label: t(`search.kinds.${value}`) }))])
+const searching = computed(() => Boolean(q.value || kind.value || school.value || course.value || teacher.value || sort.value === 'recent'))
 
-const list = usePaged<SearchItem>((cursor, signal) => api.search(q.value, kind.value, cursor, signal))
-watch([q, kind], () => {
-  draft.value = q.value
-  if (q.value) void list.reload()
-  else if (readableVotes.status.value === 'idle') void readableVotes.reload()
+const list = usePaged<SearchItem>((cursor, signal) => api.search({
+  q: q.value || undefined, kind: kind.value || undefined, school_id: school.value,
+  course_id: course.value, teacher_id: teacher.value, sort: sort.value === 'recent' ? 'recent' : undefined,
+}, cursor, signal))
+watch(q, (value) => { draft.value = value })
+watch([q, kind, school, course, teacher, sort], () => {
+  if (searching.value) {
+    readableVotes.clear()
+    void list.reload()
+  } else {
+    list.clear()
+    void readableVotes.reload()
+  }
 }, { immediate: true })
 
 // Course results gain the facts of a course list row; each loaded page is looked up once.
@@ -59,8 +89,12 @@ watch(() => list.items.value, async (items, _, onCleanup) => {
 })
 
 function submit() {
-  const text = draft.value.trim()
-  if (text) page.replace({ q: text })
+  draft.value = searchText(draft.value)
+  page.replace({ q: draft.value || undefined })
+}
+function clear() {
+  draft.value = ''
+  page.replace({ q: undefined, kind: undefined, school_id: undefined, course_id: undefined, teacher_id: undefined, sort: undefined })
 }
 </script>
 
@@ -77,7 +111,6 @@ function submit() {
         <input
           v-model="draft"
           type="search"
-          maxlength="200"
           :placeholder="t('search.placeholder')"
           :aria-label="t('search.title')"
         >
@@ -85,9 +118,18 @@ function submit() {
       <button
         class="btn btn-primary"
         type="submit"
-        :disabled="!draft.trim()"
+        :disabled="!draft.trim() && !q"
       >
         {{ t('search.submit') }}
+      </button>
+      <button
+        v-if="searching || draft"
+        class="btn btn-icon btn-quiet"
+        type="button"
+        :aria-label="t('common.clearSearch')"
+        @click="clear"
+      >
+        <X aria-hidden="true" />
       </button>
     </form>
     <TabBar
@@ -96,13 +138,57 @@ function submit() {
       :label="t('search.filter')"
       id-prefix="search-kind"
     />
+    <details class="search-filters">
+      <summary>{{ t('common.filters') }}</summary>
+      <div class="filter-options">
+        <template v-if="capabilities.has(feature.catalog)">
+          <CatalogPicker
+            v-model="school"
+            kind="school"
+            :label="t('verification.school')"
+            :empty-label="t('search.all')"
+          />
+          <CatalogPicker
+            v-model="course"
+            kind="course"
+            :school="school"
+            :label="t('search.kinds.course')"
+            :empty-label="t('search.all')"
+          />
+          <CatalogPicker
+            v-model="teacher"
+            kind="teacher"
+            :school="school"
+            :label="t('search.kinds.teacher')"
+            :empty-label="t('search.all')"
+          />
+        </template>
+        <div class="stack-sm">
+          <span
+            id="search-sort-label"
+            class="field-label"
+          >{{ t('browse.sort') }}</span>
+          <AppSelect
+            v-model="sort"
+            aria-labelledby="search-sort-label"
+          >
+            <option value="relevance">
+              {{ t('search.sort.relevance') }}
+            </option>
+            <option value="recent">
+              {{ t('search.sort.recent') }}
+            </option>
+          </AppSelect>
+        </div>
+      </div>
+    </details>
     <div
       id="search-kind-panel"
       role="tabpanel"
       :aria-labelledby="`search-kind-tab-${filter}`"
     >
       <div
-        v-if="!q"
+        v-if="!searching"
         class="stack-lg"
       >
         <p class="muted">
@@ -162,9 +248,25 @@ function submit() {
         :next="list.next.value"
         :appending="list.appending.value"
         :empty-text="t('search.noMatch')"
+        filtered
         @retry="list.reload"
         @more="list.loadMore"
       >
+        <template #empty>
+          <EmptyState
+            :text="t('search.noMatch')"
+            tone="search"
+          >
+            <button
+              v-if="kind || school || course || teacher"
+              class="btn btn-sm"
+              type="button"
+              @click="page.replace({ kind: undefined, school_id: undefined, course_id: undefined, teacher_id: undefined })"
+            >
+              {{ t('common.clearFilters') }}
+            </button>
+          </EmptyState>
+        </template>
         <ul
           class="group"
           :aria-label="t('search.results')"
@@ -206,6 +308,8 @@ function submit() {
 .field svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--label-3); }
 .field input { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: transparent; color: var(--label); font: inherit; }
 .field:focus-within { outline: 2px solid var(--accent-fill); outline-offset: 1px; }
+.search-filters summary { cursor: pointer; }
+.filter-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin-block-start: .75rem; }
 .vote-tile.up { background: var(--c-green); }
 .vote-tile.down { background: var(--c-orange); }
 </style>

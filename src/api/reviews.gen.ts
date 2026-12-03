@@ -18,7 +18,8 @@ export interface paths {
         post: operations["createReview"];
         delete?: never;
         options?: never;
-        head?: never;
+        /** @description 和 GET 使用同样的会话、社区准入、读取限制与账号额度，仅返回状态和响应头。 */
+        head: operations["headListReviews"];
         patch?: never;
         trace?: never;
     };
@@ -35,7 +36,8 @@ export interface paths {
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /** @description 和 GET 使用同样的会话、社区准入、读取限制与账号额度，仅返回状态和响应头。 */
+        head: operations["headGetReview"];
         patch?: never;
         trace?: never;
     };
@@ -48,7 +50,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description New upvotes and downvotes require current content admission. A zero vote cancels only the authenticated user vote, requires no current content qualification, and does not return target content. 课程评价从首次公开发布起满一个修改窗口（默认 5 分钟）即可追评。重新发布沿用首次发布时间。相同幂等键和请求内容重放成功的追评时返回原结果。 */
+        /** @description 新增赞同或点踩时校验当前内容准入。vote=0 时仅取消本人的已有投票并返回最小回执，无需当前内容准入。同键成功重试返回原回执。课程评价从首次公开发布起满一个修改窗口（默认 5 分钟）即可追评。重新发布沿用首次发布时间。 */
         post: operations["reviewAction"];
         delete?: never;
         options?: never;
@@ -85,7 +87,8 @@ export interface paths {
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /** @description 和 GET 使用同样的会话、社区准入、读取限制与账号额度，仅返回状态和响应头。 */
+        head: operations["headStatistics"];
         patch?: never;
         trace?: never;
     };
@@ -349,7 +352,8 @@ export interface paths {
         post?: never;
         delete?: never;
         options?: never;
-        head?: never;
+        /** @description 和 GET 使用同样的会话、社区准入、读取限制与账号额度，仅返回状态和响应头。 */
+        head: operations["headGetReviewSummaries"];
         patch?: never;
         trace?: never;
     };
@@ -370,10 +374,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reviews/me/reading-restriction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 读取本人最新处置及已保存的最小申诉回执。 */
+        get: operations["getOwnReadingRestriction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/me/reading-cases/{id}/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 提交本人处置的申诉。相同幂等键和正文重试仍返回原回执。 */
+        post: operations["submitReadingAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/admin/reading-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 平台级案件读取权限。默认返回待复核和已申诉。 */
+        get: operations["listReadingCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/admin/reading-cases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 平台级案件读取权限。返回脱敏证据和案件审计。 */
+        get: operations["getReadingCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/admin/reading-cases/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 需要案件决定权限。确认永久禁读另需永久处置权限。使用当前修订号和幂等键。 */
+        post: operations["decideReadingCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/courses/{course_id}/teacher-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 通过当前课程和社区准入读取可公开的任课教师说明。最多返回 100 条，优先返回本人说明，其余按更新时间倒序。 */
+        get: operations["listCourseTeacherNotes"];
+        /** @description 历史任课教师保存本人说明，同时重新检查公开姓名与教师标识的同意。 */
+        put: operations["saveOwnCourseTeacherNote"];
+        post?: never;
+        /** @description 移除本人的课程说明。 */
+        delete: operations["deleteOwnCourseTeacherNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Case-sensitive public ID of a review or reply. Preserve the spelling exactly. Legacy internal IDs are not accepted.
+         * @example D6mP8Qw3Za7N
+         */
+        PublicEntryID: string;
         Error: {
             code: string;
             /** @description 稳定的机器可读细分子错误码，直接映射前端八种语言（含阿拉伯语 RTL）翻译键。发布来源与站点不一致时返回 origin_mismatch。资格拒绝以 phone_binding_required、campus_verification_required、identity_verification_required 或 content_admission_required 表明缺少的条件。disclosure_unauthorized 表示所选认证字段当前不可公开。评课提交或草稿指定早于平台起始学期的学期时，返回 invalid_input、term_before_start 和字段 term_id。 课程评价需先确认当前 FAQ 时，返回 code=conflict、subcode=review_faq_confirmation_required。确认后使用相同幂等键重试。 */
@@ -393,8 +506,7 @@ export interface components {
             kind: "course" | "mentor" | "reply";
             /** @description 体育项目评价继续使用 kind=course，target_id 为 catalog 返回的体育项目 ID。原编号体育课程被隐藏后返回 404。 */
             target_id: string;
-            /** @description 当 kind=reply 保存或发布草稿时绑定的父评价或父回复 ID；课程与导师评价禁止传入。 */
-            parent_id?: string;
+            parent_id?: components["schemas"]["PublicEntryID"];
             term_id?: string;
             /** @description 仅用于课程评价。每个 ID 须属于所选学期该课程的公开任课教师。省略等同空数组。 */
             teacher_ids?: components["schemas"]["TeacherSelection"];
@@ -406,6 +518,7 @@ export interface components {
             signed: boolean;
             /** @description Only field names. Values are obtained from current authoritative, authorized facts. Defaults to no disclosure. */
             disclosures?: components["schemas"]["DisclosureKey"][];
+            assessment_method?: components["schemas"]["AssessmentMethod"];
         };
         Profile: {
             name: string;
@@ -418,6 +531,14 @@ export interface components {
             disclosures?: components["schemas"]["DisclosureOption"][];
         };
         Result: {
+            id: components["schemas"]["PublicEntryID"];
+            state: string;
+            revision: number;
+            /** Format: date-time */
+            expires_at?: string;
+        };
+        DraftResult: {
+            /** @description Ordinary draft ID. */
             id: string;
             state: string;
             revision: number;
@@ -438,9 +559,9 @@ export interface components {
         View: {
             can_edit: boolean;
             state: string;
-            id: string;
-            root_id: string;
-            parent_id?: string;
+            id: components["schemas"]["PublicEntryID"];
+            root_id: components["schemas"]["PublicEntryID"];
+            parent_id?: components["schemas"]["PublicEntryID"];
             /** @description 回复所指向父楼层作者的讨论内脱敏标识（如 author 或匿名讨论句柄），根评价或撤回父帖省略。 */
             readonly parent_author_handle?: string;
             /** @description 回复所指向父楼层当前是否对外公开可见（含认证教师回复实名授权核验），不返回不可见父楼层正文；根评价省略。 */
@@ -481,9 +602,11 @@ export interface components {
              * @enum {string}
              */
             enrollment_status?: "enrolled" | "not_enrolled" | "unknown";
+            assessment_method?: components["schemas"]["AssessmentMethod"];
         };
         Page: {
             items: components["schemas"]["View"][];
+            /** @description Continuation token. Pass it unchanged as after. */
             next: string;
         };
         CourseStatistic: {
@@ -511,6 +634,17 @@ export interface components {
             /** @description 本人或管理端可见。此条追评等待人工裁决。 */
             review_requested?: boolean;
         };
+        ViewAppend: {
+            id: string;
+            /** @description Up to 4,000 Unicode characters in plaintext, or their unpadded base64url representation as indicated by text_encoding at the response root. */
+            body: string;
+            /** @enum {string} */
+            state: "published" | "pending" | "rejected";
+            /** Format: date-time */
+            created_at: string;
+            /** @description 本人或管理端可见。此条追评等待人工裁决。 */
+            review_requested?: boolean;
+        };
         Action: {
             /** @enum {string} */
             action: "withdraw" | "delete" | "republish" | "vote" | "save_withdrawn" | "append";
@@ -521,20 +655,22 @@ export interface components {
             vote?: number;
         };
         DraftWrite: {
+            /** @description Ordinary draft ID. Omit it to assign an ID. A new caller-chosen ID cannot use the public review and reply ID format. Existing ordinary drafts retain their IDs. */
             id?: string;
             revision: number;
             input: components["schemas"]["Input"];
         };
         /** @description A private draft owned by the requester. Withdrawn drafts retain their original expiry. Saving a draft does not publish it. */
         DraftView: {
+            /** @description Private draft ID. A withdrawn draft uses its review or reply public ID. */
             id: string;
             revision: number;
             input: components["schemas"]["Input"];
             /** Format: date-time */
             expires_at?: string;
             withdrawn: boolean;
-            root_id?: string;
-            parent_id?: string;
+            root_id?: components["schemas"]["PublicEntryID"];
+            parent_id?: components["schemas"]["PublicEntryID"];
             /** @description Only associations previously validated by the server under content admission. These IDs may be sent to myReviewsReferences. */
             reference_ids: string[];
             /**
@@ -550,7 +686,7 @@ export interface components {
         ModerationReasonCode: "pending_review" | "spam" | "personal_attack" | "privacy_leak" | "wrong_teacher" | "academic_integrity" | "low_quality" | "policy_violation" | "other";
         Decision: {
             id: string;
-            object_id: string;
+            object_id: components["schemas"]["PublicEntryID"];
             revision: number;
             /** @enum {string} */
             action: "publish" | "hide" | "restore" | "delete" | "edit" | "identity" | "feature" | "unfeature" | "reassign" | "approve_append" | "reject_append";
@@ -593,15 +729,15 @@ export interface components {
             rule_version: string;
             disclosures?: components["schemas"]["DisclosureOption"][];
             teacher_reply?: boolean;
-            /** @description 请求人在当前目标（及所选学期或父回复）下最近保存的既有草稿或未过期撤回草稿 ID，供移动端断点续写。 */
+            /** @description Private draft ID. A withdrawn draft uses its review or reply public ID. */
             own_draft_id?: string;
             /** @description 请求人在当前目标（及所选学期或父回复）下已保存的非删除、未过期评价或回复 ID 列表。 */
-            own_entry_ids?: string[];
+            own_entry_ids?: components["schemas"]["PublicEntryID"][];
         };
         AdminEntry: {
-            id: string;
-            root_id: string;
-            parent_id?: string;
+            id: components["schemas"]["PublicEntryID"];
+            root_id: components["schemas"]["PublicEntryID"];
+            parent_id?: components["schemas"]["PublicEntryID"];
             school_id: string;
             input: components["schemas"]["Input"];
             author_handle: string;
@@ -623,10 +759,11 @@ export interface components {
         };
         AdminPage: {
             items: components["schemas"]["AdminEntry"][];
+            /** @description Continuation token. Pass it unchanged as after. */
             next: string;
         };
         AdminBatchItem: {
-            object_id: string;
+            object_id: components["schemas"]["PublicEntryID"];
             revision: number;
         };
         AdminBatchApproveRequest: {
@@ -635,7 +772,7 @@ export interface components {
             items: components["schemas"]["AdminBatchItem"][];
         };
         AdminBatchItemResult: {
-            object_id: string;
+            object_id: components["schemas"]["PublicEntryID"];
             /** @enum {string} */
             status: "approved" | "conflict" | "not_found" | "forbidden";
             state?: string;
@@ -680,8 +817,8 @@ export interface components {
         };
         /** @description Caller-owned vote receipt. Does not contain another author's title, body, rating, identity or aggregate counts. */
         OwnVote: {
-            id: string;
-            root_id: string;
+            id: components["schemas"]["PublicEntryID"];
+            root_id: components["schemas"]["PublicEntryID"];
             school_id: string;
             kind: string;
             target_id: string;
@@ -738,6 +875,8 @@ export interface components {
             /** @description 五维评分分布柱状比例，下标固定为：0=推荐度、1=内容质量、2=课程难度、3=工作量、4=考核给分；weights 下标 0..4 依次对应 1..5 分档。 */
             distribution?: components["schemas"]["RatingDistribution"][];
             terms?: components["schemas"]["TermSummary"][];
+            /** @description 课程当前可见评价所选考核方式的出现次数。未选择的评价不计入，教师摘要省略。 */
+            assessment_methods?: components["schemas"]["AssessmentMethodCount"][];
         };
         ReviewSummaries: {
             items: components["schemas"]["ReviewSummary"][];
@@ -802,9 +941,255 @@ export interface components {
             /** @description 仅在学校数据认证有效且有相符的本人选课记录时为 true。 */
             enrolled: boolean;
         };
+        ReadingState: {
+            /** @enum {string} */
+            state: "clear" | "temporary" | "permanent";
+            case_id?: string;
+            /**
+             * Format: date-time
+             * @description 临时禁读的 UTC 结束时间。其他状态省略此字段。
+             */
+            until?: string;
+            /** @description 同源申诉 API 路径。已到期且仍可申诉的最近临时处置可在 clear 状态下返回此字段及 case_id。 */
+            appeal_path?: string;
+        };
+        ReadingSuspended: {
+            /** @enum {string} */
+            code: "reading_suspended";
+            /** @enum {string} */
+            state: "temporary";
+            case_id: string;
+            /**
+             * Format: date-time
+             * @description 临时禁读必有的 UTC 结束时间。永久禁读省略此字段。
+             */
+            until: string;
+            /** @description 同源本人案件申诉 API 路径。临时处置到期后仍可用。 */
+            appeal_path: string;
+        } | {
+            /** @enum {string} */
+            code: "reading_suspended";
+            /** @enum {string} */
+            state: "permanent";
+            case_id: string;
+            /** @description 同源本人案件申诉 API 路径。临时处置到期后仍可用。 */
+            appeal_path: string;
+        };
+        AutomationRequestRejected: {
+            /** @enum {string} */
+            code: "automation_request_rejected";
+        };
+        ReadingAppeal: {
+            id: string;
+            /**
+             * Format: date-time
+             * @description 服务端收录此申诉的时间，使用 RFC 3339 UTC 格式。
+             */
+            submitted_at: string;
+            message: string;
+        };
+        ReadingAppealRequest: {
+            message: string;
+        };
+        ReadingAppealReceipt: {
+            appeal_id: string;
+            /**
+             * Format: date-time
+             * @description 服务端首次收录此申诉的时间，使用 RFC 3339 UTC 格式。幂等重试返回原时间。
+             */
+            submitted_at: string;
+        };
+        ReadingDecisionRequest: {
+            /** @enum {string} */
+            action: "lift" | "uphold" | "permanent";
+            expected_revision: number;
+            reason: string;
+        };
+        ReadingEvidenceSummary: {
+            /**
+             * Format: date-time
+             * @description 此强命中所属五分钟窗口的起始时间，使用 RFC 3339 UTC 格式。
+             */
+            window: string;
+            /** @enum {string} */
+            signal: "unusual_detail_coverage";
+            coverage: number;
+        };
+        ReadingCaseAudit: {
+            /** @enum {string} */
+            action: "automatic" | "inspect" | "list" | "appeal" | "lift" | "uphold" | "permanent";
+            /**
+             * Format: date-time
+             * @description 服务端记录此审计操作的时间，使用 RFC 3339 UTC 格式。
+             */
+            at: string;
+            actor?: string;
+            reason?: string;
+        };
+        ReadingCase: {
+            id: string;
+            revision: number;
+            /** @enum {string} */
+            stage: "awaiting_review" | "appealed" | "resolved";
+            restriction: components["schemas"]["ReadingState"];
+            /**
+             * Format: date-time
+             * @description 服务端建立此复核案件的时间，使用 RFC 3339 UTC 格式。
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description 此案件最近一次状态或修订变更的时间，使用 RFC 3339 UTC 格式。
+             */
+            updated_at: string;
+            allowed_actions: ("lift" | "uphold" | "permanent")[];
+            evidence?: components["schemas"]["ReadingEvidenceSummary"][];
+            appeal?: components["schemas"]["ReadingAppeal"];
+            audit?: components["schemas"]["ReadingCaseAudit"][];
+        };
+        ReadingCasePage: {
+            items: components["schemas"]["ReadingCase"][];
+            next_cursor?: string;
+        };
+        EncodedReviewPage: {
+            items: components["schemas"]["EncodedReviewItem"][];
+            /** @description Continuation token. Pass it unchanged as after. */
+            next: string;
+            /**
+             * @description Present together with nonce at the response root when encoding is applied.
+             * @enum {string}
+             */
+            readonly text_encoding: "v1";
+            /** @description Fresh 16-byte response nonce in unpadded base64url. Present together with text_encoding at the response root. */
+            readonly nonce: string;
+        };
+        EncodedReviewItem: {
+            can_edit: boolean;
+            state: string;
+            id: components["schemas"]["PublicEntryID"];
+            root_id: components["schemas"]["PublicEntryID"];
+            parent_id?: components["schemas"]["PublicEntryID"];
+            /** @description 回复所指向父楼层作者的讨论内脱敏标识（如 author 或匿名讨论句柄），根评价或撤回父帖省略。 */
+            readonly parent_author_handle?: string;
+            /** @description 回复所指向父楼层当前是否对外公开可见（含认证教师回复实名授权核验），不返回不可见父楼层正文；根评价省略。 */
+            readonly parent_visible?: boolean;
+            kind: string;
+            school_id: string;
+            /** @description 体育项目评价继续使用 kind=course，target_id 为 catalog 返回的体育项目 ID。原编号体育课程被隐藏后返回 404。 */
+            target_id: string;
+            term_id?: string;
+            grade?: components["schemas"]["Grade"];
+            /** @description 作者明确选择的教师 ID。未指定教师或非课程评价时省略。 */
+            teacher_ids?: components["schemas"]["TeacherSelection"];
+            /** @description 课程评价保存的统计归属快照。仅在 include_teacher_ids=true 且有归属时返回。 */
+            readonly attributed_teacher_ids?: string[];
+            /** @description Plaintext or unpadded base64url as indicated by text_encoding at the response root. */
+            title: string;
+            /** @description Plaintext or unpadded base64url as indicated by text_encoding at the response root. */
+            body: string;
+            /** @description 固定五维评分数组，下标依次为：0=推荐度（recommendation）、1=内容质量（content_quality）、2=课程难度（difficulty）、3=工作量（workload）、4=考核给分（grading）。课程评价发布时各维取 1..5，草稿或非课程评价可为 0。 */
+            ratings: number[];
+            author: components["schemas"]["Author"];
+            revision: number;
+            /** Format: date-time */
+            published_at: string | null;
+            upvotes: number;
+            downvotes: number;
+            my_vote: number;
+            mine: boolean;
+            featured?: boolean;
+            /** @description 评价列表中的根评价附带当前请求人可见的已发布回复总数，包括嵌套回复。删除、隐藏、撤回、到期及必需实名授权撤销的回复不计入。本人列表仅在仍有当前内容阅读权限时提供；详情和回复行可省略。 仅 include_reply_preview=true 时返回。 */
+            readonly reply_count?: number;
+            /** @description 与 reply_count 一起提供，按创建时间升序、ID 升序的最早 3 条可见回复。无回复时为空数组。预览回复不再嵌套预览，使用与回复列表相同的当前匿名、署名与公开标签规则。 仅 include_reply_preview=true 时返回。 */
+            readonly reply_preview?: components["schemas"]["EncodedReviewItem"][];
+            /** @description 作者在主帖发布的追加追评（按追加时间升序），保留首次正文、评分与教师归属不变。公开视图仅包含已发布追评，无可见追评时省略。 */
+            readonly appends?: components["schemas"]["ViewAppend"][];
+            /** @description 仅在本人专属视图（GetOwn 与 /reviews/me/entries）返回的脱敏结构化审核原因码，与管理员内部备注严格隔离。 */
+            readonly moderation_reason_code?: components["schemas"]["ModerationReasonCode"];
+            /**
+             * @description Present on course reviews. Snapshot at publication. An authorized complete read with no match yields not_enrolled. Missing authorization, an incomplete or failed source read, and historical reviews yield unknown.
+             * @enum {string}
+             */
+            enrollment_status?: "enrolled" | "not_enrolled" | "unknown";
+        };
+        EncodedReviewDetail: components["schemas"]["EncodedReviewItem"] & {
+            /**
+             * @description Present together with nonce at the response root when encoding is applied.
+             * @enum {string}
+             */
+            readonly text_encoding: "v1";
+            /** @description Fresh 16-byte response nonce in unpadded base64url. Present together with text_encoding at the response root. */
+            readonly nonce: string;
+        };
+        /**
+         * @description 可选课程考核方式，由评价作者选择。导师评论与回复没有此字段。
+         * @enum {string}
+         */
+        AssessmentMethod: "closed_book" | "open_book" | "project_or_paper" | "presentation" | "mixed";
+        AssessmentMethodCount: {
+            method: components["schemas"]["AssessmentMethod"];
+            count: number;
+        };
+        /** @description 本人最新处置摘要。优先显示当前有效处置，否则显示最近案件。申诉可提交时提供 appeal_path。 */
+        ReadingRestriction: {
+            /** @enum {string} */
+            state: "clear" | "temporary" | "permanent";
+            case_id?: string;
+            /**
+             * Format: date-time
+             * @description 临时禁读的 UTC 结束时间。其他状态省略此字段。
+             */
+            until?: string;
+            /** @description 允许提交本人案件申诉时提供的同源 API 路径。 */
+            appeal_path?: string;
+            /** @enum {string} */
+            case_stage?: "awaiting_review" | "appealed" | "resolved";
+            appeal?: components["schemas"]["ReadingAppealReceipt"];
+        };
+        /** @description 列表中本人课程说明的当前修订号，首次保存用 0。至少填写一项。 */
+        TeacherNoteInput: {
+            revision: number;
+            assessment: string;
+            references: string;
+            office_hours: string;
+        };
+        TeacherNoteRemoval: {
+            revision: number;
+        };
+        TeacherNote: {
+            revision: number;
+            assessment: string;
+            references: string;
+            office_hours: string;
+            teacher_id: string;
+            teacher_name: string;
+            /** Format: date-time */
+            updated_at: string;
+            mine: boolean;
+        };
+        /** @description 课程主页的任课教师独立说明。仅当前具备实名披露授权的历史任课教师可以创建和维护本人说明。 */
+        TeacherNotes: {
+            items: components["schemas"]["TeacherNote"][];
+            can_edit: boolean;
+        };
+        /** @description 本人投票取消成功的回执，仅含原评价短码。 */
+        VoteCancellationReceipt: {
+            id: components["schemas"]["PublicEntryID"];
+        };
+        ReviewActionResult: components["schemas"]["Result"] | components["schemas"]["VoteCancellationReceipt"];
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /**
+         * @description Send one v1 value to encode review text in successful community reads, returned as application/vnd.stuhelper.review-text.v1+json. An absent, unsupported or repeated value returns plaintext.
+         *     Decode only when the response root has text_encoding=v1 and nonce. Use the same nonce for all nested items, including reply_preview. The encoding discourages casual copying. Access control is enforced separately.
+         *     Decode nonce as 16 unpadded base64url bytes. Read four little-endian uint32 words x, y, z, w. Compute FNV-1a-32 of UTF-8(id + ":" + field), with offset 2166136261 and prime 16777619, then XOR the hash into w. If all four words are zero, set x to 1.
+         *     For title and body use their own View.id and the corresponding field name. For appends[].body use the append id and the field name append. Apply the same rules to every reply_preview entry.
+         *     Each stream word is generated with uint32 operations: t = x XOR (x << 11); (x,y,z) = (y,z,w); w = w XOR (w >>> 19) XOR t XOR (t >>> 8). Stream bytes are emitted from the low byte of w to the high byte.
+         *     Decode each field from unpadded base64url, XOR with the generated byte stream starting at its first byte, then decode the result as UTF-8. Empty strings stay empty.
+         */
+        ReviewTextEncoding: "v1";
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -817,7 +1202,8 @@ export interface operations {
                 kind?: string;
                 target_id?: string;
                 term_id?: string;
-                root_id?: string;
+                root_id?: components["schemas"]["PublicEntryID"];
+                /** @description Continuation token returned in next by the preceding page. */
                 after?: string;
                 limit?: number;
                 /** @description Stable ID order by default; newest/oldest use creation time; recommended orders featured entries first, then net helpfulness (upvotes minus downvotes), upvotes, creation time and ID descending. */
@@ -839,19 +1225,32 @@ export interface operations {
                 /** @description 传入 true 时返回当前请求人可见的追评。 */
                 include_appends?: boolean;
             };
-            header?: never;
+            header?: {
+                /**
+                 * @description Send one v1 value to encode review text in successful community reads, returned as application/vnd.stuhelper.review-text.v1+json. An absent, unsupported or repeated value returns plaintext.
+                 *     Decode only when the response root has text_encoding=v1 and nonce. Use the same nonce for all nested items, including reply_preview. The encoding discourages casual copying. Access control is enforced separately.
+                 *     Decode nonce as 16 unpadded base64url bytes. Read four little-endian uint32 words x, y, z, w. Compute FNV-1a-32 of UTF-8(id + ":" + field), with offset 2166136261 and prime 16777619, then XOR the hash into w. If all four words are zero, set x to 1.
+                 *     For title and body use their own View.id and the corresponding field name. For appends[].body use the append id and the field name append. Apply the same rules to every reply_preview entry.
+                 *     Each stream word is generated with uint32 operations: t = x XOR (x << 11); (x,y,z) = (y,z,w); w = w XOR (w >>> 19) XOR t XOR (t >>> 8). Stream bytes are emitted from the low byte of w to the high byte.
+                 *     Decode each field from unpadded base64url, XOR with the generated byte stream starting at its first byte, then decode the result as UTF-8. Empty strings stay empty.
+                 */
+                "X-Review-Text-Encoding"?: components["parameters"]["ReviewTextEncoding"];
+            };
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Success. Includes text_encoding and nonce at the JSON root when v1 is requested. */
             200: {
                 headers: {
+                    /** @description Includes X-Review-Text-Encoding. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Page"];
+                    "application/vnd.stuhelper.review-text.v1+json": components["schemas"]["EncodedReviewPage"];
                 };
             };
             /** @description Invalid input */
@@ -872,13 +1271,13 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not permitted */
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["AutomationRequestRejected"] | components["schemas"]["ReadingSuspended"];
                 };
             };
             /** @description Not found */
@@ -899,14 +1298,18 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 社区评价读取达到账号限额。稍后重试。 */
+            /** @description 账号读额度用尽。 */
             429: {
                 headers: {
-                    "Retry-After"?: number;
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "rate_limited";
+                    };
                 };
             };
             /** @description Required dependency unavailable */
@@ -1000,6 +1403,101 @@ export interface operations {
             };
         };
     };
+    headListReviews: {
+        parameters: {
+            query?: {
+                kind?: string;
+                target_id?: string;
+                term_id?: string;
+                root_id?: components["schemas"]["PublicEntryID"];
+                /** @description Continuation token returned in next by the preceding page. */
+                after?: string;
+                limit?: number;
+                /** @description Stable ID order by default; newest/oldest use creation time; recommended orders featured entries first, then net helpfulness (upvotes minus downvotes), upvotes, creation time and ID descending. */
+                sort?: "id" | "newest" | "oldest" | "upvotes" | "recommended";
+                /** @description Course reviews attributed to this teacher at publication. */
+                teacher_id?: string;
+                /** @description 筛选管理员认定的精选优质内容（true）或普通内容（false）。 */
+                featured?: boolean;
+                /** @description 筛选是否存在当前公开有效认证教师回复的根讨论（true/false），实时核验必需实名与教师授权。 */
+                has_teacher_reply?: boolean;
+                /** @description 按课程评价推荐度维度档位筛选：low 为 1-2 分，mid 为 3 分，high 为 4-5 分。 */
+                rating_group?: "low" | "mid" | "high";
+                /** @description 为当前可读根评价批量返回 reply_count 与最多三条 reply_preview。默认 false，保留旧客户端的封闭 View 结构。 */
+                include_reply_preview?: boolean;
+                /** @description 为 true 时在 attributed_teacher_ids 返回课程评价保存的任课教师统计归属。 */
+                include_teacher_ids?: boolean;
+                /** @description 传入 true 时返回回复的父楼层可见状态和讨论内作者标识。 */
+                include_parent_summary?: boolean;
+                /** @description 传入 true 时返回当前请求人可见的追评。 */
+                include_appends?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revision or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 账号读额度用尽。 */
+            429: {
+                headers: {
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getReview: {
         parameters: {
             query?: {
@@ -1010,21 +1508,34 @@ export interface operations {
                 /** @description 传入 true 时返回当前请求人可见的追评。 */
                 include_appends?: boolean;
             };
-            header?: never;
+            header?: {
+                /**
+                 * @description Send one v1 value to encode review text in successful community reads, returned as application/vnd.stuhelper.review-text.v1+json. An absent, unsupported or repeated value returns plaintext.
+                 *     Decode only when the response root has text_encoding=v1 and nonce. Use the same nonce for all nested items, including reply_preview. The encoding discourages casual copying. Access control is enforced separately.
+                 *     Decode nonce as 16 unpadded base64url bytes. Read four little-endian uint32 words x, y, z, w. Compute FNV-1a-32 of UTF-8(id + ":" + field), with offset 2166136261 and prime 16777619, then XOR the hash into w. If all four words are zero, set x to 1.
+                 *     For title and body use their own View.id and the corresponding field name. For appends[].body use the append id and the field name append. Apply the same rules to every reply_preview entry.
+                 *     Each stream word is generated with uint32 operations: t = x XOR (x << 11); (x,y,z) = (y,z,w); w = w XOR (w >>> 19) XOR t XOR (t >>> 8). Stream bytes are emitted from the low byte of w to the high byte.
+                 *     Decode each field from unpadded base64url, XOR with the generated byte stream starting at its first byte, then decode the result as UTF-8. Empty strings stay empty.
+                 */
+                "X-Review-Text-Encoding"?: components["parameters"]["ReviewTextEncoding"];
+            };
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Success. Includes text_encoding and nonce at the JSON root when v1 is requested. */
             200: {
                 headers: {
+                    /** @description Includes X-Review-Text-Encoding. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["View"];
+                    "application/vnd.stuhelper.review-text.v1+json": components["schemas"]["EncodedReviewDetail"];
                 };
             };
             /** @description Invalid input */
@@ -1045,13 +1556,13 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not permitted */
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["AutomationRequestRejected"] | components["schemas"]["ReadingSuspended"];
                 };
             };
             /** @description Not found */
@@ -1072,14 +1583,18 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 社区评价读取达到账号限额。稍后重试。 */
+            /** @description 账号读额度用尽。 */
             429: {
                 headers: {
-                    "Retry-After"?: number;
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "rate_limited";
+                    };
                 };
             };
             /** @description Required dependency unavailable */
@@ -1093,6 +1608,84 @@ export interface operations {
             };
         };
     };
+    headGetReview: {
+        parameters: {
+            query?: {
+                /** @description 为 true 时在 attributed_teacher_ids 返回课程评价保存的任课教师统计归属。 */
+                include_teacher_ids?: boolean;
+                /** @description 传入 true 时返回回复的父楼层可见状态和讨论内作者标识。 */
+                include_parent_summary?: boolean;
+                /** @description 传入 true 时返回当前请求人可见的追评。 */
+                include_appends?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["PublicEntryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revision or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 账号读额度用尽。 */
+            429: {
+                headers: {
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     reviewAction: {
         parameters: {
             query?: never;
@@ -1100,7 +1693,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
@@ -1116,7 +1709,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Result"];
+                    "application/json": components["schemas"]["ReviewActionResult"];
                 };
             };
             /** @description Invalid input */
@@ -1182,7 +1775,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
@@ -1300,13 +1893,13 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not permitted */
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["AutomationRequestRejected"] | components["schemas"]["ReadingSuspended"];
                 };
             };
             /** @description Not found */
@@ -1327,14 +1920,18 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 社区评价读取达到账号限额。稍后重试。 */
+            /** @description 账号读额度用尽。 */
             429: {
                 headers: {
-                    "Retry-After"?: number;
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "rate_limited";
+                    };
                 };
             };
             /** @description Required dependency unavailable */
@@ -1348,9 +1945,86 @@ export interface operations {
             };
         };
     };
+    headStatistics: {
+        parameters: {
+            query?: {
+                kind?: string;
+                target_id?: string;
+                from?: string;
+                until?: string;
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revision or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 账号读额度用尽。 */
+            429: {
+                headers: {
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     myReviews: {
         parameters: {
             query?: {
+                /** @description Continuation token returned in next by the preceding page. */
                 after?: string;
                 limit?: number;
                 /** @description Stable ID order by default; newest/oldest use creation time; recommended orders featured entries first, then net helpfulness (upvotes minus downvotes), upvotes, creation time and ID descending. */
@@ -1377,19 +2051,32 @@ export interface operations {
                 /** @description 传入 true 时返回当前请求人可见的追评。 */
                 include_appends?: boolean;
             };
-            header?: never;
+            header?: {
+                /**
+                 * @description Send one v1 value to encode review text in successful community reads, returned as application/vnd.stuhelper.review-text.v1+json. An absent, unsupported or repeated value returns plaintext.
+                 *     Decode only when the response root has text_encoding=v1 and nonce. Use the same nonce for all nested items, including reply_preview. The encoding discourages casual copying. Access control is enforced separately.
+                 *     Decode nonce as 16 unpadded base64url bytes. Read four little-endian uint32 words x, y, z, w. Compute FNV-1a-32 of UTF-8(id + ":" + field), with offset 2166136261 and prime 16777619, then XOR the hash into w. If all four words are zero, set x to 1.
+                 *     For title and body use their own View.id and the corresponding field name. For appends[].body use the append id and the field name append. Apply the same rules to every reply_preview entry.
+                 *     Each stream word is generated with uint32 operations: t = x XOR (x << 11); (x,y,z) = (y,z,w); w = w XOR (w >>> 19) XOR t XOR (t >>> 8). Stream bytes are emitted from the low byte of w to the high byte.
+                 *     Decode each field from unpadded base64url, XOR with the generated byte stream starting at its first byte, then decode the result as UTF-8. Empty strings stay empty.
+                 */
+                "X-Review-Text-Encoding"?: components["parameters"]["ReviewTextEncoding"];
+            };
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Success. Includes text_encoding and nonce at the JSON root when v1 is requested. */
             200: {
                 headers: {
+                    /** @description Includes X-Review-Text-Encoding. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Page"];
+                    "application/vnd.stuhelper.review-text.v1+json": components["schemas"]["EncodedReviewPage"];
                 };
             };
             /** @description Invalid input */
@@ -1451,6 +2138,7 @@ export interface operations {
     myDrafts: {
         parameters: {
             query?: {
+                /** @description ID of the last draft in the preceding page. */
                 after?: string;
                 limit?: number;
             };
@@ -1546,7 +2234,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Result"];
+                    "application/json": components["schemas"]["DraftResult"];
                 };
             };
             /** @description Invalid input */
@@ -1610,6 +2298,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description Private draft ID. A withdrawn draft uses its review or reply public ID. */
                 id: string;
             };
             cookie?: never;
@@ -1688,6 +2377,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
+                /** @description Private draft ID. A withdrawn draft uses its review or reply public ID. */
                 id: string;
             };
             cookie?: never;
@@ -1706,7 +2396,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Result"];
+                    "application/json": components["schemas"]["DraftResult"];
                 };
             };
             /** @description Invalid input */
@@ -1768,7 +2458,8 @@ export interface operations {
     myVotes: {
         parameters: {
             query?: {
-                after?: string;
+                /** @description Public ID of the last review or reply in the preceding page. */
+                after?: components["schemas"]["PublicEntryID"];
                 limit?: number;
             };
             header?: never;
@@ -1849,6 +2540,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
+                /** @description Private draft ID. A withdrawn draft uses its review or reply public ID. */
                 id: string;
             };
             cookie?: never;
@@ -1936,21 +2628,34 @@ export interface operations {
                 /** @description 传入 true 时返回当前请求人可见的追评。 */
                 include_appends?: boolean;
             };
-            header?: never;
+            header?: {
+                /**
+                 * @description Send one v1 value to encode review text in successful community reads, returned as application/vnd.stuhelper.review-text.v1+json. An absent, unsupported or repeated value returns plaintext.
+                 *     Decode only when the response root has text_encoding=v1 and nonce. Use the same nonce for all nested items, including reply_preview. The encoding discourages casual copying. Access control is enforced separately.
+                 *     Decode nonce as 16 unpadded base64url bytes. Read four little-endian uint32 words x, y, z, w. Compute FNV-1a-32 of UTF-8(id + ":" + field), with offset 2166136261 and prime 16777619, then XOR the hash into w. If all four words are zero, set x to 1.
+                 *     For title and body use their own View.id and the corresponding field name. For appends[].body use the append id and the field name append. Apply the same rules to every reply_preview entry.
+                 *     Each stream word is generated with uint32 operations: t = x XOR (x << 11); (x,y,z) = (y,z,w); w = w XOR (w >>> 19) XOR t XOR (t >>> 8). Stream bytes are emitted from the low byte of w to the high byte.
+                 *     Decode each field from unpadded base64url, XOR with the generated byte stream starting at its first byte, then decode the result as UTF-8. Empty strings stay empty.
+                 */
+                "X-Review-Text-Encoding"?: components["parameters"]["ReviewTextEncoding"];
+            };
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Success. Includes text_encoding and nonce at the JSON root when v1 is requested. */
             200: {
                 headers: {
+                    /** @description Includes X-Review-Text-Encoding. */
+                    Vary?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["View"];
+                    "application/vnd.stuhelper.review-text.v1+json": components["schemas"]["EncodedReviewDetail"];
                 };
             };
             /** @description Invalid input */
@@ -2015,7 +2720,7 @@ export interface operations {
                 kind: string;
                 target_id: string;
                 term_id?: string;
-                parent_id?: string;
+                parent_id?: components["schemas"]["PublicEntryID"];
                 /** @description 传入 true 时返回本人的草稿或评价关联。 */
                 include_own_context?: boolean;
             };
@@ -2096,6 +2801,7 @@ export interface operations {
                 school_id: string;
                 kind?: string;
                 state?: string;
+                /** @description Continuation token returned in next by the preceding page. */
                 after?: string;
                 limit?: number;
                 /** @description 默认按稳定 ID 升序分页；newest/oldest 按创建时间及绑定筛选条件的游标分页。 */
@@ -2103,7 +2809,7 @@ export interface operations {
                 /** @description 筛选待人工审核或先发后审复核队列条目（true/false）。 */
                 review_requested?: boolean;
                 target_id?: string;
-                root_id?: string;
+                root_id?: components["schemas"]["PublicEntryID"];
                 featured?: boolean;
                 /** @description 传入 true 时返回获准查看的审核详情。省略时保留既有响应字段。 */
                 include_moderation_details?: boolean;
@@ -2262,7 +2968,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
@@ -2574,7 +3280,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
@@ -2661,7 +3367,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                id: components["schemas"]["PublicEntryID"];
             };
             cookie?: never;
         };
@@ -2849,13 +3555,13 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not permitted */
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["AutomationRequestRejected"] | components["schemas"]["ReadingSuspended"];
                 };
             };
             /** @description Not found */
@@ -2876,14 +3582,18 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 社区评价读取达到账号限额。稍后重试。 */
+            /** @description 账号读额度用尽。 */
             429: {
                 headers: {
-                    "Retry-After"?: number;
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "rate_limited";
+                    };
                 };
             };
             /** @description Required dependency unavailable */
@@ -2894,6 +3604,79 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    headGetReviewSummaries: {
+        parameters: {
+            query: {
+                kind: "course" | "teacher";
+                ids: string;
+                include_charts?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Revision or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 账号读额度用尽。 */
+            429: {
+                headers: {
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2955,6 +3738,589 @@ export interface operations {
                 };
             };
             /** @description Revision or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOwnReadingRestriction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingRestriction"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Permission or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitReadingAppeal: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingAppealRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingAppealReceipt"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Permission or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No visible case */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict: state, revision or idempotency key */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listReadingCases: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+                stage?: "open" | "resolved";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingCasePage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Permission or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getReadingCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingCase"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Permission or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No visible case */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    decideReadingCase: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingCase"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Permission or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No visible case */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict: state, revision or idempotency key */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCourseTeacherNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherNotes"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 普通授权拒绝、自动化请求拒绝或账号禁读。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["AutomationRequestRejected"] | components["schemas"]["ReadingSuspended"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号读额度用尽。 */
+            429: {
+                headers: {
+                    /** @description 当前固定窗口的剩余秒数，向上取整。 */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "rate_limited";
+                    };
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveOwnCourseTeacherNote: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherNoteInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherNote"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 修订号或幂等键发生冲突。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Required dependency unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteOwnCourseTeacherNote: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherNoteRemoval"];
+            };
+        };
+        responses: {
+            /** @description 已移除本人说明。 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 修订号或幂等键发生冲突。 */
             409: {
                 headers: {
                     [name: string]: unknown;

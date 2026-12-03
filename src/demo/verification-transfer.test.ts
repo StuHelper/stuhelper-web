@@ -45,6 +45,24 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
+it('returns the same school email failure when a record is missing or the identity does not match', async () => {
+  const path = await createEmailApplication()
+  const choice = await currentChoice()
+  await expectProblem(sendCode(path, '900001', choice), 422, 'email_identity_mismatch')
+  await expectProblem(request(path, 'POST', { student_id: '210001', name: '测试', email_transfer_consent: choice }), 422, 'email_identity_mismatch')
+  await expectProblem(request(path), 404, 'not_found')
+})
+
+it('returns the same school real-name failure when a record is missing or the identity does not match', async () => {
+  const response = request('/applications', 'POST', {
+    school_id: verification.school.id, method: 'real_name_identity_check', stage: 'unknown', kind: 'student', consent: true,
+  })
+  const application = parseEntity('Application', await response.json())
+  const path = `/applications/${application.id}/verify`
+  await expectProblem(request(path, 'POST', { student_id: '900001', name: 'Demo Student' }), 422, 'real_name_mismatch')
+  await expectProblem(request(path, 'POST', { student_id: '210001', name: '测试' }), 422, 'real_name_mismatch')
+})
+
 it('requires the current outbound choice and reuses account consent for another recipient and application', async () => {
   const path = await createEmailApplication()
   const initial = await consentStatus()

@@ -9,10 +9,12 @@ const classes=[obj('class-one','class','Class One',{term_course_id:'offering-fal
 const schedules=[obj('schedule','schedule','Teaching time',{class_id:'class-one',time_text:'Monday 09:00',location:'Room A'})];
 const directory={term_course:offerings,class:classes,schedule:schedules,school:[school],department:[obj('dept','department','Test College')],category:[obj('seminar','category','Test Seminar')],nature:[obj('optional','nature','Optional')],term:terms,course:[course],teacher:[teacher,otherTeacher]};
 const dimensions=Array.from({length:5},()=>({level:3,samples:2,courses:1}));
-const review={id:'review',root_id:'review',kind:'course',school_id:'school',target_id:'course',term_id:'fall',title:'A student review',body:'Useful course content.',ratings:[3,3,3,3,3],author:{anonymous:true,handle:'anonymous'},revision:1,published_at:'2026-10-27T00:00:00Z',upvotes:0,downvotes:0,my_vote:0,mine:false,state:'published',can_edit:false};
+// Reviews and replies carry 12-character case-sensitive Base62 public IDs.
+export const reviewId='Rv7k2Q9mXa3B';
+const review={id:reviewId,root_id:reviewId,kind:'course',school_id:'school',target_id:'course',term_id:'fall',title:'A student review',body:'Useful course content.',ratings:[3,3,3,3,3],author:{anonymous:true,handle:'anonymous'},revision:1,published_at:'2026-10-27T00:00:00Z',upvotes:0,downvotes:0,my_vote:0,mine:false,state:'published',can_edit:false};
 const enrollments=terms.map((term,i)=>({id:`enrollment-${i}`,subject:'synthetic',school_id:'school',course_id:'course',term_id:term.id,teacher_ids:[i===0?'teacher-a':'teacher-b'],active:true}));
 const fulfill=(route,value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
-export async function fixture(page, { courseMissing = false, course: courseExtra = {}, additionalCourses = [], teacher: teacherExtra = {}, avatars = {}, teacherIds } = {}){
+export async function fixture(page, { courseMissing = false, course: courseExtra = {}, additionalCourses = [], teacher: teacherExtra = {}, avatars = {}, teacherIds, assessmentMethods = [] } = {}){
   const objects = structuredClone(directory);
   if (teacherIds) objects.teacher = teacherIds.map(id => obj(id,'teacher',id));
   objects.course[0] = { ...objects.course[0], ...courseExtra };
@@ -49,7 +51,7 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
     }
     if(p==='/api/v1/reviews/summaries'){
       const ids=(u.searchParams.get('ids')??'').split(',').filter(Boolean),kind=u.searchParams.get('kind');
-      return fulfill(route,{items:ids.map(id=>({target_id:id,kind,review_count:1,dimensions,recommendation:'recommended',distribution:Array.from({length:5},()=>({samples:2,weights:[0,0,10,20,0]})),terms:[{term_id:'fall',term_name:'Fall semester',review_count:1,dimensions,recommendation:'recommended'}]})),policy:{status:'Accepted',minimum_samples:3,strongly_recommended_at:4.5,recommended_at:3.5,average_at:2.5},generated_at:'2026-11-15T00:00:00Z'});
+      return fulfill(route,{items:ids.map(id=>({target_id:id,kind,review_count:1,dimensions,recommendation:'recommended',...(kind==='course'&&assessmentMethods.length?{assessment_methods:assessmentMethods}:{}),distribution:Array.from({length:5},()=>({samples:2,weights:[0,0,10,20,0]})),terms:[{term_id:'fall',term_name:'Fall semester',review_count:1,dimensions,recommendation:'recommended'}]})),policy:{status:'Accepted',minimum_samples:3,strongly_recommended_at:4.5,recommended_at:3.5,average_at:2.5},generated_at:'2026-11-15T00:00:00Z'});
     }
     if(p.startsWith('/api/v1/catalog/addresses/')){const [kind,address]=p.split('/').slice(-2).map(decodeURIComponent);const entry=(objects[kind]??[]).find(item=>(item.address_id??item.id)===address||item.id===address);return entry?fulfill(route,{object:entry,ids:[entry.id]}):fulfill(route,{code:'not_found'},404);}
     if(p==='/api/v1/catalog/objects/lookup'){const ids=(u.searchParams.get('ids')??'').split(',');const items=Object.values(objects).flat().filter(item=>ids.includes(item.id));return fulfill(route,{items,missing_ids:ids.filter(id=>!items.some(item=>item.id===id))});}
@@ -62,13 +64,15 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
       const needsTerm=u.searchParams.get('kind')==='course'&&!u.searchParams.get('term_id');
       return fulfill(route,{allowed:!needsTerm,state:needsTerm?'choose_term':'ready',requirements:[{key:'login',state:'satisfied'},{key:'campus_eligibility',state:'satisfied'},{key:'phone_bound',state:'satisfied'}],terms:u.searchParams.get('kind')==='course'?objects.term.map((term,i)=>({id:term.id,name:term.name,term_order_key:100-i,enrolled:false})):[],teachers:u.searchParams.get('kind')==='course'&&u.searchParams.get('term_id')?[{id:u.searchParams.get('term_id')==='fall'?'teacher-a':'teacher-b',enrolled:false}]:[],identity:'choice',rule_version:'fixture'});
     }
+    if(/^\/api\/v1\/reviews\/courses\/[^/]+\/teacher-notes$/.test(p))return fulfill(route,{items:[],can_edit:false});
     if(p==='/api/v1/reviews/presentation')return fulfill(route,{effective:{school_id:'school',revision:0,rating_texts:{}},configured:null,source:'default'});
     if(p==='/api/v1/reviews/statistics')return fulfill(route,{dimensions,courses:[{course_id:'course',dimensions}],next:'',from:u.searchParams.get('from'),until:u.searchParams.get('until')});
     if(p==='/api/v1/reviews'&&route.request().method()==='GET')return fulfill(route,{items:u.searchParams.get('kind')==='course'?[review]:[],next:''});
-    if(p==='/api/v1/reviews/review')return fulfill(route,review);
+    if(p===`/api/v1/reviews/${reviewId}`)return fulfill(route,review);
     if(p==='/api/v1/reviews/me/overview')return fulfill(route,{review_count:0,draft_count:0,pending_courses:{state:'available',reason:'',count:0,items:[]}});
     if(p==='/api/v1/reviews/me/entries')return fulfill(route,{items:[],next:''});
-    if(p.startsWith('/api/v1/reviews/me/')||p==='/api/v1/moderation/tasks')return fulfill(route,[]);
+    if(p==='/api/v1/moderation/tasks/page')return fulfill(route,{items:[],next_cursor:''});
+    if(p.startsWith('/api/v1/reviews/me/'))return fulfill(route,[]);
     return fulfill(route,{code:'not_found'},404);
   });
 }

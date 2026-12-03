@@ -121,11 +121,18 @@ export function fixture() {
     version,
     resource,
     media,
+    uploads: new Map(),
     capabilities,
     receipt,
     task,
     calls: [],
     lose: false,
+    // The latest receipt read no longer allows an appeal.
+    appealClosed: false,
+    // A promise the next write waits for before it is answered (a response that arrives late).
+    hold: undefined,
+    // Receipts created by requests in this test, listed after the original one.
+    received: [],
     reject: false,
     grants: [],
     directory: {
@@ -204,6 +211,30 @@ export async function routes(page, s) {
       body: req.method() === 'POST' ? req.postDataJSON() : null,
     });
     if (url.pathname.endsWith('/intake')) return route.fulfill({ json: s.intake ?? {mode: 'bhpan'} });
+    if (s.capabilities.max_resource_files) {
+      if (req.method() === 'POST') {
+        const { filename, content_type, size, sha256 } = req.postDataJSON();
+        const n = s.uploads.size + 1;
+        const created = { ...s.media, id: `media-${n}`, file_id: `file-${n}`, upload_id: `upload-${n}`, filename, content_type, size, sha256 };
+        s.uploads.set(created.upload_id, created);
+        return route.fulfill({ json: created });
+      }
+      const item = s.uploads.get(url.pathname.split('/')[5]);
+      if (!item) return route.fulfill({ status: 404, json: { code: 'media_not_found' } });
+      if (req.method() === 'DELETE') {
+        item.state = 'cancelled';
+        return route.fulfill({ json: item });
+      }
+      if (req.method() === 'PUT') {
+        if (s.uncertainFile === item.filename) {
+          item.state = 'verifying';
+          return route.fulfill({ status: 503, json: { code: 'media_upload_result_unconfirmed' } });
+        }
+        item.state = 'awaiting_approval';
+        return route.fulfill({ json: item });
+      }
+      return route.fulfill({ json: { ...item, healthy: 1, desired: 3, storage_state: 'pending' } });
+    }
     if (req.method() === 'POST') return route.fulfill({ json: s.media });
     if (req.method() === 'DELETE') {
       s.media.state = 'cancelled';
@@ -239,6 +270,11 @@ export async function routes(page, s) {
       s.lose = false;
       return route.abort();
     }
+    if (mutation && s.hold) {
+      const hold = s.hold;
+      s.hold = undefined;
+      await hold;
+    }
     if (path === '/capabilities')
       return route.fulfill({ json: s.capabilities });
     if (path === '/categories')
@@ -267,26 +303,27 @@ export async function routes(page, s) {
       return route.fulfill({ json: s.directory });
     }
     if (path === '/requests')
-      return route.fulfill({ json: { items: [s.receipt], next_cursor: '' } });
+      return route.fulfill({ json: { items: [s.receipt, ...s.received], next_cursor: '' } });
     if (path.startsWith('/requests/'))
       return route.fulfill({
         json: {
           ...s.receipt,
           state: 'applied',
           task_id: 'previous-task',
-          can_appeal: true,
+          can_appeal: !s.appealClosed,
           decision_reason: 'Processed decision',
         },
       });
-    if (path.endsWith('/requests'))
-      return route.fulfill({
-        json: {
-          ...s.receipt,
-          id: 'new-receipt',
-          state: 'pending',
-          kind: body.kind,
-        },
-      });
+    if (path.endsWith('/requests')) {
+      const created = {
+        ...s.receipt,
+        id: `new-receipt-${s.received.length + 1}`,
+        state: 'pending',
+        kind: body.kind,
+      };
+      s.received.push(created);
+      return route.fulfill({ json: created });
+    }
     if (path.endsWith('/grants'))
       return route.fulfill({ json: { items: s.grants, next_cursor: '' } });
     if (path.includes('/grants/')) {
@@ -374,6 +411,29 @@ export async function routes(page, s) {
       };
       return route.fulfill({ json: s.resource });
     }
+    if (path.endsWith('/files') && req.method() === 'PUT') {
+      const previous = s.resource.proposal ?? s.resource.current;
+      const existing = previous.files ?? (previous.file ? [previous.file] : []);
+      const files = body.media_version_ids.map((id) => {
+        const current = existing.find((file) => file.version_id === id);
+        if (current) return current;
+        const { filename, content_type, size, sha256 } = [...s.uploads.values()].find((item) => item.id === id);
+        return { version_id: id, filename, content_type, size, sha256 };
+      });
+      const revision = s.resource.revision + 1;
+      s.resource = {
+        ...s.resource,
+        revision,
+        proposal: {
+          ...previous,
+          id: previous.state === 'draft' ? previous.id : `version-${revision}`,
+          state: body.submit ? 'pending' : 'draft',
+          file: files[0],
+          files: files.length > 1 ? files : undefined,
+        },
+      };
+      return route.fulfill({ json: s.resource });
+    }
     if (path.endsWith('/file')) {
       s.resource = {
         ...s.resource,
@@ -429,6 +489,8 @@ export async function routes(page, s) {
       };
       return route.fulfill({ json: s.task });
     }
+    if (url.pathname === '/api/v1/moderation/tasks/page')
+      return route.fulfill({ json: { items: [s.task], next_cursor: '' } });
     if (url.pathname === '/api/v1/moderation/tasks')
       return route.fulfill({ json: [s.task] });
     return route.fulfill({

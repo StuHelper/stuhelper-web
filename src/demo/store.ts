@@ -1,18 +1,18 @@
 import { computed, reactive, ref } from 'vue'
 import { i18n } from '../app/i18n'
 import { tr } from './tr'
-import { ago, courseSeeds, teachesIn, terms } from './data'
+import { ago, courseSeeds, entryIds, teachesIn, terms } from './data'
 
 import { toast } from '../shared/ui/toast'
 export { toast }
 
 export type Notice = { id: string; kind: 'review' | 'resource' | 'system' | 'account' | 'wallet'; title: string; body: string; at: string; read: boolean; to: string }
 export const notices = reactive<Notice[]>([
-  { id: 'n1', kind: 'review', title: '有人回复了你的评价', body: '航小北回复了《适合想做项目的同学》：“你们组的数据集是怎么准备的？”', at: ago(0, 1), read: false, to: '/reviews/r16' },
+  { id: 'n1', kind: 'review', title: '有人回复了你的评价', body: '航小北回复了《适合想做项目的同学》：“你们组的数据集是怎么准备的？”', at: ago(0, 1), read: false, to: `/reviews/${entryIds.r16}` },
   { id: 'n2', kind: 'resource', title: '资料审核通过', body: '《自动控制原理重点公式速查》已发布，获得 5 Ivory 奖励。', at: ago(0, 6), read: false, to: '/resources/items/x7' },
   { id: 'n3', kind: 'wallet', title: 'Ivory 即将到期', body: '有 20 Ivory 将于 11 月 30 日到期，记得及时使用。', at: ago(1), read: false, to: '/me/wallet' },
   { id: 'n4', kind: 'account', title: '学生认证将于 2027 年 7 月到期', body: '到期后需要重新认证才能继续浏览校内内容。', at: ago(3), read: true, to: '/me/verification' },
-  { id: 'n5', kind: 'review', title: '你的评价收到 10 个赞同', body: '《适合想做项目的同学》获得了更多同学认可。', at: ago(5), read: true, to: '/reviews/r16' },
+  { id: 'n5', kind: 'review', title: '你的评价收到 10 个赞同', body: '《适合想做项目的同学》获得了更多同学认可。', at: ago(5), read: true, to: `/reviews/${entryIds.r16}` },
   { id: 'n6', kind: 'system', title: '选课季课程评价已更新', body: '2026 秋季学期的开课信息已同步，可以查看任课教师和历史评价。', at: ago(8), read: true, to: '/courses' },
 ])
 export const unread = computed(() => notices.filter((row) => !row.read).length)
@@ -71,7 +71,7 @@ export function trend(id: string, level: number) {
   return terms.map((term, i) => {
     const samples = (seed(id + term.id) % 28) + (i === terms.length - 1 ? 6 : 0)
     const shift = i === terms.length - 1 ? 0 : (seed(id + i) % 3) - 1
-    return { term: term.name.replace(/^20(\d\d) (.)季学期$/, '$1$2'), name: term.name, samples, level: samples < 5 ? 0 : Math.max(1, Math.min(5, level + shift)) }
+    return { id: term.id, term: term.name.replace(/^20(\d\d) (.)季学期$/, '$1$2'), name: term.name, samples, level: samples < 5 ? 0 : Math.max(1, Math.min(5, level + shift)) }
   })
 }
 const taughtBy = (id: string) => teachesIn.filter(([, p]) => p === id).map(([c]) => courseSeeds.find((row) => row[0] === c)!)

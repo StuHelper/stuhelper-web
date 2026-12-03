@@ -24,6 +24,7 @@ import DirectoryCourseRows from './DirectoryCourseRows.vue'
 import DirectoryGroup from './DirectoryGroup.vue'
 import TeacherDirectoryAvatar from './TeacherDirectoryAvatar.vue'
 import QuickView from './QuickView.vue'
+import RowMore from '../../shared/ui/RowMore.vue'
 import { recommendationLevel } from './ratings/levels'
 import RatingLevel from './ratings/RatingLevel.vue'
 
@@ -31,11 +32,14 @@ import RatingLevel from './ratings/RatingLevel.vue'
 // endpoint, which only returns visible objects (content state, school, cut-off term,
 // teacher marks). Options whose count is zero under the other filters are not shown.
 // Filters live in page state, not the address.
-const props = defineProps<{ kind: 'course' | 'teacher' }>()
+const props = defineProps<{ kind: 'course' | 'teacher'; schoolId?: string }>()
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const campus = useCampusId()
+const school = computed(() => props.schoolId ?? campus.value)
+const schoolName = useAsync(async signal => props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name : undefined)
+if (props.schoolId) void schoolName.reload()
 const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort'] as const)
 const sorts = computed<DirectorySort[]>(() => (props.kind === 'course' ? ['hot', 'reviews', 'name'] : ['hot', 'recommend', 'name']))
 const applied = computed(() => {
@@ -67,7 +71,7 @@ const facets = shallowRef<{ total: number; facetTotal: number; categories: Direc
 const pageSize = computed(() => (props.kind === 'teacher' ? 100 : grouped.value ? 1 : 50))
 const query = (after: string, overrides: Record<string, string | number | undefined> = {}) => {
   const f = applied.value
-  return { kind: props.kind, school_id: campus.value, q: f.q || undefined, category_id: f.category || undefined, nature_id: f.nature || undefined, department_id: f.department || undefined, teacher_id: f.teacher || undefined, sort: f.sort, after: after || undefined, limit: pageSize.value, ...overrides }
+  return { kind: props.kind, school_id: school.value, q: f.q || undefined, category_id: f.category || undefined, nature_id: f.nature || undefined, department_id: f.department || undefined, teacher_id: f.teacher || undefined, sort: f.sort, after: after || undefined, limit: pageSize.value, ...overrides }
 }
 // Each arrival of a first page replays the list entrance; appended pages do not.
 const arrival = ref(0)
@@ -91,7 +95,7 @@ const departments = computed(() => (otherDepartments.data.value ?? facets.value.
 const departmentName = (id: string) => departments.value.find((f) => f.id === id)?.name ?? facets.value.departments.find((f) => f.id === id)?.name ?? ''
 const count = computed(() => facets.value.total)
 
-watch(() => `${props.kind} ${campus.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
+watch(() => `${props.kind} ${school.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
   text.value = applied.value.q
   void results.reload()
   void otherDepartments.reload()
@@ -192,6 +196,7 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
   <div class="stack list-page">
     <PageHeader
       :title="t(kind === 'course' ? 'nav.courses' : 'nav.teachers')"
+      :eyebrow="schoolName.data.value"
       :description="results.status.value === 'ready' || results.items.value.length ? t(kind === 'course' ? 'browse.totalCourses' : 'browse.totalTeachers', { p0: format.number(count) }) : ''"
     />
     <div class="stack-sm toolbar">
@@ -340,59 +345,77 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
       @retry="results.reload"
       @more="results.loadMore"
     >
+      <!-- One teacher per row, like the course rows: avatar, name, then college · review count; the
+           verdict, favorite and the quick view and compare actions at the end. The biography
+           moves to the quick view and the teacher page. -->
       <ul
         v-if="kind === 'teacher'"
         :key="listKey"
-        class="cards d-list-in"
+        class="rows d-list-in"
         :class="{ stale: results.refreshing.value }"
         :aria-busy="results.refreshing.value || undefined"
       >
         <li
           v-for="row in results.items.value"
           :key="row.object.id"
-          class="card teacher-card"
         >
-          <div class="row teacher">
+          <div class="row-item teacher-row">
             <TeacherDirectoryAvatar
               :id="row.object.id"
+              class="teacher-face"
               :name="row.object.name"
               :url="row.avatar_url"
               :limit="loadAvatar"
             />
-            <span class="group-body">
+            <div class="row-main">
               <RouterLink
-                class="card-title"
+                class="row-title"
                 :to="teacherPath(row.object)"
-              >{{ row.object.name }}</RouterLink>
-              <span class="subtle">{{ row.departments[0]?.name ?? '' }}</span>
-            </span>
-            <FavoriteButton
-              :id="row.object.id"
-              kind="teacher"
-              quiet
-            />
-          </div>
-          <span
-            v-if="row.object.biography"
-            class="muted small clamp-2"
-          >{{ row.object.biography }}</span>
-          <span class="dims"><small>{{ t('browse.teacherOverallScore') }}</small><RatingLevel :level="level(row)" /></span>
-          <div class="foot">
-            <button
-              class="btn btn-sm"
-              type="button"
-              @click="open(row)"
-            >
-              <Eye aria-hidden="true" />{{ t('browse.quickView') }}
-            </button>
-            <button
-              class="btn btn-sm btn-ghost"
-              type="button"
-              :aria-pressed="inCompare(row.object.id)"
-              @click="compare(row.object.id)"
-            >
-              <Scale aria-hidden="true" />{{ inCompare(row.object.id) ? t('browse.inCompare') : t('browse.compare') }}
-            </button>
+              >
+                {{ row.object.name }}
+              </RouterLink>
+              <p class="row-meta">
+                <span
+                  v-if="row.departments[0]"
+                  class="wrap"
+                >{{ row.departments[0].name }}</span>
+                <span>{{ row.review_count ? t('browse.reviewCount', { p0: format.number(row.review_count) }) : t('browse.noReviews') }}</span>
+              </p>
+            </div>
+            <div class="row-end">
+              <RatingLevel
+                v-if="level(row)"
+                class="teacher-level"
+                :level="level(row)"
+              />
+              <button
+                class="btn btn-sm btn-icon btn-quiet desk"
+                type="button"
+                :aria-label="t('browse.quickViewItem', { p0: row.object.name })"
+                @click="open(row)"
+              >
+                <Eye aria-hidden="true" />
+              </button>
+              <button
+                class="btn btn-sm btn-icon btn-quiet desk"
+                type="button"
+                :aria-label="inCompare(row.object.id) ? t('browse.removeItemFromCompare', { p0: row.object.name }) : t('browse.compareItem', { p0: row.object.name })"
+                :aria-pressed="inCompare(row.object.id)"
+                @click="compare(row.object.id)"
+              >
+                <Scale aria-hidden="true" />
+              </button>
+              <FavoriteButton
+                :id="row.object.id"
+                kind="teacher"
+                quiet
+              />
+              <RowMore
+                phone-only
+                :label="t('browse.moreActionsFor', { p0: row.object.name })"
+                :items="[{ label: t('browse.quickView'), icon: Eye, action: () => open(row) }, { label: inCompare(row.object.id) ? t('browse.removeFromCompare') : t('browse.addToCompare'), icon: Scale, action: () => compare(row.object.id) }]"
+              />
+            </div>
           </div>
         </li>
       </ul>
@@ -467,14 +490,12 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
 .num { margin-inline-start: .125rem; opacity: .6; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .view { flex: none; margin-inline-start: auto; }
 .view .btn { width: auto; padding-inline: .75rem; font-size: .8125rem; }
-.cards { display: grid; gap: .875rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(16rem, (100% - 1.75rem) / 3)), 1fr)); }
-/* Cards in a row share a height so ratings and buttons line up at the bottom. */
-.teacher-card { display: flex; flex-direction: column; gap: .625rem; }
-.teacher { flex-wrap: nowrap; gap: .75rem; }
-.clamp-2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.dims { margin-block-start: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; }
-.dims small { color: var(--label-2); font-size: .8125rem; }
-.foot { display: flex; flex-wrap: wrap; gap: .375rem; }
+.teacher-face { width: 36px; height: 36px; font-size: .875rem; }
+.teacher-level { margin-inline-end: .375rem; font-size: .8125rem; }
+/* Desktop shows quick view and compare as icons; phones keep favorite and put both in the phone-only row menu. */
+@media (max-width: 760px) {
+  .teacher-row .desk { display: none; }
+}
 /* Rows of the previous result stay while the next one loads, dimmed so they read as not current. */
 .stale { opacity: .5; pointer-events: none; transition: opacity .2s .15s; }
 .sections { display: grid; gap: .875rem; }

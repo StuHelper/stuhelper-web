@@ -37,6 +37,37 @@ memberTest('the search palette finds a course and opens it with the keyboard', a
   await expect(page).toHaveURL(/\/courses\/course(\?|$)/);
 });
 
+memberTest('the palette drops old hits while loading and links the recovered result list', async ({ page }, info) => {
+  const s = catalogue(info).search;
+  await academicFixture(page);
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/search?**', async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    if (q === 'failing') {
+      await paused;
+      return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    }
+    return route.fulfill({ json: { items: [item('review', 'review', q, 'reviews')], next_cursor: '' } });
+  });
+  await page.goto(`${base}/campus?lang=${info.project.metadata.locale}`);
+  await page.getByRole('button', { name: s.open, exact: true }).click();
+  const input = page.getByRole('combobox', { name: s.title });
+  await input.fill('First result');
+  await expect(page.getByRole('option', { name: /First result/ })).toBeVisible();
+  try {
+    await input.fill('failing');
+    await expect(page.getByRole('option', { name: /First result/ })).toHaveCount(0, { timeout: 1500 });
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  await input.fill('Recovered result');
+  await expect(page.getByRole('option', { name: /Recovered result/ })).toBeVisible();
+  await expect(input).toHaveAttribute('aria-controls', 'palette-list');
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
+});
+
 memberTest('the results page filters by type and keeps the query out of the address', async ({ page }, info) => {
   const s = catalogue(info).search;
   await academicFixture(page);
@@ -48,6 +79,77 @@ memberTest('the results page filters by type and keeps the query out of the addr
   await page.getByRole('tab', { name: s.kinds.teacher, exact: true }).click();
   await expect.poll(() => seen.at(-1)).toBe('/api/v1/search?q=Teacher&kind=teacher&limit=20');
   expect(new URL(page.url()).searchParams.has('kind')).toBe(false);
+});
+
+memberTest('full search sends supplementary code points and clearing restores readable votes', async ({ page }, info) => {
+  const s = catalogue(info).search;
+  const keyword = '𠀀'.repeat(199) + '😃';
+  await academicFixture(page);
+  const seen = await searchServer(page, {
+    '/api/v1/search': (query) => ({ items: query.get('q') === keyword ? [item('review', 'review', 'Matching result', 'reviews')] : [], next_cursor: '' }),
+  });
+  await page.goto(`${base}/search?lang=${info.project.metadata.locale}`);
+  const input = page.getByRole('searchbox', { name: s.title });
+  await input.fill(keyword + 'discard');
+  await input.press('Enter');
+  await expect(page.getByRole('link', { name: /Matching result/ })).toBeVisible({ timeout: 3000 });
+  await input.clear();
+  await input.press('Enter');
+  await expect(page.getByRole('link', { name: /Matching result/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: s.votes.readable, exact: true })).toBeVisible();
+  expect(seen.filter(entry => entry.startsWith('/api/v1/search?')).map(entry => new URL(entry, base).searchParams.get('q'))).toEqual([keyword]);
+  await page.reload();
+  await expect(input).toHaveValue('');
+  await expect(page.getByRole('heading', { name: s.votes.readable, exact: true })).toBeVisible();
+});
+
+memberTest('full search combines school, course, teacher and newest filters', async ({ page }, info) => {
+  const all = catalogue(info);
+  await academicFixture(page);
+  const seen = await searchServer(page, {});
+  await page.goto(`${base}/search?lang=${info.project.metadata.locale}`);
+  await page.getByText(all.common.filters, { exact: true }).click();
+  const input = page.locator('input[role=combobox]');
+  await input.and(page.getByRole('combobox', { name: all.verification.school, exact: true })).click();
+  await page.getByRole('option', { name: 'Test University' }).click();
+  await input.and(page.getByRole('combobox', { name: all.search.kinds.course, exact: true })).click();
+  await page.getByRole('option', { name: /Test Course/ }).click();
+  await input.and(page.getByRole('combobox', { name: all.search.kinds.teacher, exact: true })).click();
+  await page.getByRole('option', { name: 'Teacher A' }).click();
+  await page.getByRole('combobox', { name: all.browse.sort, exact: true }).click();
+  await page.getByRole('option', { name: all.search.sort.recent, exact: true }).click();
+  const expected = { school_id: 'school', course_id: 'course', teacher_id: 'teacher-a', sort: 'recent', limit: '20' };
+  await expect.poll(() => Object.fromEntries(new URL(seen.at(-1), base).searchParams)).toEqual(expected);
+  await page.reload();
+  await expect.poll(() => Object.fromEntries(new URL(seen.at(-1), base).searchParams)).toEqual(expected);
+});
+
+memberTest('school results open distinct directories and keep server school authorization', async ({ page }, info) => {
+  const all = catalogue(info);
+  await academicFixture(page);
+  await searchServer(page, {
+    '/api/v1/search': () => ({ items: [item('school', 'school', 'Test University'), item('school', 'other', 'Another University')], next_cursor: '' }),
+  });
+  const schools = [];
+  await page.route('**/api/v1/catalog/directory?**', route => {
+    const school = new URL(route.request().url()).searchParams.get('school_id');
+    schools.push(school);
+    return school === 'other' ? route.fulfill({ status: 403, json: { code: 'forbidden' } }) : route.fallback();
+  });
+  const search = `${base}/search?q=university&lang=${info.project.metadata.locale}`;
+  await page.goto(search);
+  const first = page.getByRole('link', { name: /Test University/ });
+  const second = page.getByRole('link', { name: /Another University/ });
+  await expect(first).toHaveAttribute('href', '/schools/school/courses');
+  await expect(second).toHaveAttribute('href', '/schools/other/courses');
+  await first.click();
+  await expect(page.locator('.page-eyebrow')).toHaveText('Test University');
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true }).first()).toBeVisible();
+  await page.goto(search);
+  await second.click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(all.errors.forbidden);
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true })).toHaveCount(0);
+  expect(schools).toEqual(['school', 'other']);
 });
 
 memberTest('popular lists switch between courses and teachers', async ({ page }, info) => {
@@ -64,11 +166,12 @@ memberTest('popular lists switch between courses and teachers', async ({ page },
 memberTest('search shows readable voted content and links to each review', async ({ page }, info) => {
   await academicFixture(page);
   const s = catalogue(info).search;
-  await searchServer(page, { '/api/v1/search/my-votes': () => ({ items: [{ target: { source: 'reviews', id: 'rev-1', kind: 'review' }, choice: 'up', title: 'Great lab course' }, { target: { source: 'reviews', id: 'rev-2', kind: 'review' }, choice: 'down' }], next_cursor: '' }) });
+  // Two public IDs that differ only in case are different reviews and keep their spelling in links.
+  await searchServer(page, { '/api/v1/search/my-votes': () => ({ items: [{ target: { source: 'reviews', id: 'D6mP8Qw3Za7N', kind: 'review' }, choice: 'up', title: 'Great lab course' }, { target: { source: 'reviews', id: 'd6Mp8qW3zA7n', kind: 'review' }, choice: 'down' }], next_cursor: '' }) });
   await page.goto(`${base}/search?lang=${info.project.metadata.locale}`);
   await expect(page.getByRole('heading', { name: s.votes.readable, exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: new RegExp(`Great lab course.*${s.votes.up}`) })).toHaveAttribute('href', '/reviews/rev-1');
-  await expect(page.getByRole('link', { name: new RegExp(`${s.votes.review}.*${s.votes.down}`) })).toHaveAttribute('href', '/reviews/rev-2');
+  await expect(page.getByRole('link', { name: new RegExp(`Great lab course.*${s.votes.up}`) })).toHaveAttribute('href', '/reviews/D6mP8Qw3Za7N');
+  await expect(page.getByRole('link', { name: new RegExp(`${s.votes.review}.*${s.votes.down}`) })).toHaveAttribute('href', '/reviews/d6Mp8qW3zA7n');
 });
 
 memberTest('two teachers added from their pages are compared over one time range', async ({ page }, info) => {
@@ -124,32 +227,33 @@ memberTest('comparison page adds courses from in-page search, shows summary fact
 memberTest('a member without campus access withdraws a selected review vote on the personal votes page', async ({ page }, info) => {
   const all = catalogue(info);
   await academicFixture(page);
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: {
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: {
     campus_eligibility: false, teacher_verified: false, identity_verified: false,
     evaluated_at: '2026-11-01T00:00:00Z', revision: 1, next_evaluation_at: null,
   } }));
-  let votes = ['keep', 'withdraw'].map(id => ({ id, root_id: id, school_id: 'school', kind: 'course', target_id: id, term_id: 'term', my_vote: 1 }));
+  const ids = { keep: 'Keep00000001', withdraw: 'Withdraw0001' };
+  let votes = ['keep', 'withdraw'].map(name => ({ id: ids[name], root_id: ids[name], school_id: 'school', kind: 'course', target_id: name, term_id: 'term', my_vote: 1 }));
   const writes = [];
   await page.route('**/api/v1/reviews/me/votes?**', route => route.fulfill({ json: votes }));
   await page.route('**/api/v1/reviews/me/references?**', route => route.fulfill({ json: {
-    items: votes.map(({ id }) => ({ id, kind: 'course', name: id })), missing_ids: [],
+    items: votes.map(({ target_id }) => ({ id: target_id, kind: 'course', name: target_id })), missing_ids: [],
   } }));
-  await page.route('**/api/v1/reviews/withdraw/actions', route => {
+  await page.route(`**/api/v1/reviews/${ids.withdraw}/actions`, route => {
     const req = route.request();
     writes.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() });
     if (writes.length === 1) {
-      votes = votes.filter(vote => vote.id !== 'withdraw');
+      votes = votes.filter(vote => vote.id !== ids.withdraw);
       return route.abort();
     }
-    return route.fulfill({ json: { id: 'withdraw', state: 'published', revision: 2 } });
+    return route.fulfill({ json: { id: ids.withdraw } });
   });
   await page.goto(`${base}/me/votes?lang=${info.project.metadata.locale}`);
   const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /withdraw/ }) });
   await row.getByRole('button', { name: all.search.votes.cancel }).click();
   await page.getByRole('button', { name: all.common.retryOriginal }).click();
   await expect(row).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /keep/ })).toBeVisible();
-  expect(votes.map(vote => vote.id)).toEqual(['keep']);
+  await expect(page.getByRole('link', { name: /keep/ })).toHaveAttribute('href', `/reviews/${ids.keep}`);
+  expect(votes.map(vote => vote.id)).toEqual([ids.keep]);
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toMatchObject({ key: expect.any(String), body: { action: 'vote', vote: 0 } });

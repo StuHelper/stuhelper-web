@@ -637,6 +637,63 @@
         }
       }
     },
+    "/api/v1/admin/legal/documents/{slug}/versions/{version}/publication-preview": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Slug"
+        },
+        {
+          "$ref": "#/components/parameters/Version"
+        }
+      ],
+      "post": {
+        "operationId": "previewLegalDocumentPublication",
+        "description": "Render the saved draft in all eight languages using one consistent variable snapshot. Review the rendered versions and use the publication digest and revision in the publish request.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Csrf"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved draft publication preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/admin/legal/documents/{slug}/versions/{version}/publish": {
       "parameters": [
         {
@@ -648,7 +705,7 @@
       ],
       "post": {
         "operationId": "publishLegalDocumentVersion",
-        "description": "Publish a draft after validating its effective date and rendering. The email-transfer body must display configured variables for the recipient name, address, contact email, processing region, retention, suppression rules and usage data. Store used variable values and the exact rendered HTML and digest in the version. Publish all eight translations atomically with a digest per locale. Missing translations are reported as validation_failed with a missing_translation issue for each locale.",
+        "description": "Publish a draft after validating its effective date and rendering. The email-transfer body must display configured variables for the recipient name, address, contact email, processing region, retention, suppression rules and usage data. Store used variable values and the exact rendered HTML and digest in the version. Publish all eight translations atomically with a digest per locale. Missing translations are reported as validation_failed with a missing_translation issue for each locale. Reject a changed eight-language render with publication_preview_changed. A publication digest from the saved draft preview is required.",
         "security": [
           {
             "sessionCookie": []
@@ -1546,7 +1603,7 @@
         }
       },
       "Conflict": {
-        "description": "revision_conflict, idempotency_conflict, invalid_status, or already_exists, or capacity_exceeded",
+        "description": "revision_conflict, idempotency_conflict, invalid_status, already_exists, capacity_exceeded or publication_preview_changed",
         "content": {
           "application/json": {
             "schema": {
@@ -2069,6 +2126,39 @@
           }
         }
       },
+      "PublicationPreview": {
+        "type": "object",
+        "required": [
+          "revision",
+          "effective_date",
+          "publication_digest",
+          "locales"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "effective_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "publication_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 binding the draft revision, effective date and all eight rendered language representations."
+          },
+          "locales": {
+            "type": "array",
+            "minItems": 8,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/Preview"
+            }
+          }
+        }
+      },
       "Variable": {
         "type": "object",
         "required": [
@@ -2246,12 +2336,18 @@
       "PublishDocument": {
         "type": "object",
         "required": [
-          "require_reread"
+          "require_reread",
+          "publication_digest"
         ],
         "properties": {
           "require_reread": {
             "type": "boolean",
             "description": "Set to true only for the review-faq document."
+          },
+          "publication_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 binding the draft revision, effective date and all eight rendered language representations."
           }
         },
         "additionalProperties": false

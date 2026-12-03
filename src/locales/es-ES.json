@@ -74,6 +74,8 @@
     "back": "Volver"
   },
   "errors": {
+    "publication_failed": "No se pudo entregar el recurso.",
+    "sensitive_content": "Revisa el título o la descripción antes de volver a enviar.",
     "online_identity_unsupported": "La verificación en línea de este documento no está disponible actualmente.",
     "market_consent_required": "Lee el aviso de verificación externa y marca la casilla de consentimiento por separado.",
     "market_consent_changed": "El aviso o el estado de tu consentimiento ha cambiado. Lee el aviso de nuevo antes de decidir.",
@@ -130,7 +132,7 @@
     "real_name_mismatch": "La verificación de identidad ha fallado. Revisa los datos e inténtalo de nuevo o elige otro método.",
     "real_name_no_record": "No hay un registro correspondiente en el expediente académico. Puedes elegir la verificación externa en la página de verificación de identidad independiente.",
     "email_identity_mismatch": "No se han podido verificar los datos. Revísalos e inténtalo de nuevo o elige otro método.",
-    "email_identity_no_record": "No es posible verificar. Elige otro método.",
+    "school_manual_review_required": "La escuela ha confirmado tu identidad y necesita revisar tu expediente académico manualmente.",
     "school_credentials_rejected": "La cuenta universitaria o la contraseña es incorrecta. Inténtalo de nuevo.",
     "school_account_locked": "Tu cuenta universitaria está bloqueada. Pide a tu universidad que la desbloquee e inténtalo de nuevo.",
     "school_account_disabled": "Tu cuenta universitaria está desactivada. Contacta con tu universidad o elige otro método.",
@@ -178,7 +180,10 @@
     "market_result_unknown": "Se agotó el tiempo de espera o el resultado no es concluyente. Los mismos datos no se volverán a enviar ni a cobrar. Consulta más tarde tu estado de verificación.",
     "market_identity_mismatch": "El proveedor indica que el nombre y el número de documento no coinciden. Comprueba ambos datos.",
     "market_identity_no_record": "El proveedor no ha encontrado ningún registro de este documento. Comprueba el número.",
-    "review_faq_confirmation_required": "Antes de tu primera reseña de asignatura, lee las preguntas frecuentes sobre reseñas."
+    "review_faq_confirmation_required": "Antes de tu primera reseña de asignatura, lee las preguntas frecuentes sobre reseñas.",
+    "automation_request_rejected": "Este cliente no puede leer las reseñas de la comunidad. Visita el sitio con un navegador habitual.",
+    "reading_suspended": "Tu cuenta no puede leer las reseñas de la comunidad por ahora.",
+    "readingSuspendedDetails": "Detalles y apelación"
   },
   "connection": {
     "label": "Estado de conexión del servicio",
@@ -378,7 +383,11 @@
     "menu": {
       "favorites": "Mis favoritos",
       "settings": "Ajustes de la cuenta",
-      "signOut": "Cerrar sesión"
+      "signOut": "Cerrar sesión",
+      "appearance": "Apariencia",
+      "themeSystem": "Según el sistema",
+      "themeLight": "Claro",
+      "themeDark": "Oscuro"
     },
     "status": {
       "verified": "Verificado",
@@ -390,11 +399,34 @@
     "signingOut": "Cerrando sesión…",
     "signedOut": {
       "device": "Has cerrado sesión en este dispositivo.",
-      "all": "Has cerrado sesión en todos los dispositivos conectados."
+      "all": "Has cerrado sesión en todos los dispositivos conectados.",
+      "allUnconfirmed": "No se pudo confirmar el cierre de sesión en todos los dispositivos. Inicia sesión de nuevo y vuelve a intentarlo."
     },
     "upstreamStillActive": "Tu sesión de inicio de sesión único puede seguir activa."
   },
   "academic": {
+    "assessment": {
+      "title": "Método de evaluación",
+      "allTerms": "Métodos de evaluación de todos los semestres",
+      "methods": {
+        "closed_book": "Examen sin apuntes",
+        "open_book": "Examen con apuntes",
+        "project_or_paper": "Proyecto o trabajo escrito",
+        "presentation": "Presentación oral",
+        "mixed": "Evaluación mixta"
+      }
+    },
+    "teacherNotes": {
+      "title": "Notas del profesorado de la asignatura",
+      "edit": "Editar mi nota",
+      "remove": "Retirar mi nota",
+      "confirmRemove": "¿Quieres retirar tu nota publicada de la página de la asignatura?",
+      "fields": {
+        "assessment": "Organización de la evaluación",
+        "references": "Materiales de referencia",
+        "office_hours": "Horario de tutorías"
+      }
+    },
     "course": "Curso",
     "teacher": "Profesor",
     "offering": "Detalles de la edición",
@@ -456,7 +488,12 @@
       "englishName": "Nombre en inglés",
       "formerCodes": "Códigos anteriores",
       "formerNames": "Nombres anteriores",
-      "hours": "Horas lectivas"
+      "hours": "Horas lectivas",
+      "courseMissing": "No se encontró la asignatura",
+      "teacherMissing": "No se encontró al profesor",
+      "missingHint": "Puede que la dirección sea incorrecta o que el contenido se haya retirado o no esté visible ahora.",
+      "browseCourses": "Ver asignaturas",
+      "browseTeachers": "Ver profesores"
     },
     "offerings": {
       "title": "Ediciones del curso",
@@ -701,6 +738,7 @@
       "appeal": "Revisión de decisión"
     },
     "taskState": {
+      "cancelled": "Retirada",
       "waiting": "Pendiente",
       "decided": "Decisión pendiente de aplicar",
       "applied": "Completado",
@@ -768,7 +806,8 @@
       "needSchoolData": "Activa la autorización de datos del centro para ver aquí los cursos que hiciste.",
       "enable": "Activar",
       "recent": "Vistos recientemente",
-      "allCourses": "Ver todos mis cursos"
+      "allCourses": "Ver todos mis cursos",
+      "pick": "Valorar otra asignatura"
     },
     "faq": {
       "title": "Lee las preguntas frecuentes sobre reseñas antes de publicar",
@@ -779,10 +818,34 @@
       "confirming": "Confirmando…",
       "tooEarly": "Aún no ha pasado el tiempo de lectura. Vuelve a confirmar en un momento.",
       "changed": "Las preguntas frecuentes se acaban de actualizar. Lee la nueva versión. Tu reseña se conserva.",
-      "link": "Preguntas frecuentes sobre reseñas"
+      "link": "Preguntas frecuentes sobre reseñas",
+      "ready": "Lectura completada: ya puedes publicar",
+      "readyWrite": "Lectura completada: ya puedes empezar a escribir",
+      "confirmRead": "Lo he leído, empezar a escribir",
+      "descriptionWrite": "Antes de escribir una reseña de asignatura, lee completas las preguntas frecuentes. Podrás confirmar tras 20 segundos y al llegar al final.",
+      "titleWrite": "Lee las preguntas frecuentes sobre reseñas antes de escribir",
+      "contents": "Preguntas"
     },
     "protect": {
       "hidden": "El texto de las reseñas se oculta mientras las herramientas de desarrollo están abiertas. Ciérralas para seguir leyendo."
+    },
+    "readingAccess": {
+      "caseResolved": "Este expediente está resuelto.",
+      "title": "Acceso a la lectura de reseñas",
+      "description": "Comprueba si tu cuenta puede leer las reseñas de la comunidad, cuándo termina una restricción y cómo apelar.",
+      "clear": "Tu cuenta puede leer las reseñas de asignaturas de la comunidad.",
+      "temporary": "Tu cuenta no puede leer las reseñas de la comunidad hasta {time}.",
+      "permanent": "Tu cuenta tiene restringida la lectura de las reseñas de la comunidad.",
+      "reason": "Se detectó un acceso automatizado inusual desde esta cuenta. Iniciar sesión, publicar reseñas y las demás funciones no se ven afectados.",
+      "case": "Caso: {id}",
+      "appealLabel": "Apelación",
+      "appealPlaceholder": "Describe cómo usas el sitio, por ejemplo el dispositivo y el navegador que usas y qué estabas haciendo.",
+      "count": "{count} / {max} caracteres",
+      "appeal": "Enviar apelación",
+      "appealed": "Apelación enviada el {time}. La revisaremos pronto.",
+      "clearTitle": "Puedes leer las valoraciones",
+      "limitedTitle": "La lectura de valoraciones está restringida",
+      "appealTitle": "Recurso"
     }
   },
   "me": {
@@ -856,7 +919,7 @@
       "manageIdentity": "Gestionar verificación de identidad"
     },
     "sessions": {
-      "title": "Dispositivos con sesión",
+      "title": "Cerrar sesión",
       "hint": "Cerrar sesión termina solo la sesión de StuHelper; las demás aplicaciones siguen conectadas.",
       "deviceConfirm": "¿Cerrar sesión de StuHelper en este dispositivo?",
       "allConfirm": "¿Cerrar sesión de StuHelper en todos los dispositivos? Los demás deberán volver a entrar."
@@ -871,7 +934,8 @@
     "addEvidence": "Añadir pruebas",
     "addEvidenceHint": "Añade nuevas pruebas a esta apelación pendiente.",
     "evidenceText": "Pruebas adicionales",
-    "evidenceAdded": "Se han añadido las pruebas a la apelación original."
+    "evidenceAdded": "Se han añadido las pruebas a la apelación original.",
+    "currentStillAvailable": "La versión actual sigue disponible"
   },
   "resources": {
     "eyebrow": "Materiales compartidos",
@@ -949,6 +1013,8 @@
       "emptyPreview": "El archivo está vacío.",
       "previewTooLarge": "Los archivos que superan {size} no admiten vista previa en página; descárguelos directamente.",
       "proposalTitle": "Detalles de la versión en revisión",
+      "attachments": "Archivos adjuntos",
+      "attachmentCount": "Archivos adjuntos ({count})",
       "proposalFile": "Archivo enviado",
       "checksum": "Suma de verificación"
     },
@@ -1026,6 +1092,19 @@
       "saved": "Información guardada",
       "limits": "Máximo {size} por archivo. Tipos admitidos: {types}",
       "noProfile": "No se pueden subir archivos por ahora.",
+      "addAttachments": "Añadir archivos adjuntos",
+      "replaceAttachment": "Reemplazar",
+      "replaceNamedAttachment": "Reemplazar {name}",
+      "removeAttachment": "Quitar",
+      "removeNamedAttachment": "Quitar {name}",
+      "keepAttachment": "Conservar",
+      "attachmentLimit": "Hasta {count} archivos adjuntos",
+      "saveAttachments": "Guardar archivos adjuntos",
+      "discardAttachmentChanges": "Descartar cambios en los archivos adjuntos",
+      "replaceAndResubmit": "Guardar y reenviar a revisión",
+      "attachmentResubmitHint": "Tras guardar, se revisarán los archivos adjuntos actualizados.",
+      "attachmentTargetChanged": "El archivo seleccionado ha cambiado. Descarta este reemplazo y vuelve a seleccionarlo.",
+      "attachmentConsent": "Confirma la licencia de subida vigente en la información del recurso.",
       "currentFile": "Archivo actual: {name} ({size})",
       "browseFile": "Examinar",
       "noFile": "Ningún archivo seleccionado",
@@ -1104,7 +1183,8 @@
         "decided": "Decisión tomada y en aplicación; el estado seguirá al resultado.",
         "applied": "El resultado ya está vigente.",
         "failed": "Falló la aplicación; puedes volver a procesar la solicitud original."
-      }
+      },
+      "appealClosed": "Este recibo ya no admite apelación, así que el borrador no se enviará."
     },
     "unlock": {
       "title": "Comprar acceso",
@@ -1536,6 +1616,7 @@
     "partial": "Algunas cuentas aún no se han actualizado; la capacidad disponible puede ser mayor.",
     "observed": "Actualizado: {time}",
     "accepted": "Enviado. Esta página se actualizará cuando surta efecto.",
+    "labelSaved": "Se guardó el alias.",
     "signInHint": "Inicia sesión para ver y gestionar tus contribuciones.",
     "create": "Añadir aporte",
     "noOptions": "Aún no hay almacenamiento. Conecta primero una cuenta de nube.",
@@ -1758,6 +1839,8 @@
     "folderName": "Nombre de la carpeta",
     "newFolder": "Nueva carpeta",
     "folderNameTaken": "Ya existe una carpeta con este nombre.",
+    "folderNameTooLong": "El nombre de la carpeta puede tener hasta {max} caracteres.",
+    "folderRevisionChanged": "Esta carpeta se ha actualizado en otro lugar. Revisa su nombre actual antes de volver a guardar.",
     "sort": "Ordenar",
     "newest": "Guardados recientes",
     "byName": "Por nombre",
@@ -1811,10 +1894,17 @@
     "expiresIn": "Caduca en {minutes} min {seconds} s",
     "expired": "El código ha caducado. Genera uno nuevo.",
     "ownCodeOnly": "Envía solo un código que hayas generado aquí. No envíes códigos de otras personas ni compartas el tuyo, o tu QQ quedará vinculado a su cuenta.",
-    "waiting": "Esta página se actualiza sola cuando lo envíes.",
+    "waiting": "El bot no responderá a tu mensaje. Cuando lo envíes, el resultado aparecerá aquí automáticamente.",
+    "waitingReply": "El bot responderá con el resultado y esta página también se actualizará automáticamente.",
     "copy": "Copiar código",
     "copied": "Código copiado",
     "copyFailed": "No se pudo copiar. Selecciona el código a mano.",
+    "conflict": {
+      "reference": "Referencia de verificación de la vinculación",
+      "copy": "Copiar la referencia {reference}",
+      "copied": "Referencia copiada",
+      "copyFailed": "No se pudo copiar la referencia. Selecciónala para copiarla manualmente."
+    },
     "newCode": "Nuevo código",
     "parts": {
       "onebot": {
@@ -1934,6 +2024,8 @@
     "previewSavedOnly": "La vista previa muestra lo guardado. Guarda para ver los cambios nuevos.",
     "previewTitle": "Vista previa del perfil público",
     "previewDescription": "Lo que ven otras personas",
+    "publicTitle": "Perfil público",
+    "openPublic": "Abrir perfil público",
     "nickname": "Apodo",
     "nicknameRequired": "Escribe un apodo.",
     "tooLong": "Usa como máximo {max} caracteres.",
@@ -1980,8 +2072,10 @@
     "frozen": "La cuenta está congelada: las recargas y los canjes están en pausa. Contacta con un administrador si tienes dudas.",
     "frozenIvory": "De ellos, {amount} Ivory congelados",
     "debt": "Puntos pendientes de descontar: {points}",
-    "expiringTitle": "Puntos que caducan pronto",
-    "expiring": "Caducan el {date}: puntos {points}",
+    "expiringTitle": "Caducidad de los puntos",
+    "nearestExpiry": "Próxima caducidad: {date}.",
+    "expiringSoon": "Puntos que caducan en los próximos siete días: {points}.",
+    "priceChanged": "El precio ha cambiado. Revisa el nuevo precio y vuelve a confirmarlo.",
     "pointsAmount": "Puntos {amount}",
     "emptyLedger": "Aún no hay movimientos.",
     "emptyOrders": "Aún no hay pedidos.",
@@ -1990,7 +2084,8 @@
     "tabs": {
       "label": "Registros de la cuenta",
       "ledger": "Movimientos",
-      "orders": "Pedidos"
+      "orders": "Pedidos",
+      "rewards": "Recompensas"
     },
     "entryKind": {
       "reward": "Recompensa por contenido",
@@ -2063,14 +2158,18 @@
     "refund": {
       "action": "Solicitar reembolso",
       "title": "Solicitar el reembolso de una recarga",
-      "hint": "Tras la revisión, el reembolso vuelve al método de pago original. Los Ivory ya usados no se reembolsan.",
+      "hint": "Una vez aprobado, el reembolso se abona mediante el método de pago original o de forma manual.",
       "amount": "Importe del reembolso (Ivory)",
       "limit": "Hasta {amount} Ivory",
       "invalidAmount": "Introduce un importe mayor que 0 con dos decimales como máximo.",
       "tooMuch": "El importe no puede superar {amount} Ivory.",
       "reason": "Motivo",
       "submit": "Enviar solicitud de reembolso",
-      "submitted": "Solicitud enviada. Consulta su progreso en Pedidos."
+      "submitted": "Solicitud enviada. Consulta su progreso en Pedidos.",
+      "withdraw": "Retirar la solicitud de reembolso",
+      "withdrawConfirm": "Al retirarla se libera el saldo de Ivory retenido para este reembolso.",
+      "withdrawn": "Solicitud de reembolso retirada.",
+      "withdrawConflict": "El estado del reembolso ha cambiado. Consulta el pedido actualizado."
     },
     "receipt": {
       "action": "Añadir datos de cobro",
@@ -2086,6 +2185,24 @@
       "name": "Nombre del destinatario",
       "account": "Cuenta receptora",
       "onFile": "Ya hay datos registrados. Introduce otros para sustituirlos."
+    },
+    "rewards": {
+      "history": "Historial de recompensas",
+      "emptyHistory": "Aún no hay recompensas en el historial.",
+      "rules": "Reglas de recompensas actuales",
+      "emptyRules": "No hay reglas de recompensas activas.",
+      "state": {
+        "granted": "Concedida",
+        "disabled": "Regla desactivada",
+        "limit_reached": "Sin recompensa: límite alcanzado",
+        "expired": "Puntos caducados",
+        "revoked": "Revocada"
+      },
+      "recovery": "Recuperado: {removed}. Pendiente de descontar: {debt}.",
+      "accountLimit": "Límite de recompensas por cuenta durante {period}: {limit}.",
+      "objectLimit": "Límite de recompensas por elemento durante {period}: {limit}.",
+      "validity": "Los puntos de recompensa tienen una validez de {period}.",
+      "progress": "Concedidas en este periodo: {granted}. Disponibles: {remaining}."
     }
   },
   "platform": {
@@ -2147,7 +2264,8 @@
         "pending": "En revisión",
         "changes_requested": "Requiere cambios",
         "active": "Activa",
-        "suspended": "Suspendida"
+        "suspended": "Suspendida",
+        "archived": "Archivada"
       },
       "note": "Nota del administrador: {note}",
       "clientId": "ID de cliente",
@@ -2158,11 +2276,11 @@
       "clientTypes": {
         "confidential": {
           "title": "Aplicación de servidor",
-          "detail": "Guarda un secreto de cliente en un servidor y lo intercambia por tokens."
+          "detail": "Guarda el secreto de cliente en tu servidor. Úsalo con PKCE S256 para canjear códigos."
         },
         "public": {
-          "title": "Cliente público",
-          "detail": "Aplicación móvil o interfaz web que no guarda secretos y solo usa PKCE."
+          "title": "Cliente público nativo",
+          "detail": "Usa PKCE S256 para canjear códigos en una aplicación nativa. No necesitas un secreto de cliente."
         }
       },
       "redirects": "URI de redirección",
@@ -2223,7 +2341,8 @@
         "recorded": "Resultado registrado.",
         "pendingBadge": "Aviso de retirada pendiente"
       },
-      "secretCloseConfirm": "Este secreto solo se muestra una vez y no podrá verse de nuevo al cerrar. Cópialo primero o confirma que lo guardaste."
+      "secretCloseConfirm": "Este secreto solo se muestra una vez y no podrá verse de nuevo al cerrar. Cópialo primero o confirma que lo guardaste.",
+      "suspendedRecovery": "Contacta con la administración de la plataforma para restablecer el acceso de esta aplicación."
     },
     "consent": {
       "title": "Autorización de aplicación",
@@ -2233,11 +2352,17 @@
       "heading": "«{name}» quiere acceder a tu información de StuHelper",
       "client": "ID de cliente: {id} · vuelve a {host}",
       "choose": "Elige qué puede leer esta aplicación",
-      "limits": "La aplicación solo puede leer la información que marques y que la plataforma haya aprobado. Nunca se comparten documentos de identidad, materiales de verificación ni registros del monedero.",
+      "limits": "La aplicación puede leer la información indicada arriba. Los documentos de identidad, los materiales de verificación y los movimientos del monedero quedan fuera del acceso.",
       "withdraw": "Puedes retirar el acceso cuando quieras en Aplicaciones autorizadas. Tu cuenta en la aplicación se conserva.",
       "expires": "Esta solicitud es válida hasta el {time}.",
-      "approve": "Permitir lo seleccionado ({count})",
-      "deny": "Denegar"
+      "approve": "Aprobar el acceso ({count})",
+      "deny": "Denegar",
+      "currentScopes": "Acceso actual",
+      "currentExpiry": "El acceso actual caduca el {time}.",
+      "finalScopes": "Todo el acceso tras la aprobación",
+      "renewal": "Al aprobar, concedes acceso a toda la información anterior durante {duration}.",
+      "restartRequired": "La autorización o su fecha de caducidad ha cambiado. Revisa el acceso actual antes de aprobar.",
+      "restart": "Revisar el acceso de nuevo"
     }
   },
   "teacher": {
@@ -2303,6 +2428,8 @@
     "description": "Interacciones, resultados de revisión, resultados de verificación y avisos del sistema.",
     "unread": "Notificaciones sin leer: {count}",
     "always": "Los resultados de gestión, la seguridad y la cuenta se notifican siempre.",
+    "delete": "Eliminar la notificación «{title}»",
+    "deleted": "Notificación eliminada.",
     "readAll": "Marcar todo como leído",
     "allRead": "Todas las notificaciones están leídas.",
     "empty": "Todavía no hay notificaciones.",
@@ -2324,6 +2451,7 @@
         "rejected": "La solicitud de retirada fue rechazada"
       },
       "report": {
+        "content_reviewed": "Se ha revisado una denuncia sobre contenido que publicaste.",
         "approved": "Tu denuncia fue aceptada",
         "rejected": "Tu denuncia no se aceptó tras la revisión"
       },
@@ -2421,11 +2549,6 @@
         "label": "Recibir notificaciones de respuestas",
         "on": "Las notificaciones de respuestas están activadas.",
         "off": "Las notificaciones de respuestas están desactivadas."
-      },
-      "like_enabled": {
-        "label": "Recibir notificaciones de «me gusta»",
-        "on": "Las notificaciones de «me gusta» están activadas.",
-        "off": "Las notificaciones de «me gusta» están desactivadas."
       }
     }
   },
@@ -2441,6 +2564,10 @@
     "noMatch": "No hay coincidencias.",
     "typeToSearch": "Escribe una palabra clave para buscar.",
     "allResults": "Ver todos los resultados",
+    "sort": {
+      "relevance": "Relevancia",
+      "recent": "Más recientes primero"
+    },
     "all": "Todo",
     "submit": "Buscar",
     "filter": "Tipo de resultado",
@@ -2499,7 +2626,8 @@
       "taughtCourses": "Cursos impartidos",
       "ratedCourses": "Cursos incluidos en el cálculo",
       "radar": "Radar de las cinco valoraciones",
-      "radarEmpty": "Ninguno de estos elementos tiene aún suficientes reseñas para un gráfico de radar."
+      "radarEmpty": "Ninguno de estos elementos tiene aún suficientes reseñas para un gráfico de radar.",
+      "scrollHint": "Desliza en horizontal para ver el resto; los nombres de las filas quedan fijos."
     }
   },
   "groups": {
@@ -2528,7 +2656,9 @@
       "removal_pending": "Salida inminente"
     },
     "condition": {
-      "qq_binding": "Vincular tu cuenta de QQ",
+      "qq_onebot": "Vincular tu número de QQ",
+      "qq_official": "Vincular el bot oficial de QQ",
+      "qq_connect": "Vincular QQ Connect",
       "student_verification": "Completar la verificación de estudiante",
       "alumni_not_accepted": "Este grupo no admite egresados",
       "temporary_not_accepted": "Este grupo no admite nuevos estudiantes provisionales",
@@ -2536,6 +2666,7 @@
       "restricted": "Esta cuenta tiene restringido el acceso"
     },
     "fact": {
+      "bot_channel": "el canal del bot del grupo",
       "student_eligibility": "condición de estudiante",
       "student_stage": "etapa de estudios"
     },
@@ -2544,7 +2675,9 @@
       "contact_group_admin": "Ponte en contacto con un administrador de este grupo."
     },
     "action": {
-      "bind_qq": "Vincular QQ",
+      "bind_qq_onebot": "Vincular número de QQ",
+      "bind_qq_official": "Vincular bot oficial de QQ",
+      "bind_qq_connect": "Vincular QQ Connect",
       "verify_student": "Verificarme como estudiante"
     },
     "passwordMode": "Modo de ingreso",
@@ -2886,7 +3019,6 @@
     "eyebrow": "Documentos legales de StuHelper",
     "effective": "Entrada en vigor",
     "effectiveOn": "Vigente desde {date}",
-    "latest": "Última",
     "contents": "Índice",
     "print": "Imprimir",
     "seal": "{version} · Publicado el {time}",

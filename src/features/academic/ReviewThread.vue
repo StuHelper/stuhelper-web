@@ -2,8 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
+import { useRequestScope } from '../../shared/composables/async'
 import { toast } from '../../shared/ui/toast'
-import { useAcademic, type Review } from './api'
+import { useAcademic, type Result, type Review } from './api'
 import { useAuthorName } from './presentation'
 import ReviewCard from './ReviewCard.vue'
 import ReviewEditor from './ReviewEditor.vue'
@@ -24,23 +25,30 @@ const pageSize = 20
 
 const element = ref<HTMLElement>()
 const replies = shallowRef<Review[]>([])
-const linkedReply = shallowRef<Review>()
+const extraReplies = shallowRef<Review[]>([])
+const focusedId = ref(props.focusId)
 const next = ref('')
 const expanded = ref(false)
 const loading = ref(false)
 const failed = ref(false)
 const more = ref(false)
 const target = shallowRef<Review>()
-const controller = new AbortController()
+const listRequests = useRequestScope()
+const focusRequests = useRequestScope()
 let observer: IntersectionObserver | undefined
 
-// How many replies are not shown yet, when the list told us the total.
-const remaining = computed(() => Math.max(0, (props.count ?? 0) - replies.value.length))
+const visible = computed(() => {
+  const loaded = new Set(replies.value.map((row) => row.id))
+  return [...replies.value, ...extraReplies.value.filter((row) => !loaded.has(row.id))]
+})
+const remaining = computed(() => Math.max(0, (props.count ?? 0) - visible.value.length))
 
 async function readFirst() {
+  const signal = listRequests.start()
   try {
     // One more than shown tells whether the discussion continues.
-    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1 }, controller.signal)
+    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1 }, signal)
+    if (signal.aborted) return
     replies.value = page.items.slice(0, shownCount)
     more.value = page.items.length > shownCount
   } catch {
@@ -50,40 +58,52 @@ async function readFirst() {
 
 async function expand(after = '') {
   if (loading.value) return
+  observer?.disconnect()
+  const signal = listRequests.start()
   loading.value = true
   failed.value = false
   try {
-    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', after: after || undefined, limit: pageSize }, controller.signal)
+    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', after: after || undefined, limit: pageSize }, signal)
+    if (signal.aborted) return
     const known = new Set(after ? replies.value.map((row) => row.id) : [])
     replies.value = [...(after ? replies.value : []), ...page.items.filter((row) => !known.has(row.id))]
     next.value = page.next ?? ''
     expanded.value = true
     more.value = false
   } catch {
-    failed.value = true
+    if (!signal.aborted) failed.value = true
   } finally {
-    loading.value = false
+    if (!signal.aborted) loading.value = false
+  }
+}
+
+async function focusReply(id: string, signal: AbortSignal) {
+  if (signal.aborted) return
+  if (!visible.value.some((row) => row.id === id)) {
+    try {
+      const reply = await api.review(id, signal)
+      if (signal.aborted || reply.root_id !== props.root.id || reply.kind !== 'reply') return
+      extraReplies.value = [...extraReplies.value, reply]
+    } catch {
+      return
+    }
+  }
+  focusedId.value = id
+  await nextTick()
+  if (signal.aborted) return
+  const card = element.value?.querySelector<HTMLElement>(`#review-${CSS.escape(id)}`)
+  if (card) {
+    card.tabIndex = -1
+    card.focus({ preventScroll: true })
+    card.scrollIntoView({ block: 'center' })
   }
 }
 
 onMounted(() => {
   if (props.focusId) {
     const id = props.focusId
-    // A linked reply can be outside the first page. Fetch it directly after loading the page.
-    void expand().then(async () => {
-      if (!replies.value.some((reply) => reply.id === id)) {
-        try {
-          const linked = await api.review(id, controller.signal)
-          if (linked.root_id === props.root.id && linked.kind === 'reply') {
-            linkedReply.value = linked
-          }
-        } catch {
-          // A reply hidden since the redirect does not prevent reading the remaining thread.
-        }
-      }
-      await nextTick()
-      document.getElementById(`review-${id}`)?.scrollIntoView({ block: 'center' })
-    })
+    const signal = focusRequests.start()
+    void expand().then(() => focusReply(id, signal))
     return
   }
   if (props.preview) {
@@ -102,17 +122,12 @@ onMounted(() => {
   }, { rootMargin: '200px 0px' })
   observer.observe(element.value)
 })
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  controller.abort()
-})
+onBeforeUnmount(() => observer?.disconnect())
 
 // Each reply joins the group of the first reply in its chain. A parent that is not loaded
 // yet (or was removed) leaves the reply at the top level rather than hiding it.
 const groups = computed(() => {
-  const linked = linkedReply.value
-  const visible = linked && !replies.value.some((row) => row.id === linked.id) ? [...replies.value, linked] : replies.value
-  const byId = new Map(visible.map((row) => [row.id, row]))
+  const byId = new Map(visible.value.map((row) => [row.id, row]))
   const top = (row: Review): Review => {
     let current = row
     for (let depth = 0; depth < 50; depth++) {
@@ -123,7 +138,7 @@ const groups = computed(() => {
     return current
   }
   const result = new Map<string, { head: Review; children: Review[] }>()
-  for (const row of visible) {
+  for (const row of visible.value) {
     const head = top(row)
     const group = result.get(head.id) ?? { head, children: [] }
     if (head.id !== row.id) group.children.push(row)
@@ -134,7 +149,7 @@ const groups = computed(() => {
 // The name a nested reply answers, when it answers someone other than its group's head.
 function answers(row: Review, head: Review) {
   if (!row.parent_id || row.parent_id === head.id) return ''
-  const parent = replies.value.find((item) => item.id === row.parent_id)
+  const parent = visible.value.find((item) => item.id === row.parent_id)
   return parent ? authorName(parent) : ''
 }
 
@@ -144,19 +159,21 @@ function compose(row?: Review) {
 }
 watch(() => props.composing, (open) => { if (!open) target.value = undefined })
 
-async function submitted(result: { state: string }) {
+async function submitted(result: Result) {
   toast(t(result.state === 'pending' ? 'academic.editor.pending' : 'academic.editor.published'))
   target.value = undefined
   emit('close')
-  emit('replied')
-  await expand()
+  if (result.state === 'published') {
+    emit('replied')
+    await focusReply(result.id, focusRequests.start())
+  }
 }
 function update(row: Review) {
-  if (linkedReply.value?.id === row.id) linkedReply.value = row
+  extraReplies.value = extraReplies.value.map((item) => (item.id === row.id ? row : item))
   replies.value = replies.value.map((item) => (item.id === row.id ? row : item))
 }
 function remove(id: string) {
-  if (linkedReply.value?.id === id) linkedReply.value = undefined
+  extraReplies.value = extraReplies.value.filter((item) => item.id !== id)
   replies.value = replies.value.filter((item) => item.id !== id)
 }
 </script>
@@ -180,7 +197,7 @@ function remove(id: string) {
         <ReviewCard
           :review="group.head"
           nested
-          :focused="group.head.id === focusId"
+          :focused="group.head.id === focusedId"
           reply-enabled
           @reply="compose"
           @updated="update"
@@ -197,7 +214,7 @@ function remove(id: string) {
             <ReviewCard
               :review="row"
               nested
-              :focused="row.id === focusId"
+              :focused="row.id === focusedId"
               :answers="answers(row, group.head)"
               reply-enabled
               @reply="compose"
@@ -268,6 +285,8 @@ function remove(id: string) {
 .link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .8125rem; font-weight: 550; cursor: pointer; }
 .link-button:hover { text-decoration: underline; text-underline-offset: .15em; }
 .link-button:disabled { opacity: .6; cursor: default; }
+/* Touch: "more replies" and similar text buttons get a 40px target with 12px side room. */
+@media (pointer: coarse) { .link-button { min-block-size: 40px; padding-inline: 12px; margin-inline-start: -12px; } }
 .thread-composer { display: grid; gap: .375rem; padding-block-start: .25rem; }
  @media (max-width: 600px) { .thread.filled { padding: .625rem .75rem; } .thread-children { margin-inline-start: .25rem; padding-inline-start: .625rem; } }
 .thread-target { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0; color: var(--label-2); font-size: .8125rem; }

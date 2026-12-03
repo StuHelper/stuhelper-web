@@ -73,14 +73,22 @@ function choose(index: number, level: number) {
 .rating-option:active { transform: scale(.96); }
 .rating-option input { position: absolute; opacity: 0; pointer-events: none; }
 .rating-option:focus-within { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
-.rating-option.chosen { background: var(--accent-fill); color: var(--on-accent); font-weight: 550; }
+.rating-option.chosen { background: var(--button-fill, var(--accent-fill)); color: var(--on-accent); font-weight: 550; }
 .rating-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 fieldset:disabled .rating-option { opacity: .5; cursor: default; }
 /* Narrow forms put the name above the row and the level text under its icon. */
 @container (max-width: 34rem) {
   .rating-group { grid-template-columns: minmax(0, 1fr); gap: .375rem; }
   .rating-option { flex-direction: column; gap: .125rem; min-height: 50px; font-size: .6875rem; }
-  .rating-text { white-space: normal; line-height: 1.2; }
+  .rating-option { padding-inline: 3px; }
+  /* Long words break where they balance instead of leaving one character alone on the second line. */
+  .rating-text { white-space: normal; line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; }
+}
+/* Five columns no longer fit: three on the first line, two on the second. */
+@container (max-width: 17rem) {
+  .rating-options { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .rating-option { grid-column: span 2; }
+  .rating-option:nth-child(n + 4) { grid-column: span 3; }
 }
 @media (pointer: coarse) { .rating-option { min-height: 44px; } }
 </style>

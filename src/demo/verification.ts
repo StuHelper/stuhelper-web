@@ -122,8 +122,8 @@ function beginEmail(applicationId: string, outbound: boolean, body: Row) {
   } else if (choice != null) {
     return nope('invalid_input', 400)
   }
-  if ((outbound ? studentId : String(body.student_id ?? '')).startsWith('9')) return nope('email_identity_no_record')
-  if (String(body.name ?? '').trim() === '测试') return nope('email_identity_mismatch')
+  const noRecord = (outbound ? studentId : String(body.student_id ?? '')).startsWith('9')
+  if (noRecord || String(body.name ?? '').trim() === '测试') return nope('email_identity_mismatch')
   if (outbound && !receipt) {
     receipt = { acceptedAt: now() }
     accountReceipt = receipt
@@ -247,8 +247,7 @@ export function verificationRoute(p: string, method: string, init: RequestInit |
       if (body.password === 'locked') return nope('school_account_locked')
       return approve(row)
     }
-    if (noRecord) return nope('real_name_no_record')
-    if (mismatch) return nope('real_name_mismatch')
+    if (noRecord || mismatch) return nope('real_name_mismatch')
     return approve(row)
   }
   if (step === 'manual') {

@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 返回当前账号三项已保存的绑定状态。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。 */
+        /** @description 返回当前账号三项已保存的绑定状态。OneBot QQ 号码保留前两位和末两位，中间每位替换为星号。四位及以下按原样返回。能力由 /api/v1/system/capabilities 分别公布为 qq-binding.connect、qq-binding.onebot、qq-binding.official。关闭一项会隐藏该项操作，仍返回该项已保存的绑定事实。 */
         get: operations["getBindings"];
         put?: never;
         post?: never;
@@ -95,7 +95,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 按账号返回三项状态与修订，QQ 号码脱敏显示，不返回 openid 或 unionid；成功读取记录审计。 */
+        /** @description 按账号返回三项状态与修订。启用 Casdoor 同步时，返回单独的 QQ 登录状态。QQ 号码脱敏显示，成功读取记录审计。 */
         get: operations["inspectBindings"];
         put?: never;
         post?: never;
@@ -199,10 +199,10 @@ export interface components {
             onebot: components["schemas"]["Part"];
             connect: components["schemas"]["Part"];
             official: components["schemas"]["Part"];
-            /** @description 已绑定 OneBot 时服务端脱敏后的 QQ 号码（保留末两位），未绑定时为空字符串。 */
+            /** @description 已绑定 OneBot 时服务端脱敏后的 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。 */
             qq_number: string;
             /**
-             * @description 本人状态查询中的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示两侧 OpenID 状态不一致。
+             * @description 本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。
              * @enum {string}
              */
             connect_login?: "unbound" | "reauthorize" | "linked" | "out_of_sync" | "unavailable";
@@ -212,6 +212,8 @@ export interface components {
             platform: "onebot" | "official";
             bot_id: string;
             display_name?: string;
+            /** @description 此目标机器人是否返回绑定结果消息。配置缺省时 OneBot 为 false，官方机器人为 true。 */
+            replies: boolean;
         };
         Code: {
             code: string;
@@ -232,6 +234,8 @@ export interface components {
         BindingResult: {
             bound: boolean;
             notice_key: string;
+            /** @description 鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。 */
+            reply?: string;
         };
         ConflictInspection: {
             conflict_ref: string;
@@ -249,6 +253,14 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        BotVerificationError: {
+            /** @description qq_binding_already_bound 表示本项已绑定；qq_binding_ownership_conflict 仅表示身份属于其他账号。 */
+            code: string;
+            /** @description 当 code 为 qq_binding_ownership_conflict 时返回的归属冲突核查单号，不含占用方信息。 */
+            conflict_ref?: string;
+            /** @description 鉴权成功后，由已配置机器人策略按结果和语言决定发送的纯文本。缺省或空字符串时保持静默。 */
+            reply?: string;
         };
     };
     responses: never;
@@ -347,6 +359,8 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                /** @description 网页当前语言。首次发码保存一个受支持语言，仅在此码成功验证及成功请求重放时使用。同幂等键重试保留原语言。缺省时使用适配器提供的偏好。 */
+                "Accept-Language"?: string;
             };
             path?: never;
             cookie?: never;
@@ -360,7 +374,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 成功 */
+            /** @description 发码成功，目标机器人包含各自的回复开关。 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -626,6 +640,8 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                /** @description 适配器提供的用户语言偏好，缺少可用语言时回退简体中文。不参与幂等请求内容比较。 */
+                "Accept-Language"?: string;
             };
             path?: never;
             cookie?: never;
@@ -657,7 +673,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["BotVerificationError"];
                 };
             };
             /** @description 业务拒绝或暂不可用 */
@@ -675,7 +691,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["BotVerificationError"];
                 };
             };
             /** @description 业务拒绝或暂不可用 */
@@ -684,7 +700,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["BotVerificationError"];
                 };
             };
             /** @description 业务拒绝或暂不可用 */
@@ -693,7 +709,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["BotVerificationError"];
                 };
             };
             /** @description 业务拒绝或暂不可用 */
@@ -702,7 +718,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["BotVerificationError"];
                 };
             };
             /** @description 业务拒绝或暂不可用 */
@@ -711,7 +727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Error"];
+                    "application/json": components["schemas"]["BotVerificationError"];
                 };
             };
         };
@@ -904,6 +920,7 @@ export interface operations {
                     kind: "onebot" | "connect" | "official";
                     /** Format: int64 */
                     revision: number;
+                    /** @description 释放原因为单行，最多 500 个 Unicode 码点。 */
                     reason: string;
                 };
             };

@@ -9,6 +9,7 @@ import { notificationsRoute } from './notifications'
 import { teacherApplications, teacherCaptured, teacherMaterialDeleted, teacherRoute } from './teacher'
 import { teacherHomepageRoute } from './teacher-homepage'
 import { myCoursesEnabled } from '../app/features'
+import { encodeReviewResponse, freshNonce, textEncodingHeader, textEncodingVersion } from '../features/academic/text-encoding'
 import { schoolDataActive, studentCaptured, studentMaterialDeleted, verificationRoute } from './verification'
 
 
@@ -30,6 +31,9 @@ const realFetch = window.fetch.bind(window)
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const nope = (code: string, status: number) => json({ code, request_id: 'demo' }, status)
 const nid = (prefix: string) => `${prefix}-${Date.now().toString(36)}`
+// New reviews and replies get a 12-character Base62 public ID, like the Reviews service.
+const base62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const publicId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => base62[byte % 62]).join('')
 const result = (id: string, state = 'published', revision = 1) => json({ id, state, revision })
 
 // 演示期间的修改保存在内存中，刷新页面后恢复初始数据。
@@ -122,8 +126,15 @@ function statistics(u: URL) {
 
 /** Directory rows and facets in the shape of GET /catalog/directory, built from the demo seeds. */
 const recommendationOf = (level: number) => (level >= 5 ? 'strongly_recommended' : level === 4 ? 'recommended' : level === 3 ? 'average' : level > 0 ? 'not_recommended' : 'unrated')
+const directoryBand = (level: number) => ({ level, samples: level ? 6 : 0, courses: 1 })
 // The mean's place on the 0–4 scale: the level's own point plus a small fixed spread, so bars differ between items and terms.
-const bands = (levels: number[], seed = 0) => levels.map((level, i) => ({ level, samples: level ? 6 : 0, courses: 1, ...(level ? { ratio: Math.round(Math.min(1, Math.max(0, (level - 1) / 4 + ((((i + 1) * 37 + seed * 11) % 17) - 8) / 100)) * 100) / 100 } : {}) }))
+const bands = (levels: number[], seed = 0) => levels.map((level, index) => {
+  const band = directoryBand(level)
+  if (!level) return band
+  const spread = ((((index + 1) * 37 + seed * 11) % 17) - 8) / 100
+  const ratio = Math.min(1, Math.max(0, (level - 1) / 4 + spread))
+  return { ...band, ratio: Math.round(ratio * 100) / 100 }
+})
 function directory(u: URL) {
   const q = u.searchParams
   const kind = q.get('kind') === 'teacher' ? 'teacher' : 'course'
@@ -147,7 +158,7 @@ function directory(u: URL) {
   const start = Number(q.get('after') ?? 0)
   const page = listed.slice(start, start + limit)
   return json({
-    items: page.map((r) => ({ object: r.object, departments: deptObj(r.dept) ? [deptObj(r.dept)] : [], categories: deptObj(r.cat) ? [deptObj(r.cat)] : [], review_count: reviewCount(r.object.id), recommendation: recommendationOf(r.levels[0] ?? 0), dimensions: bands(r.levels), heat: r.heat })),
+    items: page.map((r) => ({ object: r.object, departments: deptObj(r.dept) ? [deptObj(r.dept)] : [], categories: deptObj(r.cat) ? [deptObj(r.cat)] : [], review_count: reviewCount(r.object.id), recommendation: recommendationOf(r.levels[0] ?? 0), dimensions: r.levels.map(directoryBand), heat: r.heat })),
     next: start + limit < listed.length ? String(start + limit) : '',
     total: listed.length,
     facet_total: withDept.length,
@@ -171,7 +182,8 @@ function summaries(u: URL) {
         target_id: id, kind, review_count: dist.reduce((a, b) => a + b, 0), dimensions: bands(levels), recommendation: recommendationOf(levels[0] ?? 0),
         ...(charts ? {
           distribution: levels.map(() => ({ samples: dist.reduce((a, b) => a + b, 0), weights: dist.map((n) => Math.round((n / max) * 20)) })),
-          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: `t${i}`, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
+          // Real structured order keys, so the panel sorts newest first and the two-year range filters as in production.
+          terms: trend(id, levels[0] ?? 0).map((row, i) => ({ term_id: row.id, term_order_key: d.termOrder[row.id] ?? 0, term_name: row.term, review_count: row.samples, dimensions: bands(levels, i + 1), recommendation: recommendationOf(row.level) })),
         } : {}),
       }
     }),
@@ -212,7 +224,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (p === '/profiles/me/closure') { closure = { id: '00000000-0000-4000-8000-0000000000c1', state: 'cooling', revision: 1, requested_at: new Date().toISOString(), cooling_ends_at: new Date(Date.now() + 7 * 864e5).toISOString(), completed_steps: [], blocker: '', points_policy: 'forfeit_all_points_and_pending_deductions', profile_id: demoProfile.id }; return json(closure) }
   if (p.startsWith('/profiles/me/closure/') && p.endsWith('/cancel') && closure) { closure = { ...closure, state: 'cancelled', revision: closure.revision + 1 }; return json(closure) }
   // 原型为这些可选模块提供了模拟接口，对应页面和入口随之开放。群组和会员没有模拟接口，保持关闭。
-  if (p === '/system/capabilities') return json({ api_version: 1, capabilities: ['catalog.read', 'reviews.read', 'platform.status', 'favorites.manage', 'billing.wallet', 'billing.resource-unlock', 'notifications.inbox', 'open-platform.data', 'qq-binding.manage', 'search.query'] })
+  if (p === '/system/capabilities') return json({ api_version: 1, capabilities: ['catalog.read', 'reviews.read', 'reviews.write', 'resources.read', 'resources.write', 'platform.status', 'favorites.manage', 'billing.wallet', 'billing.commerce', 'billing.resource-unlock', 'notifications.inbox', 'open-platform.data', 'qq-binding.manage', 'search.query'] })
   const legal = publicLegalRoute(p, method, u.searchParams)
   if (legal) return legal
   if (who === 'guest' && !p.startsWith('/verification/schools')) return nope('unauthenticated', 401)
@@ -225,7 +237,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (qq) return qq
   const billing = await billingRoute(p, method, u, init)
   if (billing) return billing
-  const platform = await openPlatformRoute(p, method, init)
+  const platform = await openPlatformRoute(p, method, init, u.searchParams)
   if (platform) return platform
 
   const notifications = await notificationsRoute(p, method, init, u.searchParams)
@@ -252,6 +264,12 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   const homepage = await teacherHomepageRoute(p, method, u.searchParams, who === 'verified', init, (task) => tasks.unshift(task))
   if (homepage) return homepage
   // Own-record names need only a session, so they stay readable after content admission lapses.
+  // The uploader's own course names, as the real /resources/me/references returns them.
+  if (p === '/resources/me/references') {
+    const ids = (u.searchParams.get('ids') ?? '').split(',').filter(Boolean)
+    const items = d.allObjects.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, kind: o.kind, name: o.name }))
+    return json({ items, missing_ids: ids.filter((id) => !items.some((o) => o.id === id)) })
+  }
   if (p === '/reviews/me/references') {
     const ids = (u.searchParams.get('ids') ?? '').split(',')
     const items = d.allObjects.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, kind: o.kind, name: o.name }))
@@ -305,11 +323,27 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     const input = await body(init)
     // The first course review waits for the review FAQ to be read through.
     if (input.kind === 'course' && !demoFaqConfirmed()) return json({ code: 'conflict', subcode: 'review_faq_confirmation_required', request_id: 'demo' }, 409)
-    const id = nid('r')
+    const id = publicId()
     // Only the fields a published review shows; the input's signed and disclosures choices are not part of it.
     const { signed: _signed, disclosures: _disclosures, ...shown } = input
     reviews.unshift({ ...shown, id, root_id: id, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published', ...(input.kind === 'course' ? { enrollment_status: schoolDataActive() ? 'enrolled' : 'unknown' } : {}) })
     return result(id)
+  }
+  if (/^\/reviews\/courses\/[^/]+\/teacher-notes$/.test(p) && method === 'GET') return json({ items: [], can_edit: false })
+  // The demo account is under a temporary reading restriction while localStorage holds stuhelper-demo-restricted.
+  if (p === '/reviews/me/reading-restriction') {
+    if (!localStorage.getItem('stuhelper-demo-restricted')) return json({ state: 'clear' })
+    const submittedAt = localStorage.getItem('stuhelper-demo-reading-appeal')
+    return json({
+      state: 'temporary', case_id: 'case-demo', until: new Date(Date.now() + 6 * 36e5).toISOString(),
+      ...(submittedAt ? { case_stage: 'appealed', appeal: { appeal_id: 'appeal-demo', submitted_at: submittedAt } }
+        : { case_stage: 'awaiting_review', appeal_path: '/api/v1/reviews/me/reading-cases/case-demo/appeals' }),
+    })
+  }
+  if (p === '/reviews/me/reading-cases/case-demo/appeals' && method === 'POST') {
+    const submittedAt = new Date().toISOString()
+    localStorage.setItem('stuhelper-demo-reading-appeal', submittedAt)
+    return json({ appeal_id: 'appeal-demo', submitted_at: submittedAt }, 202)
   }
   if (p === '/reviews/me/entries') return json({ items: reviews.filter((r) => r.mine), next: '' })
   if (p.startsWith('/reviews/me/entries/')) { const r = reviews.find((x) => x.id === p.split('/').at(-1)); return r ? json(r) : nope('not_found', 404) }
@@ -326,14 +360,14 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (p.startsWith('/reviews/me/drafts/')) {
     const id = p.split('/')[4]!
     const at = drafts.findIndex((x) => x.id === id)
-    if (p.endsWith('/publish')) { drafts.splice(at, 1); return result(nid('r')) }
+    if (p.endsWith('/publish')) { drafts.splice(at, 1); return result(publicId()) }
     if (method === 'DELETE') { drafts.splice(at, 1); return result(id, 'deleted') }
     return at >= 0 ? json(drafts[at]) : nope('not_found', 404)
   }
   if (/^\/reviews\/[^/]+\/replies$/.test(p)) {
     const parent = p.split('/')[2]!
     const input = await body(init)
-    const id = nid('reply')
+    const id = publicId()
     // A reply to a reply stays in the discussion of the review it started from.
     const root = replies.find((r) => r.id === parent)?.root_id ?? parent
     replies.push({ kind: 'reply', target_id: root, title: '', body: String(input.body ?? ''), ratings: [0, 0, 0, 0, 0], id, root_id: root, parent_id: parent, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published' })
@@ -350,12 +384,26 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
       if (next === -1) row.downvotes++
       row.my_vote = next
       saveVote(row.id, next)
+      if (next === 0) return json({ id: row.id })
     }
     return result(row?.id ?? 'x')
   }
   if (p.startsWith('/reviews/')) { const r = [...reviews, ...replies].find((x) => x.id === p.split('/').at(-1)); return r ? json(r) : nope('not_found', 404) }
-  if (p === '/moderation/tasks' && method === 'GET') return json(tasks)
-  if (p === '/moderation/tasks') { const b = await body(init); const row = { id: nid('tk'), school_id: d.SCHOOL, content_kind: 'review', submission: { evidence: [], ...b }, object_revision: 1, revision: 1, state: 'waiting', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; tasks.unshift(row); return json(row) }
+  if (p === '/moderation/tasks/page' && method === 'GET') {
+    const after = u.searchParams.get('after')
+    const limit = Number(u.searchParams.get('limit') ?? 20)
+    const start = after ? tasks.findIndex(task => `demo-task:${task.id}` === after) + 1 : 0
+    if ((after && start === 0) || !Number.isInteger(limit) || limit < 1 || limit > 100) return nope('invalid_input', 400)
+    const items = tasks.slice(start, start + limit)
+    const last = items.at(-1)
+    const next_cursor = last && start + items.length < tasks.length ? `demo-task:${last.id}` : ''
+    return json({ items, next_cursor })
+  }
+  if (p.startsWith('/moderation/tasks/') && method === 'GET') {
+    const task = tasks.find((row) => row.id === p.split('/').at(-1))
+    return task ? json(task) : nope('not_found', 404)
+  }
+  if (p === '/moderation/tasks' && method === 'POST') { const b = await body(init); const row = { id: nid('tk'), school_id: d.SCHOOL, content_kind: 'review', submission: { evidence: [], ...b }, object_revision: 1, revision: 1, state: 'waiting', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; tasks.unshift(row); return json(row) }
 
   if (p === '/resources/capabilities') return json({ ...d.capabilities, terms: demoUploadTerms(u.origin) })
   if (p === '/resources/categories') return json({ items: d.resCategories, next_cursor: '' })
@@ -375,6 +423,11 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     return json({ items, next_cursor: '', total: items.length })
   }
   if (p === '/resources') { const b = await body(init); const row = { id: nid('x'), revision: 1, state: 'draft', proposal: { id: nid('v'), number: 1, metadata: b.metadata ?? b, category: d.resCategories[0], state: 'draft', created_at: new Date().toISOString() }, download_allowed: false, access_reason: 'allowed', owned: true }; resources.unshift(row); return json(row, 201) }
+  if (p.startsWith('/resources/review/') && p.endsWith('/reference') && method === 'GET') {
+    const version = p.split('/')[3]
+    const row = resources.find((item) => item.owned && item.current?.id === version)
+    return row ? json({ resource_id: row.id }) : nope('not_found', 404)
+  }
   if (p.startsWith('/resources/items/')) {
     const id = p.split('/')[3]!
     const row = resources.find((r) => r.id === id)
@@ -402,6 +455,17 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   return nope('not_found', 404)
 }
 
+// Like the Reviews service, community review reads that ask for text encoding v1 get it.
+const encodedReads = /^\/api\/v1\/reviews(\/me\/entries)?(\/[^/]+)?$/
+async function encodeReviewText(u: URL, method: string, headers: HeadersInit | undefined, response: Response) {
+  const asked = new Headers(headers).get(textEncodingHeader) === textEncodingVersion
+  const reserved = ['statistics', 'summaries', 'compose', 'presentation', 'overview', 'drafts', 'votes', 'reading-restriction']
+  const last = u.pathname.split('/').at(-1) ?? ''
+  if (!asked || method !== 'GET' || response.status !== 200 || !encodedReads.test(u.pathname) || reserved.includes(last)) return response
+  const value: unknown = await response.json()
+  return new Response(JSON.stringify(encodeReviewResponse(value, freshNonce())), { status: 200, headers: { 'Content-Type': 'application/vnd.stuhelper.review-text.v1+json' } })
+}
+
 export function installDemoFetch() {
   window.fetch = async (input, init) => {
     const u = new URL(input instanceof Request ? input.url : String(input), window.location.href)
@@ -410,7 +474,8 @@ export function installDemoFetch() {
     // 一小段延迟让加载状态和过渡动画可以被看到。
     await new Promise((resolve) => setTimeout(resolve, 120 + Math.random() * 180))
     if (init?.signal?.aborted) throw new DOMException('aborted', 'AbortError')
-    const response = await route(u, method, init)
+    const headers = init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    const response = await encodeReviewText(u, method, headers, await route(u, method, init))
     if (response.status >= 400 && import.meta.env.DEV) console.warn('[demo]', method, u.pathname, response.status)
     return response
   }
@@ -461,7 +526,9 @@ function search(u: URL, popular: boolean) {
   const objects = d.allObjects.filter((o) => (o.kind === 'course' || o.kind === 'teacher') && (!kind || o.kind === kind))
   if (popular) {
     const count = (id: string) => d.reviews.filter((r) => r.target_id === id || (r.teacher_ids ?? []).includes(id)).length
-    return objects.sort((a, b) => count(b.id) - count(a.id)).slice(0, 20).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL }))
+    // Like the real popular list, course rows carry the current code and English name when known.
+    const facts = (o: Record<string, unknown>) => (o.kind === 'course' ? { ...(typeof o.code === 'string' && o.code ? { code: o.code } : {}), ...(typeof o.english_name === 'string' && o.english_name ? { english_name: o.english_name } : {}) } : {})
+    return objects.sort((a, b) => count(b.id) - count(a.id)).slice(0, 20).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL, ...facts(o as Record<string, unknown>) }))
   }
   const found = objects.filter((o) => o.name.toLowerCase().includes(q)).map((o) => ({ target: { source: 'catalog', id: o.id, kind: o.kind }, title: o.name, school_id: d.SCHOOL }))
   const reviews = !kind || kind === 'review' ? d.reviews.filter((r) => r.title.toLowerCase().includes(q)).map((r) => ({ target: { source: 'reviews', id: r.id, kind: 'review' }, title: r.title, school_id: d.SCHOOL })) : []

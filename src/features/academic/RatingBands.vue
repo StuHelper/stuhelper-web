@@ -13,10 +13,15 @@ const text = useRatingText(toRef(props, 'schoolId'))
 // so they share one neutral tone, as their icons do.
 const meterTones = ['var(--danger)', 'var(--warning)', 'var(--c-gray)', 'var(--success)', 'var(--success)']
 // The bar is one continuous length on a 0–4 scale: the server's ratio is the mean's place
-// on that scale (0 for an average of the lowest rating, 1 for the highest). A short fixed
-// stub marks the starting point, so 0 still shows a bar. The share is drawn, never printed.
+// on that scale (0 for an average of the lowest rating, 1 for the highest). Older responses
+// provide only the level. A short fixed stub marks the starting point in either case.
 const stub = 6
-const fill = (band: Band | undefined) => stub + Math.max(0, Math.min(1, band?.ratio ?? 0)) * (100 - stub)
+function fill(band: Band | undefined) {
+  const level = band?.level ?? 0
+  if (level === 0) return stub
+  const ratio = band?.ratio ?? (level - 1) / 4
+  return stub + Math.max(0, Math.min(1, ratio)) * (100 - stub)
+}
 const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions[index] ?? '') ? 'var(--c-indigo)' : meterTones[(props.bands[index]?.level ?? 1) - 1])
 </script>
 
@@ -45,15 +50,7 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
             <span class="band-word">{{ text(index, bands[index]?.level ?? 0) }}</span>
           </span>
           <span
-            v-if="bars || mini"
-            class="band-bar"
-            :style="{ '--meter': meter(index) }"
-            aria-hidden="true"
-          >
-            <i :style="{ inlineSize: `${fill(bands[index])}%` }" />
-          </span>
-          <span
-            v-else
+            v-if="!bars && !mini"
             class="band-meter"
             :style="{ '--meter': meter(index) }"
             aria-hidden="true"
@@ -69,6 +66,14 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
           v-else
           class="muted"
         >{{ t('academic.ratings.insufficient') }}</span>
+        <span
+          v-if="(bars || mini) && bands[index]"
+          class="band-bar"
+          :style="{ '--meter': meter(index) }"
+          aria-hidden="true"
+        >
+          <i :style="{ inlineSize: `${fill(bands[index])}%` }" />
+        </span>
         <small
           v-if="samples"
           class="subtle"
@@ -101,22 +106,33 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .compact { gap: .375rem; }
 .compact .band { gap: .25rem; padding: .5rem .75rem; background: var(--fill); box-shadow: none; border-radius: var(--radius-sm); }
 .compact .band-meter { display: none; }
-/* 条形模式用于评分卡片，迷你模式用于学期小格：每项一行，左边名称，右边分段进度条。
-   等级文字只留给读屏和悬停提示，进度条的长度和颜色直接表达高低。 */
+/* 条形模式用于评分卡片，迷你模式用于学期小格：每项一行，名称、进度条、等级词。
+   等级词直接可见，手机上不用悬停也能读到“较难”“很多”；条长和颜色辅助比较。
+   名称列至少 4.5em，长译文（阿拉伯语、俄语）可以加宽并按词换行，不会压到条上。 */
 .bars { display: grid; gap: .5rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
-.mini { display: grid; gap: .3125rem; grid-template-columns: minmax(0, 1fr); }
-:is(.bars, .mini) .band, :is(.bars, .mini) .band:first-child { grid-column: auto; display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: center; gap: .125rem .625rem; padding: 0; background: none; box-shadow: none; }
-:is(.bars, .mini) .band dt { color: var(--label-2); font-size: .8125rem; white-space: nowrap; }
+.mini { display: grid; gap: .375rem; grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+:is(.bars, .mini) .band, :is(.bars, .mini) .band:first-child { grid-column: auto; display: grid; grid-template-columns: minmax(4.5em, max-content) minmax(3rem, 1fr) auto; align-items: center; gap: .125rem .625rem; padding: 0; background: none; box-shadow: none; }
+:is(.bars, .mini) .band dt { grid-column: 1; grid-row: 1; color: var(--label-2); font-size: .8125rem; line-height: 1.3; overflow-wrap: break-word; }
 :is(.bars, .mini) .band dd { display: contents; font-size: .8125rem; font-weight: 400; }
-:is(.bars, .mini) .band-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.band-bar { display: block; height: 6px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
+:is(.bars, .mini) .band-value { grid-column: 3; grid-row: 1; color: var(--label); font-size: .8125rem; font-weight: 550; line-height: 1.4; white-space: nowrap; }
+:is(.bars, .mini) .band-value :deep(svg) { display: none; }
+:is(.bars, .mini) .band > dd > .muted { grid-column: 3; grid-row: 1; font-size: .8125rem; white-space: nowrap; }
+.band-bar { grid-column: 2; grid-row: 1; display: block; height: 6px; border-radius: var(--pill); background: var(--fill-strong); overflow: hidden; }
 .band-bar i { display: block; height: 100%; border-radius: inherit; background: var(--meter, var(--accent-fill)); transform-origin: left; animation: band-fill .5s var(--ease-out) both; }
 [dir="rtl"] .band-bar i { transform-origin: right; }
 /* 切换统计范围时进度条平滑伸缩到新长度。 */
 .band-bar i { transition: inline-size .35s var(--ease-out), background-color .35s; }
-.bars .band small { grid-column: 2; font-size: .6875rem; }
+.bars .band small { grid-column: 2 / -1; font-size: .6875rem; }
 .mini .band dt { font-size: .75rem; }
+.mini .band-value { font-size: .75rem; line-height: 1.35; }
 .mini .band-bar { height: 4px; background: var(--surface); }
+/* 窄的学期卡片放不下三列：名称和等级词一行，进度条在下一行铺满。 */
+/* The word sits explicitly in the second column here, so no implicit third column appears. */
+@container (max-width: 15rem) {
+  .mini .band, .mini .band:first-child { grid-template-columns: minmax(0, 1fr) auto; row-gap: .1875rem; }
+  .mini .band-value, .mini .band > dd > .muted { grid-column: 2; grid-row: 1; }
+  .mini .band-bar { grid-column: 1 / -1; grid-row: 2; }
+}
 /* 行内模式用于评价卡片：五项排成紧凑标签。 */
 .inline { display: flex; flex-wrap: wrap; gap: .25rem .875rem; }
 .inline .band { display: flex; align-items: center; gap: .375rem; padding: 0; background: none; box-shadow: none; }
@@ -124,12 +140,12 @@ const meter = (index: number) => (['difficulty', 'workload'].includes(dimensions
 .inline .band dd { font-size: .8125rem; font-weight: 550; }
 .inline .band-meter { display: none; }
 .inline :deep(svg) { width: .9375rem; height: .9375rem; }
-/* 窄的评价卡片里只留名称和图标，等级文字仍可被读屏读出，悬停时显示。 */
+/* 窄的评价卡片里缩小间距，等级词保留可见，按维度整体换行。 */
 .inline { container-type: inline-size; }
 @container (max-width: 30rem) {
   .inline { gap: .25rem .625rem; }
-  .inline .band { gap: .1875rem; }
+  .inline .band { gap: .1875rem; white-space: nowrap; }
   .inline .band dt { font-size: .6875rem; }
-  .inline .band-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .inline .band dd { font-size: .75rem; }
 }
 </style>

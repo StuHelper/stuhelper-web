@@ -60,20 +60,32 @@ const governedElsewhere = computed(() => {
 const untranslated = computed(() => !props.version && !!document.data.value && document.data.value.locale !== locale.value)
 const shortDigest = computed(() => document.data.value?.digest.slice(0, 12) ?? '')
 
-// Highlight the chapter being read. The observer watches the anchors layoutDocument added.
+// Highlight the chapter being read: the last heading that has passed the reading line (the bottom
+// edge of the sticky navigation), or the first chapter while none has. Recomputing from the
+// positions on every scroll keeps it right after a jump, a direct #anchor and a return to the top;
+// an IntersectionObserver only reported new crossings and kept a later chapter lit at the top.
 const body = ref<HTMLElement>()
 const active = ref('')
-let observer: IntersectionObserver | undefined
+let frame = 0
+function readingChapter() {
+  frame = 0
+  const headings = body.value ? [...body.value.querySelectorAll<HTMLElement>('h2[id]')] : []
+  if (!headings.length) return
+  // A jump puts a heading about 1.5rem below the navigation (scroll padding plus margin), so the line sits a little lower.
+  const line = (window.document.querySelector('.nav')?.getBoundingClientRect().bottom ?? 0) + 48
+  let current = headings[0]!.id
+  for (const heading of headings) {
+    if (heading.getBoundingClientRect().top <= line) current = heading.id
+    else break
+  }
+  active.value = current
+}
+const onScroll = () => { if (!frame) frame = requestAnimationFrame(readingChapter) }
+window.addEventListener('scroll', onScroll, { passive: true })
 watch(layout, async (value) => {
-  observer?.disconnect()
   active.value = value?.headings[0]?.id ?? ''
   await nextTick()
-  if (!value?.headings.length || !body.value || typeof IntersectionObserver === 'undefined') return
-  observer = new IntersectionObserver((entries) => {
-    const seen = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-    if (seen[0]) active.value = seen[0].target.id
-  }, { rootMargin: '-15% 0px -70% 0px' })
-  for (const heading of body.value.querySelectorAll('h2[id]')) observer.observe(heading)
+  if (!value?.headings.length || !body.value) return
   // A link to one article (/legal/terms#article-8) lands on it once the text is in place.
   const target = window.location.hash.slice(1)
   if (target && value.headings.some((heading) => heading.id === target)) {
@@ -81,14 +93,22 @@ watch(layout, async (value) => {
     body.value.querySelector(`#${CSS.escape(target)}`)?.scrollIntoView({ block: 'start' })
   }
 }, { immediate: true })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  if (frame) cancelAnimationFrame(frame)
+})
 
 const tocOpen = ref(false)
 async function jump(id: string) {
   tocOpen.value = false
   active.value = id
   await nextTick()
-  body.value?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const heading = body.value?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+  if (heading) {
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+    heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   history.replaceState(history.state, '', `#${id}`)
 }
 const print = () => window.print()
@@ -124,7 +144,7 @@ const print = () => window.print()
       >
         <ol class="legal-timeline">
           <li
-            v-for="(item, index) in versions.items.value"
+            v-for="item in versions.items.value"
             :key="item.version"
           >
             <RouterLink
@@ -139,10 +159,6 @@ const print = () => window.print()
                 >{{ item.title }}</span>
                 <span class="subtle small">{{ t('legal.effectiveOn', { date: day(item.effective_date) }) }}</span>
               </span>
-              <span
-                v-if="index === 0"
-                class="legal-pill"
-              >{{ t('legal.latest') }}</span>
             </RouterLink>
           </li>
         </ol>
@@ -331,9 +347,10 @@ const print = () => window.print()
 .legal-paper { min-inline-size: 0; padding: clamp(1.25rem, 4vw, 3.5rem); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card); }
 .legal-body { max-width: 56rem; margin-inline: auto; font-size: clamp(1rem, .95rem + .2vw, 1.0625rem); line-height: 1.9; overflow-wrap: anywhere; }
 .legal-body :deep(h1) { font-size: 1.5rem; font-weight: 700; margin-block-end: 1rem; }
-.legal-body :deep(h2) { scroll-margin-top: calc(var(--nav-height) + 1.5rem); margin-block: 2.75rem 1rem; padding-block-start: 1.75rem; border-block-start: 1px solid var(--separator); font-size: clamp(1.1875rem, 1.05rem + .5vw, 1.375rem); font-weight: 680; line-height: 1.4; }
+.legal-body :deep(h2) { scroll-margin-block-start: .5rem; margin-block: 2.75rem 1rem; padding-block-start: 1.75rem; border-block-start: 1px solid var(--separator); font-size: clamp(1.1875rem, 1.05rem + .5vw, 1.375rem); font-weight: 680; line-height: 1.4; }
 .legal-body :deep(h2:first-child) { margin-block-start: 0; padding-block-start: 0; border-block-start: 0; }
-.legal-body :deep(h3) { scroll-margin-top: calc(var(--nav-height) + 1.5rem); margin-block: 1.75rem .5rem; font-size: 1.0625rem; font-weight: 640; }
+/* The page already keeps the sticky navigation clear (html scroll-padding), so a jump only adds a small gap. */
+.legal-body :deep(h3) { scroll-margin-block-start: .5rem; margin-block: 1.75rem .5rem; font-size: 1.0625rem; font-weight: 640; }
 .legal-body :deep(p), .legal-body :deep(ul), .legal-body :deep(ol) { margin-block: .75rem; }
 .legal-body :deep(ul), .legal-body :deep(ol) { padding-inline-start: 1.5rem; }
 .legal-body :deep(ul) { list-style: disc; }
@@ -361,13 +378,11 @@ const print = () => window.print()
 .legal-release:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
 .legal-release-body { display: grid; gap: .125rem; flex: 1; min-width: 0; }
 .legal-release-title { font-weight: 600; }
-.legal-pill { padding: .125rem .5rem; border-radius: 999px; background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 600; }
 
 @media (max-width: 40rem) {
-  .legal-release { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .75rem; }
-  .legal-release .legal-badge { grid-area: 1 / 1; justify-self: start; }
-  .legal-release .legal-pill { grid-area: 1 / 2; justify-self: end; }
-  .legal-release-body { grid-row: 2; grid-column: 1 / -1; }
+  .legal-body :deep(h2) { margin-block-start: 2rem; padding-block-start: 1rem; }
+  .legal-release { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .legal-release .legal-badge { justify-self: start; }
 }
 
 /* Desktop: the contents become a sticky rail beside the text and are always open. */

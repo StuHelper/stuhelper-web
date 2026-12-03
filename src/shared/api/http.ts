@@ -1,4 +1,4 @@
-import { ApiError, retryAtOf, serverCode } from './errors'
+import { ApiError, problemDetails, retryAtOf, serverCode } from './errors'
 import type { Validator } from './schema'
 import { sessionFetch } from './transport'
 
@@ -20,6 +20,8 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** Milliseconds before the request is abandoned. */
   timeout?: number
+  /** Maximum response bytes when a JSON endpoint needs more than the default. */
+  jsonMaxBytes?: number
   /** JSON endpoints never redirect; downloads may follow a signed delivery URL. */
   redirect?: RequestRedirect
   /** Upload byte progress callback for binary transfers. */
@@ -148,7 +150,7 @@ export class Http {
     if (response.status === 503) this.options.onUnavailable?.();
     if (response.status === 401 || response.status === 403) this.options.onDenied?.(response.status)
     // A gateway or server failure without a recorded operation leaves a write's outcome unknown.
-    throw new ApiError(serverCode(problem, response.status), write && response.status >= 500 && !operation, response.status, operation, response.status === 429 ? retryAfter(problem, response.headers.get('Retry-After')) : undefined, [409, 429, 503].includes(response.status) ? retryAtOf(problem) : undefined)
+    throw new ApiError(serverCode(problem, response.status), write && response.status >= 500 && !operation, response.status, operation, response.status === 429 ? retryAfter(problem, response.headers.get('Retry-After')) : undefined, [409, 429, 503].includes(response.status) ? retryAtOf(problem) : undefined, problemDetails(problem))
   }
 
   /** Send a request and validate the JSON response against the contract. */
@@ -162,7 +164,7 @@ export class Http {
     const { response } = opened
     let bytes: Uint8Array<ArrayBuffer>
     try {
-      bytes = await readLimited(response, jsonLimit, opened.signal)
+      bytes = await readLimited(response, options.jsonMaxBytes ?? jsonLimit, opened.signal)
     } catch (failure) {
       if (failure instanceof ApiError) throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
       // The body stopped arriving: a write may already have taken effect.
@@ -269,7 +271,7 @@ export class Http {
         const operation = typeof problem === 'object' && problem !== null && 'operation_id' in problem && typeof problem.operation_id === 'string' && /^[a-f0-9]{64}$/.test(problem.operation_id) ? problem.operation_id : undefined
         if (xhr.status === 503) this.options.onUnavailable?.()
         if (xhr.status === 401 || xhr.status === 403) this.options.onDenied?.(xhr.status)
-        reject(new ApiError(serverCode(problem, xhr.status), write && xhr.status >= 500 && !operation, xhr.status, operation))
+        reject(new ApiError(serverCode(problem, xhr.status), write && xhr.status >= 500 && !operation, xhr.status, operation, undefined, undefined, problemDetails(problem)))
       }
       xhr.send(body)
     })

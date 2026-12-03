@@ -1,13 +1,13 @@
 {
   "repository": "StuHelper/stuhelper-groups",
-  "revision": "0014aba478b38b3a89befb2a7e2bc574307a95a2",
-  "version": "0.4.0",
+  "revision": "964ff2d4c6f78fc48c59c4b7385f59cc8659db31",
+  "version": "0.5.0",
   "files": {
     "contracts/groups.openapi.json": "contracts/groups.openapi.json",
     "sdk/groups.gen.ts": "src/api/groups.gen.ts"
   },
   "sha256": {
-    "contracts/groups.openapi.json": "6cf2084f787e5686067350a9e2aa9b5d3dc852cbda4bf6848394f71cca4f5f05",
-    "src/api/groups.gen.ts": "44420c176b3adaeef31b9aee946985083eb1b2ceac35dd635343c0828ea8eb54"
+    "contracts/groups.openapi.json": "720bf930b28508163f8ada39e2f83612f32c98edb853eb20b718badc3ee28853",
+    "src/api/groups.gen.ts": "61b3b1b165fce1cf0536fc5b2d088b86e5e6b7f4c77165c5ee2bdef2cde7bc65"
   }
 }

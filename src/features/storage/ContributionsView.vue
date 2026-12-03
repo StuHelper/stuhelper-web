@@ -289,7 +289,7 @@ watch(completed, (value) => {
         class="notice notice-success"
         role="status"
       >
-        {{ t('contribution.accepted') }}
+        {{ t(`contribution.${completed}`) }}
       </p>
       <section
         v-if="needsSignIn"

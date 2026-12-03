@@ -40,6 +40,7 @@ function favorites(page) {
     const [, kind, id, action] = path.split('/');
     if (kind === 'folders' && action === 'rename') {
       const folder = state.folders.find((row) => row.id === id);
+      if (body.revision !== folder.revision) return route.fulfill({ status: 409, json: { code: 'conflict', reason: 'revision_conflict' } });
       Object.assign(folder, { name: body.name, revision: folder.revision + 1 });
       return route.fulfill({ json: view(folder) });
     }
@@ -261,7 +262,7 @@ test('a rejected folder name keeps the input but lets focus move without another
   await page.route('**/api/v1/favorites/folders', route => {
     if (route.request().method() !== 'POST') return route.fallback();
     attempts.push(route.request().postDataJSON());
-    return route.fulfill({ status: 409, json: { code: 'conflict' } });
+    return route.fulfill({ status: 409, json: { code: 'conflict', reason: 'folder_name_conflict' } });
   });
   await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
   await page.getByRole('button', { name: f.newFolder, exact: true }).click();
@@ -276,4 +277,63 @@ test('a rejected folder name keeps the input but lets focus move without another
   await expect(name).toHaveValue('Already used');
   expect(attempts).toEqual([{ name: 'Already used' }]);
   expect(state.folders.map(folder => folder.id)).toEqual(['default', 'exam']);
+});
+
+test('a stale folder rename reads back the current revision while preserving the name typed', async ({ page }, info) => {
+  const f = catalogue(info).favorites, state = favorites(page);
+  await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
+  await page.getByRole('button', { name: /Exam/ }).click();
+  await page.getByRole('button', { name: f.manageFolderItem.replace('{p0}', 'Exam') }).click();
+  await page.getByRole('menuitem', { name: f.rename }).click();
+  const field = page.locator('.folder-input');
+  await field.fill('My new name');
+  Object.assign(state.folders[1], { name: 'Other page name', revision: 2 });
+  await field.press('Enter');
+
+  await expect(page.getByRole('alert')).toHaveText(f.folderRevisionChanged);
+  await expect(field).toHaveAccessibleName(f.renameFolder.replace('{p0}', 'Other page name'));
+  await page.getByRole('button', { name: new RegExp(f.defaultFolder) }).click();
+  await expect(field).toHaveAccessibleName(f.renameFolder.replace('{p0}', 'Other page name'));
+  await expect(field).toHaveValue('My new name');
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: /My new name/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: f.defaultFolder, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(state.writes.filter(write => write.path === '/folders/exam/rename').map(write => write.body)).toEqual([
+    { name: 'My new name', revision: 1 },
+    { name: 'My new name', revision: 2 },
+  ]);
+});
+
+test('the default folder name counts normalized code points and can be cleared', async ({ page }, info) => {
+  const f = catalogue(info).favorites, state = favorites(page);
+  state.folders[0].name = 'Custom folder name';
+  await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
+  await page.getByRole('button', { name: /Custom folder name/ }).click();
+  const edit = async name => {
+    const menu = page.getByRole('button', { name: f.manageFolderItem.replace('{p0}', name), exact: true });
+    await expect(menu).toBeVisible();
+    await menu.click({ timeout: 5000 });
+    const rename = page.getByRole('menuitem', { name: f.rename, exact: true });
+    await expect(rename).toBeVisible();
+    await rename.click({ timeout: 5000 });
+    const input = page.getByRole('textbox', { name: f.renameFolder.replace('{p0}', name), exact: true });
+    await expect(input).toBeFocused();
+    return input;
+  };
+  const field = await edit('Custom folder name');
+  await field.fill('🙂'.repeat(21));
+  await field.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText(f.folderNameTooLong.replace('{max}', '20'));
+  expect(state.writes).toEqual([]);
+
+  const canonical = '🙂'.repeat(19) + 'é';
+  await field.fill('🙂'.repeat(19) + 'é');
+  await field.press('Enter');
+  await expect(page.getByRole('heading', { name: canonical, exact: true })).toBeVisible();
+
+  const clear = await edit(canonical);
+  await clear.fill('');
+  await clear.press('Enter');
+  await expect(page.getByRole('heading', { name: f.defaultFolder, exact: true })).toBeVisible();
+  expect(state.writes.map(write => write.body)).toEqual([{ name: canonical, revision: 1 }, { name: '', revision: 2 }]);
 });
