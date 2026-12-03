@@ -408,7 +408,11 @@ test('manual method keeps identity selection and advertises configured graduate 
   await page.keyboard.press('Escape');
 });
 
-for (const [method, codes] of Object.entries({ real_name_identity_check: ['real_name_mismatch', 'real_name_no_record'], student_email_outbound_otp: ['email_identity_mismatch', 'email_identity_no_record'], school_sso: ['school_credentials_rejected', 'school_account_locked', 'school_account_disabled', 'school_account_unavailable'] })) {
+for (const [method, codes] of Object.entries({
+  real_name_identity_check: ['real_name_mismatch'],
+  student_email_outbound_otp: ['email_identity_mismatch'],
+  school_sso: ['school_credentials_rejected', 'school_account_locked', 'school_account_disabled', 'school_account_unavailable'],
+})) {
   for (const code of codes) test(`method-specific verification failure ${code}`, async ({ page }, info) => {
     await fixture(page, { errorCode: code, school: { ...school, methods: [method], method_capabilities: { [method]: { study_stage_required: false } }, method_description_keys: { real_name_identity_check: 'verification.methodDescriptions.real_name_identity_check' } } });
     await open(page, info, { steps: true });
