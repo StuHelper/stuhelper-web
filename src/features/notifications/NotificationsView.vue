@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import { useNotificationReason, useNotificationTitle } from './title'
-import { BadgeCheck, Bell, CheckCheck, ClipboardCheck, MessageCircleHeart, UsersRound } from 'lucide-vue-next'
-import { computed, ref, watch, type Component } from 'vue'
+import { BadgeCheck, Bell, CheckCheck, ClipboardCheck, MessageCircleHeart, Trash2, UsersRound } from 'lucide-vue-next'
+import { computed, nextTick, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useAsync, usePaged, useRequestScope } from '../../shared/composables/async'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
 import { useLinkAvailable } from '../../shared/capabilities'
 import { extras } from '../../shared/extras'
+import { useSession } from '../../shared/session'
 import MeLayout from '../account/MeLayout.vue'
 import { boxes, targetRoute, useNotificationsApi, type Box, type Notification } from './api'
-import { setUnread, unreadCount } from './unread'
+import { refreshUnread, unreadCount, unreadError, unreadSummary, unreadWriting, writeUnread } from './unread'
 
 // The message center. The server files notifications into boxes by what they are
 // about and counts unread items per box: three boxes sit on top as entries, and the
@@ -39,13 +40,28 @@ const open = computed<Box | undefined>(() => boxes.find((box) => box === route.q
 // The center previews the system thread; an open box lists its own notifications.
 const listed = computed<Box>(() => open.value ?? 'system')
 const list = usePaged<Notification>((cursor, signal) => api.list(listed.value, cursor, signal))
-watch(listed, () => { void list.reload() }, { immediate: true })
-const unread = useAsync((signal) => api.summary(signal), { keepData: true })
-void unread.reload()
-// The bell in the navigation shows the same number, so every change here reaches it.
-watch(() => unread.data.value, (value) => { if (value) setUnread(value.count) })
+const session = useSession()
+const owner = computed(() => session.session.value?.profile.id)
+const navigation = useRequestScope()
 const preferences = useAsync((signal) => api.preferences(signal))
-void preferences.reload()
+const preferenceWrite = useRequestScope()
+const pendingReply = ref<boolean>()
+const readAllButton = ref<HTMLButtonElement>()
+const reloadUnread = (force = false) => refreshUnread((signal) => api.summary(signal), force)
+
+watch([listed, owner], ([, id]) => {
+  navigation.cancel()
+  if (id) void list.reload()
+  else list.clear()
+}, { immediate: true })
+watch(owner, (id) => {
+  preferenceWrite.cancel()
+  pendingReply.value = undefined
+  if (id) {
+    void reloadUnread()
+    void preferences.reload()
+  } else preferences.clear()
+}, { immediate: true })
 
 const looks: Record<Box, { icon: Component; tile: string }> = {
   interaction: { icon: MessageCircleHeart, tile: 'var(--c-pink)' },
@@ -55,91 +71,95 @@ const looks: Record<Box, { icon: Component; tile: string }> = {
 }
 const entries = ['interaction', 'review', 'verification'] as const
 const threadBoxes = ['system'] as const
-const unreadIn = (which: Box) => unread.data.value?.by_box[which] ?? 0
+const unreadIn = (which: Box) => unreadSummary.value?.by_box[which] ?? 0
 const badge = (count: number) => format.value.number(count)
 const badgeLabel = (count: number) => t('notifications.unreadCount', { count: format.value.number(count) })
 const threads = computed(() => (open.value ? [] : threadBoxes.map((which) => ({ box: which, latest: list.items.value[0], unread: unreadIn(which) })).filter((thread) => thread.latest || thread.unread)))
 // Conversations with people and groups come after the notification threads, newest first.
 const chats = computed(() => [...extras.threads].sort((a, b) => b.at.localeCompare(a.at)))
 const shown = computed(() => (open.value ? list.items.value : []))
-const busy = ref(false)
-const pendingSwitch = ref<{ key: Switch; value: boolean }>()
-
-const opening = new Set<string>()
 const title = useNotificationTitle()
 const reason = useNotificationReason()
-function stamp(at: string) {
-  return format.value.dateTime(at)
+const stamp = (at: string) => format.value.dateTime(at)
+
+function markRowsRead(ids: ReadonlySet<string>) {
+  const now = new Date().toISOString()
+  list.items.value = list.items.value.map((row) => (!row.read_at && ids.has(row.id) ? { ...row, read_at: now } : row))
+  // A page that was already loading may have been read before the write committed.
+  if (list.status.value === 'loading') void list.reload()
 }
+
 async function openItem(item: Notification) {
-  if (opening.has(item.id)) return
+  if (!item.read_at && unreadWriting.value) return
+  const intent = navigation.start()
   if (!item.read_at) {
-    const box = listed.value
-    opening.add(item.id)
-    // Marking read is idempotent; a failure keeps the item unread and is retried on the next open.
     try {
-      await api.read(item.id)
-      list.items.value = list.items.value.map((entry) => (entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry))
-      // Navigation can cancel the next summary request when this view unmounts.
-      const counts = unread.data.value
-      if (counts) {
-        unread.data.value = {
-          count: Math.max(0, counts.count - 1),
-          by_box: { ...counts.by_box, [box]: Math.max(0, counts.by_box[box] - 1) },
-          by_type: { ...counts.by_type, [item.type]: Math.max(0, counts.by_type[item.type] - 1) },
-        }
-      } else if (unread.status.value === 'loading' && unreadCount.value !== undefined) {
-        // The bell may already know the total while the center loads its first summary.
-        setUnread(unreadCount.value - 1)
-      }
-      void unread.reload()
+      if (!await writeUnread((signal) => api.read(item.id, signal))) return
+      if (!intent.aborted) markRowsRead(new Set([item.id]))
     } catch (failure) {
-      toast(errorText(errorCode(failure)))
-    } finally { opening.delete(item.id) }
+      if (!intent.aborted) toast(errorText(errorCode(failure)))
+    }
   }
   const to = targetRoute(item)
-  if (item.target_status === 'accessible' && to && linkAvailable(to)) void router.push(to)
+  if (!intent.aborted && item.target_status === 'accessible' && to && linkAvailable(to)) void router.push(to)
 }
+
 async function readAll() {
-  if (busy.value) return
-  busy.value = true
+  if (unreadHere.value === 0) return
+  const marked = open.value
+  const ids = new Set(list.items.value.map((row) => row.id))
   try {
-    // Inside a box only that box is marked; the center marks everything.
-    const marked = open.value
-    await api.readAll(marked)
-    // The rows on screen are marked only if they still belong to the box that was marked.
-    if (open.value === marked) {
-      const now = new Date().toISOString()
-      list.items.value = list.items.value.map((entry) => (entry.read_at ? entry : { ...entry, read_at: now }))
+    if (!await writeUnread((signal) => api.readAll(marked, signal))) return
+    // The marked box can change while its write is in flight.
+    if (marked === open.value) {
+      if (list.items.value.some((row) => !ids.has(row.id))) void list.reload()
+      else markRowsRead(ids)
     }
-    await unread.reload()
+    else if (!marked) void list.reload()
     toast(t('notifications.allRead'))
   } catch (failure) {
     toast(errorText(errorCode(failure)))
-  } finally {
-    busy.value = false
   }
 }
-// Replies and likes are switched separately; only the changed switch is sent.
-const switches = ['reply_enabled', 'like_enabled'] as const
-type Switch = (typeof switches)[number]
-async function toggle(key: Switch, enabled: boolean) {
-  if (busy.value) return
-  pendingSwitch.value = { key, value: enabled }
-  busy.value = true
+
+async function removeItem(item: Notification, event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
   try {
-    preferences.data.value = await api.savePreferences({ [key]: enabled })
-    toast(t(`notifications.preferences.${key}.${preferences.data.value[key] ? 'on' : 'off'}`))
+    if (!await writeUnread((signal) => api.remove(item.id, signal))) return
+    const row = button.parentElement
+    const adjacent = row?.nextElementSibling ?? row?.previousElementSibling
+    const moveFocus = button === document.activeElement
+    list.items.value = list.items.value.filter((entry) => entry.id !== item.id)
+    if (list.status.value === 'loading' || (!list.items.value.length && list.next.value)) void list.reload()
+    toast(t('notifications.deleted'))
+    if (moveFocus) {
+      await nextTick()
+      const next = adjacent?.querySelector<HTMLButtonElement>('.note-delete')
+      if (next?.isConnected) next.focus()
+      else readAllButton.value?.focus()
+    }
   } catch (failure) {
     toast(errorText(errorCode(failure)))
-  } finally {
-    pendingSwitch.value = undefined
-    busy.value = false
   }
 }
-const switchValue = (key: Switch) => (pendingSwitch.value?.key === key ? pendingSwitch.value.value : preferences.data.value?.[key])
-const unreadHere = computed(() => (open.value ? unreadIn(open.value) : unread.data.value?.count ?? 0))
-const description = computed(() => (unread.data.value?.count ? t('notifications.unread', { count: format.value.number(unread.data.value.count) }) : t('notifications.description')))
+
+async function toggleReply(enabled: boolean) {
+  const signal = preferenceWrite.start()
+  pendingReply.value = enabled
+  try {
+    const value = await api.savePreferences({ reply_enabled: enabled }, signal)
+    if (signal.aborted) return
+    preferences.data.value = value
+    toast(t(value.reply_enabled ? 'notifications.preferences.reply_enabled.on' : 'notifications.preferences.reply_enabled.off'))
+  } catch (failure) {
+    if (!signal.aborted) toast(errorText(errorCode(failure)))
+  } finally {
+    if (!signal.aborted) pendingReply.value = undefined
+  }
+}
+const unreadHere = computed(() => open.value ? unreadSummary.value?.by_box[open.value] : unreadCount.value)
+const description = computed(() => (unreadCount.value ? t('notifications.unread', { count: format.value.number(unreadCount.value) }) : t('notifications.description')))
+
 </script>
 
 <template>
@@ -151,14 +171,21 @@ const description = computed(() => (unread.data.value?.count ? t('notifications.
   >
     <template #actions>
       <button
+        ref="readAllButton"
         class="btn btn-sm"
         type="button"
-        :disabled="busy || !unreadHere"
+        :aria-disabled="unreadWriting || unreadHere === 0"
         @click="readAll"
       >
         <CheckCheck aria-hidden="true" />{{ t('notifications.readAll') }}
       </button>
     </template>
+
+    <ErrorNotice
+      v-if="unreadError"
+      :code="unreadError"
+      @retry="reloadUnread(true)"
+    />
 
     <!-- One box: its notifications, newest first. -->
     <PagedState
@@ -176,11 +203,13 @@ const description = computed(() => (unread.data.value?.count ? t('notifications.
         <li
           v-for="item in shown"
           :key="item.id"
+          class="group-row has-icon notification-row"
         >
           <button
-            class="group-row has-icon note"
+            class="note"
             :class="{ unread: !item.read_at }"
             type="button"
+            :aria-disabled="unreadWriting && !item.read_at"
             @click="openItem(item)"
           >
             <span
@@ -210,6 +239,15 @@ const description = computed(() => (unread.data.value?.count ? t('notifications.
               v-if="!item.read_at"
               class="dot"
             ><span class="visually-hidden">{{ t('notifications.unreadMark') }}</span></span>
+          </button>
+          <button
+            class="btn btn-icon note-delete"
+            type="button"
+            :aria-label="t('notifications.delete', { title: title(item) })"
+            :aria-disabled="unreadWriting"
+            @click="removeItem(item, $event)"
+          >
+            <Trash2 aria-hidden="true" />
           </button>
         </li>
       </ul>
@@ -351,21 +389,18 @@ const description = computed(() => (unread.data.value?.count ? t('notifications.
           :code="preferences.error.value"
           @retry="preferences.reload"
         />
-        <template v-if="preferences.data.value">
-          <label
-            v-for="key in switches"
-            :key="key"
-            class="check switch"
+        <label
+          v-if="preferences.data.value"
+          class="check switch"
+        >
+          <input
+            type="checkbox"
+            :checked="pendingReply ?? preferences.data.value.reply_enabled"
+            :disabled="pendingReply !== undefined"
+            @change="toggleReply(($event.target as HTMLInputElement).checked)"
           >
-            <input
-              type="checkbox"
-              :checked="switchValue(key)"
-              :disabled="busy"
-              @change="toggle(key, ($event.target as HTMLInputElement).checked)"
-            >
-            <span>{{ t(`notifications.preferences.${key}.label`) }}</span>
-          </label>
-        </template>
+          <span>{{ t('notifications.preferences.reply_enabled.label') }}</span>
+        </label>
         <p class="subtle small">
           {{ t('notifications.always') }}
         </p>
@@ -375,7 +410,10 @@ const description = computed(() => (unread.data.value?.count ? t('notifications.
 </template>
 
 <style scoped>
-.note { align-items: flex-start; inline-size: 100%; text-align: start; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.notification-row { gap: .5rem; }
+.note { display: flex; align-items: flex-start; gap: .875rem; flex: 1; min-width: 0; padding: 0; text-align: start; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.note-delete { flex: none; color: var(--label-2); }
+.btn[aria-disabled="true"] { opacity: .55; cursor: default; }
 .note .group-title { font-weight: 500; }
 .note.unread .group-title { font-weight: 650; }
 .dot { flex: none; align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-fill); }

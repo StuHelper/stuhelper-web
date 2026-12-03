@@ -22,6 +22,11 @@ const statusCodes: Record<number, string> = {
   429: 'rate_limited',
 }
 
+interface ProblemDetails {
+  reason?: string
+  conflictRef?: string
+}
+
 export class ApiError extends Error {
   constructor(
     readonly code: string,
@@ -33,6 +38,7 @@ export class ApiError extends Error {
     readonly retryAfter?: number,
     /** Server time (RFC 3339) after which a rejected action opens, e.g. a follow-up window. */
     readonly retryAt?: string,
+    readonly details?: ProblemDetails,
   ) {
     super(code)
     this.name = 'ApiError'
@@ -70,12 +76,23 @@ const specificSubcodes = new Set([
   'review_faq_confirmation_required',
 ])
 
+const stableCode = /^[a-z][a-z0-9_]{0,63}$/
+const conflictReference = /^QQC-[A-Z2-7]{16}$/
+
+/** Only structured business identifiers may refine an error or be shown as a reference. */
+export function problemDetails(body: unknown): ProblemDetails | undefined {
+  if (typeof body !== 'object' || body === null) return undefined
+  const reason = 'reason' in body && typeof body.reason === 'string' && stableCode.test(body.reason) ? body.reason : undefined
+  const conflictRef = 'conflict_ref' in body && typeof body.conflict_ref === 'string' && conflictReference.test(body.conflict_ref) ? body.conflict_ref : undefined
+  if (reason || conflictRef) return { reason, conflictRef }
+}
+
 /** Accept only short snake_case codes so server text never reaches the page. */
 export function serverCode(body: unknown, status: number) {
   if (typeof body === 'object' && body !== null && 'subcode' in body && typeof body.subcode === 'string' && specificSubcodes.has(body.subcode)) return body.subcode
   if (typeof body === 'object' && body !== null && 'code' in body) {
     const code = body.code
-    if (typeof code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(code)) return normalizeCode(code)
+    if (typeof code === 'string' && stableCode.test(code)) return normalizeCode(code)
   }
   return statusCodes[status] ?? 'unavailable'
 }

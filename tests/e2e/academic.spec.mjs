@@ -4,6 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fixture as academicFixture, reviewId } from './academic-fixture.mjs';
 import { member } from './demo-fixture.mjs';
+import { fixture as resourceFixture } from './resource-fixture.mjs';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 const pick = (scope, value) => scope.locator(`label:has(input[value="${value}"])`).click();
@@ -89,6 +90,8 @@ test('course review lists the semester teachers, highlights own enrollment, take
   await page.getByLabel(a.editor.title, { exact: true }).fill('Clear lectures');
   await page.getByLabel(a.editor.body, { exact: true }).fill('Weekly exercises helped.');
   // A chosen grade scale without a valid score holds publishing and names the field.
+  await editor.getByRole('combobox', { name: a.assessment.title, exact: true }).click();
+  await page.getByRole('option', { name: a.assessment.methods.open_book, exact: true }).click();
   const grades = editor.getByRole('group', { name: a.grade.label, exact: true });
   await grades.getByText(a.grade.scales.percent, { exact: true }).click();
   await expect(page.getByRole('button', { name: a.editor.publish, exact: true })).toBeDisabled();
@@ -103,7 +106,7 @@ test('course review lists the semester teachers, highlights own enrollment, take
   expect(posts).toHaveLength(2);
   expect(posts[1]).toEqual(posts[0]);
   // Teachers keep the listed order, whatever the click order.
-  expect(posts[0].body).toMatchObject({ kind: 'course', target_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], grade: { scale: 'percent', value: 92 }, signed: false, ratings: [4, 4, 4, 4, 4] });
+  expect(posts[0].body).toMatchObject({ kind: 'course', target_id: 'course', term_id: 'spring', teacher_ids: ['teacher-a', 'teacher-b'], grade: { scale: 'percent', value: 92 }, assessment_method: 'open_book', signed: false, ratings: [4, 4, 4, 4, 4] });
   expect(errors).toEqual([]);
 });
 
@@ -191,6 +194,209 @@ test('course choices distinguish selection from enrollment in both themes', asyn
   }
 });
 
+test('the course summary displays counts only for the assessment methods supplied by the server', async ({ page }, info) => {
+  const { academic } = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page, { assessmentMethods: [{ method: 'open_book', count: 4 }, { method: 'mixed', count: 2 }] });
+  await page.goto(`/courses/course?lang=${locale}`);
+  const stats = page.locator('.stats');
+  await expect(stats.getByRole('heading', { name: academic.assessment.allTerms, exact: true })).toBeVisible();
+  const count = (method) => stats.getByText(academic.assessment.methods[method], { exact: true }).locator('..').getByRole('definition');
+  const format = new Intl.NumberFormat(locale);
+  await expect(count('open_book')).toHaveText(format.format(4));
+  await expect(count('mixed')).toHaveText(format.format(2));
+  await expect(count('closed_book')).toHaveCount(0);
+});
+
+test('course teachers can publish and remove only their own independent note', async ({ page }, info) => {
+  const { academic, common } = catalogue(info), locale = info.project.metadata.locale;
+  const messages = academic.teacherNotes;
+  await academicFixture(page);
+  await page.route('**/api/v1/verification/summary?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('school_id')).toBe(member.content_school_id);
+    return route.fulfill({ json: {
+      campus_eligibility: false, teacher_verified: true, identity_verified: true, evaluated_at: '2026-11-18T12:00:00Z', revision: 1, next_evaluation_at: null,
+    } });
+  });
+  const existing = { teacher_id: 'teacher-b', teacher_name: 'Another Teacher', updated_at: '2026-11-18T12:00:00Z', assessment: 'Project review', references: '', office_hours: '', revision: 4, mine: false };
+  let own;
+  let canEdit = true;
+  const writes = [];
+  await page.route('**/api/v1/reviews/courses/course/teacher-notes', route => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: { items: own ? [existing, own] : [existing], can_edit: canEdit } });
+    writes.push({ method: request.method(), body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
+    if (request.method() === 'DELETE') {
+      own = undefined;
+      return route.fulfill({ status: 204 });
+    }
+    own = { teacher_id: 'teacher-a', teacher_name: 'Fixture Teacher', updated_at: '2026-11-18T13:00:00Z', ...request.postDataJSON(), revision: Number(own?.revision ?? 0) + 1, mine: true };
+    return route.fulfill({ json: own });
+  });
+  await page.goto(`/courses/course?lang=${locale}`);
+  const panel = page.getByRole('region', { name: messages.title, exact: true });
+  await expect(panel.getByText(existing.assessment, { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: messages.remove, exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: messages.edit, exact: true }).click();
+  const assessment = panel.getByRole('textbox', { name: messages.fields.assessment, exact: true });
+  const save = panel.getByRole('button', { name: common.save, exact: true });
+  await expect(save).toBeDisabled();
+  await assessment.fill('Open-book exam and paper');
+  await save.click();
+  await expect(panel.getByText('Open-book exam and paper', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Fixture Teacher', { exact: true })).toBeVisible();
+  const ownNote = panel.getByRole('article').filter({ hasText: 'Fixture Teacher' });
+  await expect(ownNote.getByText(academic.disclosure.labels.teacher, { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: messages.edit, exact: true }).click();
+  await expect(assessment).toHaveValue('Open-book exam and paper');
+  await assessment.fill('Open-book exam');
+  await save.click();
+  await expect(panel.getByText('Open-book exam', { exact: true })).toBeVisible();
+
+  await panel.getByRole('button', { name: messages.remove, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: messages.remove, exact: true }).click();
+  await expect(panel.getByText('Open-book exam', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText(existing.assessment, { exact: true })).toBeVisible();
+  expect(writes.map(({ method, body }) => ({ method, body }))).toEqual([
+    { method: 'PUT', body: { revision: 0, assessment: 'Open-book exam and paper', references: '', office_hours: '' } },
+    { method: 'PUT', body: { revision: 1, assessment: 'Open-book exam', references: '', office_hours: '' } },
+    { method: 'DELETE', body: { revision: 2 } },
+  ]);
+  expect(writes.every(({ key }) => Boolean(key))).toBe(true);
+  canEdit = false;
+  await page.reload();
+  await expect(panel.getByText(existing.assessment, { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: messages.edit, exact: true })).toHaveCount(0);
+});
+
+test('teacher note drafts survive opening and cancelling the course review editor', async ({ page }, info) => {
+  const { academic, common, nav } = catalogue(info), locale = info.project.metadata.locale;
+  const messages = academic.teacherNotes;
+  const otherCourse = { id: 'another', kind: 'course', school_id: 'school', name: 'Another course', credits: null, aliases: [], revision: 1, updated_at: '2026-10-27T00:00:00Z' };
+  await academicFixture(page, { additionalCourses: [otherCourse] });
+  const reads = [];
+  const writes = [];
+  let savedNote;
+  let releaseSave;
+  const savePending = new Promise(resolve => { releaseSave = resolve; });
+  const isSave = request => request.method() === 'PUT' && new URL(request.url()).pathname === '/api/v1/reviews/courses/course/teacher-notes';
+  await page.route('**/api/v1/reviews/courses/*/teacher-notes', async route => {
+    const request = route.request();
+    const courseId = new URL(request.url()).pathname.split('/').at(-2);
+    if (request.method() === 'GET') {
+      reads.push(courseId);
+      return route.fulfill({ json: { items: courseId === 'course' && savedNote ? [savedNote] : [], can_edit: true } });
+    }
+    writes.push({ method: request.method(), body: request.postDataJSON() });
+    await savePending;
+    savedNote = { teacher_id: 'teacher-a', teacher_name: 'Fixture Teacher', updated_at: '2026-10-27T01:00:00Z', ...request.postDataJSON(), revision: 1, mine: true };
+    return route.fulfill({ json: savedNote });
+  });
+  await page.goto(`/courses/course?lang=${locale}&write=1`);
+  const main = page.getByRole('main');
+  const editor = main.locator('form').filter({ has: page.getByRole('heading', { name: academic.editor.heading.course, exact: true }) });
+  const cancelReview = editor.getByRole('button', { name: common.cancel, exact: true });
+  const writeReview = main.getByRole('button', { name: academic.subject.writeCourse, exact: true });
+  const panel = main.getByRole('region', { name: messages.title, exact: true });
+  const editNotes = panel.getByRole('button', { name: messages.edit, exact: true });
+  const assessment = panel.getByRole('textbox', { name: messages.fields.assessment, exact: true });
+  const references = panel.getByRole('textbox', { name: messages.fields.references, exact: true });
+  const officeHours = panel.getByRole('textbox', { name: messages.fields.office_hours, exact: true });
+  await expect(editor).toBeVisible();
+  expect(reads).toEqual([]);
+  await cancelReview.click();
+  await editNotes.click();
+  await assessment.fill('Open-book exam');
+  await references.fill('See the reading list');
+  await officeHours.fill('Tuesday afternoon');
+
+  await writeReview.click();
+  await expect(editor).toBeVisible();
+  await expect(panel).toBeHidden();
+  await cancelReview.click();
+  await expect(assessment).toHaveValue('Open-book exam');
+  await expect(references).toHaveValue('See the reading list');
+  await expect(officeHours).toHaveValue('Tuesday afternoon');
+  expect(writes).toEqual([]);
+
+  const requested = page.waitForRequest(isSave);
+  const completed = page.waitForResponse(response => isSave(response.request()));
+  await panel.getByRole('button', { name: common.save, exact: true }).click();
+  await requested;
+  await writeReview.click();
+  await expect(editor).toBeVisible();
+  releaseSave();
+  expect((await completed).ok()).toBe(true);
+  await cancelReview.click();
+  await expect(panel.getByText('Open-book exam', { exact: true })).toBeVisible();
+  await expect(assessment).toHaveCount(0);
+  await editNotes.click();
+  await assessment.fill('Pending amendment');
+
+  await main.getByRole('link', { name: nav.courses, exact: true }).click();
+  await main.getByRole('link', { name: /Another course/ }).click();
+  await expect(main.getByRole('heading', { name: 'Another course', exact: true })).toBeVisible();
+  await editNotes.click();
+  await expect(assessment).toHaveValue('');
+  expect(writes).toEqual([{ method: 'PUT', body: { revision: 0, assessment: 'Open-book exam', references: 'See the reading list', office_hours: 'Tuesday afternoon' } }]);
+});
+
+function moderationTask(id, objectId, reason) {
+  return {
+    id, school_id: 'school', content_kind: objectId.startsWith('resource:') ? 'resource' : 'review',
+    submission: { kind: 'report', object_id: objectId, reason, evidence: [] },
+    state: 'rejected', object_revision: 1, revision: 2, can_appeal: true,
+    created_at: '2026-11-18T12:00:00Z', updated_at: '2026-11-18T13:00:00Z',
+  };
+}
+
+test('personal review receipts page with the server cursor and resolve owned resource versions', async ({ page }, info) => {
+  const { me, common } = catalogue(info), locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const { resource, metadata } = resourceFixture();
+  const denied = moderationTask('resource-task-denied', 'resource:denied', 'Denied reference');
+  const allowed = moderationTask('resource-task-allowed', 'resource:allowed', 'Owned reference');
+  const queries = [];
+  const references = [];
+  await page.route('**/api/v1/moderation/tasks/page?*', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('after');
+    queries.push(cursor);
+    return route.fulfill({ json: cursor ? { items: [allowed], next_cursor: '' } : { items: [denied], next_cursor: 'opaque-cursor' } });
+  });
+  await page.route('**/api/v1/resources/review/*/reference', route => {
+    const version = new URL(route.request().url()).pathname.split('/').at(-2);
+    references.push(version);
+    return version === 'allowed' ? route.fulfill({ json: { resource_id: resource.id } }) : route.fulfill({ status: 404, json: { code: 'not_found' } });
+  });
+  await page.route(`**/api/v1/resources/items/${resource.id}`, route => route.fulfill({ json: resource }));
+  await page.goto(`/me/reviews?tab=requests&lang=${locale}`);
+  const wrong = page.getByRole('listitem').filter({ hasText: denied.submission.reason });
+  await wrong.getByRole('button', { name: me.viewContent, exact: true }).click();
+  await expect(wrong.getByRole('alert')).toBeVisible();
+  await expect(wrong.getByRole('button', { name: me.appeal, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/me\/reviews\?/);
+  await page.getByRole('button', { name: common.loadMore, exact: true }).click();
+  const own = page.getByRole('listitem').filter({ hasText: allowed.submission.reason });
+  await own.getByRole('button', { name: me.viewContent, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/resources/items/${resource.id}$`));
+  await expect(page.getByRole('heading', { name: metadata.title, exact: true })).toBeVisible();
+  expect(queries).toEqual([null, 'opaque-cursor']);
+  expect(references).toEqual(['denied', 'allowed']);
+});
+
+test('a report link opens the exact owned receipt before the listed pages', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  await academicFixture(page);
+  const selected = moderationTask('report-deep-link', reviewId, 'Direct report receipt');
+  const unrelated = moderationTask('report-other', reviewId, 'Unrelated report receipt');
+  await page.route('**/api/v1/moderation/tasks/page?*', route => route.fulfill({ json: { items: [unrelated], next_cursor: '' } }));
+  await page.route(`**/api/v1/moderation/tasks/${selected.id}`, route => route.fulfill({ json: selected }));
+  await page.goto(`/me/reviews?tab=requests&task=${selected.id}&lang=${locale}`);
+  const list = page.getByRole('tabpanel').getByRole('list');
+  await expect(list.getByRole('listitem').first()).toContainText(selected.submission.reason);
+  await expect(list.getByRole('listitem').first()).toBeFocused();
+  await expect(list.getByRole('listitem').nth(1)).toContainText(unrelated.submission.reason);
+});
+
 test('course review fields follow reading order and additional teachers expand in place', async ({ page }, info) => {
   const locale = info.project.metadata.locale, all = catalogue(info), a = all.academic;
   const teacherIds = Array.from({ length: 13 }, (_, index) => `Instructor ${index + 1}`);
@@ -214,7 +420,10 @@ test('course review fields follow reading order and additional teachers expand i
   await open.click();
   const editor = page.locator('form.editor');
   const rows = editor.locator('.editor-body > .form-row');
-  await expect(rows.locator('.row-label')).toHaveText([a.editor.term, a.editor.teacher, a.editor.sections.ratings, a.editor.title, a.editor.body, a.grade.label, a.editor.sections.identity]);
+  await expect(rows.locator('.row-label')).toHaveText([
+    a.editor.term, a.editor.teacher, a.editor.sections.ratings, a.editor.title,
+    a.editor.body, a.grade.label, a.assessment.title, a.editor.sections.identity,
+  ]);
   await expect(panel).toHaveCount(0);
   await expect(statistics).toHaveCount(0);
   await expect(facts.getByText('Test College', { exact: true })).toBeVisible();

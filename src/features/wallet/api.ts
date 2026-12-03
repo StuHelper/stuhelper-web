@@ -1,5 +1,6 @@
 import billingContract from '../../../contracts/billing.openapi.json'
-import type { components } from '../../api/billing.gen'
+import type { components, operations } from '../../api/billing.gen'
+import { ApiError } from '../../shared/api/errors'
 import { segment, type Http } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
@@ -7,25 +8,29 @@ import { useHttp } from '../../shared/session'
 type Schemas = components['schemas']
 export type Wallet = Schemas['Wallet']
 export type Entry = Schemas['Entry']
-export type Lot = Schemas['Lot']
 export type Payee = Schemas['Payee']
 export type Order = Schemas['Order']
 export type Channel = Schemas['Channel']
 export type Offer = Schemas['Offer']
 export type ResourcePrice = Schemas['ResourcePrice']
 export type Membership = Schemas['Membership']
+export type Reward = Schemas['Reward']
+export type RewardRule = Schemas['RewardRulePage']['items'][number]
 // The contract adds an anyOf requiring at least one price; the full shape is the member carrying an id.
 export type Plan = Extract<Schemas['PublicMembershipPlan'], { id: string }>
 export type PayAccount = 'points' | 'ivory'
+export type UnlockQuote = operations['unlockResource']['requestBody']['content']['application/json']
+type MembershipQuote = operations['buyMembership']['requestBody']['content']['application/json']
 
 const schemas = billingContract.components.schemas
 const parse = {
   payee: schemaOf<Payee>(schemas, 'Payee'),
   wallet: schemaOf<Wallet>(schemas, 'Wallet'),
   ledger: schemaOf<Schemas['LedgerPage']>(schemas, 'LedgerPage'),
-  lots: schemaOf<Schemas['LotPage']>(schemas, 'LotPage'),
   orders: schemaOf<Schemas['OrderPage']>(schemas, 'OrderPage'),
   order: schemaOf<Order>(schemas, 'Order'),
+  rewards: schemaOf<Schemas['RewardPage']>(schemas, 'RewardPage'),
+  rewardRules: schemaOf<Schemas['RewardRulePage']>(schemas, 'RewardRulePage'),
   channels: schemaOf<Schemas['ChannelList']>(schemas, 'ChannelList'),
   offers: schemaOf<Schemas['OfferList']>(schemas, 'OfferList'),
   price: schemaOf<ResourcePrice>(schemas, 'ResourcePrice'),
@@ -51,25 +56,20 @@ export class WalletApi {
     return this.http.json('/api/v1/billing/ledger', parse.ledger, { query: { after, limit: 30 }, signal })
   }
 
-  /** Point lots with remaining balance, used to show what expires and when. */
-  async pointLots(signal?: AbortSignal) {
-    const rows: Lot[] = []
-    let after = ''
-    for (let page = 0; page < 10; page++) {
-      const result = await this.http.json('/api/v1/billing/lots', parse.lots, { query: { asset: 'points', after, limit: 100 }, signal })
-      rows.push(...result.items)
-      if (!result.next || result.next === after) break
-      after = result.next
-    }
-    return rows
-  }
-
   orders(after: string, signal?: AbortSignal) {
     return this.http.json('/api/v1/billing/orders', parse.orders, { query: { after, limit: 30 }, signal })
   }
 
   order(id: string, signal?: AbortSignal) {
     return this.http.json(`/api/v1/billing/orders/${segment(id)}`, parse.order, { signal })
+  }
+
+  rewards(after: string, signal?: AbortSignal) {
+    return this.http.json('/api/v1/billing/rewards', parse.rewards, { query: { after, limit: 30 }, signal })
+  }
+
+  rewardRules(after: string, signal?: AbortSignal) {
+    return this.http.json('/api/v1/billing/reward-rules', parse.rewardRules, { query: { after, limit: 30 }, signal })
   }
 
   channels(signal?: AbortSignal) {
@@ -92,6 +92,10 @@ export class WalletApi {
     return this.http.json('/api/v1/billing/refunds', parse.order, { method: 'POST', body, key })
   }
 
+  cancelRefund(id: string, key: string) {
+    return this.http.json(`/api/v1/billing/refunds/${segment(id)}/cancel`, parse.order, { method: 'POST', key })
+  }
+
   payee(id: string, signal?: AbortSignal) {
     return this.http.json(`/api/v1/billing/refunds/${segment(id)}/payee`, parse.payee, { signal })
   }
@@ -105,8 +109,8 @@ export class WalletApi {
   }
 
   /** Ask the payment provider for the current result. Only a confirmed payment credits Ivory. */
-  refresh(id: string, key: string) {
-    return this.http.json(`/api/v1/billing/orders/${segment(id)}/refresh`, parse.order, { method: 'POST', key })
+  refresh(id: string, key: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/billing/orders/${segment(id)}/refresh`, parse.order, { method: 'POST', key, signal })
   }
 
   /** Price of a restricted resource; either price may be absent when that account is not accepted. */
@@ -119,8 +123,8 @@ export class WalletApi {
    * access; it ends as fulfilled, or refunded to the same account when the resource
    * can no longer be delivered.
    */
-  unlockResource(body: { resource_id: string; account: PayAccount }, key: string) {
-    return this.http.json('/api/v1/billing/resource-unlocks', parse.order, { method: 'POST', body, key })
+  unlockResource(body: UnlockQuote, key: string) {
+    return this.buyQuoted('/api/v1/billing/resource-unlocks', body, key)
   }
 
   /** Plans on sale. Only enabled plans with at least one price are listed. */
@@ -129,8 +133,8 @@ export class WalletApi {
   }
 
   /** Buy or renew a plan; renewing the same plan extends it from its current end. */
-  buyMembership(body: { plan_id: string; account: PayAccount }, key: string) {
-    return this.http.json('/api/v1/billing/memberships', parse.order, { method: 'POST', body, key })
+  buyMembership(body: MembershipQuote, key: string) {
+    return this.buyQuoted('/api/v1/billing/memberships', body, key)
   }
 
   memberships(signal?: AbortSignal) {
@@ -139,6 +143,17 @@ export class WalletApi {
 
   cancel(id: string, key: string) {
     return this.http.json(`/api/v1/billing/orders/${segment(id)}/cancel`, parse.order, { method: 'POST', key })
+  }
+
+  private async buyQuoted(path: string, body: UnlockQuote | MembershipQuote, key: string) {
+    try {
+      return await this.http.json(path, parse.order, { method: 'POST', body, key })
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 409 && failure.details?.reason === 'price_changed') {
+        throw new ApiError('billing_price_changed', false, 409)
+      }
+      throw failure
+    }
   }
 }
 
@@ -160,12 +175,6 @@ export function parseIvory(text: string) {
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
 }
 
-/** Remaining points that will expire, grouped by expiry time, soonest first. */
-export function expiringPoints(lots: Lot[]) {
-  const totals = new Map<string, number>()
-  for (const lot of lots) {
-    const available = lot.remaining - lot.held
-    if (lot.asset === 'points' && lot.expires_at && available > 0) totals.set(lot.expires_at, (totals.get(lot.expires_at) ?? 0) + available)
-  }
-  return [...totals].map(([at, points]) => ({ at, points })).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+export function quotedAmount(price: { points?: number | null; ivory_minor?: number | null } | undefined, account: PayAccount) {
+  return account === 'points' ? price?.points ?? 0 : price?.ivory_minor ?? 0
 }

@@ -63,22 +63,20 @@ const favoriteCount = useAsync(async (signal) => (await favorites.allFolders(sig
 // Ivory is stored in hundredths; the card shows the balance in whole units with any cents.
 const balance = useAsync(async (signal) => (await wallet.wallet(signal)).ivory_minor / 100)
 const activity = useAsync(async (signal) => (await notifications.list(undefined, '', signal)).items.slice(0, 4))
-// Optional modules (favorites, wallet, notifications) are only read when this deployment
-// runs them; their numbers and links are hidden otherwise.
 const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
 watch(() => [verified.value, known.value] as const, ([value, ready]) => {
   if (!value || !ready) return
-  void overview.reload()
-  void ownResources.reload()
+  if (capabilities.has(feature.reviews)) void overview.reload()
+  if (capabilities.has(feature.resources)) void ownResources.reload()
   if (capabilities.has(feature.favorites)) void favoriteCount.reload()
   if (capabilities.has(feature.wallet)) void balance.reload()
   if (capabilities.has(feature.notifications)) void activity.reload()
 }, { immediate: true })
 const dash = '\u2014'
 const stats = computed(() => [
-  { to: '/me/reviews', label: 'browse.reviews', value: overview.data.value?.review_count },
-  { to: '/me/resources', label: 'browse.resourcesShort', value: ownResources.data.value?.resource_count },
+  ...(available('/me/reviews') ? [{ to: '/me/reviews', label: 'browse.reviews', value: overview.data.value?.review_count }] : []),
+  ...(available('/me/resources') ? [{ to: '/me/resources', label: 'browse.resourcesShort', value: ownResources.data.value?.resource_count }] : []),
   ...(capabilities.has(feature.favorites) && available('/me/favorites') ? [{ to: '/me/favorites', label: 'browse.favorites', value: favoriteCount.data.value }] : []),
   ...(capabilities.has(feature.wallet) && available('/me/wallet') ? [{ to: '/me/wallet', label: 'browse.ivory', value: balance.data.value }] : []),
 ])

@@ -17,6 +17,7 @@ const teacher = (id, name) => ({ id, kind: 'teacher', name, school_id: 'school',
 // Verification server following the teacher part of the verification contract.
 async function server(page, options = {}) {
   const state = { schools: options.schools ?? [school], applications: options.applications ?? [], credentials: options.credentials ?? [], materials: options.materials ?? [], writes: [] };
+  await page.route('**/api/v1/catalog/objects?**', route => route.fulfill({ json: { items: [], next_cursor: '' } }));
   await page.route('**/api/v1/catalog/objects/lookup**', (route) => route.fulfill({ json: { items: [teacher('p1', 'Prof. Lin'), teacher('p2', 'Dr. Zhao')], missing_ids: [] } }));
   await page.route('**/api/v1/verification/**', async (route) => {
     if (route.request().method() === 'GET' && new URL(route.request().url()).pathname.endsWith('/me/school-data')) return route.fulfill({ json: { state: 'inactive' } });
@@ -43,8 +44,10 @@ async function server(page, options = {}) {
       return route.fulfill({ json: { token: 'B'.repeat(43), expires_at: '2030-01-01T00:05:00Z' } });
     }
     if (path === '/applications/ta/teacher-form') {
-      state.applications = [application({ state: 'pending_review', revision: 2 })];
-      return route.fulfill({ json: state.applications[0] });
+      const selected = state.applications.find(item => item.id === 'ta');
+      const updated = { ...selected, state: 'pending_review', revision: body.revision + 1 };
+      state.applications = state.applications.map(item => item.id === updated.id ? updated : item);
+      return route.fulfill({ json: updated });
     }
     if (path === '/teacher-credentials/tc/disclosures') {
       if (body.revision !== 3) return route.fulfill({ status: 409, json: { code: 'conflict' } });
@@ -92,6 +95,32 @@ test('a returned application shows the review note and keeps the saved form', as
   await expect(page.getByRole('checkbox', { name: t.disclosure.organization, exact: true })).toBeChecked();
   // Without any material the form cannot be submitted.
   await expect(page.getByRole('button', { name: t.submit, exact: true })).toBeDisabled();
+});
+
+test('a teacher can supplement a selected application while another awaits review', async ({ page }, info) => {
+  const { teacher: t } = catalogue(info);
+  const pending = application({ id: 'pending', state: 'pending_review', school_id: secondSchool.id, revision: 2 });
+  const supplement = application({ state: 'supplement_required', revision: 4, review_note: 'Synthetic supplement note' });
+  const material = { id: 'supplement-material', application_id: supplement.id, content_type: 'image/png', size: 68, created_at: '2026-11-18T00:00:00Z' };
+  const saved = { name: 'Synthetic Teacher', organization: 'Test Department', email: 'teacher@demo.edu', material_type: 'staff_card', material_ids: [material.id], disclosures: ['teacher'], revision: 4 };
+  const state = await server(page, { applications: [pending, supplement], schools: [school, secondSchool], materials: [material], form: saved });
+  const reads = [];
+  await page.route('**/api/v1/verification/applications/*/{materials,teacher-form}**', route => {
+    if (route.request().method() === 'GET') reads.push(new URL(route.request().url()).pathname);
+    return route.fallback();
+  });
+
+  await page.goto(`${base}/me/verification/teacher?lang=${info.project.metadata.locale}&application=${supplement.id}`);
+  await expect(page.getByText(t.waiting, { exact: true })).toBeVisible();
+  const returned = page.getByRole('article').filter({ hasText: supplement.review_note });
+  await expect(returned).toBeFocused();
+  await returned.getByRole('button', { name: t.supplement, exact: true }).click();
+  await expect(page.getByRole('textbox', { name: t.name, exact: true })).toHaveValue(saved.name);
+  await page.getByRole('button', { name: t.submit, exact: true }).click();
+  await expect(page.getByText(t.submitted, { exact: true })).toBeVisible();
+  expect(reads.sort()).toEqual(['/api/v1/verification/applications/ta/materials', '/api/v1/verification/applications/ta/teacher-form']);
+  expect(state.writes).toEqual([{ method: 'PUT', path: '/applications/ta/teacher-form', key: expect.any(String), body: { name: saved.name, organization: saved.organization, email: saved.email, material_type: saved.material_type, material_ids: [material.id], disclosures: saved.disclosures, revision: supplement.revision } }]);
+  expect(state.applications).toContainEqual(pending);
 });
 
 test('an approved teacher sees linked profiles and changes the public details', async ({ page }, info) => {

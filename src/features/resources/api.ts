@@ -39,6 +39,7 @@ const parse = {
   page: schemaOf<Schema['ResourcePage']>(resources, 'ResourcePage'),
   ownSummary: schemaOf<Schema['OwnResourceSummary']>(resources, 'OwnResourceSummary'),
   references: schemaOf<Schema['References']>(resources, 'References'),
+  ownReviewReference: schemaOf<Schema['OwnReviewReference']>(resources, 'OwnReviewReference'),
   directories: schemaOf<Schema['DirectoryPage']>(resources, 'DirectoryPage'),
   package: schemaOf<Package>(resources, 'Package'),
   receipt: schemaOf<Receipt>(resources, 'RequestReceipt'),
@@ -250,6 +251,10 @@ export class ResourcesApi {
   async download(id: string, filename: string, size: number, signal?: AbortSignal, fileVersionID?: string) {
     // Allow some slack over the recorded size for transfer framing.
     saveBlob(await this.http.blob(`/api/v1/resources/items/${segment(id)}/download`, size + (4 << 20), { query: { file_version_id: fileVersionID }, signal, timeout: transferTimeout }), filename)
+  }
+
+  ownReviewReference(version: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/resources/review/${segment(version)}/reference`, parse.ownReviewReference, { signal })
   }
 
   /** Authorized inline bytes for preview, subject to the exact same eligibility and access checks as download. */

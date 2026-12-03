@@ -74,6 +74,8 @@
     "back": "Retour"
   },
   "errors": {
+    "publication_failed": "La ressource n’a pas pu être livrée.",
+    "sensitive_content": "Modifiez le titre ou la description avant de soumettre à nouveau.",
     "online_identity_unsupported": "La vérification en ligne de ce document est actuellement indisponible.",
     "market_consent_required": "Lisez l’avis de vérification externe et cochez la case de consentement distincte.",
     "market_consent_changed": "L’avis ou votre consentement a changé. Relisez l’avis avant de choisir.",
@@ -130,7 +132,7 @@
     "real_name_mismatch": "La vérification d’identité a échoué. Vérifiez les informations saisies puis réessayez, ou choisissez une autre méthode.",
     "real_name_no_record": "Aucun dossier correspondant dans le registre étudiant. Vous pouvez choisir la vérification externe sur la page de vérification d’identité indépendante.",
     "email_identity_mismatch": "Les informations n’ont pas pu être vérifiées. Vérifiez-les puis réessayez, ou choisissez une autre méthode.",
-    "email_identity_no_record": "Vérification impossible. Choisissez une autre méthode.",
+    "school_manual_review_required": "L’établissement a confirmé votre identité et doit examiner manuellement votre dossier scolaire.",
     "school_credentials_rejected": "Le compte universitaire ou le mot de passe est incorrect. Réessayez.",
     "school_account_locked": "Votre compte universitaire est verrouillé. Contactez votre établissement pour le déverrouiller puis réessayez.",
     "school_account_disabled": "Votre compte universitaire est désactivé. Contactez votre établissement ou choisissez une autre méthode.",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "Votre session d’authentification unique est peut-être encore active."
   },
   "academic": {
+    "assessment": {
+      "title": "Mode d’évaluation",
+      "allTerms": "Modes d’évaluation sur tous les semestres",
+      "methods": {
+        "closed_book": "Examen sans documents",
+        "open_book": "Examen avec documents",
+        "project_or_paper": "Projet ou travail écrit",
+        "presentation": "Présentation orale",
+        "mixed": "Évaluation mixte"
+      }
+    },
+    "teacherNotes": {
+      "title": "Notes de l’équipe enseignante du cours",
+      "edit": "Modifier ma note",
+      "remove": "Retirer ma note",
+      "confirmRemove": "Retirer votre note publiée de la page de ce cours ?",
+      "fields": {
+        "assessment": "Modalités d’évaluation",
+        "references": "Documents de référence",
+        "office_hours": "Permanences"
+      }
+    },
     "course": "Cours",
     "teacher": "Enseignant",
     "offering": "Détails de la session",
@@ -806,6 +830,7 @@
       "hidden": "Le texte des avis est masqué tant que les outils de développement sont ouverts. Fermez-les pour continuer la lecture."
     },
     "readingAccess": {
+      "caseResolved": "Ce dossier est clos.",
       "title": "Accès à la lecture des avis",
       "description": "Vérifiez si votre compte peut lire les avis de cours de la communauté, quand une restriction prend fin et comment faire appel.",
       "clear": "Votre compte peut lire les avis de cours de la communauté.",
@@ -1591,6 +1616,7 @@
     "partial": "Certains comptes ne sont pas encore à jour ; la capacité disponible peut être sous-estimée.",
     "observed": "Mis à jour : {time}",
     "accepted": "Envoyé. Cette page sera mise à jour dès que ce sera effectif.",
+    "labelSaved": "Le nom d’affichage a été enregistré.",
     "signInHint": "Connectez-vous pour consulter et gérer vos contributions.",
     "create": "Ajouter une contribution",
     "noOptions": "Aucun stockage disponible. Connectez d’abord un compte cloud.",
@@ -1813,6 +1839,8 @@
     "folderName": "Nom du dossier",
     "newFolder": "Nouveau dossier",
     "folderNameTaken": "Un dossier porte déjà ce nom.",
+    "folderNameTooLong": "Un nom de dossier peut contenir jusqu’à {max} caractères.",
+    "folderRevisionChanged": "Ce dossier a été modifié ailleurs. Vérifiez son nom actuel avant de réenregistrer.",
     "sort": "Trier",
     "newest": "Enregistrés récemment",
     "byName": "Par nom",
@@ -1871,6 +1899,12 @@
     "copy": "Copier le code",
     "copied": "Code copié",
     "copyFailed": "Copie impossible. Sélectionnez le code manuellement.",
+    "conflict": {
+      "reference": "Référence de vérification de la liaison",
+      "copy": "Copier la référence {reference}",
+      "copied": "Référence copiée",
+      "copyFailed": "Impossible de copier la référence. Sélectionnez-la pour la copier manuellement."
+    },
     "newCode": "Nouveau code",
     "parts": {
       "onebot": {
@@ -1990,6 +2024,8 @@
     "previewSavedOnly": "L’aperçu montre ce qui est enregistré. Enregistrez pour y voir vos modifications.",
     "previewTitle": "Aperçu du profil public",
     "previewDescription": "Ce que voient les autres",
+    "publicTitle": "Profil public",
+    "openPublic": "Ouvrir le profil public",
     "nickname": "Pseudo",
     "nicknameRequired": "Saisissez un pseudo.",
     "tooLong": "{max} caractères au maximum.",
@@ -2036,8 +2072,10 @@
     "frozen": "Ce compte est gelé : les recharges et les conversions sont suspendues. Contactez un administrateur en cas de question.",
     "frozenIvory": "Dont {amount} Ivory gelés",
     "debt": "Points à déduire : {points}",
-    "expiringTitle": "Points bientôt expirés",
-    "expiring": "Expiration le {date} : points {points}",
+    "expiringTitle": "Expiration des points",
+    "nearestExpiry": "Prochaine expiration le {date}.",
+    "expiringSoon": "Points expirant dans les sept prochains jours : {points}.",
+    "priceChanged": "Le prix a changé. Vérifiez le nouveau prix et confirmez à nouveau.",
     "pointsAmount": "Points : {amount}",
     "emptyLedger": "Aucun mouvement pour le moment.",
     "emptyOrders": "Aucune commande pour le moment.",
@@ -2046,7 +2084,8 @@
     "tabs": {
       "label": "Relevés du compte",
       "ledger": "Mouvements",
-      "orders": "Commandes"
+      "orders": "Commandes",
+      "rewards": "Récompenses"
     },
     "entryKind": {
       "reward": "Récompense de contenu",
@@ -2119,14 +2158,18 @@
     "refund": {
       "action": "Demander un remboursement",
       "title": "Demander le remboursement d’une recharge",
-      "hint": "Après examen, le remboursement revient sur le moyen de paiement d’origine. Les Ivory déjà utilisés ne sont pas remboursables.",
+      "hint": "Après approbation, le remboursement est effectué sur le moyen de paiement initial ou traité manuellement.",
       "amount": "Montant à rembourser (Ivory)",
       "limit": "Au maximum {amount} Ivory",
       "invalidAmount": "Saisissez un montant supérieur à 0 avec au plus deux décimales.",
       "tooMuch": "Le montant ne peut pas dépasser {amount} Ivory.",
       "reason": "Motif",
       "submit": "Envoyer la demande",
-      "submitted": "Demande de remboursement envoyée. Suivez-la dans Commandes."
+      "submitted": "Demande de remboursement envoyée. Suivez-la dans Commandes.",
+      "withdraw": "Retirer la demande de remboursement",
+      "withdrawConfirm": "Le retrait libère le solde Ivory bloqué pour ce remboursement.",
+      "withdrawn": "Demande de remboursement retirée.",
+      "withdrawConflict": "Le statut du remboursement a changé. Consultez la commande mise à jour."
     },
     "receipt": {
       "action": "Indiquer les coordonnées",
@@ -2142,6 +2185,24 @@
       "name": "Nom du bénéficiaire",
       "account": "Compte bénéficiaire",
       "onFile": "Des coordonnées sont enregistrées. Saisissez les nouvelles pour les remplacer."
+    },
+    "rewards": {
+      "history": "Historique des récompenses",
+      "emptyHistory": "Aucune récompense dans l’historique.",
+      "rules": "Règles de récompense en vigueur",
+      "emptyRules": "Aucune règle de récompense n’est active.",
+      "state": {
+        "granted": "Attribuée",
+        "disabled": "Règle désactivée",
+        "limit_reached": "Non attribuée : plafond atteint",
+        "expired": "Points expirés",
+        "revoked": "Révoquée"
+      },
+      "recovery": "Récupéré : {removed}. Reste à déduire : {debt}.",
+      "accountLimit": "Plafond de récompenses par compte sur {period} : {limit}.",
+      "objectLimit": "Plafond de récompenses par élément sur {period} : {limit}.",
+      "validity": "Les points de récompense sont valables pendant {period}.",
+      "progress": "Attribuées sur cette période : {granted}. Restantes : {remaining}."
     }
   },
   "platform": {
@@ -2203,7 +2264,8 @@
         "pending": "En examen",
         "changes_requested": "Modifications demandées",
         "active": "En service",
-        "suspended": "Suspendue"
+        "suspended": "Suspendue",
+        "archived": "Archivée"
       },
       "note": "Note de l’administrateur : {note}",
       "clientId": "Identifiant client",
@@ -2214,11 +2276,11 @@
       "clientTypes": {
         "confidential": {
           "title": "Application serveur",
-          "detail": "Conserve un secret client sur un serveur et l’échange contre des jetons."
+          "detail": "Conservez le secret client sur votre serveur. Utilisez-le avec PKCE S256 pour échanger les codes."
         },
         "public": {
-          "title": "Client public",
-          "detail": "Application mobile ou interface web sans secret, qui utilise uniquement PKCE."
+          "title": "Client public natif",
+          "detail": "Utilisez PKCE S256 pour échanger des codes dans une application native. Aucun secret client n’est requis."
         }
       },
       "redirects": "URI de redirection",
@@ -2279,7 +2341,8 @@
         "recorded": "Résultat enregistré.",
         "pendingBadge": "Signalement de retrait en attente"
       },
-      "secretCloseConfirm": "Ce secret n’est affiché qu’une seule fois et ne pourra plus être consulté après fermeture. Copiez-le d’abord ou confirmez l’avoir enregistré."
+      "secretCloseConfirm": "Ce secret n’est affiché qu’une seule fois et ne pourra plus être consulté après fermeture. Copiez-le d’abord ou confirmez l’avoir enregistré.",
+      "suspendedRecovery": "Contactez l’administration de la plateforme pour rétablir l’accès de cette application."
     },
     "consent": {
       "title": "Autorisation d’application",
@@ -2289,11 +2352,17 @@
       "heading": "« {name} » demande l’accès à vos informations StuHelper",
       "client": "Identifiant client : {id} · retour vers {host}",
       "choose": "Choisissez ce que cette application peut lire",
-      "limits": "L’application ne lit que les informations que vous cochez et que la plateforme a approuvées. Pièces d’identité, justificatifs et relevés de portefeuille ne sont jamais partagés.",
+      "limits": "L’application peut lire les informations indiquées ci-dessus. Les pièces d’identité, les justificatifs de vérification et l’historique du portefeuille ne sont pas accessibles.",
       "withdraw": "Vous pouvez retirer l’accès à tout moment dans Applications autorisées. Votre compte dans l’application est conservé.",
       "expires": "Cette demande est valable jusqu’au {time}.",
-      "approve": "Autoriser la sélection ({count})",
-      "deny": "Refuser"
+      "approve": "Autoriser l’accès ({count})",
+      "deny": "Refuser",
+      "currentScopes": "Accès actuel",
+      "currentExpiry": "L’accès actuel expire le {time}.",
+      "finalScopes": "Ensemble des accès après accord",
+      "renewal": "Votre accord donne accès aux informations ci-dessus pendant {duration}.",
+      "restartRequired": "L’autorisation ou sa date d’expiration a changé. Vérifiez les accès actuels avant de donner votre accord.",
+      "restart": "Vérifier à nouveau les accès"
     }
   },
   "teacher": {
@@ -2359,6 +2428,8 @@
     "description": "Interactions, résultats de modération, résultats de vérification et notifications système.",
     "unread": "Notifications non lues : {count}",
     "always": "Les résultats de traitement, la sécurité et le compte sont toujours notifiés.",
+    "delete": "Supprimer la notification « {title} »",
+    "deleted": "Notification supprimée.",
     "readAll": "Tout marquer comme lu",
     "allRead": "Toutes les notifications sont lues.",
     "empty": "Aucune notification pour le moment.",
@@ -2380,6 +2451,7 @@
         "rejected": "La demande de retrait a été refusée"
       },
       "report": {
+        "content_reviewed": "Un signalement concernant votre contenu a été examiné.",
         "approved": "Votre signalement a été retenu",
         "rejected": "Votre signalement n’a pas été retenu après examen"
       },
@@ -2477,11 +2549,6 @@
         "label": "Recevoir les notifications de réponse",
         "on": "Les notifications de réponse sont activées.",
         "off": "Les notifications de réponse sont désactivées."
-      },
-      "like_enabled": {
-        "label": "Recevoir les notifications de mention J’aime",
-        "on": "Les notifications de mention J’aime sont activées.",
-        "off": "Les notifications de mention J’aime sont désactivées."
       }
     }
   },
@@ -2497,6 +2564,10 @@
     "noMatch": "Aucun résultat.",
     "typeToSearch": "Saisissez un mot-clé pour rechercher.",
     "allResults": "Voir tous les résultats",
+    "sort": {
+      "relevance": "Pertinence",
+      "recent": "Plus récents d’abord"
+    },
     "all": "Tout",
     "submit": "Rechercher",
     "filter": "Type de résultat",
@@ -2585,7 +2656,9 @@
       "removal_pending": "Retrait imminent"
     },
     "condition": {
-      "qq_binding": "Associer votre compte QQ",
+      "qq_onebot": "Associer votre numéro QQ",
+      "qq_official": "Associer le bot QQ officiel",
+      "qq_connect": "Associer QQ Connect",
       "student_verification": "Terminer la vérification étudiante",
       "alumni_not_accepted": "Ce groupe n’accepte pas les anciens élèves",
       "temporary_not_accepted": "Ce groupe n’accepte pas les nouveaux inscrits provisoires",
@@ -2593,6 +2666,7 @@
       "restricted": "Ce compte n’est pas autorisé à rejoindre le groupe"
     },
     "fact": {
+      "bot_channel": "le canal du bot du groupe",
       "student_eligibility": "Statut étudiant",
       "student_stage": "Cycle d’études"
     },
@@ -2601,7 +2675,9 @@
       "contact_group_admin": "Contactez un administrateur de ce groupe."
     },
     "action": {
-      "bind_qq": "Associer QQ",
+      "bind_qq_onebot": "Associer le numéro QQ",
+      "bind_qq_official": "Associer le bot QQ officiel",
+      "bind_qq_connect": "Associer QQ Connect",
       "verify_student": "Vérifier mon statut étudiant"
     },
     "passwordMode": "Mode d’adhésion",
@@ -2943,7 +3019,6 @@
     "eyebrow": "Documents juridiques StuHelper",
     "effective": "Entrée en vigueur",
     "effectiveOn": "En vigueur le {date}",
-    "latest": "Dernière",
     "contents": "Sommaire",
     "print": "Imprimer",
     "seal": "{version} · Publié le {time}",

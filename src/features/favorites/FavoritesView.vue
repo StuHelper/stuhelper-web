@@ -5,7 +5,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { errorCode } from '../../shared/api/errors'
+import { ApiError, errorCode } from '../../shared/api/errors'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
 import AppSelect from '../../shared/ui/AppSelect.vue'
@@ -39,16 +39,8 @@ const q = ref(page.values.value.q)
 const query = ref(page.values.value.q)
 const sort = ref<FavoriteSort>(initialSort === 'name' ? 'name' : 'newest')
 
-const folders = useAsync((signal) => api.allFolders(signal))
+const folders = useAsync((signal) => api.allFolders(signal), { keepData: true })
 void folders.reload()
-/** Refresh folder counts after a write without replacing the page with a skeleton. */
-async function refreshFolders() {
-  try {
-    folders.data.value = await api.allFolders()
-  } catch {
-    // The counts stay as they were; the next full load shows the current values.
-  }
-}
 const folderRows = computed(() => folders.data.value ?? [])
 const total = computed(() => folderRows.value.reduce((sum, row) => sum + row.item_count, 0))
 const defaultFolder = computed(() => folderRows.value.find((row) => row.is_default))
@@ -90,14 +82,21 @@ const folderOf = (id: string) => folderRows.value.find((row) => row.id === id)
 const folderNav = ref<HTMLElement>()
 const folderFade = useEdgeFade(folderNav)
 const allButton = ref<HTMLButtonElement>()
-const editing = ref<'new' | 'rename' | ''>('')
+const editing = ref<'new' | { folderId: string }>()
+const editedFolder = computed(() => typeof editing.value === 'object' ? folderOf(editing.value.folderId) : undefined)
 const name = ref('')
 const saving = ref(false)
 const nameError = ref('')
-const trimmed = computed(() => name.value.trim())
-const nameTaken = computed(() => folderRows.value.some((row) => folderName(row) === trimmed.value && !(editing.value === 'rename' && row.id === folder.value)))
+const normalizedName = computed(() => name.value.trim().normalize('NFC'))
+const nameLength = computed(() => [...normalizedName.value].length)
+const nameIssue = computed(() => {
+  if (nameLength.value > 20) return t('favorites.folderNameTooLong', { max: 20 })
+  if (normalizedName.value && folderRows.value.some((row) =>
+    row.name === normalizedName.value && row.id !== editedFolder.value?.id)) return t('favorites.folderNameTaken')
+  return ''
+})
 watch(name, () => { nameError.value = '' })
-const nameValid = computed(() => !!trimmed.value && [...trimmed.value].length <= 20 && !nameTaken.value)
+const nameValid = computed(() => !nameIssue.value && (nameLength.value > 0 || editedFolder.value?.is_default))
 function focusInput() {
   void nextTick(() => {
     const field = folderNav.value?.querySelector<HTMLInputElement>('.folder-input')
@@ -105,32 +104,37 @@ function focusInput() {
     field?.select()
   })
 }
-function startEdit(mode: 'new' | 'rename') {
-  editing.value = mode
+function startEdit(target?: FolderRow) {
+  editing.value = target ? { folderId: target.id } : 'new'
   nameError.value = ''
-  name.value = mode === 'rename' && selected.value ? folderName(selected.value) : ''
+  name.value = target?.name ?? ''
   focusInput()
 }
 async function saveEdit() {
-  if (!nameValid.value || saving.value) return
-  const mode = editing.value
-  const current = selected.value
-  if (mode === 'rename' && current && trimmed.value === folderName(current)) {
-    editing.value = ''
+  if (!nameValid.value || saving.value || folders.status.value !== 'ready') return
+  const current = editedFolder.value
+  if (editing.value !== 'new' && !current) return
+  if (current?.name === normalizedName.value) {
+    editing.value = undefined
     return
   }
   saving.value = true
   try {
-    const saved = mode === 'new'
-      ? await api.createFolder({ name: trimmed.value }, crypto.randomUUID())
-      : await api.renameFolder(current!.id, { name: trimmed.value, revision: current!.revision }, crypto.randomUUID())
-    toast(t(mode === 'new' ? 'favorites.folderCreated' : 'favorites.folderRenamed'))
-    editing.value = ''
-    await refreshFolders()
-    folder.value = saved.id
+    const saved = current
+      ? await api.renameFolder(current.id, { name: normalizedName.value, revision: current.revision }, crypto.randomUUID())
+      : await api.createFolder({ name: normalizedName.value }, crypto.randomUUID())
+    toast(t(current ? 'favorites.folderRenamed' : 'favorites.folderCreated'))
+    editing.value = undefined
+    await folders.reload()
+    if (!current) folder.value = saved.id
   } catch (failure) {
-    // A taken name and a stale revision both return 409; keep the field open either way.
-    nameError.value = errorCode(failure) === 'conflict' ? t('favorites.folderNameTaken') : errorText(errorCode(failure))
+    const reason = failure instanceof ApiError ? failure.details?.reason : undefined
+    if (reason === 'revision_conflict') {
+      await folders.reload()
+      nameError.value = t('favorites.folderRevisionChanged')
+    } else {
+      nameError.value = reason === 'folder_name_conflict' ? t('favorites.folderNameTaken') : errorText(errorCode(failure))
+    }
   } finally {
     saving.value = false
   }
@@ -149,14 +153,14 @@ async function editKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    editing.value = ''
+    editing.value = undefined
     restoreFocus()
   }
 }
 function editBlur() {
   if (!editing.value || saving.value || nameError.value) return
   if (nameValid.value) void saveEdit()
-  else editing.value = ''
+  else editing.value = undefined
 }
 const deletingFolder = ref<FolderRow>()
 const deletingBusy = ref(false)
@@ -175,7 +179,7 @@ async function confirmRemoveFolder() {
     if (folder.value === current.id) folder.value = ''
     deletingFolder.value = undefined
     toast(t('favorites.folderDeleted', { p0: folderName(current), p1: defaultFolder.value ? folderName(defaultFolder.value) : t('favorites.defaultFolder') }))
-    await refreshFolders()
+    await folders.reload()
   } catch (failure) {
     toast(errorText(errorCode(failure)))
   } finally {
@@ -206,7 +210,7 @@ async function update(row: Favorite, work: () => Promise<void>) {
     void rows.reload()
   } finally {
     working.value = new Set([...working.value].filter((id) => id !== row.id))
-    void refreshFolders()
+    void folders.reload()
   }
 }
 function move(row: Favorite, to: FolderRow) {
@@ -246,6 +250,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
   >
     <AsyncState
       :status="folders.status.value"
+      :refreshing="folders.status.value === 'loading' && !!folders.data.value"
       :error="folders.error.value"
       @retry="folders.reload()"
     >
@@ -275,17 +280,16 @@ function replace(row: Favorite, next: Favorite | undefined) {
                 class="folder-row"
               >
                 <div
-                  v-if="editing === 'rename' && folder === x.id"
+                  v-if="editedFolder?.id === x.id"
                   class="folder folder-editing"
                 >
                   <Folder aria-hidden="true" />
                   <input
                     v-model="name"
                     class="folder-input"
-                    maxlength="20"
                     :aria-label="t('favorites.renameFolder', { p0: folderName(x) })"
-                    :aria-invalid="nameTaken || !!nameError"
-                    :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
+                    :aria-invalid="!!nameIssue || !!nameError"
+                    :aria-describedby="nameIssue || nameError ? 'folder-name-error' : undefined"
                     :disabled="saving"
                     @keydown="editKeydown"
                     @blur="editBlur"
@@ -301,13 +305,14 @@ function replace(row: Favorite, next: Favorite | undefined) {
                   <Folder aria-hidden="true" /><span class="truncate">{{ folderName(x) }}</span><small>{{ format.number(x.item_count) }}</small>
                 </button>
                 <DropdownMenuRoot
-                  v-if="folder === x.id && editing !== 'rename'"
+                  v-if="folder === x.id && editedFolder?.id !== x.id"
                   :modal="false"
                 >
                   <DropdownMenuTrigger
                     class="btn btn-sm btn-icon plain folder-more"
                     :aria-label="t('favorites.manageFolderItem', { p0: folderName(x) })"
                     :title="t('favorites.manageFolder')"
+                    :disabled="saving"
                   >
                     <MoreHorizontal aria-hidden="true" />
                   </DropdownMenuTrigger>
@@ -320,7 +325,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
                     >
                       <DropdownMenuItem
                         class="menu-item"
-                        @select="startEdit('rename')"
+                        @select="startEdit(x)"
                       >
                         <Pencil aria-hidden="true" />{{ t('favorites.rename') }}
                       </DropdownMenuItem>
@@ -344,10 +349,9 @@ function replace(row: Favorite, next: Favorite | undefined) {
                   <input
                     v-model="name"
                     class="folder-input"
-                    maxlength="20"
                     :aria-label="t('favorites.newFolderName')"
-                    :aria-invalid="nameTaken || !!nameError"
-                    :aria-describedby="nameTaken || nameError ? 'folder-name-error' : undefined"
+                    :aria-invalid="!!nameIssue || !!nameError"
+                    :aria-describedby="nameIssue || nameError ? 'folder-name-error' : undefined"
                     :placeholder="t('favorites.folderName')"
                     :disabled="saving"
                     @keydown="editKeydown"
@@ -359,18 +363,19 @@ function replace(row: Favorite, next: Favorite | undefined) {
                 v-else
                 class="folder add"
                 type="button"
-                @click="startEdit('new')"
+                :disabled="saving"
+                @click="startEdit()"
               >
                 <FolderPlus aria-hidden="true" /><span>{{ t('favorites.newFolder') }}</span>
               </button>
             </nav>
             <p
-              v-if="editing && (nameTaken || nameError)"
+              v-if="editing && (nameIssue || nameError)"
               id="folder-name-error"
               class="error small"
               role="alert"
             >
-              {{ nameTaken ? t('favorites.folderNameTaken') : nameError }}
+              {{ nameIssue || nameError }}
             </p>
           </aside>
 
@@ -553,7 +558,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
 /* 收藏页放在个人中心框架里，文件夹栏按内容区宽度而不是窗口宽度切换成竖排。 */
 .favorites { container-type: inline-size; }
 .layout { display: grid; gap: 1rem; }
-.side { display: grid; gap: .5rem; min-width: 0; align-content: start; }
+.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-width: 0; align-content: start; }
 .folders { display: flex; gap: .375rem; overflow-x: auto; scrollbar-width: none; }
 .folder { display: inline-flex; flex: none; align-items: center; gap: .5rem; min-height: 38px; padding: .25rem .75rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label); font: inherit; font-size: .875rem; text-align: start; cursor: pointer; transition: background-color .15s, color .15s; }
 .folder svg { flex: none; width: 1rem; height: 1rem; color: var(--label-3); }

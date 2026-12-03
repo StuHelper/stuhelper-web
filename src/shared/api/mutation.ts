@@ -58,7 +58,12 @@ export class Mutation {
   async run<B, R>(signature: string, body: B, send: (body: B, key: string) => Promise<R>): Promise<R> {
     if (this.pending && this.pending.signature !== signature) throw new ApiError('retry_required')
     // Typed callers pair each body with its own sender.
-    this.pending ??= { signature, body: snapshot(body), key: crypto.randomUUID(), send: send as Pending['send'] }
+    this.pending ??= {
+      signature,
+      body: body === undefined ? undefined : snapshot(body),
+      key: crypto.randomUUID(),
+      send: send as Pending['send'],
+    }
     return this.settle() as Promise<R>
   }
 

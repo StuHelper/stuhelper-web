@@ -202,6 +202,7 @@ test('a reply link pins the review and opens the linked reply inside its card', 
     if (url.searchParams.get('kind') === 'reply') return route.fulfill({ json: { items: publishedReply ? [publishedReply] : [], next: 'later-page' } });
     return route.fulfill({ json: { items: [], next: '' } });
   });
+  await page.route(`**/api/v1/reviews/${newReplyId}{,?*}`, (route) => route.fulfill({ json: publishedReply }));
   await page.route('**/api/v1/reviews/*/replies', (route) => {
     const parentId = new URL(route.request().url()).pathname.split('/').at(-2);
     const body = route.request().postDataJSON();
@@ -236,7 +237,7 @@ test('lapsed campus eligibility keeps personal center pages accessible while gat
   const all = catalogue(info);
   const locale = info.project.metadata.locale;
 
-  await page.route('**/api/v1/verification/summary', (route) => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: true, evaluated_at: '2026-11-18T00:00:00Z', revision: 1, next_evaluation_at: null } }));
+  await page.route('**/api/v1/verification/summary{,?*}', (route) => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: true, evaluated_at: '2026-11-18T00:00:00Z', revision: 1, next_evaluation_at: null } }));
   await page.route('**/api/v1/verification/applications*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/verification/credentials*', (route) => route.fulfill({ json: [{ id: 'c1', school_id: 'school', method: 'manual_material_review', stage: 'bachelor', kind: 'student', state: 'expired', student_display: '2022****01', revision: 1, verified_at: '2025-09-01T00:00:00Z', expires_at: '2026-09-01T00:00:00Z' }] }));
   await page.route('**/api/v1/reviews/me/overview', (route) => route.fulfill({ json: { review_count: 1, draft_count: 0, pending_courses: { state: 'unavailable', count: 0, items: [] } } }));

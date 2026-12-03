@@ -489,6 +489,8 @@ export async function routes(page, s) {
       };
       return route.fulfill({ json: s.task });
     }
+    if (url.pathname === '/api/v1/moderation/tasks/page')
+      return route.fulfill({ json: { items: [s.task], next_cursor: '' } });
     if (url.pathname === '/api/v1/moderation/tasks')
       return route.fulfill({ json: [s.task] });
     return route.fulfill({

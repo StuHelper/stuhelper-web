@@ -12,7 +12,7 @@ export type AccessState = 'loading' | 'guest' | 'consent' | 'unverified' | 'proc
 const open = new Set<Application['state']>(['in_progress', 'pending_review', 'supplement_required'])
 
 export function deriveAccess(summary: Summary, applications: Application[], credentials: Credential[]): AccessState {
-  if (summary.campus_eligibility) return 'verified'
+  if (summary.campus_eligibility || summary.teacher_verified) return 'verified'
   if (applications.some((row) => row.kind !== 'teacher' && open.has(row.state))) return 'processing'
   if (credentials.some((row) => row.state === 'expired' || row.state === 'revoked')) return 'expired'
   return 'unverified'
@@ -45,11 +45,11 @@ export function createAccessStore(fetcher: typeof fetch, session: SessionStore) 
     // A background recheck must not unmount the page the user is working in.
     if (signalLoading) result.value = 'loading'
     try {
-      const latest = await verification.get('Summary', '/api/v1/verification/summary')
+      const latest = await verification.summary(session.session.value?.content_school_id)
       if (current !== generation) return
       summary.value = latest
-      let next: AccessState = 'verified'
-      if (!latest.campus_eligibility) {
+      let next = deriveAccess(latest, [], [])
+      if (next !== 'verified') {
         const [applications, credentials] = await Promise.all([
           verificationPages(after => verification.list('Application', '/api/v1/verification/applications', { after, limit: 100 })),
           verificationPages(after => verification.list('Credential', '/api/v1/verification/credentials', { after, limit: 100 })),

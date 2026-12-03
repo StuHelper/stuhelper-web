@@ -200,6 +200,45 @@ test('verification failure stays beside submit with focus and retained input', a
   await shot(page, info, 'inline-error');
 });
 
+test('a matched school record can switch to the available manual review method', async ({ page }, info) => {
+  const m = messages(info), v = m.verification;
+  await fixture(page, {
+    school: { ...school, methods: [...school.methods, 'manual_material_review'], material_types: ['student_card'] },
+    errorCode: 'school_manual_review_required',
+  });
+  await open(page, info, { steps: true });
+  const steps = verificationSteps(page);
+  await steps.getByLabel(v.consent).check();
+  await steps.getByRole('button', { name: v.continue, exact: true }).click();
+  await steps.getByLabel(v.studentId, { exact: true }).fill('20260001');
+  await steps.getByLabel(v.name, { exact: true }).fill('Synthetic Student');
+  await steps.getByLabel(v.document, { exact: true }).fill('TEST0001');
+  await steps.getByRole('button', { name: v.submit, exact: true }).click();
+  const error = steps.getByRole('alert');
+  await expect(error).toContainText(m.errors.school_manual_review_required);
+  const manual = error.getByRole('button', { name: v.methods.manual_material_review, exact: true });
+  await expect(manual).toBeVisible();
+  await manual.click();
+  await expect(steps.getByRole('radio', { name: v.methods.manual_material_review, exact: false })).toBeChecked();
+  await expect(steps.getByLabel(v.consent)).not.toBeChecked();
+});
+
+test('a verification notification opens its application outside the first history page', async ({ page }, info) => {
+  const m = messages(info);
+  await fixture(page, { applications: [{ ...application, id: 'different', state: 'pending_review' }] });
+  let reads = 0;
+  const historical = { ...application, id: 'archived', state: 'approved', review_note: 'Synthetic receipt outside the first page' };
+  await page.route('**/api/v1/verification/applications/archived', route => {
+    reads++;
+    return route.fulfill({ json: historical });
+  });
+  await page.goto(`${base}/me/verification?lang=${info.project.metadata.locale}&application=archived`);
+  const listed = page.getByRole('region', { name: m.verification.applications, exact: true });
+  const target = listed.getByRole('listitem').filter({ hasText: historical.review_note });
+  await expect(target).toBeFocused();
+  expect(reads).toBe(1);
+});
+
 test('a check shows its wait, and repeated failures show a countdown that keeps submit closed', async ({ page }, info) => {
   await fixture(page); await open(page, info, { steps: true });
   const m = messages(info), v = m.verification;
@@ -369,7 +408,11 @@ test('manual method keeps identity selection and advertises configured graduate 
   await page.keyboard.press('Escape');
 });
 
-for (const [method, codes] of Object.entries({ real_name_identity_check: ['real_name_mismatch', 'real_name_no_record'], student_email_outbound_otp: ['email_identity_mismatch', 'email_identity_no_record'], school_sso: ['school_credentials_rejected', 'school_account_locked', 'school_account_disabled', 'school_account_unavailable'] })) {
+for (const [method, codes] of Object.entries({
+  real_name_identity_check: ['real_name_mismatch'],
+  student_email_outbound_otp: ['email_identity_mismatch'],
+  school_sso: ['school_credentials_rejected', 'school_account_locked', 'school_account_disabled', 'school_account_unavailable'],
+})) {
   for (const code of codes) test(`method-specific verification failure ${code}`, async ({ page }, info) => {
     await fixture(page, { errorCode: code, school: { ...school, methods: [method], method_capabilities: { [method]: { study_stage_required: false } }, method_description_keys: { real_name_identity_check: 'verification.methodDescriptions.real_name_identity_check' } } });
     await open(page, info, { steps: true });

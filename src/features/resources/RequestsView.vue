@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { errorCode } from '../../shared/api/errors'
-import { useMutation, usePaged } from '../../shared/composables/async'
+import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
-import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
 import { useSession } from '../../shared/session'
 import { useResourcesApi, type Receipt } from './api'
@@ -16,17 +15,20 @@ import RequestForm from './RequestForm.vue'
 import { acceptedRequest, hasRequestDraft, requestDraft, requestDraftPending } from './requestDrafts'
 import SideDrawer from '../../shared/ui/SideDrawer.vue'
 
-// Persistent receipts of withdrawal, complaint and appeal requests with the
-// current processing state read from the server.
 const { t } = useI18n()
 const format = useFormat()
-const errorText = useErrorText()
 const api = useResourcesApi()
+const route = useRoute()
+const router = useRouter()
+const session = useSession()
+const owner = computed(() => session.session.value?.profile.id)
+const selected = computed(() => typeof route.query.request === 'string' ? route.query.request : '')
+const detail = useAsync((signal) => selected.value ? api.request(selected.value, signal) : Promise.resolve(undefined))
+const open = detail.data
+
 // Each receipt keeps its own retry write, so a retry of unknown outcome stays with that receipt
 // (same body and key) when the panel closes or another receipt is opened.
 const retries = new Map<string, ReturnType<typeof useMutation>>()
-const open = ref<Receipt>()
-const panelOpen = ref(false)
 const retrying = computed(() => {
   const id = open.value?.id ?? ''
   let write = retries.get(id)
@@ -37,43 +39,32 @@ const retrying = computed(() => {
   return write
 })
 const appealKey = (receipt: Receipt) => `appeal:${receipt.id}:${receipt.task_id ?? ''}`
-const openError = ref('')
 const appealing = ref(false)
 const complaining = ref(false)
 const receipts = usePaged(async (after, signal) => {
   const page = await api.requests({ after }, signal)
   return { items: page.items, next: page.next_cursor }
 })
-onMounted(receipts.reload)
+function selectReceipt(id?: string) {
+  void router.replace({ query: { ...route.query, request: id } })
+}
 
-// Only the latest "check status" read may fill the panel, and a read or retry that finishes
-// after another receipt was opened leaves that other receipt alone.
-let reading = 0
-async function show(id: string) {
-  const token = ++reading
-  openError.value = ''
-  try {
-    const receipt = await api.request(id)
-    if (token !== reading) return
-    open.value = receipt
-    // A form with text reopens as it was left while the receipt may still be appealed. When the
-    // latest receipt no longer allows an appeal, only a write of unknown outcome brings the form
-    // back, so its original request can be retried; it sends nothing new (allowNew below).
-    // An appeal already received stays shown, whatever can_appeal the original receipt reads.
+// Clear the selection before the routed page remounts on an account change.
+watch([selected, owner], ([id, account], [, previous]) => {
+  if (previous && previous !== account) {
+    detail.clear()
+    if (id) selectReceipt()
+  } else if (id && account) void detail.reload()
+  else detail.clear()
+}, { immediate: true, flush: 'sync' })
+
+// Reopen a saved draft, an accepted appeal or the original write of unknown outcome.
+watch(open, (receipt) => {
+  if (receipt) {
     const key = appealKey(receipt)
     appealing.value = !!acceptedRequest(key) || (hasRequestDraft(key) && (!!receipt.can_appeal || requestDraftPending(key)))
-    panelOpen.value = true
-  } catch (failure) {
-    if (token !== reading) return
-    open.value = undefined
-    panelOpen.value = false
-    openError.value = errorCode(failure)
-  }
-}
-// Closing hides the panel only; the receipt, its appeal form and any pending write are kept.
-function closePanel() {
-  panelOpen.value = false
-}
+  } else appealing.value = false
+})
 
 function settle(id: string, result: Receipt | undefined) {
   if (result && open.value?.id === id) open.value = result
@@ -116,20 +107,14 @@ watch(() => followed.value.map((key) => acceptedRequest(key)?.id ?? ''), (now) =
 // Another account (sign-out, or the session turning out to be someone else): close the panel and
 // the forms, drop what this page read or is still reading for the old account, and read the list
 // again. The session store has already cleared the kept forms (clearRequestDrafts).
-const session = useSession()
-watch(() => session.session.value?.profile.id, (id, previous) => {
-  if (id === previous) return
-  reading++
-  panelOpen.value = false
-  open.value = undefined
-  openError.value = ''
-  appealing.value = false
+watch(owner, (id) => {
   complaining.value = false
   retries.clear()
   followed.value = []
   seen.clear()
   if (id) void receipts.reload()
-})
+  else receipts.clear()
+}, { immediate: true })
 
 function tone(state: Receipt['state']) {
   return state === 'applied' ? 'success' : state === 'failed' ? 'danger' : 'warning'
@@ -198,7 +183,7 @@ function tone(state: Receipt['state']) {
                   class="btn btn-sm status-button"
                   type="button"
                   :aria-label="`${t('me.checkStatus')} · ${item.resource_title || t(`resources.request.kinds.${item.kind ?? 'complaint'}`)}`"
-                  @click="show(item.id)"
+                  @click="selectReceipt(item.id)"
                 >
                   {{ t('me.checkStatus') }}
                 </button>
@@ -208,18 +193,22 @@ function tone(state: Receipt['state']) {
         </ul>
       </PagedState>
 
-      <p
-        v-if="openError"
-        class="notice notice-error"
-        role="alert"
-      >
-        {{ errorText(openError) }}
-      </p>
       <SideDrawer
-        :open="panelOpen && !!open"
-        :title="open ? t(`resources.request.kinds.${open.kind ?? 'complaint'}`) : ''"
-        @close="closePanel"
+        :open="!!selected && !!owner"
+        :title="open ? t(`resources.request.kinds.${open.kind ?? 'complaint'}`) : t('me.checkStatus')"
+        @close="selectReceipt()"
       >
+        <p
+          v-if="detail.status.value === 'loading'"
+          role="status"
+        >
+          {{ t('common.loading') }}
+        </p>
+        <ErrorNotice
+          v-if="detail.status.value === 'error'"
+          :code="detail.error.value"
+          @retry="detail.reload"
+        />
         <div
           v-if="open"
           class="stack"

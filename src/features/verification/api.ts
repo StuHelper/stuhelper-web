@@ -153,6 +153,10 @@ export class VerificationApi {
     return this.http.json(path, (value) => parseEntity(kind, value), { signal, timeout: 25_000 })
   }
 
+  summary(schoolId: string | undefined) {
+    return this.http.json('/api/v1/verification/summary', (value) => parseEntity('Summary', value), { query: { school_id: schoolId }, timeout: 25_000 })
+  }
+
   /** A page of a list endpoint. The cursor is the last id when the page is full. */
   async list<K extends Entity>(kind: K, path: string, options: { q?: string; after?: string; limit?: number; signal?: AbortSignal } = {}): Promise<{ items: Schemas[K][]; next: string }> {
     const limit = options.limit ?? pageSize

@@ -74,6 +74,8 @@
     "back": "返回"
   },
   "errors": {
+    "publication_failed": "资料交付失败。",
+    "sensitive_content": "请修改标题或说明后再提交。",
     "online_identity_unsupported": "暂不支持该证件的在线核验。",
     "market_consent_required": "请阅读第三方实名核验告知，并单独勾选同意。",
     "market_consent_changed": "告知或同意状态已更新，请重新阅读并选择。",
@@ -130,7 +132,7 @@
     "real_name_mismatch": "实名信息校验失败，请核对所填信息后重试或更换其他认证方式。",
     "real_name_no_record": "学籍数据库没有这条记录，可以改用独立实名认证中的第三方核验。",
     "email_identity_mismatch": "信息校验失败，请核对后重试或更换其他认证方式。",
-    "email_identity_no_record": "无法认证，请更换其他认证方式。",
+    "school_manual_review_required": "学校已核对您的身份信息，学籍记录需要人工复核。",
     "school_credentials_rejected": "学校账号或密码错误，请重试。",
     "school_account_locked": "学校账号已锁定，请联系学校解锁后重试。",
     "school_account_disabled": "学校账号已停用，请联系学校处理或更换其他认证方式。",
@@ -403,6 +405,28 @@
     "upstreamStillActive": "统一登录会话可能仍然有效。"
   },
   "academic": {
+    "assessment": {
+      "title": "考核方式",
+      "allTerms": "各学期考核方式",
+      "methods": {
+        "closed_book": "闭卷考试",
+        "open_book": "开卷考试",
+        "project_or_paper": "项目或论文",
+        "presentation": "展示汇报",
+        "mixed": "混合考核"
+      }
+    },
+    "teacherNotes": {
+      "title": "任课教师说明",
+      "edit": "编辑本人说明",
+      "remove": "移除本人说明",
+      "confirmRemove": "从课程页移除你发布的说明？",
+      "fields": {
+        "assessment": "考核安排",
+        "references": "参考资料",
+        "office_hours": "答疑时间"
+      }
+    },
     "course": "课程",
     "teacher": "教师",
     "offering": "开课详情",
@@ -806,6 +830,7 @@
       "hidden": "开发者工具打开时不显示评价内容。关闭开发者工具后即可继续阅读。"
     },
     "readingAccess": {
+      "caseResolved": "此案件已结案。",
       "title": "评价阅读权限",
       "description": "查看你的账号能否阅读社区课程评价，以及限制的结束时间和申诉方式。",
       "clear": "你的账号可以正常阅读社区课程评价。",
@@ -1591,6 +1616,7 @@
     "partial": "部分账号的数据尚未更新，实际可用容量可能偏低。",
     "observed": "更新于 {time}",
     "accepted": "已提交，生效后此处会更新。",
+    "labelSaved": "备注名已保存。",
     "signInHint": "登录后可以查看和管理你的贡献。",
     "create": "新增存储贡献",
     "noOptions": "暂无可用的存储，请先接入一个云盘账号。",
@@ -1813,6 +1839,8 @@
     "folderName": "收藏夹名称",
     "newFolder": "新建收藏夹",
     "folderNameTaken": "已有同名收藏夹。",
+    "folderNameTooLong": "收藏夹名称最多 {max} 个字。",
+    "folderRevisionChanged": "收藏夹已在别处更新。请核对当前名称后再保存。",
     "sort": "排序",
     "newest": "最近收藏",
     "byName": "按名称",
@@ -1871,6 +1899,12 @@
     "copy": "复制验证码",
     "copied": "已复制验证码",
     "copyFailed": "无法复制，请手动选择验证码。",
+    "conflict": {
+      "reference": "归属核查单号",
+      "copy": "复制核查单号 {reference}",
+      "copied": "已复制核查单号",
+      "copyFailed": "无法复制，请选中单号自行复制。"
+    },
     "newCode": "重新生成",
     "parts": {
       "onebot": {
@@ -1990,6 +2024,8 @@
     "previewSavedOnly": "预览显示已保存的内容，新的修改在保存后生效。",
     "previewTitle": "公开主页预览",
     "previewDescription": "其他人看到的样子",
+    "publicTitle": "公开个人主页",
+    "openPublic": "打开公开主页",
     "nickname": "昵称",
     "nicknameRequired": "请填写昵称。",
     "tooLong": "不得超过 {max} 个字。",
@@ -2036,8 +2072,10 @@
     "frozen": "账户已冻结，暂时不能充值或兑换。如有疑问请联系管理员。",
     "frozenIvory": "其中冻结 {amount} Ivory",
     "debt": "待扣积分 {points}",
-    "expiringTitle": "即将到期的积分",
-    "expiring": "{date} 到期：积分 {points}",
+    "expiringTitle": "积分到期信息",
+    "nearestExpiry": "最近到期时间为 {date}。",
+    "expiringSoon": "七天内到期的积分有 {points}。",
+    "priceChanged": "价格已变动。请核对新价格后重新确认。",
     "pointsAmount": "积分 {amount}",
     "emptyLedger": "暂无账户明细。",
     "emptyOrders": "暂无订单。",
@@ -2046,7 +2084,8 @@
     "tabs": {
       "label": "账户记录",
       "ledger": "明细",
-      "orders": "订单"
+      "orders": "订单",
+      "rewards": "奖励"
     },
     "entryKind": {
       "reward": "内容奖励",
@@ -2119,14 +2158,18 @@
     "refund": {
       "action": "申请退款",
       "title": "申请充值退款",
-      "hint": "退款经审核后原路退回。已使用的 Ivory 不能退款。",
+      "hint": "退款经审核后原路退回或人工付款。",
       "amount": "退款金额（Ivory）",
       "limit": "最多 {amount} Ivory",
       "invalidAmount": "请输入大于 0、最多两位小数的金额。",
       "tooMuch": "不得超过 {amount} Ivory。",
       "reason": "退款原因",
       "submit": "提交退款申请",
-      "submitted": "退款申请已提交，可在订单中查看进度。"
+      "submitted": "退款申请已提交，可在订单中查看进度。",
+      "withdraw": "撤回退款申请",
+      "withdrawConfirm": "撤回后将释放这笔退款冻结的 Ivory。",
+      "withdrawn": "退款申请已撤回。",
+      "withdrawConflict": "退款状态已变化。请查看最新订单。"
     },
     "receipt": {
       "action": "填写收款信息",
@@ -2142,6 +2185,24 @@
       "name": "收款人姓名",
       "account": "收款账号",
       "onFile": "已登记收款资料。填写新资料可替换原记录。"
+    },
+    "rewards": {
+      "history": "奖励记录",
+      "emptyHistory": "暂无奖励记录。",
+      "rules": "当前奖励规则",
+      "emptyRules": "暂无启用的奖励规则。",
+      "state": {
+        "granted": "已发放",
+        "disabled": "规则未启用",
+        "limit_reached": "达到上限，未计奖",
+        "expired": "奖励积分已过期",
+        "revoked": "已追回"
+      },
+      "recovery": "已扣回 {removed}，待抵扣 {debt}。",
+      "accountLimit": "每个账号在 {period} 内最多领取 {limit} 次。",
+      "objectLimit": "每个对象在 {period} 内最多领取 {limit} 次。",
+      "validity": "奖励积分有效期为 {period}。",
+      "progress": "本周期已领取 {granted} 次，还可领取 {remaining} 次。"
     }
   },
   "platform": {
@@ -2203,7 +2264,8 @@
         "pending": "审核中",
         "changes_requested": "需要修改",
         "active": "已开通",
-        "suspended": "已停用"
+        "suspended": "已停用",
+        "archived": "已归档"
       },
       "note": "管理员说明：{note}",
       "clientId": "客户端 ID",
@@ -2214,11 +2276,11 @@
       "clientTypes": {
         "confidential": {
           "title": "服务端应用",
-          "detail": "在服务器上保存客户端密钥，使用密钥换取令牌。"
+          "detail": "将客户端密钥保存在服务器。使用密钥和 PKCE S256 换取令牌。"
         },
         "public": {
-          "title": "公共客户端",
-          "detail": "移动应用或网页前端，不保存密钥，只使用 PKCE。"
+          "title": "原生公有客户端",
+          "detail": "适用于原生应用。使用 PKCE S256 换取令牌，无需客户端密钥。"
         }
       },
       "redirects": "回调地址",
@@ -2279,7 +2341,8 @@
         "recorded": "处理结果已记录。",
         "pendingBadge": "有待回报通知"
       },
-      "secretCloseConfirm": "该密钥仅显示这一次，关闭后无法再次查看。请先复制密钥，或点击“我已保存”确认关闭。"
+      "secretCloseConfirm": "该密钥仅显示这一次，关闭后无法再次查看。请先复制密钥，或点击“我已保存”确认关闭。",
+      "suspendedRecovery": "联系平台管理员恢复应用接入。"
     },
     "consent": {
       "title": "应用授权",
@@ -2289,11 +2352,17 @@
       "heading": "“{name}”请求访问你的 StuHelper 信息",
       "client": "客户端 ID：{id} · 授权后返回 {host}",
       "choose": "选择允许该应用读取的信息",
-      "limits": "应用只能读取你勾选并经平台批准的信息。证件、认证材料和钱包记录不会开放。",
+      "limits": "应用可以读取上面列出的已确认信息。证件、认证材料和钱包记录不对应用开放。",
       "withdraw": "你可以随时在“授权应用”中撤回。撤回后，你在该应用中的账号继续保留。",
       "expires": "此授权请求在 {time} 前有效。",
-      "approve": "允许所选（{count}）",
-      "deny": "拒绝"
+      "approve": "同意授权（{count} 项）",
+      "deny": "拒绝",
+      "currentScopes": "现有授权范围",
+      "currentExpiry": "现有授权有效期至 {time}。",
+      "finalScopes": "确认后的全部授权范围",
+      "renewal": "以上范围将从确认时起授权 {duration}。",
+      "restartRequired": "授权范围或期限已经改变。请重新核对后再确认。",
+      "restart": "重新核对授权"
     }
   },
   "teacher": {
@@ -2359,6 +2428,8 @@
     "description": "互动、处理结果、认证结果和系统通知。",
     "unread": "未读消息：{count}",
     "always": "处理结果、安全与账号通知始终接收。",
+    "delete": "删除通知「{title}」",
+    "deleted": "通知已删除。",
     "readAll": "全部标为已读",
     "allRead": "已全部标为已读。",
     "empty": "暂无通知。",
@@ -2380,6 +2451,7 @@
         "rejected": "资料下架申请未通过"
       },
       "report": {
+        "content_reviewed": "你发布的内容已完成举报审核。",
         "approved": "你的举报已处理并采纳",
         "rejected": "你的举报经核实未采纳"
       },
@@ -2477,11 +2549,6 @@
         "label": "接收回复通知",
         "on": "已开启回复通知。",
         "off": "已关闭回复通知。"
-      },
-      "like_enabled": {
-        "label": "接收点赞通知",
-        "on": "已开启点赞通知。",
-        "off": "已关闭点赞通知。"
       }
     }
   },
@@ -2497,6 +2564,10 @@
     "noMatch": "未找到相关内容。",
     "typeToSearch": "输入关键词开始搜索。",
     "allResults": "查看全部结果",
+    "sort": {
+      "relevance": "相关性",
+      "recent": "最新发布"
+    },
     "all": "全部",
     "submit": "搜索",
     "filter": "结果类型",
@@ -2585,7 +2656,9 @@
       "removal_pending": "即将移出"
     },
     "condition": {
-      "qq_binding": "绑定 QQ",
+      "qq_onebot": "绑定 QQ 号",
+      "qq_official": "绑定 QQ 官方机器人",
+      "qq_connect": "绑定 QQ 互联",
       "student_verification": "完成学生认证",
       "alumni_not_accepted": "本群不接受校友",
       "temporary_not_accepted": "本群不接受临时新生",
@@ -2593,6 +2666,7 @@
       "restricted": "当前账号受到入群限制"
     },
     "fact": {
+      "bot_channel": "群绑定的机器人通道",
       "student_eligibility": "学生资格",
       "student_stage": "学习阶段"
     },
@@ -2601,7 +2675,9 @@
       "contact_group_admin": "请联系该群管理员处理。"
     },
     "action": {
-      "bind_qq": "去绑定 QQ",
+      "bind_qq_onebot": "去绑定 QQ 号",
+      "bind_qq_official": "去绑定 QQ 官方机器人",
+      "bind_qq_connect": "去绑定 QQ 互联",
       "verify_student": "去学生认证"
     },
     "passwordMode": "入群方式",
@@ -2922,7 +2998,6 @@
     "eyebrow": "StuHelper 法律文件",
     "effective": "生效日期",
     "effectiveOn": "{date} 生效",
-    "latest": "最新",
     "contents": "目录",
     "print": "打印",
     "seal": "{version} · 发布于 {time}",

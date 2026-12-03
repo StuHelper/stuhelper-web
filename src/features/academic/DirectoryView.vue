@@ -32,11 +32,14 @@ import RatingLevel from './ratings/RatingLevel.vue'
 // endpoint, which only returns visible objects (content state, school, cut-off term,
 // teacher marks). Options whose count is zero under the other filters are not shown.
 // Filters live in page state, not the address.
-const props = defineProps<{ kind: 'course' | 'teacher' }>()
+const props = defineProps<{ kind: 'course' | 'teacher'; schoolId?: string }>()
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const campus = useCampusId()
+const school = computed(() => props.schoolId ?? campus.value)
+const schoolName = useAsync(async signal => props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name : undefined)
+if (props.schoolId) void schoolName.reload()
 const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort'] as const)
 const sorts = computed<DirectorySort[]>(() => (props.kind === 'course' ? ['hot', 'reviews', 'name'] : ['hot', 'recommend', 'name']))
 const applied = computed(() => {
@@ -68,7 +71,7 @@ const facets = shallowRef<{ total: number; facetTotal: number; categories: Direc
 const pageSize = computed(() => (props.kind === 'teacher' ? 100 : grouped.value ? 1 : 50))
 const query = (after: string, overrides: Record<string, string | number | undefined> = {}) => {
   const f = applied.value
-  return { kind: props.kind, school_id: campus.value, q: f.q || undefined, category_id: f.category || undefined, nature_id: f.nature || undefined, department_id: f.department || undefined, teacher_id: f.teacher || undefined, sort: f.sort, after: after || undefined, limit: pageSize.value, ...overrides }
+  return { kind: props.kind, school_id: school.value, q: f.q || undefined, category_id: f.category || undefined, nature_id: f.nature || undefined, department_id: f.department || undefined, teacher_id: f.teacher || undefined, sort: f.sort, after: after || undefined, limit: pageSize.value, ...overrides }
 }
 // Each arrival of a first page replays the list entrance; appended pages do not.
 const arrival = ref(0)
@@ -92,7 +95,7 @@ const departments = computed(() => (otherDepartments.data.value ?? facets.value.
 const departmentName = (id: string) => departments.value.find((f) => f.id === id)?.name ?? facets.value.departments.find((f) => f.id === id)?.name ?? ''
 const count = computed(() => facets.value.total)
 
-watch(() => `${props.kind} ${campus.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
+watch(() => `${props.kind} ${school.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
   text.value = applied.value.q
   void results.reload()
   void otherDepartments.reload()
@@ -193,6 +196,7 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
   <div class="stack list-page">
     <PageHeader
       :title="t(kind === 'course' ? 'nav.courses' : 'nav.teachers')"
+      :eyebrow="schoolName.data.value"
       :description="results.status.value === 'ready' || results.items.value.length ? t(kind === 'course' ? 'browse.totalCourses' : 'browse.totalTeachers', { p0: format.number(count) }) : ''"
     />
     <div class="stack-sm toolbar">

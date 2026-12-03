@@ -9,7 +9,7 @@ it('renders method-specific failure messages in all eight languages', () => {
   expect(Object.keys(catalogs)).toHaveLength(8)
   for (const [path, messages] of Object.entries(catalogs)) {
     const locale = path.split('/').at(-1)?.replace('.json', '') ?? ''
-    for (const code of ['real_name_mismatch', 'real_name_no_record', 'email_identity_mismatch', 'email_identity_no_record', 'school_credentials_rejected', 'school_account_locked', 'school_account_disabled', 'school_account_unavailable']) {
+    for (const code of ['real_name_mismatch', 'real_name_no_record', 'email_identity_mismatch', 'school_manual_review_required', 'school_credentials_rejected', 'school_account_locked', 'school_account_disabled', 'school_account_unavailable']) {
       const target = document.createElement('div')
       const app = createApp({ render: () => h(ActionError, { code }) })
       app.use(createI18n({ legacy: false, locale, messages: { [locale]: messages } }))

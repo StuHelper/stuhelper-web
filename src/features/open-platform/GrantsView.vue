@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useFormat } from '../../app/i18n'
@@ -17,9 +17,8 @@ import { usePlatformApi, type Grant, type Scope } from './api'
 const { t } = useI18n()
 const format = useFormat()
 const api = usePlatformApi()
-const grants = usePaged<Grant>((after, signal) => api.grants(after, signal))
+const grants = usePaged<Grant>((after, signal) => api.activeGrants(after, signal))
 void grants.reload()
-const active = computed(() => grants.items.value.filter((grant) => grant.state === 'active' && grant.scopes.length > 0))
 
 const target = shallowRef<Grant>()
 const chosen = ref<Scope[]>([])
@@ -41,8 +40,11 @@ async function retry() {
   if (result) done(result as Grant)
 }
 function done(result: Grant) {
-  grants.items.value = grants.items.value.map((grant) => (grant.id === result.id ? result : grant))
-  toast(t(result.state === 'revoked' || !result.scopes.length ? 'platform.grants.revokedAll' : 'platform.grants.revokedSome', { name: result.app_name }))
+  const revoked = result.state === 'revoked'
+  grants.items.value = revoked
+    ? grants.items.value.filter((grant) => grant.id !== result.id)
+    : grants.items.value.map((grant) => grant.id === result.id ? result : grant)
+  toast(t(revoked ? 'platform.grants.revokedAll' : 'platform.grants.revokedSome', { name: result.app_name }))
   target.value = undefined
 }
 function close() {
@@ -59,7 +61,7 @@ function close() {
     <PagedState
       :status="grants.status.value"
       :error="grants.error.value"
-      :count="active.length"
+      :count="grants.items.value.length"
       :next="grants.next.value"
       :appending="grants.appending.value"
       :empty-text="t('platform.grants.empty')"
@@ -68,7 +70,7 @@ function close() {
     >
       <ul class="list">
         <li
-          v-for="grant in active"
+          v-for="grant in grants.items.value"
           :key="grant.id"
           class="card stack"
         >

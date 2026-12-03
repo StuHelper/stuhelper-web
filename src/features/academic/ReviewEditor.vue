@@ -8,8 +8,9 @@ import { useLeaveGuard } from '../../shared/composables/leave'
 import { useSession } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
+import AppSelect from '../../shared/ui/AppSelect.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
-import { useAcademic, type DisclosureKey, type Draft, type Grade, type Result, type ReviewAction, type ReviewInput, type ReviewKind } from './api'
+import { useAcademic, type AssessmentMethod, type DisclosureKey, type Draft, type Grade, type Result, type ReviewInput, type ReviewKind } from './api'
 import { askConfirm } from '../../shared/ui/confirm'
 import { CircleHelp, ShieldCheck } from 'lucide-vue-next'
 import FaqReadingDialog from './FaqReadingDialog.vue'
@@ -20,6 +21,7 @@ import EnrollmentBadge from './EnrollmentBadge.vue'
 import GradeInput from './GradeInput.vue'
 import RatingInput from './RatingInput.vue'
 import { useWritingPresence } from './writing'
+import { assessmentMethods } from './assessment'
 
 /**
  * Write a course review, a mentor review or a reply. The server's composer
@@ -53,6 +55,7 @@ const term = ref(original?.term_id ?? props.initialTermId ?? '')
 // An own enrollment opened from the review launcher brings its term and all of its teachers.
 const teachers = ref<string[]>(original?.teacher_ids?.slice() ?? props.initialTeacherIds?.slice() ?? [])
 const grade = ref<Grade | undefined>(original?.grade)
+const assessmentMethod = ref<AssessmentMethod | ''>(original?.assessment_method ?? '')
 const gradeIncomplete = ref(false)
 const signed = ref(original?.signed ?? false)
 const ratings = ref<number[]>(original?.ratings.slice() ?? [0, 0, 0, 0, 0])
@@ -124,7 +127,12 @@ function input(): ReviewInput {
     ratings: props.kind === 'course' ? ratings.value.slice() : [0, 0, 0, 0, 0],
     signed: signed.value,
     ...(disclosures.value.length ? { disclosures: disclosures.value.slice() } : {}),
-    ...(props.kind === 'course' ? { term_id: term.value, teacher_ids: teachers.value.slice(), ...(grade.value ? { grade: grade.value } : {}) } : {}),
+    ...(props.kind === 'course' ? {
+      term_id: term.value,
+      teacher_ids: teachers.value.slice(),
+      ...(grade.value ? { grade: grade.value } : {}),
+      ...(assessmentMethod.value ? { assessment_method: assessmentMethod.value } : {}),
+    } : {}),
   }
 }
 const baseline = ref(JSON.stringify(input()))
@@ -252,7 +260,7 @@ async function submit(saveDraft: boolean) {
   const payload = input()
   let result: Result | undefined
   if (withdrawn) {
-    const action: ReviewAction = { action: saveDraft ? 'save_withdrawn' : 'republish', revision: revision.value, input: payload }
+    const action = { action: saveDraft ? 'save_withdrawn' : 'republish', revision: revision.value, input: payload } as const
     result = await write.run(`withdrawn:${draftId.value}:${action.action}`, action, (body, key) => api.act(draftId.value, body, key))
   } else if (saveDraft) {
     result = await write.run('draft:save', { ...(draftId.value ? { id: draftId.value } : {}), revision: revision.value, input: payload }, (body, key) => api.saveDraft(body, key))
@@ -363,6 +371,7 @@ async function useLatest() {
   term.value = data.input.term_id ?? ''
   teachers.value = data.input.teacher_ids?.slice() ?? []
   grade.value = data.input.grade
+  assessmentMethod.value = data.input.assessment_method ?? ''
   signed.value = data.input.signed
   ratings.value = data.input.ratings.slice()
   disclosures.value = data.input.disclosures?.slice() ?? []
@@ -661,6 +670,30 @@ async function cancel() {
           />
         </div>
       </div>
+
+      <label
+        v-if="kind === 'course' && !textOnly"
+        class="form-row"
+      >
+        <span class="row-label">{{ t('academic.assessment.title') }}</span>
+        <AppSelect
+          :model-value="assessmentMethod"
+          :disabled="locked"
+          :aria-label="t('academic.assessment.title')"
+          @update:model-value="assessmentMethod = assessmentMethods.find((method) => method === $event) ?? ''"
+        >
+          <option value="">
+            {{ t('common.notSpecified') }}
+          </option>
+          <option
+            v-for="method in assessmentMethods"
+            :key="method"
+            :value="method"
+          >
+            {{ t(`academic.assessment.methods.${method}`) }}
+          </option>
+        </AppSelect>
+      </label>
 
       <!-- Inline, the signed switch moves to the action line; this row stays only for
            disclosures a reply must choose. -->

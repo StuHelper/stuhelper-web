@@ -24,6 +24,9 @@ const starting = useMutation()
 const consent = shallowRef<Consent>()
 async function start() {
   if (!request) return
+  consent.value = undefined
+  chosen.value = []
+  deciding.dismiss()
   const result = await starting.run('consent:start', request, (body, key) => api.startConsent(body, key))
   if (result) consent.value = result
 }
@@ -36,6 +39,18 @@ onMounted(() => void start())
 
 const requested = computed(() => scopes.filter((scope) => consent.value?.requested_scopes.includes(scope)))
 const chosen = ref<Scope[]>([])
+const activeScopes = computed(() => consent.value?.active_granted_scopes ?? [])
+const finalScopes = computed(() => scopes.filter(scope => activeScopes.value.includes(scope) || chosen.value.includes(scope)))
+const scopeText = (values: Scope[]) => format.value.list(values.map(scope => t(`platform.scopes.${scope}.title`)))
+function grantDuration(seconds: number) {
+  const parts: string[] = []
+  for (const [unit, scale] of [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]] as const) {
+    const whole = Math.floor(seconds / scale)
+    if (whole) parts.push(format.value.number(whole, { style: 'unit', unit, unitDisplay: 'long' }))
+    seconds %= scale
+  }
+  return format.value.list(parts)
+}
 const host = computed(() => {
   try {
     return new URL(consent.value?.redirect_uri ?? '').host
@@ -44,10 +59,11 @@ const host = computed(() => {
   }
 })
 const deciding = useMutation()
+const needsRefresh = computed(() => deciding.error.value === 'conflict' && !deciding.uncertain.value)
 const leaving = ref(false)
 async function decide(decision: 'approve' | 'deny') {
   const current = consent.value
-  if (!current || (decision === 'approve' && !chosen.value.length)) return
+  if (!current || locked.value || (decision === 'approve' && !chosen.value.length)) return
   const body = { decision, scopes: decision === 'approve' ? scopes.filter((scope) => chosen.value.includes(scope)) : [] }
   const result = await deciding.run(`consent:${current.id}`, body, (value, key) => api.decide(current.id, value, key))
   if (result) leave(result.redirect_uri)
@@ -66,7 +82,7 @@ function leave(target: string) {
   leaving.value = true
   window.location.assign(target)
 }
-const locked = computed(() => deciding.busy.value || deciding.uncertain.value || leaving.value || invalidCallback.value)
+const locked = computed(() => deciding.busy.value || deciding.uncertain.value || needsRefresh.value || leaving.value || invalidCallback.value)
 </script>
 
 <template>
@@ -100,6 +116,14 @@ const locked = computed(() => deciding.busy.value || deciding.uncertain.value ||
       >
         {{ errorText(starting.error.value) }}
       </p>
+      <button
+        v-if="starting.error.value && !starting.uncertain.value"
+        class="btn btn-sm"
+        type="button"
+        @click="start"
+      >
+        {{ t('common.retry') }}
+      </button>
       <MutationNotice
         v-if="starting.uncertain.value"
         :busy="starting.busy.value"
@@ -127,6 +151,25 @@ const locked = computed(() => deciding.busy.value || deciding.uncertain.value ||
           {{ t('platform.consent.client', { id: consent.application.id, host }) }}
         </p>
       </header>
+      <section
+        v-if="activeScopes.length"
+        class="stack-xs"
+        aria-labelledby="consent-current-scopes"
+      >
+        <h2
+          id="consent-current-scopes"
+          class="field-label"
+        >
+          {{ t('platform.consent.currentScopes') }}
+        </h2>
+        <p>{{ scopeText(activeScopes) }}</p>
+        <p
+          v-if="consent.active_grant_expires_at"
+          class="small muted"
+        >
+          {{ t('platform.consent.currentExpiry', { time: format.dateTime(consent.active_grant_expires_at) }) }}
+        </p>
+      </section>
       <fieldset
         class="stack-sm"
         :disabled="locked"
@@ -150,12 +193,43 @@ const locked = computed(() => deciding.busy.value || deciding.uncertain.value ||
           </span>
         </label>
       </fieldset>
+      <section
+        v-if="chosen.length"
+        class="stack-xs"
+        aria-labelledby="consent-final-scopes"
+      >
+        <h2
+          id="consent-final-scopes"
+          class="field-label"
+        >
+          {{ t('platform.consent.finalScopes') }}
+        </h2>
+        <p>{{ scopeText(finalScopes) }}</p>
+        <p class="small muted">
+          {{ t('platform.consent.renewal', { duration: grantDuration(consent.application.grant_seconds) }) }}
+        </p>
+      </section>
       <ul class="stack-sm small muted terms">
         <li>{{ t('platform.consent.limits') }}</li>
         <li>{{ t('platform.consent.withdraw') }}</li>
         <li>{{ t('platform.consent.expires', { time: format.dateTime(consent.expires_at) }) }}</li>
       </ul>
+      <div
+        v-if="needsRefresh"
+        class="notice notice-warning"
+        role="alert"
+      >
+        <span>{{ t('platform.consent.restartRequired') }}</span>
+        <button
+          class="btn btn-sm"
+          type="button"
+          @click="start"
+        >
+          {{ t('platform.consent.restart') }}
+        </button>
+      </div>
       <MutationNotice
+        v-else
         :busy="deciding.busy.value"
         :error="deciding.error.value"
         :uncertain="deciding.uncertain.value"
@@ -174,7 +248,7 @@ const locked = computed(() => deciding.busy.value || deciding.uncertain.value ||
           type="submit"
           :disabled="!chosen.length || locked"
         >
-          {{ t('platform.consent.approve', { count: format.number(chosen.length) }) }}
+          {{ t('platform.consent.approve', { count: format.number(chosen.length ? finalScopes.length : 0) }) }}
         </button>
         <button
           class="btn"

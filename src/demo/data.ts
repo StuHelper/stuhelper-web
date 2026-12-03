@@ -92,7 +92,12 @@ export const entryIds = {
 const e = entryIds
 type Row = [id: string, target: string, term: string, teacher: string, title: string, body: string, ratings: number[], up: number, down: number, days: number, who?: string, featured?: boolean]
 const rows: Row[] = [
-  [e.r1, 'c3', 't-26s', 'p3', '实验很硬核，但学完真的会写代码', '许老师讲课节奏偏快，建议提前看一遍讲义。五次上机实验难度递增，最后的图算法实验花了我整整一个周末。考试题目和作业风格一致，只要把实验自己做完，分数不会差。\n\n如果你已经刷过一些题，这门课会很舒服。零基础的同学前四周要多花时间，助教答疑很及时，别不好意思问。\n\n期末复习时把每次实验报告里的复杂度分析再过一遍，大题基本都是这个思路。', [5, 5, 4, 5, 3], 128, 4, 3, undefined, true],
+  [e.r1, 'c3', 't-26s', 'p3', '实验很硬核，但学完真的会写代码', [
+    '许老师讲课节奏偏快，建议提前看一遍讲义。五次上机实验难度递增，最后的图算法实验花了我整整一个周末。考试题目和作业风格一致，只要把实验自己做完，分数不会差。',
+    '如果你已经刷过一些题，这门课会很舒服。零基础的同学前四周要多花时间，助教答疑很及时，别不好意思问。',
+    '写实验时先在纸上走一遍样例，再动手实现。最后一次实验我用几个很小的图先检查边界情况，定位问题比对着大样例反复调试快得多。',
+    '期末复习时把每次实验报告里的复杂度分析再过一遍，大题基本都是这个思路。复习还可以自己出一道题，练习说明为什么选择这种数据结构。',
+  ].join('\n\n'), [5, 5, 4, 5, 3], 128, 4, 3, undefined, true],
   [e.r2, 'c3', 't-25f', 'p3', '作业量大，收获也大', '每周一次书面作业加一次上机。推荐配合课本习题复习，期末重点在树和图。', [4, 4, 4, 5, 4], 64, 2, 40, '航小北'],
   [e.r2b, 'c3', 't-25f', 'p3', '老师完全不会讲课', '听不懂，别选。', [1, 1, 5, 5, 1], 3, 19, 70],
   [e.r3, 'c1', 't-26s', 'p1', '板书清楚，跟上就不会掉队', '林老师每节课都从上节内容带着回顾，推导过程写得很全。习题课非常值得去，期中前把极限和微分练熟，后面会轻松很多。', [5, 5, 4, 4, 3], 212, 6, 20, undefined, true],
@@ -172,7 +177,7 @@ const GB = 2 ** 30
 export const contribution = {
   policy: { terms: { version: 'v1', digest: 'a'.repeat(64), url: 'https://example.invalid/terms' }, adapters: ['bhpan'], min_bytes: GB, max_bytes: 1000 * GB, min_term_seconds: 86400, max_term_seconds: 31536000, exit_target_seconds: 86400, max_per_owner: 5, observation_max_age_seconds: 3600, renewal_notice_seconds: 86_400 },
   statistics: { declared_bytes: 4200 * GB, available_bytes: 2900 * GB, used_bytes: 1300 * GB, reserved_bytes: 40 * GB, contributions: 86, fresh_observations: 83, status: 'current', generated_at: ago(0, 1) },
-  item: { id: 'ct1', adapter: 'bhpan', account_hint: '21****89', revision: 3, applied_revision: 3, desired_state: 'active', state: 'active', reason: '', conditions: { limit_bytes: 50 * GB, personal_reserve: 10 * GB, until: '2027-06-30T00:00:00Z' }, consent: { version: 'v1', digest: 'a'.repeat(64), url: 'https://example.invalid/terms' }, accepted_at: ago(60), created_at: ago(60), updated_at: ago(3), observation: { observed_at: ago(0, 1), authorization_expires_at: '2027-06-30T00:00:00Z', quota_expires_at: '2027-06-30T00:00:00Z', authorized: true, used_bytes: 18 * GB, reserved_bytes: 2 * GB, available_bytes: 30 * GB, remaining_replicas: 3 } },
+  item: { id: 'ct1', adapter: 'bhpan', account_hint: '21****89', revision: 3, control_revision: 3, applied_revision: 3, desired_state: 'active', state: 'active', reason: '', conditions: { limit_bytes: 50 * GB, personal_reserve: 10 * GB, until: '2027-06-30T00:00:00Z' }, consent: { version: 'v1', digest: 'a'.repeat(64), url: 'https://example.invalid/terms' }, accepted_at: ago(60), created_at: ago(60), updated_at: ago(3), observation: { observed_at: ago(0, 1), authorization_expires_at: '2027-06-30T00:00:00Z', quota_expires_at: '2027-06-30T00:00:00Z', authorized: true, used_bytes: 18 * GB, reserved_bytes: 2 * GB, available_bytes: 30 * GB, remaining_replicas: 3 } },
   options: { items: [{ id: 'cu1', adapter: 'bhpan', account_hint: '21****89', available_bytes: 80 * GB, authorization_expires_at: '2027-06-30T00:00:00Z' }], next_cursor: '' },
 }
 export const custody = {

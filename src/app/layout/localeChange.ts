@@ -14,7 +14,14 @@ export function useLocaleChange() {
   const router = useRouter()
   return async (value: unknown) => {
     if (!isLocale(value)) return
-    try { await setLocale(value) } catch { toast(t('errors.network')); return }
-    if (route.query.lang !== undefined && route.query.lang !== value) void router.replace({ query: { ...route.query, lang: value } })
+    try {
+      if (!await setLocale(value)) return
+    } catch {
+      toast(t('errors.network'))
+      return
+    }
+    if (route.query.lang !== undefined && route.query.lang !== value) {
+      void router.replace({ query: { ...route.query, lang: value }, hash: route.hash })
+    }
   }
 }

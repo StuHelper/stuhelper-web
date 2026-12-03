@@ -1,12 +1,15 @@
 {
   "repository": "StuHelper/stuhelper-storage-contribution",
-  "revision": "40cd02e42c8d990bd0e3e0bc9b356eaa85fa9382",
-  "version": "0.1.2",
-  "sha256": "0266cd7819db13f2a33e412f3211ce4cdf3c9153538e47b173207e4504a5846e",
-  "browser_sha256": "15fc71cf0e4a95b18e1d5d70048ee3260d79ff152d3db2755f3de9e4379f0ac2",
+  "revision": "571125f70c51aecad57d758086a536d435ae8895",
+  "version": "0.1.3",
   "files": {
     "contracts/contribution.openapi.json": "contracts/contribution.openapi.json",
     "sdk/contribution.gen.ts": "src/api/contribution.gen.ts",
     "sdk/browser.ts": "src/api/contribution.ts"
+  },
+  "sha256": {
+    "contracts/contribution.openapi.json": "5f15664fe1844fe3741bbc33b1240324499f1cd9e409f469a8c0b6f56cc91ee3",
+    "src/api/contribution.gen.ts": "b1a72ae313b9dd9a5b3a6a05ea049791d582f37b4e49be24c1b689abf42e8460",
+    "src/api/contribution.ts": "7912ef0fa91b23f942ba689985dc68a7dadb3ca6c3d81752a08d64deb20c9917"
   }
 }

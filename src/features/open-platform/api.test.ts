@@ -25,9 +25,15 @@ it('rejects authorization requests without PKCE S256, with unknown scopes or ano
   expect(readAuthorization({ ...request, state: '' })).toBeUndefined()
 })
 
-it('treats a missing cursor as the last page', async () => {
-  const api = new PlatformApi(new Http(async () => Response.json({ items: [] })))
-  await expect(api.grants('')).resolves.toEqual({ items: [], next: '' })
+it('requests only active grants and treats a missing cursor as the last page', async () => {
+  let query = new URLSearchParams()
+  const api = new PlatformApi(new Http(async (url) => {
+    query = new URL(String(url), 'https://stuhelper.test').searchParams
+    return Response.json({ items: [] })
+  }))
+  await expect(api.activeGrants('next-page')).resolves.toEqual({ items: [], next: '' })
+  expect(query.get('state')).toBe('active')
+  expect(query.get('after')).toBe('next-page')
 })
 
 it('rejects consent requests with an insecure callback or URL credentials', () => {

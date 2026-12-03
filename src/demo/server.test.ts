@@ -7,7 +7,7 @@ import { Http } from '../shared/api/http'
 import { AcademicApi } from '../features/academic/api'
 import { decodeReviewResponse, textEncodingHeader } from '../features/academic/text-encoding'
 import { LegalApi } from '../features/legal/api'
-import { boxes, boxOf, NotificationsApi } from '../features/notifications/api'
+import { boxes, NotificationsApi } from '../features/notifications/api'
 import { ResourcesApi } from '../features/resources/api'
 import { createSessionStore } from '../shared/session'
 
@@ -129,5 +129,6 @@ it.each([undefined, ...boxes])('returns a contract-valid demo notifications page
   const api = new NotificationsApi(new Http(window.fetch.bind(window)))
   const page = await api.list(box, '')
 
-  expect(new Set(page.items.map(boxOf))).toEqual(new Set(box ? [box] : boxes))
+  const ids = { interaction: ['n3', 'n6'], review: ['n1'], verification: ['n2'], system: ['n5', 'n4'] }
+  expect(page.items.map((item) => item.id)).toEqual(box ? ids[box] : ['n3', 'n2', 'n1', 'n6', 'n5', 'n4'])
 })

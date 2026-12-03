@@ -1,8 +1,6 @@
 import { expect, it } from 'vitest'
 import { Http } from '../../shared/api/http'
-import { WalletApi, expiringPoints, minorText, parseIvory, type Lot } from './api'
-
-const lot = (remaining: number, held: number, expires_at?: string): Lot => ({ id: `lot-${remaining}-${expires_at ?? 'none'}`, asset: 'points', original: remaining, remaining, held, expired: 0, consumed: 0, created_at: '2026-11-01T00:00:00Z', ...(expires_at ? { expires_at } : {}) })
+import { WalletApi, minorText, parseIvory, quotedAmount } from './api'
 
 it('formats minor units as a two-decimal amount without floating-point rounding', () => {
   expect(minorText(0)).toBe('0.00')
@@ -20,29 +18,23 @@ it('reads typed Ivory amounts with at most two decimals', () => {
   for (const text of ['', '1.234', '-1', '1e3', 'abc', '.5']) expect(parseIvory(text)).toBeUndefined()
 })
 
-it('groups expiring points by date, excludes held and non-expiring points, and sorts soonest first', () => {
-  const rows = expiringPoints([
-    lot(10, 4, '2026-12-01T00:00:00Z'),
-    lot(5, 0, '2026-11-20T00:00:00Z'),
-    lot(3, 0, '2026-12-01T00:00:00Z'),
-    lot(7, 7, '2026-11-10T00:00:00Z'),
-    lot(9, 0),
-  ])
-  expect(rows).toEqual([{ at: '2026-11-20T00:00:00Z', points: 5 }, { at: '2026-12-01T00:00:00Z', points: 9 }])
+it('reads the price of the chosen account without converting its units', () => {
+  expect(quotedAmount({ points: 50, ivory_minor: 75 }, 'ivory')).toBe(75)
+  expect(quotedAmount({ points: 50, ivory_minor: 75 }, 'points')).toBe(50)
+  expect(quotedAmount({ points: null, ivory_minor: 75 }, 'points')).toBe(0)
 })
 
-it('reads every page of point lots and stops on a repeated cursor', async () => {
-  const urls: URL[] = []
+it('distinguishes a changed price from other conflicts on both purchase endpoints', async () => {
+  const calls: string[] = []
   const api = new WalletApi(new Http(async (input) => {
-    const url = new URL(String(input), 'http://localhost')
-    urls.push(url)
-    const after = url.searchParams.get('after')
-    return Response.json({ items: [lot(urls.length, 0, '2026-12-01T00:00:00Z')], next: after === 'b' ? 'b' : after ? 'b' : 'a' })
+    calls.push(String(input))
+    return Response.json({ code: 'billing_conflict', reason: calls.length === 3 ? 'invalid_state' : 'price_changed' }, { status: 409 })
   }))
-  const rows = await api.pointLots()
-  expect(rows).toHaveLength(3)
-  expect(urls.map((url) => url.searchParams.get('asset'))).toEqual(['points', 'points', 'points'])
-  expect(urls.map((url) => url.searchParams.get('after') ?? '')).toEqual(['', 'a', 'b'])
+  const membership = { plan_id: 'plan', account: 'ivory', expected_amount: 75 } as const
+  await expect(api.buyMembership(membership, 'membership')).rejects.toMatchObject({ code: 'billing_price_changed', uncertain: false })
+  await expect(api.unlockResource({ resource_id: 'resource', account: 'points', expected_amount: 50 }, 'resource')).rejects.toMatchObject({ code: 'billing_price_changed', uncertain: false })
+  await expect(api.buyMembership(membership, 'membership')).rejects.toMatchObject({ code: 'billing_conflict', uncertain: false })
+  expect(calls).toEqual(['/api/v1/billing/memberships', '/api/v1/billing/resource-unlocks', '/api/v1/billing/memberships'])
 })
 
 it('sends each write with the caller idempotency key and rejects responses outside the contract', async () => {

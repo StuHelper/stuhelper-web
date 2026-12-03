@@ -38,7 +38,9 @@ function book(asset: Asset, kind: string, amount: number, reference: string, at 
   else wallet.ivory_minor += amount
 }
 function grant(points: number, days: number, at: string) {
-  lots.push({ id: id('lot'), asset: 'points', original: points, remaining: points, held: 0, expired: 0, consumed: 0, expires_at: inDays(days), created_at: at })
+  const lot = { id: id('lot'), asset: 'points' as const, original: points, remaining: points, held: 0, expired: 0, consumed: 0, expires_at: inDays(days), created_at: at }
+  lots.push(lot)
+  return lot.id
 }
 // Seed history: a paid top-up, one redemption and two content rewards.
 const seedTopup: Order = { id: 'order-seed', kind: 'topup', state: 'succeeded', amount_minor: 3000, points: 0, reference: 'seed', channel: 'demo-pay', reason: '', created_at: d.ago(20), ...blank }
@@ -48,10 +50,23 @@ orders.unshift({ id: 'order-seed-points', kind: 'purchase', state: 'succeeded', 
 book('ivory', 'purchase', -1000, 'order-seed-points', d.ago(18))
 book('points', 'purchase', 120, 'order-seed-points', d.ago(18))
 grant(120, 347, d.ago(18))
-book('points', 'reward', 5, 'reward-1', d.ago(6))
-grant(5, 12, d.ago(6))
-book('points', 'reward', 8, 'reward-2', d.ago(2))
-grant(8, 90, d.ago(2))
+const rewards = [
+  { event_id: 'reward-1', rule_id: 'course-review', points: 5, occurred_at: d.ago(6), days: 12 },
+  { event_id: 'reward-2', rule_id: 'approved-material', points: 8, occurred_at: d.ago(2), days: 90 },
+].map(({ days, ...reward }) => {
+  book('points', 'reward', reward.points, reward.event_id, reward.occurred_at)
+  return { ...reward, version: 1, state: 'granted', revoked: false, lot_id: grant(reward.points, days, reward.occurred_at) }
+}).reverse()
+
+function refundable(order: Order) {
+  if (order.kind !== 'topup' || order.state !== 'succeeded' || wallet.frozen) return 0
+  const committed = orders.filter(row => row.kind === 'refund' && row.reference === order.id && !['cancelled', 'failed', 'rejected'].includes(row.state)).reduce((sum, row) => sum + row.amount_minor, 0)
+  return Math.max(0, Math.min(order.amount_minor - committed, wallet.ivory_minor))
+}
+function orderView(order: Order) {
+  const limit = refundable(order)
+  return limit ? { ...order, refundable_amount_minor: limit } : order
+}
 
 const page = <T>(rows: T[]) => json({ items: rows, next: '' })
 
@@ -74,11 +89,13 @@ export async function billingRoute(p: string, method: string, u: URL, init: Requ
     }
     if (p === '/billing/ledger') return page(entries)
     if (p === '/billing/lots') return page(lots.filter((lot) => lot.asset === (u.searchParams.get('asset') ?? lot.asset) && lot.remaining > 0))
-    if (p === '/billing/orders') return page(orders)
+    if (p === '/billing/orders') return page(orders.map(orderView))
+    if (p === '/billing/rewards') return page(rewards)
+    if (p === '/billing/reward-rules') return page([])
     if (p === '/billing/channels') return json({ items: channels })
     if (p === '/billing/offers') return json({ items: offers })
     const order = orders.find((row) => p === `/billing/orders/${row.id}`)
-    return order ? json(order) : nope('billing_not_found', 404)
+    return order ? json(orderView(order)) : nope('billing_not_found', 404)
   }
   const key = new Headers(init?.headers).get('Idempotency-Key') ?? ''
   if (receipts.has(key)) return json(receipts.get(key))
@@ -107,11 +124,21 @@ export async function billingRoute(p: string, method: string, u: URL, init: Requ
   }
   if (p === '/billing/refunds') {
     const topup = orders.find((row) => row.id === body.topup_id && row.kind === 'topup' && row.state === 'succeeded')
-    if (!topup || !(body.amount_minor > 0) || body.amount_minor > Math.min(topup.amount_minor, wallet.ivory_minor) || !String(body.reason ?? '').trim()) return nope('billing_invalid_input', 400)
+    if (!topup || !(body.amount_minor > 0) || body.amount_minor > refundable(topup) || !String(body.reason ?? '').trim()) return nope('billing_invalid_input', 400)
     const order: Order = { id: id('order'), kind: 'refund', state: 'awaiting_details', amount_minor: body.amount_minor, points: 0, reference: topup.id, channel: topup.channel, reason: body.reason, created_at: at, ...blank }
     orders.unshift(order)
     wallet.ivory_minor -= body.amount_minor
     wallet.frozen_ivory_minor += body.amount_minor
+    return done(order)
+  }
+  const refundCancel = /^\/billing\/refunds\/([^/]+)\/cancel$/.exec(p)
+  if (refundCancel) {
+    const order = orders.find(row => row.id === refundCancel[1] && row.kind === 'refund')
+    if (!order) return nope('billing_not_found', 404)
+    if (!['submitted', 'awaiting_details'].includes(order.state)) return json({ code: 'billing_conflict', reason: 'invalid_state' }, 409)
+    order.state = 'cancelled'
+    wallet.ivory_minor += order.amount_minor
+    wallet.frozen_ivory_minor -= order.amount_minor
     return done(order)
   }
   const receipt = /^\/billing\/refunds\/([^/]+)\/receipt$/.exec(p)

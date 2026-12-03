@@ -4,9 +4,10 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { errorCode } from '../../shared/api/errors'
+import { ApiError, errorCode } from '../../shared/api/errors'
 import PageHeader from '../../shared/ui/PageHeader.vue'
-import { useQqBindingApi, type QqStatus } from './api'
+import { qqErrorCode, useQqBindingApi, type QqStatus } from './api'
+import QqConflictReference from './QqConflictReference.vue'
 
 // QQ Connect returns here with `state` and `code`, or with `state` and an error when the
 // user declined. The page confirms or cancels once, then removes the parameters from the
@@ -17,6 +18,7 @@ const router = useRouter()
 const api = useQqBindingApi()
 const phase = ref<'working' | 'bound' | 'declined' | 'failed'>('working')
 const failure = ref('')
+const conflictReference = ref<string>()
 const result = ref<QqStatus>()
 
 // QQ sends exactly one state and either one code or one error. Anything else (missing,
@@ -63,8 +65,10 @@ async function confirm() {
     }
   } catch (error) {
     phase.value = 'failed'
-    retryable.value = !lifetime.signal.aborted && ['network', 'timeout', 'processing', 'unavailable'].includes(errorCode(error))
-    failure.value = errorCode(error).replace(/^qq_binding_/, '')
+    const code = qqErrorCode(errorCode(error))
+    retryable.value = !lifetime.signal.aborted && ['network', 'timeout', 'processing', 'unavailable'].includes(code)
+    failure.value = code
+    conflictReference.value = code === 'ownership_conflict' && error instanceof ApiError ? error.details?.conflictRef : undefined
   }
 }
 onMounted(() => {
@@ -124,6 +128,7 @@ const loginPending = computed(() => phase.value === 'bound' && result.value?.con
           aria-hidden="true"
         />
         <p>{{ t(known.includes(failure) ? `qq.errors.${failure}` : 'qq.errors.unavailable') }}</p>
+        <QqConflictReference :reference="conflictReference" />
       </template>
       <button
         v-if="retryable"

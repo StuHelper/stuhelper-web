@@ -9,9 +9,13 @@ const credential = (state: Credential['state']) => ({ state }) as Credential
 const school = (id: string) => ({ id }) as CatalogObject
 
 describe('content access', () => {
-  it('allows only current campus eligibility, whatever older records say', () => {
+  it('uses current student qualification in preference to older records', () => {
     expect(deriveAccess(summary(true), [application('rejected')], [credential('revoked')])).toBe('verified')
     expect(deriveAccess(summary(false), [], [credential('active')])).toBe('unverified')
+  })
+  it('allows a current teacher without a student qualification into the content area', () => {
+    const teacher = { campus_eligibility: false, teacher_verified: true, identity_verified: true } as Summary
+    expect(deriveAccess(teacher, [], [])).toBe('verified')
   })
   it('separates an application in progress from a lapsed qualification', () => {
     expect(deriveAccess(summary(false), [application('pending_review')], [credential('expired')])).toBe('processing')
