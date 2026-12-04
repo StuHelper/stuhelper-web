@@ -43,6 +43,7 @@ const parse = {
   directories: schemaOf<Schema['DirectoryPage']>(resources, 'DirectoryPage'),
   package: schemaOf<Package>(resources, 'Package'),
   receipt: schemaOf<Receipt>(resources, 'RequestReceipt'),
+  deleted: schemaOf<Schema['DeleteReceipt']>(resources, 'DeleteReceipt'),
   receipts: schemaOf<Schema['RequestPage']>(resources, 'RequestPage'),
   mediaVersion: schemaOf<MediaVersion>(media, 'Version'),
   mediaView: schemaOf<MediaVersion>(media, 'VersionView'),
@@ -234,6 +235,16 @@ export class ResourcesApi {
 
   submit(id: string, body: Schema['Command'], key: string) {
     return this.http.json(`/api/v1/resources/items/${segment(id)}/submit`, parse.resource, { method: 'POST', body, key, headers: attachmentHeaders })
+  }
+
+  /** Take an own pending proposal back to a draft; its review task is cancelled. */
+  withdrawProposal(id: string, body: Schema['Command'], key: string) {
+    return this.http.json(`/api/v1/resources/items/${segment(id)}/withdraw`, parse.resource, { method: 'POST', body, key })
+  }
+
+  /** Delete a never-published draft or rejected resource; the server refuses one with linked records. */
+  deleteDraft(id: string, revision: number, key: string) {
+    return this.http.json(`/api/v1/resources/items/${segment(id)}`, parse.deleted, { method: 'DELETE', query: { revision }, key })
   }
 
   createRequest(id: string, body: RequestInput, key: string) {

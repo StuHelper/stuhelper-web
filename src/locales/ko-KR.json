@@ -938,6 +938,14 @@
     "currentStillAvailable": "현재 버전은 계속 다운로드 가능"
   },
   "resources": {
+    "owner": {
+      "withdraw": "심사 철회",
+      "withdrawTitle": "이번 제출을 철회할까요?",
+      "withdrawText": "자료가 초안으로 돌아가고 심사가 취소됩니다. 수정한 뒤 다시 제출할 수 있습니다.",
+      "delete": "자료 삭제",
+      "deleteTitle": "이 자료를 삭제할까요?",
+      "deleteText": "자료와 업로드한 파일이 영구 삭제되며 되돌릴 수 없습니다."
+    },
     "eyebrow": "자료 공유",
     "upload": "자료 올리기",
     "edit": "자료 수정 / 새 버전",

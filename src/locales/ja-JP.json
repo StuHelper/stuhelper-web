@@ -938,6 +938,14 @@
     "currentStillAvailable": "現在の版は引き続きダウンロード可"
   },
   "resources": {
+    "owner": {
+      "withdraw": "審査を取り下げる",
+      "withdrawTitle": "この提出を取り下げますか？",
+      "withdrawText": "資料は下書きに戻り、審査は取り消されます。編集して再提出できます。",
+      "delete": "資料を削除",
+      "deleteTitle": "この資料を削除しますか？",
+      "deleteText": "資料とアップロードしたファイルは完全に削除され、元に戻せません。"
+    },
     "eyebrow": "資料共有",
     "upload": "資料を投稿",
     "edit": "資料の修正・新版の提出",

@@ -938,6 +938,14 @@
     "currentStillAvailable": "La versión actual sigue disponible"
   },
   "resources": {
+    "owner": {
+      "withdraw": "Retirar de revisión",
+      "withdrawTitle": "¿Retirar este envío?",
+      "withdrawText": "El recurso vuelve a borrador y se cancela su revisión. Puedes editarlo y enviarlo de nuevo.",
+      "delete": "Eliminar recurso",
+      "deleteTitle": "¿Eliminar este recurso?",
+      "deleteText": "El recurso y sus archivos subidos se eliminarán de forma permanente. No se puede deshacer."
+    },
     "eyebrow": "Materiales compartidos",
     "upload": "Subir material",
     "edit": "Editar / nueva versión",
