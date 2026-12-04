@@ -2195,6 +2195,7 @@
       "emptyHistory": "暂无奖励记录。",
       "rules": "当前奖励规则",
       "emptyRules": "暂无启用的奖励规则。",
+      "platformReward": "平台奖励",
       "state": {
         "granted": "已发放",
         "disabled": "规则未启用",

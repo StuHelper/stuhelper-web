@@ -2195,6 +2195,7 @@
       "emptyHistory": "Aucune récompense dans l’historique.",
       "rules": "Règles de récompense en vigueur",
       "emptyRules": "Aucune règle de récompense n’est active.",
+      "platformReward": "Récompense de la plateforme",
       "state": {
         "granted": "Attribuée",
         "disabled": "Règle désactivée",
