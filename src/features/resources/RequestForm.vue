@@ -176,16 +176,18 @@ function accepted(result: Receipt) {
       {{ t('resources.request.appealClosed') }}
     </p>
     <div
-      v-if="!receipt"
+      v-if="!receipt || $slots.actions"
       class="form-actions"
     >
       <button
+        v-if="!receipt"
         class="btn btn-primary"
         type="submit"
         :disabled="!allowNew || locked || !reasonText || reasonTooLong || evidenceInvalid || (complaint && !category)"
       >
         {{ t('common.submit') }}
       </button>
+      <slot name="actions" />
     </div>
   </form>
 </template>

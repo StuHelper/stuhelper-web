@@ -938,6 +938,14 @@
     "currentStillAvailable": "Current version still downloadable"
   },
   "resources": {
+    "owner": {
+      "withdraw": "Withdraw from review",
+      "withdrawTitle": "Withdraw this submission?",
+      "withdrawText": "The resource goes back to a draft and its review is cancelled. You can edit it and submit again.",
+      "delete": "Delete resource",
+      "deleteTitle": "Delete this resource?",
+      "deleteText": "The resource and its uploaded files will be permanently deleted. This cannot be undone."
+    },
     "eyebrow": "Resource sharing",
     "upload": "Upload resource",
     "edit": "Edit resource / new version",

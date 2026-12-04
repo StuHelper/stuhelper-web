@@ -435,6 +435,8 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     if (p.endsWith('/download')) return new Response(new Blob(['演示文件内容']), { status: 200 })
     if (p.endsWith('/requests')) return json({ ...d.receipts[0], id: nid('q'), resource_id: id, state: 'submitted', kind: (await body(init)).kind }, 202)
     if (p.endsWith('/submit')) { row.state = 'draft'; return json(row, 202) }
+    if (p.endsWith('/withdraw')) { if (row.proposal) row.proposal.state = 'draft'; row.revision += 1; return json(row) }
+    if (method === 'DELETE') { resources.splice(resources.indexOf(row), 1); return json({ id, deleted: true }) }
     return json(row)
   }
   if (p.startsWith('/media/')) return nope('demo_upload_disabled', 503)

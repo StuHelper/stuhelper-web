@@ -147,6 +147,7 @@ export function fixture() {
   };
 }
 export async function routes(page, s) {
+  await page.route('**/api/v1/favorites/items?kind=resource&*', route => route.fulfill({ json: { items: [], next: '' } }));
   await page.route('**/api/v1/catalog/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/v1/catalog/objects/lookup') {
@@ -450,7 +451,29 @@ export async function routes(page, s) {
       };
       return route.fulfill({ status: 202, json: s.resource });
     }
+    if (path === '/items/resource/withdraw' && req.method() === 'POST') {
+      if (body.revision !== s.resource.revision || s.resource.proposal?.state !== 'pending') {
+        return route.fulfill({ status: 409, json: { code: 'resources_conflict' } });
+      }
+      const previous = s.resource.proposal;
+      s.resource = {
+        ...s.resource,
+        revision: s.resource.revision + 1,
+        proposal: { ...previous, id: 'withdrawn-draft', number: previous.number + 1, state: 'draft' },
+      };
+      return route.fulfill({ json: s.resource });
+    }
+    if (path === '/items/resource' && req.method() === 'DELETE') {
+      if (s.refuseDelete || s.resource?.state !== 'draft' ||
+          !['draft', 'rejected'].includes(s.resource.proposal?.state) ||
+          url.searchParams.get('revision') !== String(s.resource.revision)) {
+        return route.fulfill({ status: 409, json: { code: 'resources_conflict' } });
+      }
+      s.resource = undefined;
+      return route.fulfill({ json: { id: 'resource', deleted: true } });
+    }
     if (path.startsWith('/items/')) {
+      if (!s.resource) return route.fulfill({ status: 404, json: { code: 'resources_not_found' } });
       if (req.method() === 'PUT')
         s.resource = {
           ...s.resource,
@@ -459,8 +482,10 @@ export async function routes(page, s) {
         };
       return route.fulfill({ json: s.resource });
     }
-    if (['', '/me', '/manage'].includes(path))
-      return route.fulfill({ json: { items: [s.resource], next_cursor: '', total: 1 } });
+    if (['', '/me', '/manage'].includes(path)) {
+      const items = s.resource ? [s.resource] : [];
+      return route.fulfill({ json: { items, next_cursor: '', total: items.length } });
+    }
     return route.fulfill({
       status: 404,
       json: { code: 'resources_not_found' },
