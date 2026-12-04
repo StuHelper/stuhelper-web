@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper QQ Binding",
-    "version": "0.9.0"
+    "version": "0.8.0"
   },
   "paths": {
     "/api/v1/qq-binding/me": {
@@ -480,7 +480,13 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "offer_profile": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "仅在用户明确同意读取 QQ 昵称与头像以预览时设为 true。同意预览不修改站内资料。"
+                  }
+                },
                 "required": []
               }
             }
@@ -1281,163 +1287,6 @@
         }
       }
     },
-    "/api/v1/qq-binding/admin/connect-settings": {
-      "get": {
-        "operationId": "getConnectSettings",
-        "description": "读取 QQ 互联绑定的实时开关、部署接入状态和当前修订。需要全站 QQ 绑定管理权限。",
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "当前配置",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectSettings"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "需要登录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "当前操作未获授权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "operationId": "setConnectSettings",
-        "description": "按修订开启或暂停新的 QQ 互联绑定。暂停立即作废尚未完成的授权，保留现有绑定和解绑入口。仅在已接入 QQ 互联时可开启。",
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128,
-              "pattern": "^[ -~]*[!-~][ -~]*$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectSettingsInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "已保存配置",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectSettings"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求参数无效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "需要登录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "当前操作未获授权",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "绑定归属、当前修订或幂等冲突",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "操作频率过高",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/qq-binding/connect/confirm": {
       "post": {
         "operationId": "confirmConnect",
@@ -1469,11 +1318,11 @@
         ],
         "responses": {
           "200": {
-            "description": "绑定成功，返回 Status。生产环境同步 Casdoor QQ 登录并读回成功后，connect.bound 为 true，connect_login 为 linked。",
+            "description": "绑定成功。已完成 Casdoor 登录同步时 connect.bound 为 true，connect_login 为 linked。用户发起时同意预览且 QQ 返回可用资料时，可附五分钟内可用的 profile_offer。资料查询失败不影响已完成的绑定。",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "$ref": "#/components/schemas/ConnectConfirmation"
                 }
               }
             }
@@ -1736,6 +1585,125 @@
           }
         },
         "description": "QQ 回调携带授权错误时，Web 用当前登录会话提交 state。取消使 state 失效并返回当前绑定状态，无需请求 QQ。相同键及请求返回原结果，同键不同内容返回 409。Web 展示经固定映射的 QQ 错误。"
+      }
+    },
+    "/api/v1/qq-binding/connect/profile-offer/avatar": {
+      "post": {
+        "operationId": "previewConnectProfileAvatar",
+        "description": "已登录用户预览当前会话的 QQ 头像。响应 Cache-Control 为 no-store。请求不修改绑定或个人资料。",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "仅供本次会话使用的不透明预览凭据。不得写入地址、日志或持久化浏览器存储。"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "经验证的头像。单文件不超过 512 KiB，宽和高各不超过 512 像素。",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要当前登录会话。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "同源或 CSRF 校验失败，或账号已关闭。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "凭据失效、会话或绑定修订不匹配，或无可用头像。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "读取头像暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -2021,48 +1989,6 @@
         ],
         "description": "当前接受的 QQ 号码绑定方式。code 为 OneBot 私聊验证码，manual 为手动重复输入号码。"
       },
-      "ConnectSettings": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "enabled",
-          "available",
-          "revision"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "description": "运营设置中的开关。"
-          },
-          "available": {
-            "type": "boolean",
-            "description": "部署已装配可用的 QQ 互联与登录适配。"
-          },
-          "revision": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
-          }
-        }
-      },
-      "ConnectSettingsInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "enabled",
-          "revision"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "revision": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
-          }
-        }
-      },
       "NumberSettings": {
         "type": "object",
         "additionalProperties": false,
@@ -2078,6 +2004,87 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1
+          }
+        }
+      },
+      "ConnectConfirmation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "QQ 互联和 QQ 号码两项均已绑定。"
+          },
+          "onebot": {
+            "$ref": "#/components/schemas/Part"
+          },
+          "connect": {
+            "$ref": "#/components/schemas/Part"
+          },
+          "qq_number": {
+            "type": "string",
+            "description": "服务端脱敏后的已绑定 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。"
+          },
+          "connect_login": {
+            "type": "string",
+            "enum": [
+              "unbound",
+              "reauthorize",
+              "linked",
+              "out_of_sync",
+              "unavailable"
+            ],
+            "description": "本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。"
+          },
+          "qq_number_verified": {
+            "type": "boolean",
+            "description": "QQ 号码是否曾由已认证的 OneBot 私聊验证码核验。"
+          },
+          "number_mode": {
+            "$ref": "#/components/schemas/NumberMode"
+          },
+          "profile_offer": {
+            "$ref": "#/components/schemas/ProfileOffer"
+          }
+        },
+        "required": [
+          "complete",
+          "onebot",
+          "connect",
+          "qq_number",
+          "qq_number_verified",
+          "number_mode"
+        ]
+      },
+      "ProfileOffer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token",
+          "expires_at",
+          "avatar_available"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "仅供本次会话使用的不透明预览凭据。不得写入地址、日志或持久化浏览器存储。"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "description": "可采用的 QQ 昵称。未返回或不适用时省略。"
+          },
+          "avatar_available": {
+            "type": "boolean",
+            "description": "是否提供可尝试预览和采用的 QQ 头像。"
           }
         }
       }
