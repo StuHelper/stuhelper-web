@@ -2195,6 +2195,7 @@
       "emptyHistory": "Aún no hay recompensas en el historial.",
       "rules": "Reglas de recompensas actuales",
       "emptyRules": "No hay reglas de recompensas activas.",
+      "platformReward": "Recompensa de la plataforma",
       "state": {
         "granted": "Concedida",
         "disabled": "Regla desactivada",

@@ -305,8 +305,16 @@ test('wallet uses the nearest expiry and seven-day amount from the authoritative
 
 test('a ledger-only wallet shows past rewards and current rules without enabling trade', async ({ page }, info) => {
   const w = catalogue(info).wallet;
-  const state = await billing(page, { ledgerOnly: true, rewards: { items: [{ event_id: 'sample-event', rule_id: 'course-review', version: 2, points: 5, state: 'granted', occurred_at: '2026-11-10T00:00:00Z', lot_id: 'lot1', revoked: true, revoked_points: 3, debt_points: 2 }], next: '' }, rewardRules: { items: [{ id: 'upload', points: 10, valid_seconds: 172800, period_seconds: 86400, limit: 3, object_scoped: false, granted_count: 1, remaining_count: 2 }], next: '' } });
+  const generatedId = 'rule-6c97a780-935d-4d9e-93e1-602f8b79f583';
+  const legacyReward = { event_id: 'sample-event', rule_id: 'course-review', version: 2, points: 5, state: 'granted', occurred_at: '2026-11-10T00:00:00Z', lot_id: 'lot1', revoked: true, revoked_points: 3, debt_points: 2 };
+  const legacyRule = { id: 'upload', points: 10, valid_seconds: 172800, period_seconds: 86400, limit: 3, object_scoped: false, granted_count: 1, remaining_count: 2 };
+  const state = await billing(page, {
+    ledgerOnly: true,
+    rewards: { items: [legacyReward, { ...legacyReward, event_id: 'generated-rule-event', rule_id: generatedId, revoked: false }], next: '' },
+    rewardRules: { items: [legacyRule, { ...legacyRule, id: generatedId, points: 7, granted_count: 2, remaining_count: 1 }], next: '' },
+  });
   await page.goto(`${base}/me/wallet?lang=${info.project.metadata.locale}`);
+  await expect(page.locator('html')).toHaveAttribute('dir', info.project.metadata.locale === 'ar-EG' ? 'rtl' : 'ltr');
   await page.getByRole('tab', { name: w.tabs.rewards, exact: true }).click();
   const history = page.getByRole('region', { name: w.rewards.history });
   const rules = page.getByRole('region', { name: w.rewards.rules });
@@ -314,6 +322,9 @@ test('a ledger-only wallet shows past rewards and current rules without enabling
   await expect(history.getByText(w.rewards.state.revoked, { exact: true })).toBeVisible();
   await expect(rules.getByText('upload', { exact: true })).toBeVisible();
   await expect(rules.getByText(fill(w.rewards.progress, { granted: number(info, 1), remaining: number(info, 2) }))).toBeVisible();
+  await expect(page.getByText(generatedId, { exact: true })).toHaveCount(0);
+  await expect(history.getByText(w.rewards.platformReward, { exact: true })).toBeVisible();
+  await expect(rules.getByText(w.rewards.platformReward, { exact: true })).toBeVisible();
   expect(state.reads.filter(path => path === '/rewards' || path === '/reward-rules').sort()).toEqual(['/reward-rules', '/rewards']);
   expect(state.writes).toEqual([]);
 });
