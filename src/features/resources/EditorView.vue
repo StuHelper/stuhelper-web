@@ -125,6 +125,7 @@ const category = computed(() => setup.data.value?.categories.find((item) => item
 const profile = computed(() => capabilities.value?.upload_profiles.find((item) => item.school_id === metadata.value.associations.school_id && item.access === metadata.value.access))
 const attachmentMode = computed(() => capabilities.value?.max_resource_files !== undefined)
 const attachmentLimit = computed(() => capabilities.value?.max_resource_files ?? 1)
+const attachmentLimitText = computed(() => t('resources.editor.attachmentLimit', { count: format.value.number(attachmentLimit.value) }))
 const intakeReason = ref('')
 const intakeLoading = ref(false)
 const intakeRefresh = ref(0)
@@ -906,7 +907,7 @@ function uploadMessage(state: string) {
                 :disabled="fileDisabled || (attachmentMode && proposedCount >= attachmentLimit)"
                 @change="chooseFile"
               >
-              <span class="app-file-row"><span class="btn btn-sm">{{ t(attachmentMode ? 'resources.editor.addAttachments' : 'resources.editor.browseFile') }}</span><span class="subtle truncate">{{ queued.length === 1 ? queued[0]?.file.name : attachmentMode ? t('resources.editor.attachmentLimit', { count: attachmentLimit }) : t('resources.editor.dropOrBrowse') }}</span></span>
+              <span class="app-file-row"><span class="btn btn-sm">{{ t(attachmentMode ? 'resources.editor.addAttachments' : 'resources.editor.browseFile') }}</span><span class="subtle truncate">{{ queued.length === 1 ? queued[0]?.file.name : attachmentMode ? attachmentLimitText : t('resources.editor.dropOrBrowse') }}</span></span>
             </label>
             <ul
               v-if="queued.length > 1"
@@ -993,7 +994,7 @@ function uploadMessage(state: string) {
                 v-if="failedFile && queued.length > 1"
                 class="attachment-row"
               >{{ failedFile }}<br></span>
-              {{ uploadError === 'too_many_attachments' ? t('resources.editor.attachmentLimit', { count: attachmentLimit }) : uploadError === 'reuse_pending' ? t('resources.editor.reusePending') : uploadError === 'cancel_pending' ? t('resources.editor.cancelPending') : errorText(uploadError) }}
+              {{ uploadError === 'too_many_attachments' ? attachmentLimitText : uploadError === 'reuse_pending' ? t('resources.editor.reusePending') : uploadError === 'cancel_pending' ? t('resources.editor.cancelPending') : errorText(uploadError) }}
             </p>
             <MutationNotice
               :busy="attaching.busy.value"

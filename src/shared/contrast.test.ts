@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 // WCAG 2.2 formula (normal text needs 4.5:1). Backgrounds with transparency are composited first.
 const css = readFileSync(new URL('../styles/base.css', import.meta.url), 'utf8')
 const browse = readFileSync(new URL('../styles/browse.css', import.meta.url), 'utf8')
+const landing = readFileSync(new URL('../styles/landing.css', import.meta.url), 'utf8')
+const portal = readFileSync(new URL('../features/portal/PortalView.vue', import.meta.url), 'utf8')
 function token(name: string, source = css): [string, string] {
   const found = new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\)`, 'i').exec(source)
   if (!found) throw new Error(`token --${name} is not a light-dark pair of hex colours`)
@@ -74,11 +76,17 @@ describe.each([0, 1] as const)('appearance %i (0 light, 1 dark)', (side) => {
     for (const name of ['success', 'danger']) expect(ratio(text, rgb(token(name)[side]))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('the unread count keeps white text readable', () => {
-    // Read the colour the badge actually uses, so a change in browse.css is measured too.
-    const badge = /\.d-unread \{[^}]*background:\s*(#[0-9a-f]{6});[^}]*color:\s*(#[0-9a-f]{3,6});/i.exec(browse)
-    expect(badge).not.toBeNull()
-    const text = badge![2]!.length === 4 ? `#${[...badge![2]!.slice(1)].map((c) => c + c).join('')}` : badge![2]!
-    expect(ratio(rgb(text), rgb(badge![1]!))).toBeGreaterThanOrEqual(4.5)
+  it('unread counts keep white text readable', () => {
+    expect(browse).toMatch(/\.d-unread \{[^}]*background: var\(--badge-fill\); color: #fff;/)
+    expect(ratio(rgb('#ffffff'), rgb(token('badge-fill')[side]))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('portal links keep 4.5:1 on the page and on cards in every product tone', () => {
+    const share = Number(/\.lp-link \{[^}]*color: color-mix\(in srgb, var\(--pc, var\(--accent\)\) (\d+)%, var\(--label\)\)/.exec(landing)![1]) / 100
+    const tones = [.../const tones = \{([^}]*)\}/.exec(portal)![1]!.matchAll(/#[0-9a-f]{6}/gi)].map(([hex]) => rgb(hex))
+    expect(tones).toHaveLength(4)
+    for (const tone of tones) {
+      for (const base of [surface, rgb(token('bg')[side])]) expect(ratio(mix(tone, label, share), base)).toBeGreaterThanOrEqual(4.5)
+    }
   })
 })

@@ -827,10 +827,11 @@ async function download(item: Resource) {
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .list-tools-filters { flex: 1 1 16rem; min-width: 0; }
 .list-tools-end { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; }
-/* Narrow: title and upload on one line, no description; search alone, then course, sort and an icon-only filter button. */
+/* Narrow: no description; the title keeps its own width and the actions join its line only when they fit.
+   Then search alone, then course, sort and an icon-only filter button. */
 @media (max-width: 640px) {
-  .resources-head :deep(.page-header-main) { flex-wrap: nowrap; align-items: center; gap: .5rem; }
-  .resources-head :deep(.page-header-copy) { flex: 1 1 auto; }
+  .resources-head :deep(.page-header-main) { align-items: center; gap: .5rem; }
+  .resources-head :deep(.page-header-copy) { flex: 1 0 auto; }
   .resources-head :deep(.page-description) { display: none; }
   .resources-head :deep(.page-actions) { flex-wrap: nowrap; width: auto; }
   .resources-head :deep(.page-actions > :first-child) { flex: none; }

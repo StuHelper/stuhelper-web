@@ -427,7 +427,7 @@ const description = computed(() => (unreadCount.value ? t('notifications.unread'
 .box:hover .box-icon { transform: scale(1.08) rotate(-5deg); }
 .box-icon svg { width: 26px; height: 26px; }
 .box-name { max-width: 100%; font-size: .9375rem; font-weight: 550; line-height: 1.3; }
-.badge { position: absolute; inset-block-start: -6px; inset-inline-end: -8px; display: grid; place-items: center; min-width: 20px; height: 20px; padding-inline: 5px; border-radius: var(--pill); background: var(--c-red); box-shadow: 0 0 0 2px var(--surface); color: #fff; font-size: .75rem; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.badge { position: absolute; inset-block-start: -6px; inset-inline-end: -8px; display: grid; place-items: center; min-width: 20px; height: 20px; padding-inline: 5px; border-radius: var(--pill); background: var(--badge-fill); box-shadow: 0 0 0 2px var(--surface); color: #fff; font-size: .75rem; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
 .badge.inline { position: static; flex: none; box-shadow: none; }
 
 /* Conversations: a round avatar, a name with its time, and one line of preview. */
