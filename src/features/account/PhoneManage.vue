@@ -7,6 +7,7 @@ import { ApiError, errorCode } from '../../shared/api/errors'
 import { useAsync, useMutation } from '../../shared/composables/async'
 import { useNow } from '../../shared/composables/clock'
 import { useLeaveGuard } from '../../shared/composables/leave'
+import { isolate } from '../../shared/format'
 import { phoneReauthenticationPath, useSession, type OwnPhone, type PhoneCodeChallenge } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -134,7 +135,7 @@ onMounted(() => {
       <span
         v-else-if="phone.data.value?.bound"
         class="group-detail"
-      >{{ t('security.phoneBoundMasked', { phone: phone.data.value.masked_phone ?? '' }) }}</span>
+      >{{ t('security.phoneBoundMasked', { phone: isolate(phone.data.value.masked_phone ?? '') }) }}</span>
       <span
         v-else
         class="group-detail"
