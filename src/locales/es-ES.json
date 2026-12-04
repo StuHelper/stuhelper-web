@@ -1788,8 +1788,8 @@
       "action": "Verificar de nuevo"
     },
     "unavailable": {
-      "title": "No se puede confirmar tu elegibilidad ahora",
-      "text": "El servicio de cuenta o de verificación no respondió. Tu verificación se mantiene tal como está.",
+      "title": "El servicio de cuenta o de verificación no responde",
+      "text": "No es culpa tuya, el problema es mío. Inténtalo de nuevo más tarde.",
       "action": "Comprobar de nuevo"
     }
   },
