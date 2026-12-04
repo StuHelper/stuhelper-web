@@ -38,6 +38,11 @@ export type Band = Reviews['schemas']['Band']
 export type Draft = Reviews['schemas']['DraftView']
 export type DraftWrite = Reviews['schemas']['DraftWrite']
 export type ReviewAction = Reviews['schemas']['Action']
+export type ReviewActionResult = Reviews['schemas']['ReviewActionResult']
+export type AssessmentMethod = Reviews['schemas']['AssessmentMethod']
+export type TeacherNote = Reviews['schemas']['TeacherNote']
+export type TeacherNotes = Reviews['schemas']['TeacherNotes']
+export type TeacherNoteInput = Reviews['schemas']['TeacherNoteInput']
 export type Result = Reviews['schemas']['Result']
 /** Result of saving or deleting a draft. Its ID is the private draft ID, or the public ID of a withdrawn entry. */
 export type DraftResult = Reviews['schemas']['DraftResult']
@@ -51,7 +56,7 @@ export type Reference = Reviews['schemas']['Reference']
 export type ReviewSummary = Reviews['schemas']['ReviewSummary']
 export type ReviewSummaries = Reviews['schemas']['ReviewSummaries']
 export type OwnOverview = Reviews['schemas']['OwnOverview']
-export type ReadingState = Reviews['schemas']['ReadingState']
+export type ReadingState = Reviews['schemas']['ReadingRestriction']
 export type ReadingAppealReceipt = Reviews['schemas']['ReadingAppealReceipt']
 /** The name fields a review card shows. Catalog objects and own-record references both provide them. */
 export type NamedObject = { id: string; kind: string; name: string }
@@ -91,16 +96,19 @@ const parse = {
   draft: schemaOf<Draft>(reviews, 'DraftView'),
   drafts: schemaOf<Draft[]>(reviews, 'DraftView', true),
   result: schemaOf<Result>(reviews, 'Result'),
+  voteCancellation: schemaOf<Reviews['schemas']['VoteCancellationReceipt']>(reviews, 'VoteCancellationReceipt'),
+  teacherNote: schemaOf<TeacherNote>(reviews, 'TeacherNote'),
+  teacherNotes: schemaOf<TeacherNotes>(reviews, 'TeacherNotes'),
   draftResult: schemaOf<DraftResult>(reviews, 'DraftResult'),
   composer: schemaOf<Composer>(reviews, 'Composer'),
   references: schemaOf<Reviews['schemas']['References']>(reviews, 'References'),
   presentation: schemaOf<PresentationView>(reviews, 'PresentationView'),
   summaries: schemaOf<ReviewSummaries>(reviews, 'ReviewSummaries'),
   overview: schemaOf<OwnOverview>(reviews, 'OwnOverview'),
-  readingState: schemaOf<ReadingState>(reviews, 'ReadingState'),
+  readingState: schemaOf<ReadingState>(reviews, 'ReadingRestriction'),
   appealReceipt: schemaOf<ReadingAppealReceipt>(reviews, 'ReadingAppealReceipt'),
   task: schemaOf<Task>(moderation, 'TaskView'),
-  tasks: schemaOf<Task[]>(moderation, 'TaskView', true),
+  taskPage: schemaOf<Moderation['schemas']['TaskPage']>(moderation, 'TaskPage'),
 }
 
 /** The five course dimensions, in contract order. */
@@ -329,7 +337,11 @@ export class AcademicApi {
   }
 
   myTasks(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/moderation/tasks', parse.tasks, { query, signal })
+    return this.http.json('/api/v1/moderation/tasks/page', parse.taskPage, { query, signal })
+  }
+
+  myTask(id: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/moderation/tasks/${segment(id)}`, parse.task, { signal })
   }
 
   publish(input: ReviewInput, key: string) {
@@ -350,8 +362,25 @@ export class AcademicApi {
     return this.http.json(`/api/v1/reviews/${segment(parentId)}/replies`, parse.result, { method: 'POST', body: input, key })
   }
 
+  act(id: string, action: ReviewAction & { action: 'save_withdrawn' | 'republish' }, key: string): Promise<Result>
+  act(id: string, action: ReviewAction, key: string): Promise<ReviewActionResult>
   act(id: string, action: ReviewAction, key: string) {
-    return this.http.json(`/api/v1/reviews/${segment(id)}/actions`, parse.result, { method: 'POST', body: action, key })
+    const path = `/api/v1/reviews/${segment(id)}/actions`
+    const options = { method: 'POST', body: action, key }
+    if (action.action === 'vote' && action.vote === 0) return this.http.json(path, parse.voteCancellation, options)
+    return this.http.json(path, parse.result, options)
+  }
+
+  teacherNotes(courseId: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, parse.teacherNotes, { signal })
+  }
+
+  saveTeacherNote(courseId: string, input: TeacherNoteInput, key: string) {
+    return this.http.json(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, parse.teacherNote, { method: 'PUT', body: input, key })
+  }
+
+  async removeTeacherNote(courseId: string, revision: number, key: string) {
+    await this.http.send(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, { method: 'DELETE', body: { revision }, key })
   }
 
   saveDraft(draft: DraftWrite, key: string) {

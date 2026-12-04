@@ -1,4 +1,4 @@
-import { myCoursesEnabled, teacherDirectoryEnabled } from './features'
+import { myCoursesEnabled } from './features'
 import { beginMorph, endMorph, pendingTitle, trackTitleClicks } from '../shared/ui/pendingTitle'
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router'
@@ -19,8 +19,8 @@ declare module 'vue-router' {
     remountOnPath?: boolean
     /** Path whose page continues as this one instead of remounting. */
     continuesFrom?: string
-    /** Capability of an optional module; without it the page shows as unavailable. */
-    capability?: string
+    /** Capabilities used by the page; without them the page shows as unavailable. */
+    capability?: readonly string[]
     /** List page kept alive while a detail page is open, so back returns without reloading. */
     keepAlive?: boolean
   }
@@ -49,45 +49,45 @@ const routes: RouteRecordRaw[] = [
   { path: '/campus', component: HomeView, meta: { title: 'nav.campus', section: 'home' } },
   { path: '/newapi', component: () => import('../features/portal/ProductView.vue'), props: { product: 'api' }, meta: { remountOnPath: true, section: 'api' } },
   { path: '/store', component: () => import('../features/portal/ProductView.vue'), props: { product: 'store' }, meta: { remountOnPath: true, section: 'store' } },
-  { path: '/courses', component: academic.directory, props: { kind: 'course' }, meta: { capability: feature.catalog, remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
-  teacherDirectoryEnabled
-    ? { path: '/teachers', component: academic.directory, props: { kind: 'teacher' }, meta: { capability: feature.catalog, remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.teachers', section: 'teachers' } }
-    : { path: '/teachers', redirect: '/courses' },
-  { path: '/courses/:id', component: academic.subject, props: (route) => ({ kind: 'course', address: String(route.params.id) }), meta: { capability: feature.catalog, access: 'verified', title: 'academic.course', section: 'courses' } },
-  { path: '/teachers/:id', component: academic.subject, props: (route) => ({ kind: 'teacher', address: String(route.params.id) }), meta: { capability: feature.catalog, access: 'verified', title: 'academic.teacher', section: 'teachers' } },
+  { path: '/courses', component: academic.directory, props: { kind: 'course' }, meta: { capability: [feature.catalog], remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
+  { path: '/schools/:schoolId/courses', component: academic.directory, props: (route) => ({ kind: 'course', schoolId: String(route.params.schoolId) }), meta: { capability: [feature.catalog], remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
+  { path: '/teachers', component: academic.directory, props: { kind: 'teacher' }, meta: { capability: [feature.catalog], remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.teachers', section: 'teachers' } },
+  { path: '/courses/:id', component: academic.subject, props: (route) => ({ kind: 'course', address: String(route.params.id) }), meta: { capability: [feature.catalog], access: 'verified', title: 'academic.course', section: 'courses' } },
+  { path: '/teachers/:id', component: academic.subject, props: (route) => ({ kind: 'teacher', address: String(route.params.id) }), meta: { capability: [feature.catalog], access: 'verified', title: 'academic.teacher', section: 'teachers' } },
   // Offering and teaching-class pages are closed; old links land on the course directory.
   { path: '/offerings/:id', redirect: '/courses' },
   { path: '/classes/:id', redirect: '/courses' },
-  { path: '/reviews/:id', component: academic.reviewLink, props: true, meta: { capability: feature.reviews, access: 'verified', title: 'academic.discussion', section: 'courses' } },
-  { path: '/resources', component: () => import('../features/resources/BrowseView.vue'), meta: { keepAlive: true, access: 'verified', title: 'nav.resources', section: 'resources' } },
-  { path: '/resources/new', component: () => import('../features/resources/EditorView.vue'), meta: { remountOnPath: true, access: 'verified', title: 'resources.upload', section: 'resources' } },
-  { path: '/resources/items/:id', component: () => import('../features/resources/DetailView.vue'), props: true, meta: { remountOnPath: true, access: 'member', title: 'resources.detailTitle', section: 'resources' } },
-  { path: '/resources/items/:id/edit', component: () => import('../features/resources/EditorView.vue'), props: true, meta: { remountOnPath: true, continuesFrom: '/resources/new', access: 'member', title: 'resources.edit', section: 'resources' } },
+  { path: '/reviews/:id', component: academic.reviewLink, props: true, meta: { capability: [feature.reviews], access: 'verified', title: 'academic.discussion', section: 'courses' } },
+  { path: '/resources', component: () => import('../features/resources/BrowseView.vue'), meta: { capability: [feature.resources], keepAlive: true, access: 'verified', title: 'nav.resources', section: 'resources' } },
+  { path: '/resources/new', component: () => import('../features/resources/EditorView.vue'), meta: { capability: [feature.resources, feature.resourcesWrite], remountOnPath: true, access: 'verified', title: 'resources.upload', section: 'resources' } },
+  { path: '/resources/items/:id', component: () => import('../features/resources/DetailView.vue'), props: true, meta: { capability: [feature.resources], remountOnPath: true, access: 'member', title: 'resources.detailTitle', section: 'resources' } },
+  { path: '/resources/items/:id/edit', component: () => import('../features/resources/EditorView.vue'), props: true, meta: { capability: [feature.resources, feature.resourcesWrite], remountOnPath: true, continuesFrom: '/resources/new', access: 'member', title: 'resources.edit', section: 'resources' } },
   // Accepting the current user agreement and privacy policy; pages that need an account show the same form in place.
   { path: '/consent', component: () => import('../features/account/ConsentView.vue'), meta: { title: 'consent.title', section: 'me' } },
   { path: '/me', component: () => import('../features/account/OverviewView.vue'), meta: { title: 'me.title', section: 'me' } },
-  { path: '/me/reviews', component: () => import('../features/academic/MyReviewsView.vue'), meta: { access: 'member', title: 'me.reviews', section: 'me' } },
-  { path: '/me/reading-access', component: () => import('../features/academic/ReadingAccessView.vue'), meta: { access: 'member', title: 'academic.readingAccess.title', section: 'me' } },
-  { path: '/me/reviews/entries/:id', component: () => import('../features/academic/OwnEntryView.vue'), props: true, meta: { access: 'member', title: 'me.reviews', section: 'me' } },
-  { path: '/me/membership', component: () => import('../features/wallet/MembershipView.vue'), meta: { capability: feature.membership, access: 'member', title: 'membership.title', section: 'me' } },
-  { path: '/me/wallet', component: () => import('../features/wallet/WalletView.vue'), meta: { capability: feature.wallet, access: 'member', title: 'wallet.title', section: 'me' } },
-  { path: '/me/apps', component: () => import('../features/open-platform/GrantsView.vue'), meta: { capability: feature.openPlatform, access: 'member', title: 'platform.grants.title', section: 'me' } },
-  { path: '/me/developer', component: () => import('../features/open-platform/DeveloperView.vue'), meta: { capability: feature.openPlatform, access: 'member', title: 'platform.developer.title', section: 'me' } },
-  { path: '/oauth/authorize', component: () => import('../features/open-platform/ConsentView.vue'), meta: { capability: feature.openPlatform, access: 'member', title: 'platform.consent.title' } },
-  { path: '/search', component: () => import('../features/search/SearchView.vue'), meta: { keepAlive: true, capability: feature.search, access: 'verified', title: 'search.title' } },
-  { path: '/popular', component: () => import('../features/search/PopularView.vue'), meta: { keepAlive: true, capability: feature.search, access: 'verified', title: 'search.popular.title', section: 'courses' } },
-  { path: '/compare', component: () => import('../features/search/CompareView.vue'), meta: { access: 'verified', title: 'search.compare.title', section: 'courses' } },
-  { path: '/me/votes', component: () => import('../features/search/MyVotesView.vue'), meta: { access: 'member', title: 'search.votes.title', section: 'me' } },
-  { path: '/notifications', component: () => import('../features/notifications/NotificationsView.vue'), meta: { capability: feature.notifications, access: 'member', title: 'notifications.title', section: 'me' } },
-  { path: '/me/favorites', component: () => import('../features/favorites/FavoritesView.vue'), meta: { capability: feature.favorites, access: 'member', title: 'favorites.title', section: 'me' } },
-  { path: '/me/groups', component: () => import('../features/groups/MyGroupsView.vue'), meta: { capability: feature.groups, access: 'member', title: 'groups.title', section: 'me' } },
+  { path: '/me/reviews', component: () => import('../features/academic/MyReviewsView.vue'), meta: { capability: [feature.reviews], access: 'member', title: 'me.reviews', section: 'me' } },
+  { path: '/me/reading-access', component: () => import('../features/academic/ReadingAccessView.vue'), meta: { capability: [feature.reviews], access: 'member', title: 'academic.readingAccess.title', section: 'me' } },
+  { path: '/me/reviews/entries/:id', component: () => import('../features/academic/OwnEntryView.vue'), props: true, meta: { capability: [feature.reviews], access: 'member', title: 'me.reviews', section: 'me' } },
+  { path: '/me/membership', component: () => import('../features/wallet/MembershipView.vue'), meta: { capability: [feature.membership], access: 'member', title: 'membership.title', section: 'me' } },
+  { path: '/me/wallet', component: () => import('../features/wallet/WalletView.vue'), meta: { capability: [feature.wallet], access: 'member', title: 'wallet.title', section: 'me' } },
+  { path: '/me/apps', component: () => import('../features/open-platform/GrantsView.vue'), meta: { capability: [feature.openPlatform], access: 'member', title: 'platform.grants.title', section: 'me' } },
+  { path: '/me/developer', component: () => import('../features/open-platform/DeveloperView.vue'), meta: { capability: [feature.openPlatform], access: 'member', title: 'platform.developer.title', section: 'me' } },
+  { path: '/oauth/authorize', component: () => import('../features/open-platform/ConsentView.vue'), meta: { capability: [feature.openPlatform], access: 'member', title: 'platform.consent.title' } },
+  { path: '/search', component: () => import('../features/search/SearchView.vue'), meta: { keepAlive: true, capability: [feature.search], access: 'verified', title: 'search.title' } },
+  { path: '/popular', component: () => import('../features/search/PopularView.vue'), meta: { keepAlive: true, capability: [feature.search], access: 'verified', title: 'search.popular.title', section: 'courses' } },
+  { path: '/compare', component: () => import('../features/search/CompareView.vue'), meta: { capability: [feature.catalog, feature.reviews], access: 'verified', title: 'search.compare.title', section: 'courses' } },
+  { path: '/me/votes', component: () => import('../features/search/MyVotesView.vue'), meta: { capability: [feature.reviews], access: 'member', title: 'search.votes.title', section: 'me' } },
+  { path: '/notifications', component: () => import('../features/notifications/NotificationsView.vue'), meta: { capability: [feature.notifications], access: 'member', title: 'notifications.title', section: 'me' } },
+  { path: '/me/favorites', component: () => import('../features/favorites/FavoritesView.vue'), meta: { capability: [feature.favorites], access: 'member', title: 'favorites.title', section: 'me' } },
+  { path: '/me/groups', component: () => import('../features/groups/MyGroupsView.vue'), meta: { capability: [feature.groups], access: 'member', title: 'groups.title', section: 'me' } },
   // The QQ callback renders even after the session expired, so the page can say so and link back.
-  { path: '/me/qq/callback', component: () => import('../features/qq/QqCallbackView.vue'), meta: { capability: feature.qq, title: 'qq.callback.title', section: 'me' } },
-  { path: '/me/resources', component: () => import('../features/resources/MyResourcesView.vue'), meta: { access: 'member', title: 'me.resources', section: 'me' } },
+  { path: '/me/qq/callback', component: () => import('../features/qq/QqCallbackView.vue'), meta: { capability: [feature.qq], title: 'qq.callback.title', section: 'me' } },
+  { path: '/me/resources', component: () => import('../features/resources/MyResourcesView.vue'), meta: { capability: [feature.resources], access: 'member', title: 'me.resources', section: 'me' } },
   myCoursesEnabled
     ? { path: '/me/courses', component: () => import('../features/academic/MyCoursesView.vue'), meta: { access: 'member', title: 'courses.title', section: 'me' } }
     : { path: '/me/courses', redirect: '/me' },
-  { path: '/me/requests', component: () => import('../features/resources/RequestsView.vue'), meta: { access: 'member', title: 'me.requests', section: 'me' } },
+  { path: '/me/requests', component: () => import('../features/resources/RequestsView.vue'), meta: { capability: [feature.resources], access: 'member', title: 'me.requests', section: 'me' } },
+  { path: '/profiles/:id', component: () => import('../features/account/PublicProfileView.vue'), props: true, meta: { capability: [feature.publicProfile], title: 'profile.publicTitle' } },
   { path: '/me/profile', component: () => import('../features/account/ProfileView.vue'), meta: { access: 'member', title: 'profile.title', section: 'me' } },
   { path: '/me/account', component: () => import('../features/account/SecurityView.vue'), meta: { access: 'member', title: 'security.title', section: 'me' } },
   { path: '/me/privacy', component: () => import('../features/account/PrivacyView.vue'), meta: { access: 'member', title: 'privacy.title', section: 'me' } },

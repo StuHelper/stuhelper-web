@@ -12,19 +12,21 @@ const plans = [
 
 // Billing 0.3.1 and resources 0.5.0 servers; purchases are recorded.
 async function setup(page, info, options = {}) {
-  const state = { buys: [], mine: options.mine ?? [] };
+  const state = { buys: [], mine: options.mine ?? [], price: plans[0].points, points: options.points ?? 500 };
   await page.route('**/api/v1/billing/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path === '/api/v1/billing/membership-plans') return route.fulfill({ json: plans });
-    if (path === '/api/v1/billing/wallet') return route.fulfill({ json: { points: options.points ?? 500, permanent_points: options.points ?? 500, expiring_points: 0, expiring_soon_points: 0, ivory_minor: 0, frozen_ivory_minor: 0, debt_points: 0, frozen: false } });
+    if (path === '/api/v1/billing/membership-plans') return route.fulfill({ json: [{ ...plans[0], points: state.price }, plans[1]] });
+    if (path === '/api/v1/billing/wallet') return route.fulfill({ json: { points: state.points, permanent_points: state.points, expiring_points: 0, expiring_soon_points: 0, ivory_minor: 0, frozen_ivory_minor: 0, debt_points: 0, frozen: false } });
     if (path === '/api/v1/billing/memberships' && request.method() === 'POST') {
       state.buys.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
       if (options.buyCode) return route.fulfill({ status: 409, json: { code: options.buyCode } });
       if (options.dropFirst && state.buys.length === 1) return route.abort();
       if (options.orderState) return route.fulfill({ json: { ...order, state: options.orderState } });
+      if (state.buys.at(-1).body.expected_amount < state.price) return route.fulfill({ status: 409, json: { code: 'billing_conflict', reason: 'price_changed' } });
+      state.points -= state.price;
       state.mine = [{ plan_id: 'semester', plan_name: 'Semester pass', valid_from: '2026-11-10T00:00:00Z', valid_until: '2027-03-10T00:00:00Z', revision: 1, source: 'purchase' }];
-      return route.fulfill({ json: order });
+      return route.fulfill({ json: { ...order, amount_minor: state.price } });
     }
     if (path === '/api/v1/billing/memberships') return route.fulfill({ json: state.mine });
     return route.fallback();
@@ -62,7 +64,7 @@ test('buying a plan pays from the chosen account and lists the membership', asyn
   await dialog.getByRole('button', { name: new RegExp(m.confirm.replace('{price}', '.+')) }).click();
   await expect(page.getByText(m.bought, { exact: true })).toBeVisible();
   await expect(page.getByText(m.active, { exact: true })).toBeVisible();
-  expect(state.buys).toEqual([{ body: { plan_id: 'semester', account: 'points' }, key: expect.any(String) }]);
+  expect(state.buys).toEqual([{ body: { plan_id: 'semester', account: 'points', expected_amount: 300 }, key: expect.any(String) }]);
   // Holding the plan turns its action into a renewal.
   await expect(page.getByRole('listitem').filter({ hasText: 'Semester pass' }).getByRole('button', { name: m.renew, exact: true })).toBeVisible();
 });
@@ -104,4 +106,24 @@ test('a purchase sheet exposes a close button and returns focus to the plan', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(opener).toBeFocused();
   expect(state.buys).toHaveLength(0);
+});
+
+test('membership price increases require a fresh confirmation and decreases charge the lower price', async ({ page }, info) => {
+  const { all, state } = await setup(page, info);
+  const plan = page.getByRole('listitem').filter({ hasText: 'Semester pass' });
+  await plan.getByRole('button', { name: all.membership.buy, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const priceButton = (amount) => dialog.getByRole('button', { name: fill(all.membership.confirm, { price: fill(all.wallet.pointsAmount, { amount: new Intl.NumberFormat(info.project.metadata.locale).format(amount) }) }), exact: true });
+  state.price = 375;
+  await priceButton(300).click();
+  await expect.poll(() => state.buys[0]?.body).toEqual({ plan_id: 'semester', account: 'points', expected_amount: 300 });
+  await expect(priceButton(375)).toBeVisible();
+  expect(state.buys).toHaveLength(1);
+  expect(state.points).toBe(500);
+  state.price = 350;
+  await priceButton(375).click();
+  await expect(page.getByText(all.membership.bought, { exact: true })).toBeVisible();
+  expect(state.buys[1].body).toEqual({ plan_id: 'semester', account: 'points', expected_amount: 375 });
+  expect(state.buys[0].key).not.toBe(state.buys[1].key);
+  expect(state.points).toBe(150);
 });

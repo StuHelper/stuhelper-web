@@ -227,11 +227,6 @@ export function useVerificationFlow() {
     kind.value = 'student'
   }
 
-  function selectMethod() {
-    reset()
-    if (!manual.value) kind.value = 'student'
-  }
-
   /** Choose the identity first; a method this identity may not use gives way to the first one it may. */
   function chooseKind(next: Kind) {
     if (active.value || kind.value === next) return
@@ -625,7 +620,7 @@ export function useVerificationFlow() {
     school, availableMethods, manual, emailMethod, schoolPending, chooseStudy, chooseStage, writable, step, profileRequestId,
     asksKind, kindChoices, methodAllowed, chooseKind, chooseMethod, standing, standingApplication,
     transfer, transferAsking, transferChanged, transferRetry, agreeTransfer,
-    reload, loadMore, selectSchool, selectMethod, selectMode, start, resume, submit, submitIdentity, resendEmail, confirmEmail, refreshApplication,
+    reload, loadMore, selectSchool, selectMode, start, resume, submit, submitIdentity, resendEmail, confirmEmail, refreshApplication,
     captured, removeMaterial, requestRemoval, suggest, showProfile, schoolName, continueSchool,
   }
 }

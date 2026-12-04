@@ -210,6 +210,7 @@ a.group-row:active, button.group-row:active { background: var(--fill-strong); }
 .group-detail { color: var(--label-2); font-size: .875rem; line-height: 1.35; }
 .chevron { flex: none; width: 1.0625rem; height: 1.0625rem; color: var(--label-3); opacity: .6; }
 [dir="rtl"] .chevron, [dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+.avatar { --avatar: 2.5rem; flex: none; display: grid; place-items: center; inline-size: var(--avatar); block-size: var(--avatar); border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: calc(var(--avatar) * .4); font-weight: 600; object-fit: cover; }
 .icon-tile { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--tile, var(--accent-fill)); color: #fff; }
 .icon-tile svg { width: 18px; height: 18px; }
 

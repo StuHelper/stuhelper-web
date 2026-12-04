@@ -1,7 +1,7 @@
 // In-memory QQ binding that follows the qq-binding contract. A bot code is "sent" a few
 // seconds after it is generated, so the prototype shows the waiting and success states.
 // QQ Connect returns to /me/qq/callback with a state and code, as the real QQ page would.
-type Part = 'onebot' | 'official' | 'connect'
+type Part = 'onebot' | 'connect'
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const nope = (code: string, status: number) => json({ code }, status)
@@ -19,18 +19,18 @@ function save() {
 }
 const parts: Record<Part, { bound: boolean; revision: number }> = load('parts', {
   onebot: { bound: true, revision: 1 },
-  official: { bound: false, revision: 0 },
   connect: { bound: false, revision: 0 },
 })
 const states = new Set<string>(load<string[]>('states', []))
 const receipts = new Map<string, unknown>()
 
 const status = () => ({
-  complete: parts.onebot.bound && parts.official.bound && parts.connect.bound,
+  complete: parts.onebot.bound && parts.connect.bound,
   onebot: { ...parts.onebot },
-  official: { ...parts.official },
   connect: { ...parts.connect },
-  qq_number: parts.onebot.bound ? '2840137956' : '',
+  qq_number: parts.onebot.bound ? '28******56' : '',
+  qq_number_verified: parts.onebot.bound,
+  number_mode: 'code',
 })
 function bind(kind: Part) {
   parts[kind] = { bound: true, revision: parts[kind].revision + 1 }
@@ -48,10 +48,11 @@ export async function qqRoute(p: string, method: string, init: RequestInit | und
   const done = (value: unknown) => { receipts.set(key, value); return json(value) }
   if (p === '/qq-binding/codes') {
     const kind = body.kind as Part
-    if (kind !== 'onebot' && kind !== 'official') return nope('qq_binding_invalid_input', 400)
+    if (kind !== 'onebot') return nope('qq_binding_invalid_input', 400)
     if (parts[kind].bound) return nope('qq_binding_already_bound', 409)
     setTimeout(() => bind(kind), 6000)
-    return done({ code: randomCode(), expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), notice_key: 'qq_binding.only_own_code' })
+    const code = randomCode()
+    return done({ code, copy_text: `StuHelper/OB-${code}`, bots: [{ platform: 'onebot', bot_id: 'demo', display_name: 'StuHelper QQ', replies: false }], expires_at: new Date(Date.now() + 5 * 60_000).toISOString(), notice_key: 'qq_binding.only_own_code' })
   }
   if (p === '/qq-binding/connect/start') {
     if (parts.connect.bound) return nope('qq_binding_already_bound', 409)
@@ -64,14 +65,6 @@ export async function qqRoute(p: string, method: string, init: RequestInit | und
     if (!states.delete(String(body.state))) return nope('qq_binding_invalid_state', 400)
     save()
     if (p.endsWith('/confirm')) bind('connect')
-    return done(status())
-  }
-  const unlink = /^\/qq-binding\/bindings\/(onebot|official|connect)\/unlink$/.exec(p)
-  if (unlink) {
-    const kind = unlink[1] as Part
-    if (body.revision !== parts[kind].revision) return nope('qq_binding_revision_conflict', 409)
-    parts[kind] = { bound: false, revision: parts[kind].revision + 1 }
-    save()
     return done(status())
   }
   return nope('qq_binding_not_found', 404)

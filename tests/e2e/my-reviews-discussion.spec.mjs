@@ -93,7 +93,7 @@ test('my-reviews covers own entries, withdrawn countdown, uncertain draft delete
       writes.push({ method: 'POST', key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() });
       return route.fulfill({ json: { ...task, id: 'task-appeal', state: 'waiting', can_appeal: false } });
     }
-    return route.fulfill({ json: [task] });
+    return route.fulfill({ json: { items: [task], next_cursor: '' } });
   });
 
   await page.goto(`${base}/me/reviews?lang=${locale}`);
@@ -202,6 +202,7 @@ test('a reply link pins the review and opens the linked reply inside its card', 
     if (url.searchParams.get('kind') === 'reply') return route.fulfill({ json: { items: publishedReply ? [publishedReply] : [], next: 'later-page' } });
     return route.fulfill({ json: { items: [], next: '' } });
   });
+  await page.route(`**/api/v1/reviews/${newReplyId}{,?*}`, (route) => route.fulfill({ json: publishedReply }));
   await page.route('**/api/v1/reviews/*/replies', (route) => {
     const parentId = new URL(route.request().url()).pathname.split('/').at(-2);
     const body = route.request().postDataJSON();
@@ -236,7 +237,7 @@ test('lapsed campus eligibility keeps personal center pages accessible while gat
   const all = catalogue(info);
   const locale = info.project.metadata.locale;
 
-  await page.route('**/api/v1/verification/summary', (route) => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: true, evaluated_at: '2026-11-18T00:00:00Z', revision: 1, next_evaluation_at: null } }));
+  await page.route('**/api/v1/verification/summary{,?*}', (route) => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: true, evaluated_at: '2026-11-18T00:00:00Z', revision: 1, next_evaluation_at: null } }));
   await page.route('**/api/v1/verification/applications*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/verification/credentials*', (route) => route.fulfill({ json: [{ id: 'c1', school_id: 'school', method: 'manual_material_review', stage: 'bachelor', kind: 'student', state: 'expired', student_display: '2022****01', revision: 1, verified_at: '2025-09-01T00:00:00Z', expires_at: '2026-09-01T00:00:00Z' }] }));
   await page.route('**/api/v1/reviews/me/overview', (route) => route.fulfill({ json: { review_count: 1, draft_count: 0, pending_courses: { state: 'unavailable', count: 0, items: [] } } }));
@@ -311,7 +312,7 @@ test('a pending appeal receipt appends evidence to its original request after a 
   };
   const writes=[];
   await page.route('**/api/v1/moderation/tasks**',route=>{
-    if (route.request().method()==='GET') return route.fulfill({json:[task]});
+    if (route.request().method()==='GET') return route.fulfill({json:{items:[task],next_cursor:''}});
     const request=route.request(),body=request.postDataJSON();
     writes.push({body,key:request.headers()['idempotency-key']});
     if(writes.length===1){
@@ -348,7 +349,16 @@ test('a request whose entry is past retention keeps its record and state without
     task('expired-appeal', '', { state: 'waiting', can_appeal: false, previous_task_id: 'expired-decided', submission: { kind: 'appeal', previous_task_id: 'expired-decided', evidence: ['Earlier evidence'] } }),
     task('current', 'Rv7k2Q9mXa3B', { state: 'rejected', can_appeal: true, decision: { id: 'dec-2', object_id: 'Rv7k2Q9mXa3B', revision: 1, action: 'dismiss', reason: 'Current decision' } }),
   ];
-  await page.route('**/api/v1/moderation/tasks**', (route) => route.fulfill({ json: tasks }));
+  const cursors = [];
+  const nextCursor = 't1.updated-receipts';
+  await page.route('**/api/v1/moderation/tasks**', (route) => {
+    const url = new URL(route.request().url());
+    expect(url.pathname).toBe('/api/v1/moderation/tasks/page');
+    const after = url.searchParams.get('after') ?? '';
+    cursors.push(after);
+    if (!after) return route.fulfill({ json: { items: tasks.slice(0, 2), next_cursor: nextCursor } });
+    return route.fulfill({ json: { items: tasks.slice(2), next_cursor: '' } });
+  });
   await page.goto(`${base}/me/reviews?tab=requests&lang=${locale}`);
   // Evidence entries are list items too, so rows are found by their task row container.
   const row = (text) => page.locator('.task-row').filter({ hasText: text });
@@ -361,6 +371,9 @@ test('a request whose entry is past retention keeps its record and state without
     await expect(item.getByRole('link', { name: all.me.viewContent, exact: true })).toHaveCount(0);
     await expect(item.getByRole('button')).toHaveCount(0);
   }
+  await expect(current).toHaveCount(0);
+  await page.getByRole('button', { name: all.common.loadMore, exact: true }).click();
+  expect(cursors).toEqual(['', nextCursor]);
   await expect(current.getByRole('link', { name: all.me.viewContent, exact: true })).toHaveAttribute('href', '/me/reviews/entries/Rv7k2Q9mXa3B');
   await expect(current.getByRole('button', { name: all.me.appeal, exact: true })).toBeVisible();
 });
@@ -527,7 +540,7 @@ test('another account on the same page replaces my reviews and closes an open ap
   const reads = { A: 0, B: 0 };
   await page.route('**/api/v1/reviews/me/references**', (route) => route.fulfill({ json: { items: [{ id: 'course', kind: 'course', name: 'Test Course' }], missing_ids: [] } }));
   await page.route('**/api/v1/reviews/me/entries**', (route) => { reads[account]++; return route.fulfill({ json: { items: [entry(account)], next: '' } }); });
-  await page.route('**/api/v1/moderation/tasks**', (route) => route.fulfill({ json: [task(account)] }));
+  await page.route('**/api/v1/moderation/tasks/page**', (route) => route.fulfill({ json: { items: [task(account)], next_cursor: '' } }));
 
   await page.goto(`${base}/me/reviews?lang=${locale}`);
   await expect(page.getByText('Account A review', { exact: true })).toBeVisible();

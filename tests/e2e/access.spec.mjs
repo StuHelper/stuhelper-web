@@ -13,7 +13,7 @@ function business(page) {
   return seen;
 }
 async function verification(page, eligible, applications = [], credentials = []) {
-  await page.route('**/api/v1/verification/summary', (route) => route.fulfill({ json: summary(eligible) }));
+  await page.route('**/api/v1/verification/summary{,?*}', (route) => route.fulfill({ json: summary(eligible) }));
   await page.route('**/api/v1/verification/applications*', (route) => route.fulfill({ json: applications }));
   await page.route('**/api/v1/verification/credentials*', (route) => route.fulfill({ json: credentials }));
 }
@@ -116,7 +116,7 @@ memberTest('identity page waits for the real state and only shows masked identit
   const held = new Promise((resolve) => { release = resolve; });
   await page.route('**/api/v1/verification/**', (route) => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/me/school-data') ? { state: 'inactive' } : [] }));
   await verification(page, true);
-  await page.route('**/api/v1/verification/summary', async (route) => {
+  await page.route('**/api/v1/verification/summary{,?*}', async (route) => {
     await held;
     return route.fulfill({ json: { ...summary(true), identity_verified: true, identity_masked: { name: '*航', document_number: '1****************8', document_type: 'cn_resident_id_card' } } });
   });
@@ -140,14 +140,14 @@ memberTest('the account page shows the masked phone number and offers a retry wh
   await expect(row.getByRole('button', { name: all.common.retry })).toBeVisible();
   fail = false;
   await row.getByRole('button', { name: all.common.retry }).click();
-  await expect(row.getByText(all.security.phoneBoundMasked.replace('{phone}', '138****1234'))).toBeVisible();
+  await expect(row.getByText(all.security.phoneBoundMasked.replace('{phone}', '\u2066138****1234\u2069'), { exact: true })).toBeVisible();
 });
 
 memberTest('the account page only says the identity is verified; the masked details open with View', async ({ page }, info) => {
   const all = catalogue(info);
   await page.route('**/api/v1/verification/**', (route) => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/me/school-data') ? { state: 'inactive' } : [] }));
   await verification(page, true);
-  await page.route('**/api/v1/verification/summary', (route) => route.fulfill({ json: { ...summary(true), identity_verified: true, identity_masked: { name: '*航', document_number: '1****************8', document_type: 'cn_resident_id_card' } } }));
+  await page.route('**/api/v1/verification/summary{,?*}', (route) => route.fulfill({ json: { ...summary(true), identity_verified: true, identity_masked: { name: '*航', document_number: '1****************8', document_type: 'cn_resident_id_card' } } }));
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
   const row = page.locator('.group-row').filter({ hasText: all.security.realName });
   await expect(row.getByText(all.security.realNameDone, { exact: true })).toBeVisible();

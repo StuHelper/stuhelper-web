@@ -6,9 +6,10 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, s
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { errorCode } from '../../shared/api/errors'
 import { usePageFilters } from '../../shared/pageFilters'
-import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import FilterBar from '../../shared/ui/FilterBar.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
@@ -37,9 +38,12 @@ const format = useFormat()
 const errorText = useErrorText()
 const router = useRouter()
 const api = useResourcesApi()
+const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const catalog = useAcademic()
 const campus = useCampusId()
 const packing = useMutation()
+const packageRequests = useRequestScope()
 const page = usePageFilters(['q', 'category', 'course_id', 'dir', 'attrs', 'file_type', 'sort'] as const)
 const applied = computed(() => {
   const f = page.values.value
@@ -164,17 +168,22 @@ function leaveTo(depth: number) {
 }
 
 async function createPackage(request: Schema['PackageRequest']) {
+  const signal = packageRequests.start()
   await packing.run('package:' + JSON.stringify(request), request, async (body, key) => {
-    const result = await api.createPackage(body, key)
-    // A successful retry uses the same frozen selection as the initial request.
-    pack.value = { result, request: body }
-    return result
+    try {
+      const result = await api.createPackage(body, key)
+      if (!signal.aborted) pack.value = { result, request: body }
+      return result
+    } catch (failure) {
+      const code = errorCode(failure)
+      if (!signal.aborted && (code === 'forbidden' || code === 'unauthenticated')) {
+        results.clear()
+        selected.value = []
+      }
+      throw failure
+    }
   })
-  if (packing.error.value === 'forbidden' || packing.error.value === 'unauthenticated') {
-    // Access was revoked: stop showing protected rows.
-    results.clear()
-    selected.value = []
-  }
+  if (signal.aborted) packing.dismiss()
 }
 function reload() {
   void results.reload()
@@ -185,7 +194,8 @@ function reload() {
 watch(() => draft.category, (value, previous) => {
   if (previous !== undefined && filtering.value) draftFields.value = {}
 })
-watch(page.signature, () => {
+watch([page.signature, campus], () => {
+  packageRequests.cancel()
   text.value = applied.value.q
   trail.value = readTrail(applied.value.dir)
   selected.value = []
@@ -242,6 +252,7 @@ watch(text, (value) => {
 // Batch download starts with an explicit selection mode, as in the list design.
 const selecting = ref(false)
 function toggleSelecting() {
+  packageRequests.cancel()
   selecting.value = !selecting.value
   selected.value = []
 }
@@ -260,12 +271,13 @@ function rowCourseName(courseId: string | undefined) {
 // Second line of a file row. The age is the first detail to fold away on a narrow screen.
 const metaPieces = (item: Resource) => {
   const file = item.current?.file
+  const files = item.current?.files
   const extension = file?.filename.includes('.') ? file.filename.split('.').at(-1)?.toUpperCase() ?? '' : ''
   return [
     { key: 'course', text: rowCourseName(item.current?.metadata.associations.course_id) ?? '', class: 'wrap' },
     { key: 'category', text: localName(item.current?.category.names ?? {}, locale.value), class: '' },
-    { key: 'type', text: extension, class: '' },
-    { key: 'size', text: file ? format.value.bytes(file.size) : '', class: '' },
+    { key: 'type', text: files ? '' : extension, class: '' },
+    { key: 'size', text: files ? t('resources.detail.attachmentCount', { count: format.value.number(files.length) }) : file ? format.value.bytes(file.size) : '', class: '' },
     { key: 'age', text: format.value.ago(item.current?.created_at), class: 'optional' },
   ].filter((piece) => piece.text)
 }
@@ -273,7 +285,7 @@ const downloading = ref('')
 async function download(item: Resource) {
   const file = item.current?.file
   if (!file || downloading.value) return
-  if (!item.download_allowed) {
+  if (!item.download_allowed || item.current?.files) {
     void router.push(`/resources/items/${encodeURIComponent(item.id)}`)
     return
   }
@@ -310,6 +322,7 @@ async function download(item: Resource) {
           {{ t('me.resources') }}
         </RouterLink>
         <RouterLink
+          v-if="canWrite"
           class="btn btn-sm btn-primary"
           :to="{ path: '/resources/new', query: { course_id: applied.course || undefined }, state: { directory_id: applied.dir || undefined } }"
         >
@@ -417,6 +430,7 @@ async function download(item: Resource) {
             aria-live="polite"
           >{{ t('resources.browse.selected', { count: format.number(selected.length) }) }}</span>
           <button
+            v-if="canWrite"
             class="btn btn-sm"
             type="button"
             :aria-pressed="selecting"
@@ -567,7 +581,7 @@ async function download(item: Resource) {
             {{ t('common.loadMore') }}
           </button>
           <div
-            v-if="directory"
+            v-if="directory && canWrite"
             class="row"
           >
             <button
@@ -630,7 +644,7 @@ async function download(item: Resource) {
               >
                 {{ label }}
               </h2>
-              <!-- One file per row: title first, then course · category · type · size · age. The
+              <!-- One resource per row: title first, then course · category · file info · age. The
                    description stays on the detail page. Download (or the way to unlock) is at the
                    row's end; in batch mode a labelled checkbox replaces the actions. -->
               <ul class="rows files">
@@ -651,7 +665,6 @@ async function download(item: Resource) {
                       :disabled="packing.busy.value || packing.uncertain.value"
                     ></label>
                     <FileThumb
-                      compact
                       :filename="item.current?.file?.filename"
                       :tone="categoryTone(item.current?.category.id, categoryOrder)"
                     />
@@ -681,7 +694,7 @@ async function download(item: Resource) {
                         type="button"
                         :disabled="downloading === item.id"
                         :aria-busy="downloading === item.id"
-                        :aria-label="t('browse.downloadItem', { p0: item.current.metadata.title })"
+                        :aria-label="item.current.files ? t('resources.detail.attachmentCount', { count: format.number(item.current.files.length) }) : t('browse.downloadItem', { p0: item.current.metadata.title })"
                         @click="download(item)"
                       >
                         <Download aria-hidden="true" />
@@ -814,10 +827,11 @@ async function download(item: Resource) {
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .list-tools-filters { flex: 1 1 16rem; min-width: 0; }
 .list-tools-end { display: flex; align-items: center; gap: .5rem; margin-inline-start: auto; }
-/* Narrow: title and upload on one line, no description; search alone, then course, sort and an icon-only filter button. */
+/* Narrow: no description; the title keeps its own width and the actions join its line only when they fit.
+   Then search alone, then course, sort and an icon-only filter button. */
 @media (max-width: 640px) {
-  .resources-head :deep(.page-header-main) { flex-wrap: nowrap; align-items: center; gap: .5rem; }
-  .resources-head :deep(.page-header-copy) { flex: 1 1 auto; }
+  .resources-head :deep(.page-header-main) { align-items: center; gap: .5rem; }
+  .resources-head :deep(.page-header-copy) { flex: 1 0 auto; }
   .resources-head :deep(.page-description) { display: none; }
   .resources-head :deep(.page-actions) { flex-wrap: nowrap; width: auto; }
   .resources-head :deep(.page-actions > :first-child) { flex: none; }

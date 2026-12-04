@@ -6,10 +6,11 @@ import { expect, memberTest as test } from '../session-fixture.mjs';
 import { fixture, routes } from './resource-fixture.mjs';
 import { member } from './demo-fixture.mjs';
 
-async function setup(page, info, target = '/resources?school_id=school&course_id=course') {
+async function setup(page, info, target = '/resources?school_id=school&course_id=course', configure = () => {}) {
   const locale = info.project.metadata.locale;
   const all = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
   const s = fixture(), errors = [];
+  configure(s);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (e) => { if (/\[intlify\].*(Not found|Fall back)/i.test(e.text())) errors.push(e.text()); });
   await routes(page, s);
@@ -417,6 +418,141 @@ test('folder packages list every part and allow individual retry', async ({ page
   await layout(page, errors, locale);
 });
 
+test('a late folder package stays out of the next directory', async ({ page }, info) => {
+  const { all, m, s, locale } = await setup(page, info);
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/resources/packages', async route => {
+    await wait;
+    return route.fulfill({ json: {
+      id: 'late-package',
+      parts: [{ number: 1, bytes: 5, files: [s.file] }],
+      expires_at: '2035-01-01T00:00:00Z',
+    } });
+  });
+  const folder = page.getByRole('button', { name: fixtureName(locale, '资料目录', 'Resource folder'), exact: true });
+  const makePackage = page.getByRole('button', { name: m.browse.downloadFolder, exact: true });
+  await folder.click();
+  try {
+    const request = page.waitForRequest('**/api/v1/resources/packages');
+    await makePackage.click();
+    expect((await request).postDataJSON()).toEqual({ directory_id: 'folder' });
+    await page.getByRole('button', { name: m.browse.root, exact: true }).click();
+    await expect(folder).toBeVisible();
+    await page.getByRole('button', { name: all.browse.batchDownload, exact: true }).click();
+    const checkbox = page.getByRole('checkbox', { name: m.browse.select.replace('{title}', s.metadata.title), exact: true });
+    await expect(checkbox).toBeDisabled();
+    release();
+    await expect(checkbox).toBeEnabled();
+    await expect(page.getByRole('heading', { name: m.package.title, exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test('reopening an inline preview requests current access and clears denied content', async ({ page }, info) => {
+  const { m } = await setup(page, info, '/resources/items/resource');
+  let attempts = 0;
+  await page.route('**/api/v1/resources/items/resource/preview', route => {
+    attempts++;
+    return attempts === 3
+      ? route.fulfill({ status: 403, json: { code: 'permission_denied' } })
+      : route.fulfill({ body: attempts === 1 ? 'first' : 'later', headers: { 'content-type': 'application/octet-stream' } });
+  });
+  const preview = page.getByRole('button', { name: m.detail.preview, exact: true });
+  const hide = page.getByRole('button', { name: m.detail.hidePreview, exact: true }).first();
+  const content = page.locator('pre.preview-text');
+  for (const text of ['first', 'later']) {
+    await preview.click();
+    await expect(content).toHaveText(text);
+    await hide.click();
+    await expect(content).toHaveCount(0);
+  }
+  await preview.click();
+  await expect(preview).toHaveCount(0);
+  await expect(content).toHaveCount(0);
+  expect(attempts).toBe(3);
+});
+
+test('switching attachments discards a late preview and reopening rechecks access', async ({ page }, info) => {
+  const { m, s } = await setup(page, info, '/resources/items/resource', (state) => {
+    const second = { ...state.file, version_id: 'second-media-version', filename: 'updated-notes.txt' };
+    state.resource = { ...state.resource, current: { ...state.version, files: [state.file, second] } };
+  });
+  const [first, second] = s.resource.current.files;
+  const requested = [];
+  let releaseFirst;
+  const pendingFirst = new Promise(resolve => { releaseFirst = resolve; });
+  await page.route('**/api/v1/resources/items/resource/preview**', async route => {
+    const version = new URL(route.request().url()).searchParams.get('file_version_id');
+    requested.push(version);
+    if (version === first.version_id) {
+      await pendingFirst;
+      return route.fulfill({ body: 'late first attachment', contentType: 'text/plain' }).catch(() => {});
+    }
+    if (version === second.version_id && requested.filter(id => id === version).length === 1) {
+      return route.fulfill({ body: 'second attachment', contentType: 'text/plain' });
+    }
+    return route.fulfill({ status: 403, json: { code: 'permission_denied' } });
+  });
+  const row = (file) => page.getByRole('listitem').filter({ hasText: file.filename });
+  const content = page.locator('pre.preview-text');
+  try {
+    await row(first).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect.poll(() => requested).toEqual([first.version_id]);
+    await row(second).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect(content).toHaveText('second attachment');
+    releaseFirst();
+    await row(second).getByRole('button', { name: m.detail.hidePreview, exact: true }).click();
+    await expect(content).toHaveCount(0);
+    await row(second).getByRole('button', { name: m.detail.preview, exact: true }).click();
+    await expect(row(second)).toHaveCount(0);
+    await expect(content).toHaveCount(0);
+    expect(requested).toEqual([first.version_id, second.version_id, second.version_id]);
+  } finally {
+    releaseFirst();
+  }
+});
+
+test('a sensitive-content rejection names the fields to revise and keeps the saved draft', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const s = fixture();
+  s.resource = { ...s.resource, state: 'draft', current: undefined, proposal: { ...s.version, state: 'draft' } };
+  await routes(page, s);
+  const writes = [];
+  await page.route('**/api/v1/resources/items/resource/submit', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 400, json: { code: 'resources_sensitive_content' } });
+  });
+  await page.goto(`/resources/items/resource/edit?lang=${locale}`);
+  await page.getByRole('button', { name: messages.resources.editor.submit, exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(messages.errors.sensitive_content);
+  await expect(page.getByText(messages.resources.editor.submitted, { exact: true })).toHaveCount(0);
+  await page.locator('.stepper').getByRole('button', { name: messages.resources.editor.step1 }).click();
+  await expect(page.getByLabel(messages.resources.editor.title, { exact: true })).toHaveValue(s.metadata.title);
+  expect(writes).toEqual([{ revision: s.resource.revision }]);
+});
+
+test('a terminal delivery failure is named alongside the proposal without replacing the published file', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const messages = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const s = fixture();
+  s.resource = {
+    ...s.resource,
+    proposal: { ...s.version, id: 'failed-version', state: 'rejected', metadata: { ...s.metadata, title: 'Undelivered revision' } },
+    operation_state: 'failed',
+    operation_error_code: 'resources_publication_failed',
+  };
+  await routes(page, s);
+  await page.goto(`/resources/items/resource?lang=${locale}`);
+  await expect(page.getByRole('heading', { name: s.metadata.title, exact: true })).toBeVisible();
+  const proposal = page.getByRole('region', { name: messages.resources.detail.proposalTitle });
+  await expect(proposal.getByText('Undelivered revision', { exact: true })).toBeVisible();
+  await expect(proposal.getByRole('status')).toContainText(messages.errors.publication_failed);
+  await expect(page.getByRole('button', { name: messages.resources.detail.download, exact: true })).toBeVisible();
+});
+
 test('a storage write without a receipt checks the same upload before any retry', async ({ page }, info) => {
   const { all, m, s } = await setup(page, info, '/resources/new?school_id=school&course_id=course');
   await describe(page, m, 'Upload check');
@@ -460,6 +596,49 @@ test('owned file reuse avoids content transfer and keeps separate review', async
   expect(puts()).toHaveLength(0);
   await page.getByRole('button', { name: m.editor.submit, exact: true }).click();
   await expect(page.getByText(m.versionState.pending, { exact: true })).toBeVisible();
+  await layout(page, errors, locale);
+});
+
+test('multiple attachments reuse completed uploads and replace a pending file without editing metadata', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/resources/items/resource/edit', state => {
+    state.capabilities.max_resource_files = 10;
+    state.resource = { ...state.resource, state: 'draft', current: undefined, proposal: { ...state.version, state: 'pending' } };
+    state.uncertainFile = 'second.txt';
+  });
+  const content = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+  const fileWrites = () => s.calls.filter(call => call.path === '/items/resource/files' && call.method === 'PUT');
+  const mediaWrites = () => s.calls.filter(call => call.path.endsWith('/content') && call.method === 'PUT');
+  const review = page.getByRole('button', { name: m.editor.replaceAndResubmit, exact: true });
+  await page.getByLabel(m.editor.chooseFile, { exact: true }).setInputFiles([content('first.txt'), content('second.txt')]);
+  await review.click();
+  await expect(page.getByText(all.errors.upload_result_unconfirmed, { exact: false })).toBeVisible();
+  expect(fileWrites()).toHaveLength(0);
+  expect(mediaWrites()).toHaveLength(2);
+
+  s.uploads.get('upload-2').state = 'awaiting_approval';
+  const saving = page.waitForRequest(request =>
+    request.method() === 'PUT' && new URL(request.url()).pathname === '/api/v1/resources/items/resource/files',
+  );
+  await review.click();
+  expect((await saving).headers()['x-stuhelper-resource-files']).toBe('1');
+  await expect(page.getByText(m.editor.submitted, { exact: true })).toBeVisible();
+  expect(fileWrites().map(call => call.body)).toEqual([{ revision: 2, submit: true, media_version_ids: ['media-version', 'media-1', 'media-2'] }]);
+  expect(mediaWrites()).toHaveLength(2);
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: m.editor.replaceNamedAttachment.replace('{name}', 'original-notes.txt'), exact: true }).click();
+  await (await chooser).setFiles(content('replacement.txt'));
+  await review.click();
+  await expect.poll(() => fileWrites().length).toBe(2);
+  expect(fileWrites()[1].body).toEqual({ revision: 3, submit: true, media_version_ids: ['media-3', 'media-1', 'media-2'] });
+  expect(s.resource.proposal.metadata).toEqual(s.metadata);
+  expect(s.calls.filter(call => call.path === '/items/resource' && call.method === 'PUT')).toHaveLength(0);
+  expect(s.calls.filter(call => call.path === '/items/resource/submit')).toHaveLength(0);
+  await expect(page.getByText(/replacement\.txt/)).toBeVisible();
+  await expect(page.getByText(/first\.txt/)).toBeVisible();
+  await expect(page.getByText(/second\.txt/)).toBeVisible();
   await layout(page, errors, locale);
 });
 
@@ -663,7 +842,7 @@ test('an uploader can correct owned metadata using its saved category when categ
   const state = fixture();
   const saved = structuredClone(state.metadata);
   await routes(page, state);
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: {
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: {
     campus_eligibility: false, teacher_verified: false, identity_verified: false,
     evaluated_at: '2026-11-01T00:00:00Z', revision: 1, next_evaluation_at: null,
   } }));

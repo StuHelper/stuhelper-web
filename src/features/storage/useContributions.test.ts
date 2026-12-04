@@ -29,7 +29,7 @@ describe('contribution request lifecycle', () => {
     expect(api.list).toHaveBeenCalledTimes(1);
     expect(model.uncertain.value).toBe(true);
     await model.submit(); expect(api.execute.mock.calls[1]?.[0]).toEqual(api.execute.mock.calls[0]?.[0]);
-    expect(model.pending.value).toBeNull(); expect(model.completed.value).toBe(true);
+    expect(model.pending.value).toBeNull(); expect(model.completed.value).toBe('accepted');
   });
   it('clears private data on revoked permission while keeping public statistics separate', async () => {
     const api = fixture(), model = mount(api); await settle();
@@ -54,7 +54,19 @@ describe('contribution request lifecycle', () => {
 });
 describe('contribution status refresh', () => {
   afterEach(() => { vi.useRealTimers(); });
-  const page = (state: string, revision = 1, applied = 1) => parsePage({ ...example.page, items: [{ ...example.page.items[0], state, revision, applied_revision: applied }] });
+  const page = (state: string, revision = 1, applied = 1) => parsePage({ ...example.page, items: [{ ...example.page.items[0], state, revision, control_revision: revision, applied_revision: applied }] });
+  it('does not poll when only a private label edit advanced the edit revision', async () => {
+    vi.useFakeTimers();
+    const api = fixture();
+    api.list.mockResolvedValue(parsePage({ ...example.page, items: [
+      { ...example.page.items[0], revision: 2, control_revision: 1, applied_revision: 1, display_label: 'private' },
+    ] }));
+    const model = mount(api);
+    await settle();
+    expect(model.data.value?.items[0]).toMatchObject({ state: 'active', revision: 2, display_label: 'private' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.list).toHaveBeenCalledTimes(1);
+  });
   it('re-reads the page in place until the accepted change is applied', async () => {
     vi.useFakeTimers();
     const api = fixture();

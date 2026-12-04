@@ -7,6 +7,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { useMutation } from '../../shared/composables/async'
 import { useOverflow } from '../../shared/composables/overflow'
 import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
@@ -21,12 +22,14 @@ import RatingBands from './RatingBands.vue'
 // The thread renders cards for its replies, so it is loaded on use to avoid an import cycle.
 const ReviewThread = defineAsyncComponent(() => import('./ReviewThread.vue'))
 
-const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; standalone?: boolean; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), standalone: false, appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
+const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
 const emit = defineEmits<{ updated: [review: Review]; removed: [id: string]; reply: [review: Review] }>()
 const { t } = useI18n()
 const format = useFormat()
 const router = useRouter()
 const api = useAcademic()
+const capabilities = useCapabilities()
+const canWrite = computed(() => capabilities.has(feature.reviewsWrite))
 const write = useMutation()
 const authorName = useAuthorName()
 
@@ -123,7 +126,7 @@ async function act(action: ReviewAction) {
   if (result) await acted(action, result)
 }
 
-async function acted(action: ReviewAction, result: { state: string }) {
+async function acted(action: ReviewAction, result: { id: string; state?: string }) {
   if (action.action === 'append') appendBody.value = ''
   if (result.state === 'withdrawn') {
     await router.push({ path: '/me/reviews', query: { tab: 'drafts' } })
@@ -148,7 +151,6 @@ const lowScoreLimit = -10
 const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
 // In a list, replies are written in the card, opened only by its "reply" button.
 const composing = ref(false)
-const threadKey = ref(0)
 function replied() {
   emit('updated', { ...props.review, reply_count: (props.review.reply_count ?? 0) + 1 })
 }
@@ -231,9 +233,8 @@ async function retry() {
           class="review-title"
           dir="auto"
         >
-          <span v-if="standalone || shielded">{{ shielded ? '' : review.title }}</span>
           <RouterLink
-            v-else
+            v-if="!shielded"
             :to="reviewLink(review)"
           >
             {{ review.title }}
@@ -279,6 +280,10 @@ async function retry() {
             v-if="review.kind === 'course' && isRoot && review.enrollment_status"
             :status="review.enrollment_status"
           />
+          <span
+            v-if="review.assessment_method"
+            class="review-meta"
+          >{{ t(`academic.assessment.methods.${review.assessment_method}`) }}</span>
         </p>
       </div>
       <div class="review-corner">
@@ -302,7 +307,7 @@ async function retry() {
     </header>
 
     <p
-      v-if="target && !standalone && isRoot && !hideTarget"
+      v-if="target && isRoot && !hideTarget"
       class="review-context small"
     >
       <RouterLink :to="subjectPath(target)">
@@ -359,7 +364,7 @@ async function retry() {
       <small v-else-if="review.mine && item.state === 'rejected'">{{ t('verification.states.rejected') }}</small>
     </section>
     <form
-      v-if="(standalone || appendable) && review.mine && isRoot && published"
+      v-if="canWrite && appendable && review.mine && isRoot && published"
       class="review-followup review-followup-form"
       @submit.prevent="act({ action: 'append', revision: review.revision, body: appendBody.trim() })"
     >
@@ -443,7 +448,7 @@ async function retry() {
       />
       <div class="row review-actions">
         <button
-          v-if="(replyEnabled || (compact && isRoot)) && published"
+          v-if="canWrite && (replyEnabled || (compact && isRoot)) && published"
           class="btn btn-sm btn-ghost reply-action"
           type="button"
           :disabled="locked"
@@ -451,7 +456,7 @@ async function retry() {
         >
           <MessageCircle aria-hidden="true" />{{ t('academic.review.reply') }}
         </button>
-        <template v-if="review.can_edit">
+        <template v-if="canWrite && review.can_edit">
           <span
             v-if="editCountdownText"
             class="subtle mono"
@@ -494,9 +499,8 @@ async function retry() {
           </button>
         </template>
       </div>
-      <!-- Replies are answered, not voted on; only reviews carry a vote. -->
       <div
-        v-if="published && !nested"
+        v-if="canWrite && published"
         class="vote-pill"
         role="group"
         :aria-label="t('academic.review.votes')"
@@ -611,7 +615,7 @@ async function retry() {
 
     <ReviewThread
       v-if="compact && isRoot && published"
-      :key="`${threadKey}:${focusReply ?? ''}`"
+      :key="focusReply ?? ''"
       :root="review"
       :preview="review.reply_preview"
       :count="review.reply_count"

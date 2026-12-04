@@ -74,6 +74,8 @@
     "back": "戻る"
   },
   "errors": {
+    "publication_failed": "資料を配布できませんでした。",
+    "sensitive_content": "タイトルまたは説明を修正してから再提出してください。",
     "online_identity_unsupported": "現在、この証明書はオンラインで確認できません。",
     "market_consent_required": "第三者による本人確認の説明を読み、個別の同意欄にチェックを入れてください。",
     "market_consent_changed": "説明または同意状況が更新されました。もう一度確認して選択してください。",
@@ -130,7 +132,7 @@
     "real_name_mismatch": "本人情報の照合に失敗しました。入力内容を確認して再試行するか、別の認証方法を選んでください。",
     "real_name_no_record": "学籍データベースに該当する記録がありません。個別の本人確認画面で第三者による確認を選べます。",
     "email_identity_mismatch": "情報の照合に失敗しました。確認して再試行するか、別の認証方法を選んでください。",
-    "email_identity_no_record": "認証できません。別の認証方法を選んでください。",
+    "school_manual_review_required": "学校で本人情報が一致しました。学籍情報は担当者による確認が必要です。",
     "school_credentials_rejected": "学校アカウントまたはパスワードが正しくありません。再試行してください。",
     "school_account_locked": "学校アカウントがロックされています。学校に解除を依頼してから再試行してください。",
     "school_account_disabled": "学校アカウントが無効になっています。学校に問い合わせるか、別の認証方法を選んでください。",
@@ -397,11 +399,34 @@
     "signingOut": "ログアウトしています…",
     "signedOut": {
       "device": "この端末からログアウトしました。",
-      "all": "ログイン中のすべての端末からログアウトしました。"
+      "all": "ログイン中のすべての端末からログアウトしました。",
+      "allUnconfirmed": "すべての端末からのログアウトを確認できませんでした。再度ログインしてやり直してください。"
     },
     "upstreamStillActive": "シングルサインオンのセッションが有効な場合があります。"
   },
   "academic": {
+    "assessment": {
+      "title": "成績評価の方法",
+      "allTerms": "全学期の成績評価方法",
+      "methods": {
+        "closed_book": "持ち込み不可の試験",
+        "open_book": "持ち込み可の試験",
+        "project_or_paper": "プロジェクトまたは論文",
+        "presentation": "口頭発表",
+        "mixed": "複数の方法を併用"
+      }
+    },
+    "teacherNotes": {
+      "title": "担当教員からの案内",
+      "edit": "自分の案内を編集",
+      "remove": "自分の案内を削除",
+      "confirmRemove": "公開した案内をこの科目のページから削除しますか？",
+      "fields": {
+        "assessment": "成績評価の詳細",
+        "references": "参考資料",
+        "office_hours": "質問対応時間"
+      }
+    },
     "course": "授業",
     "teacher": "教員",
     "offering": "開講情報",
@@ -713,6 +738,7 @@
       "appeal": "判断の再審査"
     },
     "taskState": {
+      "cancelled": "取り下げ済み",
       "waiting": "対応待ち",
       "decided": "決定の適用待ち",
       "applied": "対応済み",
@@ -804,6 +830,7 @@
       "hidden": "開発者ツールを開いている間はレビュー本文を表示しません。閉じると引き続き読めます。"
     },
     "readingAccess": {
+      "caseResolved": "この案件は処理済みです。",
       "title": "レビュー閲覧の状態",
       "description": "アカウントがコミュニティの授業レビューを閲覧できるか、制限の終了時刻と申し立て方法を確認できます。",
       "clear": "このアカウントはコミュニティの授業レビューを閲覧できます。",
@@ -986,6 +1013,8 @@
       "emptyPreview": "ファイルの内容は空です。",
       "previewTooLarge": "{size} を超えるファイルはページ内でプレビューできません。直接ダウンロードしてください。",
       "proposalTitle": "審査中バージョンの内容",
+      "attachments": "添付ファイル",
+      "attachmentCount": "添付ファイル（{count} 件）",
       "proposalFile": "提出済みファイル",
       "checksum": "チェックサム"
     },
@@ -1063,6 +1092,19 @@
       "saved": "情報を保存しました",
       "limits": "1ファイルの上限 {size}。対応形式：{types}",
       "noProfile": "現在ファイルをアップロードできません。",
+      "addAttachments": "添付ファイルを追加",
+      "replaceAttachment": "差し替え",
+      "replaceNamedAttachment": "{name} を差し替え",
+      "removeAttachment": "削除",
+      "removeNamedAttachment": "{name} を削除",
+      "keepAttachment": "残す",
+      "attachmentLimit": "添付ファイルは最大 {count} 件",
+      "saveAttachments": "添付ファイルを保存",
+      "discardAttachmentChanges": "添付ファイルの変更を破棄",
+      "replaceAndResubmit": "保存して再審査を依頼",
+      "attachmentResubmitHint": "保存すると、更新後の添付ファイルが再審査されます。",
+      "attachmentTargetChanged": "選択した添付ファイルが変更されました。差し替えを取り消して選び直してください。",
+      "attachmentConsent": "資料情報で現在のアップロード許諾条件を確認してください。",
       "currentFile": "現在のファイル：{name}（{size}）",
       "browseFile": "参照",
       "noFile": "ファイルが選択されていません",
@@ -1574,6 +1616,7 @@
     "partial": "一部のアカウントが未更新のため、使える容量は実際より少なく表示される場合があります。",
     "observed": "更新：{time}",
     "accepted": "送信しました。反映されるとここに表示されます。",
+    "labelSaved": "表示名を保存しました。",
     "signInHint": "ログインすると提供状況を確認・管理できます。",
     "create": "ストレージを提供",
     "noOptions": "使えるストレージがありません。先にクラウドアカウントを接続してください。",
@@ -1745,8 +1788,8 @@
       "action": "再認証"
     },
     "unavailable": {
-      "title": "現在、資格を確認できません",
-      "text": "アカウントまたは認証サービスが応答していません。認証の記録はそのまま保たれています。",
+      "title": "アカウントまたは認証サービスが応答していません",
+      "text": "あなたのせいではなく、こちら側の問題です。しばらくしてから再度お試しください。",
       "action": "資格を再確認"
     }
   },
@@ -1796,6 +1839,8 @@
     "folderName": "フォルダ名",
     "newFolder": "新しいフォルダ",
     "folderNameTaken": "同じ名前のフォルダがあります。",
+    "folderNameTooLong": "フォルダー名は {max} 文字以内で入力してください。",
+    "folderRevisionChanged": "このフォルダーは別の場所で更新されました。現在の名前を確認してから再度保存してください。",
     "sort": "並べ替え",
     "newest": "最近保存",
     "byName": "名前順",
@@ -1833,16 +1878,11 @@
     "title": "QQ 連携",
     "complete": "完了",
     "progress": "{total} 件中 {done} 件完了",
-    "requirement": "QQ 番号、QQ 公式ボット、QQ Connect の 3 つをすべて連携すると、QQ 連携が完了します。",
+    "requirement": "QQ 番号と QQ 互聯を連携すると、QQ の連携が完了します。",
     "bound": "連携済み",
     "bind": "連携",
     "authorize": "認可する",
-    "unlink": "連携を解除",
     "bindPart": "{part}を連携",
-    "unlinkPart": "{part}の連携を解除",
-    "unlinkWarning": "解除すると QQ 連携は未完了になります。グループ参加認証など QQ 連携を使う機能は、この項目を再び連携するまで未連携として扱います。",
-    "unlinkConnectWarning": "連携を解除すると、この QQ ではこのアカウントにログインできなくなり、QQ Connect の記録も削除されます。必要なときは再度連携できます。",
-    "unlinked": "{part}の連携を解除しました",
     "partBound": "{part}を連携しました",
     "completeToast": "QQ 連携が完了しました",
     "codeLabel": "認証コード",
@@ -1854,6 +1894,12 @@
     "copy": "コードをコピー",
     "copied": "コードをコピーしました",
     "copyFailed": "コピーできません。コードを手動で選択してください。",
+    "conflict": {
+      "reference": "連携確認番号",
+      "copy": "確認番号 {reference} をコピー",
+      "copied": "確認番号をコピーしました",
+      "copyFailed": "コピーできませんでした。確認番号を選択してコピーしてください。"
+    },
     "newCode": "再生成",
     "parts": {
       "onebot": {
@@ -1861,11 +1907,6 @@
         "hint": "StuHelper ボットに個別チャットでコードを送信",
         "number": "QQ 番号 {number}",
         "steps": "連携する QQ から StuHelper ボットに個別チャットで次のコードを送信してください。"
-      },
-      "official": {
-        "title": "QQ 公式ボット",
-        "hint": "StuHelper 公式ボットに個別チャットでコードを送信",
-        "steps": "連携する QQ から StuHelper 公式ボットに個別チャットで次のコードを送信してください。"
       },
       "connect": {
         "title": "QQ Connect",
@@ -1887,11 +1928,11 @@
       "forbidden": "このアカウントでは QQ を連携できません。",
       "unionid_permission_required": "QQ Connect アプリで UnionID の権限がまだ有効になっていないため、現在は連携できません。しばらくしてからお試しください。",
       "redirect_uri_mismatch": "QQ Connect のコールバック先の設定に誤りがあるため、現在は連携できません。管理者にお問い合わせください。",
-      "casdoor_conflict": "この QQ は別のアカウントのログインに使われています。先にそちらで QQ ログインを解除するか、管理者にお問い合わせください。",
+      "casdoor_conflict": "この QQ は別のアカウントへのログインに使われています。サポートに確認をご依頼ください。",
       "connect_disabled": "QQ Connect の連携はまだ公開されていません。",
       "connect_unconfigured": "QQ Connect の連携設定がまだ完了していません。しばらくしてからお試しください。",
       "invalid_input": "コールバックが無効か期限切れです。アカウントページからやり直してください。",
-      "last_sign_in_method": "現在、このアカウントにログインできる方法は QQ だけです。先にシングルサインオンのアカウントでパスワードを設定してから、QQ の連携を解除してください。"
+      "number_mode_disabled": "連携方法が変更されました。ページを更新して再試行してください。"
     },
     "callback": {
       "title": "QQ Connect の認可",
@@ -1902,13 +1943,19 @@
       "loginPending": "QQ Connect は連携しましたが、QQ ログインの関連付けはまだ完了していません。アカウントページで確認してください。"
     },
     "notOpen": "未公開",
-    "notOpenHint": "QQ 連携は QQ 番号、QQ 公式ボット、QQ Connect の 3 項目です。公開後にここで項目ごとに連携できます。",
+    "notOpenHint": "利用可能になると、ここで QQ 番号と QQ 互聯を連携できます。",
     "reauthorize": "再認可",
     "login": {
       "reauthorize": "QQ でログインできますが、QQ Connect の情報が不足しています。「認可へ」からもう一度認可すると完了します。",
       "out_of_sync": "QQ ログインに関連付けた QQ と QQ Connect で連携した QQ が一致しません。以前連携した QQ で再認可してください。"
     },
-    "sendTo": "送信先：{bots}"
+    "sendTo": "送信先：{bots}",
+    "enterNumber": "QQ 番号を入力",
+    "confirmNumber": "QQ 番号を確認",
+    "manualHint": "同じ QQ 番号を 2 回入力してください。",
+    "numberMismatch": "QQ 番号が一致しません。",
+    "manualUnlink": "連携の解除はサポートにご依頼ください。",
+    "manualSaved": "QQ 番号 {number}（手入力）"
   },
   "security": {
     "title": "アカウントとセキュリティ",
@@ -1973,6 +2020,8 @@
     "previewSavedOnly": "プレビューには保存済みの内容が表示されます。新しい変更は保存後に反映されます。",
     "previewTitle": "公開プロフィールのプレビュー",
     "previewDescription": "他の人からの見え方",
+    "publicTitle": "公開プロフィール",
+    "openPublic": "公開プロフィールを開く",
     "nickname": "ニックネーム",
     "nicknameRequired": "ニックネームを入力してください。",
     "tooLong": "{max} 文字以内で入力してください。",
@@ -2019,8 +2068,10 @@
     "frozen": "アカウントが凍結されているため、チャージと交換は停止中です。管理者にお問い合わせください。",
     "frozenIvory": "うち凍結中 {amount} Ivory",
     "debt": "差し引き予定ポイント {points}",
-    "expiringTitle": "期限が近いポイント",
-    "expiring": "{date} に期限切れ：ポイント {points}",
+    "expiringTitle": "ポイントの有効期限",
+    "nearestExpiry": "次の有効期限は {date} です。",
+    "expiringSoon": "7 日以内に {points} ポイントが失効します。",
+    "priceChanged": "価格が変わりました。新しい価格を確認してから、もう一度確定してください。",
     "pointsAmount": "ポイント {amount}",
     "emptyLedger": "取引履歴はまだありません。",
     "emptyOrders": "注文はまだありません。",
@@ -2029,7 +2080,8 @@
     "tabs": {
       "label": "アカウント記録",
       "ledger": "履歴",
-      "orders": "注文"
+      "orders": "注文",
+      "rewards": "特典"
     },
     "entryKind": {
       "reward": "コンテンツ報酬",
@@ -2102,14 +2154,18 @@
     "refund": {
       "action": "返金を申請",
       "title": "チャージの返金を申請",
-      "hint": "審査後、元の支払い方法に返金されます。使用済みの Ivory は返金できません。",
+      "hint": "承認後、元のお支払い方法または手動で返金します。",
       "amount": "返金額（Ivory）",
       "limit": "最大 {amount} Ivory",
       "invalidAmount": "0 より大きい、小数第 2 位までの金額を入力してください。",
       "tooMuch": "{amount} Ivory を超えることはできません。",
       "reason": "返金理由",
       "submit": "返金を申請する",
-      "submitted": "返金を申請しました。注文で進捗を確認できます。"
+      "submitted": "返金を申請しました。注文で進捗を確認できます。",
+      "withdraw": "返金申請を取り下げる",
+      "withdrawConfirm": "取り下げると、この返金のために保留されている Ivory が利用可能になります。",
+      "withdrawn": "返金申請を取り下げました。",
+      "withdrawConflict": "返金の状態が変わりました。最新の注文内容をご確認ください。"
     },
     "receipt": {
       "action": "受取情報を入力",
@@ -2125,6 +2181,24 @@
       "name": "受取人名",
       "account": "受取口座",
       "onFile": "返金先情報が登録されています。変更するには新しい情報を入力してください。"
+    },
+    "rewards": {
+      "history": "特典の履歴",
+      "emptyHistory": "特典の履歴はありません。",
+      "rules": "現在の特典ルール",
+      "emptyRules": "有効な特典ルールはありません。",
+      "state": {
+        "granted": "付与済み",
+        "disabled": "ルール無効",
+        "limit_reached": "上限到達のため付与なし",
+        "expired": "ポイント失効",
+        "revoked": "取り消し済み"
+      },
+      "recovery": "回収済み：{removed}。今後差し引かれる分：{debt}。",
+      "accountLimit": "{period} あたり 1 アカウントにつき最大 {limit} 回。",
+      "objectLimit": "{period} あたり 1 対象につき最大 {limit} 回。",
+      "validity": "特典ポイントの有効期間は {period} です。",
+      "progress": "今期の付与回数：{granted} 回、残り：{remaining} 回。"
     }
   },
   "platform": {
@@ -2143,7 +2217,7 @@
       },
       "qq_binding_details": {
         "title": "QQ 連携状態と QQ 番号",
-        "detail": "連携状態と、3 項目すべて完了している場合の QQ 番号。"
+        "detail": "連携状況と、確認コードで認証済みの場合は QQ 番号を提供します。"
       },
       "profile": {
         "title": "公開プロフィール",
@@ -2186,7 +2260,8 @@
         "pending": "審査中",
         "changes_requested": "修正が必要",
         "active": "利用中",
-        "suspended": "停止中"
+        "suspended": "停止中",
+        "archived": "アーカイブ済み"
       },
       "note": "管理者からの説明：{note}",
       "clientId": "クライアント ID",
@@ -2197,11 +2272,11 @@
       "clientTypes": {
         "confidential": {
           "title": "サーバーアプリ",
-          "detail": "サーバーでクライアントシークレットを保管し、トークンと交換します。"
+          "detail": "クライアントシークレットはサーバーに保管し、PKCE S256 と併用してコードを交換します。"
         },
         "public": {
-          "title": "パブリッククライアント",
-          "detail": "シークレットを保管しないモバイルアプリやブラウザーで、PKCE のみを使います。"
+          "title": "ネイティブ公開クライアント",
+          "detail": "ネイティブアプリでは、PKCE S256 でコードを交換します。クライアントシークレットは不要です。"
         }
       },
       "redirects": "リダイレクト URI",
@@ -2262,7 +2337,8 @@
         "recorded": "対応結果を記録しました。",
         "pendingBadge": "未報告の撤回通知あり"
       },
-      "secretCloseConfirm": "このシークレットは一度しか表示されず、閉じた後は再確認できません。先にコピーするか保存済みボタンを押してください。"
+      "secretCloseConfirm": "このシークレットは一度しか表示されず、閉じた後は再確認できません。先にコピーするか保存済みボタンを押してください。",
+      "suspendedRecovery": "アプリのアクセスを再開するには、プラットフォーム管理者に連絡してください。"
     },
     "consent": {
       "title": "アプリの許可",
@@ -2272,11 +2348,17 @@
       "heading": "「{name}」が StuHelper の情報へのアクセスを求めています",
       "client": "クライアント ID：{id} · 許可後 {host} に戻ります",
       "choose": "このアプリに読み取りを許可する情報を選択",
-      "limits": "アプリが読み取れるのは、選択した情報のうちプラットフォームが承認したものだけです。身分証、認証資料、ウォレットの記録は提供されません。",
+      "limits": "アプリは上に記載された情報を読み取れます。本人確認書類、認証資料、ウォレット履歴にはアクセスできません。",
       "withdraw": "「連携アプリ」からいつでも取り消せます。取り消した後もアプリのアカウントは残ります。",
       "expires": "このリクエストは {time} まで有効です。",
-      "approve": "選択した項目を許可（{count}）",
-      "deny": "拒否"
+      "approve": "アクセスを許可（{count} 件）",
+      "deny": "拒否",
+      "currentScopes": "現在許可している範囲",
+      "currentExpiry": "現在の許可は {time} まで有効です。",
+      "finalScopes": "承認後にアクセスできるすべての情報",
+      "renewal": "承認時点から {duration}、上に記載された情報へのアクセスを許可します。",
+      "restartRequired": "許可の範囲または期限が変わりました。現在のアクセス内容を確認してから承認してください。",
+      "restart": "もう一度アクセス内容を確認"
     }
   },
   "teacher": {
@@ -2342,6 +2424,8 @@
     "description": "反応、審査結果、認証結果、システム通知をまとめています。",
     "unread": "未読の通知：{count}",
     "always": "処理結果、セキュリティ、アカウントの通知は常に届きます。",
+    "delete": "通知「{title}」を削除",
+    "deleted": "通知を削除しました。",
     "readAll": "すべて既読にする",
     "allRead": "すべて既読にしました。",
     "empty": "通知はまだありません。",
@@ -2363,6 +2447,7 @@
         "rejected": "資料の削除申請は承認されませんでした"
       },
       "report": {
+        "content_reviewed": "あなたが投稿した内容に関する通報の審査が完了しました。",
         "approved": "通報は対応されました",
         "rejected": "通報は確認の結果、対応されませんでした"
       },
@@ -2460,11 +2545,6 @@
         "label": "返信の通知を受け取る",
         "on": "返信の通知をオンにしました。",
         "off": "返信の通知をオフにしました。"
-      },
-      "like_enabled": {
-        "label": "いいねの通知を受け取る",
-        "on": "いいねの通知をオンにしました。",
-        "off": "いいねの通知をオフにしました。"
       }
     }
   },
@@ -2480,6 +2560,10 @@
     "noMatch": "該当する内容はありません。",
     "typeToSearch": "キーワードを入力してください。",
     "allResults": "すべての結果を見る",
+    "sort": {
+      "relevance": "関連度順",
+      "recent": "新しい順"
+    },
     "all": "すべて",
     "submit": "検索",
     "filter": "結果の種類",
@@ -2568,7 +2652,8 @@
       "removal_pending": "まもなく退出処理"
     },
     "condition": {
-      "qq_binding": "QQ を連携する",
+      "qq_onebot": "QQ 番号の認証",
+      "qq_connect": "QQ 互聯の連携",
       "student_verification": "学生認証を完了する",
       "alumni_not_accepted": "このグループは卒業生を受け付けていません",
       "temporary_not_accepted": "このグループは仮登録の新入生を受け付けていません",
@@ -2576,6 +2661,7 @@
       "restricted": "このアカウントは参加が制限されています"
     },
     "fact": {
+      "bot_channel": "グループのボット接続",
       "student_eligibility": "学生資格",
       "student_stage": "学習段階"
     },
@@ -2584,7 +2670,8 @@
       "contact_group_admin": "このグループの管理者に連絡してください。"
     },
     "action": {
-      "bind_qq": "QQ を連携",
+      "bind_qq_onebot": "QQ 番号を認証",
+      "bind_qq_connect": "QQ 互聯を連携",
       "verify_student": "学生認証へ"
     },
     "passwordMode": "参加方式",
@@ -2926,7 +3013,6 @@
     "eyebrow": "StuHelper 法的文書",
     "effective": "発効日",
     "effectiveOn": "{date} 発効",
-    "latest": "最新",
     "contents": "目次",
     "print": "印刷",
     "seal": "{version} · 公開日時 {time}",

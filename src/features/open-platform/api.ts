@@ -45,15 +45,11 @@ export class PlatformApi {
     return page(await this.http.json('/api/v1/open-platform/apps', parse.apps, { query: { after, limit: pageSize }, signal }))
   }
 
-  app(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/open-platform/apps/${segment(id)}`, parse.app, { signal })
-  }
-
   create(body: ApplicationInput, key: string) {
     return this.http.json('/api/v1/open-platform/apps', parse.app, { method: 'POST', body, key })
   }
 
-  /** Resubmit changed details of an application that is not active; the content is reviewed again. */
+  /** Resubmit a pending application or one that needs changes. */
   submit(id: string, body: ApplicationInput, key: string) {
     return this.http.json(`/api/v1/open-platform/apps/${segment(id)}/submit`, parse.app, { method: 'POST', body, key })
   }
@@ -67,6 +63,11 @@ export class PlatformApi {
     return page(await this.http.json(`/api/v1/open-platform/apps/${segment(id)}/notices`, parse.notices, { query: { after, limit: pageSize }, signal }))
   }
 
+  async hasPendingNotices(id: string, signal: AbortSignal) {
+    const result = await this.http.json(`/api/v1/open-platform/apps/${segment(id)}/notices`, parse.notices, { query: { pending_ack: true, limit: 1 }, signal })
+    return result.items.length !== 0
+  }
+
   acknowledge(id: string, notice: string, body: { status: NonNullable<Notice['acknowledgement']>; note: string }, key: string) {
     return this.http.json(`/api/v1/open-platform/apps/${segment(id)}/notices/${segment(notice)}/ack`, parse.notice, { method: 'POST', body, key })
   }
@@ -75,16 +76,12 @@ export class PlatformApi {
     return this.http.json('/api/v1/open-platform/consents', parse.consent, { method: 'POST', body, key })
   }
 
-  consent(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/open-platform/consents/${segment(id)}`, parse.consent, { signal })
-  }
-
   decide(id: string, body: { decision: 'approve' | 'deny'; scopes: Scope[] }, key: string) {
     return this.http.json(`/api/v1/open-platform/consents/${segment(id)}/decision`, parse.result, { method: 'POST', body, key })
   }
 
-  async grants(after: string, signal?: AbortSignal) {
-    return page(await this.http.json('/api/v1/open-platform/grants', parse.grants, { query: { after, limit: pageSize }, signal }))
+  async activeGrants(after: string, signal?: AbortSignal) {
+    return page(await this.http.json('/api/v1/open-platform/grants', parse.grants, { query: { state: 'active', after, limit: pageSize }, signal }))
   }
 
   /** Withdraw some or all scopes of a grant; old tokens stop working immediately. */

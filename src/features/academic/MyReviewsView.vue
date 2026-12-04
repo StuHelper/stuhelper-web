@@ -10,6 +10,9 @@ import { ApiError, errorCode } from '../../shared/api/errors'
 import { useNow } from '../../shared/composables/clock'
 import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
+import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
+import { feature, useCapabilities } from '../../shared/capabilities'
+import { useResourcesApi } from '../resources/api'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
@@ -34,13 +37,16 @@ const format = useFormat()
 const route = useRoute()
 const router = useRouter()
 const api = useAcademic()
+const resources = useResourcesApi()
+const capabilities = useCapabilities()
+const canWriteReviews = computed(() => capabilities.has(feature.reviewsWrite))
 const campus = useCampusId()
 const now = useNow()
 const write = useMutation()
 const tabNames: Tab[] = ['entries', 'drafts', 'requests']
 const tab = computed<Tab>({
   get: () => tabNames.find((value) => value === route.query.tab) ?? 'entries',
-  set: (value) => void router.replace({ query: { ...route.query, tab: value } }),
+  set: (value) => void router.replace({ query: { ...route.query, tab: value, task: undefined } }),
 })
 const tabs = computed(() => tabNames.map((value) => ({ value, label: t(`me.reviewTabs.${value}`) })))
 const names = shallowRef(new Map<string, Reference>())
@@ -79,9 +85,9 @@ const rows = usePaged<Row>(async (after, signal) => {
     next = arrayCursor(list, (row) => row.id)
     ids = list.flatMap((row) => row.reference_ids)
   } else {
-    const list = await api.myTasks(query, signal)
-    items = list.map((task) => ({ kind: 'task', task }))
-    next = arrayCursor(list, (row) => row.id)
+    const page = await api.myTasks(query, signal)
+    items = page.items.map((task) => ({ kind: 'task', task }))
+    next = page.next_cursor
     ids = []
   }
   const found = await api.references(ids, signal).catch(error => {
@@ -90,6 +96,29 @@ const rows = usePaged<Row>(async (after, signal) => {
   })
   names.value = new Map([...(after ? names.value : []), ...found])
   return { items, next }
+})
+
+const requestedTask = computed(() => tab.value === 'requests' && typeof route.query.task === 'string' ? route.query.task : '')
+const selectedTask = useAsync((signal) => api.myTask(requestedTask.value, signal))
+watch(requestedTask, (id) => {
+  if (id) void selectedTask.reload()
+  else selectedTask.clear()
+}, { immediate: true })
+const shownRows = computed<Row[]>(() => {
+  const task = selectedTask.data.value
+  return task ? [{ kind: 'task', task }, ...rows.items.value.filter((row) => key(row) !== task.id)] : rows.items.value
+})
+watch(selectedTask.data, async (task) => {
+  if (!task) return
+  await nextTick()
+  if (selectedTask.data.value === task) listElement.value?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+})
+
+const openingResource = shallowRef<Task>()
+const resourceReference = useAsync((signal) => resources.ownReviewReference(resourceVersion(openingResource.value), signal))
+watch(tab, () => {
+  resourceReference.clear()
+  openingResource.value = undefined
 })
 
 // Going back from an entry restores the pages that were open and the scroll position. The page
@@ -138,6 +167,7 @@ let pages = 1
 async function reloadRows() {
   pages = 1
   writeProgress()
+  if (requestedTask.value) void selectedTask.reload()
   await rows.reload()
 }
 async function more() {
@@ -227,6 +257,24 @@ async function confirmRemove() {
 // that ID, are left out.
 function hasObject(task: Task) {
   return !!task.submission.object_id
+}
+
+function resourceVersion(task?: Task) {
+  const object = task?.submission.object_id ?? ''
+  return object.startsWith('resource:') ? object.slice('resource:'.length) : ''
+}
+
+function taskContentPath(task: Task) {
+  const object = task.submission.object_id
+  if (!object || object.includes(':')) return ''
+  return `${task.submission.kind === 'report' ? '/reviews' : '/me/reviews/entries'}/${encodeURIComponent(object)}`
+}
+
+async function openResource(task: Task) {
+  openingResource.value = task
+  await resourceReference.reload()
+  const id = resourceReference.data.value?.resource_id
+  if (openingResource.value === task && id) await router.push(`/resources/items/${encodeURIComponent(id)}`)
 }
 
 function waitingAppeal(task: Task) {
@@ -321,7 +369,7 @@ function taskState(state: string) {
         </p>
 
         <ReviewEditor
-          v-if="editing"
+          v-if="editing && canWriteReviews"
           :key="editing.id"
           :kind="editing.input.kind"
           :target-id="editing.input.target_id"
@@ -334,7 +382,7 @@ function taskState(state: string) {
         />
 
         <ReviewEditor
-          v-else-if="composingPending"
+          v-else-if="composingPending && canWriteReviews"
           :key="`${composingPending.courseId}:${composingPending.termId}`"
           kind="course"
           :target-id="composingPending.courseId"
@@ -373,6 +421,7 @@ function taskState(state: string) {
                   <span class="subtle">{{ item.term_name }}</span>
                 </span>
                 <button
+                  v-if="canWriteReviews"
                   class="btn btn-sm btn-primary"
                   type="button"
                   :disabled="write.busy.value || write.uncertain.value"
@@ -384,10 +433,15 @@ function taskState(state: string) {
             </ul>
           </section>
 
+          <ErrorNotice
+            v-if="selectedTask.error.value"
+            :code="selectedTask.error.value"
+            @retry="selectedTask.reload"
+          />
           <PagedState
             :status="rows.status.value"
             :error="rows.error.value"
-            :count="rows.items.value.length"
+            :count="shownRows.length"
             :next="rows.next.value"
             :appending="rows.appending.value"
             :empty-text="t(`me.reviewEmpty.${tab}`)"
@@ -399,8 +453,10 @@ function taskState(state: string) {
                  and deletion in the row menu; a request shows its state and opens the content. -->
             <ul class="rows own-rows">
               <li
-                v-for="row in rows.items.value"
+                v-for="row in shownRows"
                 :key="key(row)"
+                :aria-current="row.kind === 'task' && row.task.id === requestedTask ? 'true' : undefined"
+                :tabindex="row.kind === 'task' && row.task.id === requestedTask ? -1 : undefined"
               >
                 <div
                   v-if="row.kind === 'review'"
@@ -448,7 +504,10 @@ function taskState(state: string) {
                       >{{ remaining(row.draft.expires_at) }}</span>
                     </p>
                   </div>
-                  <div class="row-end">
+                  <div
+                    v-if="canWriteReviews"
+                    class="row-end"
+                  >
                     <button
                       class="btn btn-sm btn-primary"
                       type="button"
@@ -501,6 +560,19 @@ function taskState(state: string) {
                     >
                       {{ t('me.decisionReason', { reason: row.task.decision.reason }) }}
                     </p>
+                    <p
+                      v-if="row.task.error_code === 'publication_failed'"
+                      class="task-extra"
+                    >
+                      {{ t('errors.publication_failed') }}
+                    </p>
+                    <p
+                      v-if="openingResource?.id === row.task.id && resourceReference.error.value"
+                      class="task-extra"
+                      role="alert"
+                    >
+                      {{ errorText(resourceReference.error.value) }}
+                    </p>
                   </div>
                   <div class="row-end">
                     <button
@@ -512,10 +584,19 @@ function taskState(state: string) {
                     >
                       {{ t(waitingAppeal(row.task) ? 'me.addEvidence' : 'me.appeal') }}
                     </button>
-                    <RouterLink
-                      v-if="hasObject(row.task)"
+                    <button
+                      v-if="resourceVersion(row.task) && capabilities.has(feature.resources)"
                       class="btn btn-sm btn-ghost"
-                      :to="`${row.task.submission.kind === 'report' ? '/reviews' : '/me/reviews/entries'}/${encodeURIComponent(row.task.submission.object_id)}`"
+                      type="button"
+                      :disabled="openingResource?.id === row.task.id && resourceReference.status.value === 'loading'"
+                      @click="openResource(row.task)"
+                    >
+                      {{ t('me.viewContent') }}
+                    </button>
+                    <RouterLink
+                      v-else-if="taskContentPath(row.task)"
+                      class="btn btn-sm btn-ghost"
+                      :to="taskContentPath(row.task)"
                     >
                       {{ t('me.viewContent') }}
                     </RouterLink>

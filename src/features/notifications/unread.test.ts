@@ -1,54 +1,70 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { refreshUnread, setUnread, unreadCount } from './unread'
+import { ApiError } from '../../shared/api/errors'
+import type { Unread } from './api'
+import { refreshUnread, resetUnread, unreadError, unreadSummary, writeUnread } from './unread'
+
+const stats = (interaction: number, verification = 0): Unread => ({
+  count: interaction + verification,
+  by_box: { interaction, review: 0, verification, system: 0 },
+  by_type: { interaction, business: verification, security: 0, account: 0 },
+})
 
 afterEach(() => {
-  setUnread(undefined)
+  resetUnread()
   vi.useRealTimers()
 })
 
-it('shares one request, reuses a fresh count and reads again when forced or stale', async () => {
+it('shares a full summary and only reloads when forced or stale', async () => {
   vi.useFakeTimers()
   let calls = 0
-  const read = () => Promise.resolve(++calls)
+  const read = () => Promise.resolve(stats(++calls, 1))
   await Promise.all([refreshUnread(read), refreshUnread(read)])
   expect(calls).toBe(1)
-  expect(unreadCount.value).toBe(1)
+  expect(unreadSummary.value).toEqual(stats(1, 1))
   await refreshUnread(read)
   expect(calls).toBe(1)
   await refreshUnread(read, true)
-  expect(unreadCount.value).toBe(2)
+  expect(unreadSummary.value).toEqual(stats(2, 1))
   vi.advanceTimersByTime(61_000)
   await refreshUnread(read)
-  expect(unreadCount.value).toBe(3)
+  expect(unreadSummary.value).toEqual(stats(3, 1))
 })
 
-it('keeps the last known count when a read fails and never goes below zero', async () => {
-  setUnread(4)
-  await refreshUnread(() => Promise.reject(new Error('offline')), true)
-  expect(unreadCount.value).toBe(4)
-  setUnread(-2)
-  expect(unreadCount.value).toBe(0)
-  setUnread(undefined)
-  expect(unreadCount.value).toBeUndefined()
+it('retains confirmed counts and reports the refresh failure separately', async () => {
+  await refreshUnread(async () => stats(3, 1))
+  await refreshUnread(async () => { throw new ApiError('unavailable') }, true)
+  expect(unreadSummary.value).toEqual(stats(3, 1))
+  expect(unreadError.value).toBe('unavailable')
+  await refreshUnread(async () => stats(4, 1), true)
+  expect(unreadSummary.value).toEqual(stats(4, 1))
+  expect(unreadError.value).toBe('')
 })
 
 it('keeps a newer mark-all-read result when an older count request finishes', async () => {
-  let finish!: (value: number) => void
-  const pending = refreshUnread(() => new Promise<number>((resolve) => { finish = resolve }), true)
-  setUnread(0)
-  finish(7)
+  let finish!: (value: Unread) => void
+  const pending = refreshUnread(() => new Promise<Unread>((resolve) => { finish = resolve }), true)
+  expect(await writeUnread(async () => stats(0, 1))).toBe(true)
+  finish(stats(7, 1))
   await pending
-  expect(unreadCount.value).toBe(0)
-  const read = vi.fn(() => Promise.resolve(7))
+  expect(unreadSummary.value).toEqual(stats(0, 1))
+  const read = vi.fn(async () => stats(7, 1))
   await refreshUnread(read)
   expect(read).not.toHaveBeenCalled()
 })
 
-it('does not restore a cleared count from a request started before the reset', async () => {
-  let finish!: (value: number) => void
-  const pending = refreshUnread(() => new Promise<number>((resolve) => { finish = resolve }), true)
-  setUnread(undefined)
-  finish(7)
+it('abandons reads and writes from the old account after reset', async () => {
+  let finishRead!: (value: Unread) => void
+  let finishWrite!: (value: Unread) => void
+  const pending = refreshUnread(() => new Promise<Unread>((resolve) => { finishRead = resolve }), true)
+  const writing = writeUnread(() => new Promise<Unread>((resolve) => { finishWrite = resolve }))
+  const ignored = vi.fn(async () => stats(0))
+  expect(await writeUnread(ignored)).toBe(false)
+  expect(ignored).not.toHaveBeenCalled()
+  resetUnread()
+  expect(await writeUnread(async () => stats(3, 2))).toBe(true)
+  finishRead(stats(7))
+  finishWrite(stats(0))
   await pending
-  expect(unreadCount.value).toBeUndefined()
+  expect(await writing).toBe(false)
+  expect(unreadSummary.value).toEqual(stats(3, 2))
 })

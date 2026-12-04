@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
 import { useAsync, useTask } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
+import { askConfirm } from '../../shared/ui/confirm'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
@@ -27,6 +28,7 @@ const format = useFormat()
 const errorText = useErrorText()
 const api = useVerification()
 const academic = useAcademic()
+const route = useRoute()
 
 const data = useAsync(async (signal) => {
   const [schools, applications, owned] = await Promise.all([
@@ -41,22 +43,20 @@ const data = useAsync(async (signal) => {
 })
 void data.reload()
 const restarting = ref(false)
-const selectedDraft = shallowRef<Application>()
-const open = computed(() => {
-  const apps = data.data.value?.applications ?? []
-  for (const state of ['pending_review', 'supplement_required', 'in_progress'] as const) {
-    const candidates = apps.filter((item) => item.state === state)
-    const selected = selectedDraft.value
-    if (state === 'in_progress' && selected) {
-      const current = apps.find(item => item.id === selected.id)
-      if (!current || current.state === state) return current ?? selected
-    }
-    const match = candidates.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id))[0]
-    if (match) return match
-  }
-  return undefined
+const canEdit = (item: Application) => item.state === 'in_progress' || item.state === 'supplement_required'
+const isActive = (item: Application) => item.state === 'pending_review' || canEdit(item)
+const active = computed(() => data.data.value?.applications.filter(isActive) ?? [])
+const decided = computed(() => data.data.value?.applications.filter(item => !isActive(item)) ?? [])
+const cardID = (id: string) => `teacher-application-${id}`
+const linkedApplication = computed(() => data.data.value?.applications.find(item => item.id === route.query.application)?.id)
+watch(linkedApplication, async (id) => {
+  if (!id) return
+  restarting.value = false
+  await nextTick()
+  const card = document.getElementById(cardID(id))
+  card?.focus({ preventScroll: true })
+  card?.scrollIntoView({ block: 'nearest' })
 })
-const decided = computed(() => data.data.value?.applications.filter((item) => item !== open.value) ?? [])
 const searchedSchools = ref<School[]>([])
 const knownSchools = computed(() => [...new Map([...(data.data.value?.schools ?? []), ...searchedSchools.value].map((item) => [item.id, item])).values()])
 const schoolOf = (id: string) => knownSchools.value.find((item) => item.id === id)
@@ -70,7 +70,9 @@ function chooseSchool(item: School) {
   school.value = item.id
 }
 const consent = ref(false)
-function restartSchool() {
+async function restartSchool() {
+  if (dirty.value && !await askConfirm(t('common.leaveUnsaved'))) return
+  formFor.value = ''
   restarting.value = true
   school.value = ''
   consent.value = false
@@ -80,11 +82,11 @@ async function start() {
   if (!chosen?.teacher_enabled || !consent.value) return
   const created = await task.run(() => api.write('Application', '/api/v1/verification/teacher-applications', { school_id: chosen.id, notice_version: chosen.notice_version, consent: true }))
   if (created) {
-    selectedDraft.value = created
     restarting.value = false
     consent.value = false
     await data.reload()
-    if (open.value?.id === created.id) await loadForm(open.value)
+    const application = active.value.find(item => item.id === created.id)
+    if (application) await loadForm(application)
   }
 }
 
@@ -93,11 +95,11 @@ const form = reactive({ name: '', organization: '', gender: '', email: '', mater
 const materials = ref<Material[]>([])
 const baseline = ref('')
 const formFor = ref('')
-const editable = computed(() => !!open.value && open.value.state !== 'pending_review')
 const dirty = computed(() => !!formFor.value && JSON.stringify([form, materials.value.map((item) => item.id)]) !== baseline.value)
-useLeaveGuard(() => (dirty.value || task.busy.value ? t('common.leaveUnsaved') : ''))
+useLeaveGuard(() => (dirty.value || task.busy.value ? t('common.leaveUnsaved') : ''), { query: ['application'] })
 async function loadForm(application: Application) {
-  if (formFor.value === application.id || task.busy.value) return
+  if (!canEdit(application) || formFor.value === application.id || task.busy.value) return
+  if (dirty.value && !await askConfirm(t('common.leaveUnsaved'))) return
   const path = `/api/v1/verification/applications/${encodeURIComponent(application.id)}`
   const loaded = await task.run(async () => {
     const [evidence, saved] = await Promise.all([
@@ -109,7 +111,7 @@ async function loadForm(application: Application) {
     ])
     return { evidence, saved }
   })
-  if (!loaded || open.value?.id !== application.id) return
+  if (!loaded) return
   const { evidence, saved } = loaded
   materials.value = evidence.items
   Object.assign(form, {
@@ -121,13 +123,12 @@ async function loadForm(application: Application) {
   baseline.value = JSON.stringify([form, materials.value.map((item) => item.id)])
 }
 const ready = computed(() => !!form.name.trim() && !!form.organization.trim() && /^[^\s@]+@[^\s@]+$/.test(form.email.trim()) && !!form.material_type && materials.value.length > 0 && materials.value.length <= 5)
-async function submit() {
-  const application = open.value
-  if (!application || !ready.value) return
+async function submit(application: Application) {
+  if (formFor.value !== application.id || !ready.value) return
   const body = { name: form.name.trim(), organization: form.organization.trim(), ...(form.gender.trim() ? { gender: form.gender.trim() } : {}), email: form.email.trim(), material_type: form.material_type, material_ids: materials.value.map((item) => item.id), disclosures: teacherDisclosures.filter((item) => form.disclosures.includes(item)), revision: application.revision }
   const result = await task.run(() => api.write('Application', `/api/v1/verification/applications/${encodeURIComponent(application.id)}/teacher-form`, body, 'PUT'))
   if (result) {
-    baseline.value = JSON.stringify([form, materials.value.map((item) => item.id)])
+    formFor.value = ''
     toast(t('teacher.submitted'))
     await data.reload()
   }
@@ -295,8 +296,8 @@ function schoolName(id: string, schools: School[]) {
         </section>
 
         <section
-          v-if="open && !restarting"
-          class="section"
+          v-if="active.length && !restarting"
+          class="section stack"
           aria-labelledby="teacher-application"
         >
           <h2
@@ -305,15 +306,24 @@ function schoolName(id: string, schools: School[]) {
           >
             {{ t('teacher.application') }}
           </h2>
-          <div class="card stack">
+          <article
+            v-for="application in active"
+            :id="cardID(application.id)"
+            :key="application.id"
+            class="card stack"
+            tabindex="-1"
+          >
             <div class="row-between">
-              <b>{{ schoolName(open.school_id, data.data.value.schools) }}</b>
+              <div class="stack-sm">
+                <b>{{ schoolName(application.school_id, data.data.value.schools) }}</b>
+                <span class="subtle">{{ format.dateTime(application.created_at) }}</span>
+              </div>
               <div class="row">
-                <StatusTag :tone="appTone(open.state)">
-                  {{ t(`teacher.applicationState.${open.state}`) }}
+                <StatusTag :tone="appTone(application.state)">
+                  {{ t(`teacher.applicationState.${application.state}`) }}
                 </StatusTag>
                 <button
-                  v-if="open.state === 'in_progress'"
+                  v-if="application.state === 'in_progress'"
                   class="btn btn-sm btn-ghost"
                   type="button"
                   :disabled="task.busy.value"
@@ -324,31 +334,31 @@ function schoolName(id: string, schools: School[]) {
               </div>
             </div>
             <p
-              v-if="open.review_note"
+              v-if="application.review_note"
               class="notice notice-warning small"
             >
-              {{ t('teacher.reviewNote', { note: open.review_note }) }}
+              {{ t('teacher.reviewNote', { note: application.review_note }) }}
             </p>
             <p
-              v-if="open.state === 'pending_review'"
+              v-if="application.state === 'pending_review'"
               class="muted small"
             >
               {{ t('teacher.waiting') }}
             </p>
             <button
-              v-if="editable && formFor !== open.id"
+              v-if="canEdit(application) && formFor !== application.id"
               class="btn btn-primary"
               type="button"
               :disabled="task.busy.value"
-              @click="loadForm(open)"
+              @click="loadForm(application)"
             >
-              {{ t(open.state === 'supplement_required' ? 'teacher.supplement' : 'teacher.fillForm') }}
+              {{ t(application.state === 'supplement_required' ? 'teacher.supplement' : 'teacher.fillForm') }}
             </button>
             <form
-              v-if="editable && formFor === open.id"
+              v-if="canEdit(application) && formFor === application.id"
               class="stack"
               novalidate
-              @submit.prevent="submit"
+              @submit.prevent="submit(application)"
             >
               <fieldset
                 class="stack"
@@ -404,7 +414,7 @@ function schoolName(id: string, schools: School[]) {
                     {{ t('teacher.materialType') }}
                   </legend>
                   <label
-                    v-for="type in schoolOf(open.school_id)?.teacher_material_types ?? []"
+                    v-for="type in schoolOf(application.school_id)?.teacher_material_types ?? []"
                     :key="type"
                     class="check"
                   >
@@ -448,8 +458,8 @@ function schoolName(id: string, schools: School[]) {
                   </ul>
                   <CameraCapture
                     v-if="materials.length < 5"
-                    :key="open.id"
-                    :application-id="open.id"
+                    :key="application.id"
+                    :application-id="application.id"
                     :existing-ids="materials.map((item) => item.id)"
                     @captured="captured"
                   />
@@ -485,7 +495,7 @@ function schoolName(id: string, schools: School[]) {
                 </button>
               </div>
             </form>
-          </div>
+          </article>
         </section>
 
         <section
@@ -530,7 +540,7 @@ function schoolName(id: string, schools: School[]) {
                 {{ t('teacher.apply') }}
               </button>
               <button
-                v-if="open"
+                v-if="active.length"
                 class="btn btn-ghost"
                 type="button"
                 :disabled="task.busy.value"
@@ -556,8 +566,10 @@ function schoolName(id: string, schools: School[]) {
           <ul class="group">
             <li
               v-for="item in decided"
+              :id="cardID(item.id)"
               :key="item.id"
               class="group-row"
+              tabindex="-1"
             >
               <span class="group-body">
                 <span class="group-title">{{ schoolName(item.school_id, data.data.value.schools) }}</span>

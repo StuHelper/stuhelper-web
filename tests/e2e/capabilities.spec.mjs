@@ -57,7 +57,7 @@ test('disabled custody tab explains its status without calling custody routes', 
   expect(requests).toEqual([]);
 });
 
-test('disabled groups preserve card consent and disabled QQ lists its three parts as not open without requests', async ({ page }, info) => {
+test('disabled groups preserve card consent and disabled QQ lists both parts as not open without requests', async ({ page }, info) => {
   await discovery(page, []);
   const profile = structuredClone(member.profile);
   profile.group_card_consent.nickname = true;
@@ -79,11 +79,11 @@ test('disabled groups preserve card consent and disabled QQ lists its three part
   page.on('request', request => { if (request.url().includes('/api/v1/qq-binding/')) requests.push(request.url()); });
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
   await expect(page.locator('[aria-labelledby="security-identity"]')).toBeVisible();
-  // The three QQ parts stay listed as not open yet, with no action and no module request.
+  // Both QQ parts stay listed as not open yet, with no action and no module request.
   const qq = page.locator('[aria-labelledby="qq-title"]');
   await expect(qq.getByRole('heading', { name: messages.qq.title })).toBeVisible();
-  await expect(qq.locator('.group-row')).toHaveCount(3);
-  for (const kind of ['onebot', 'official', 'connect']) {
+  await expect(qq.locator('.group-row')).toHaveCount(2);
+  for (const kind of ['onebot', 'connect']) {
     const row = qq.locator('.group-row').filter({ hasText: messages.qq.parts[kind].title });
     await expect(row).toHaveCount(1);
     await expect(row.getByText(messages.qq.notOpen, { exact: true })).toBeVisible();
@@ -120,6 +120,53 @@ test('disabled academic modules block direct course and review link requests', a
     await expect(page.locator('nav a[href="/courses"]')).toHaveCount(0);
   }
   expect(sent).toEqual([]);
+});
+
+test('catalog-only deployment waits for discovery and mounts no review or resource reads', async ({ page }, info) => {
+  await academicFixture(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/system/capabilities', async route => {
+    await pending;
+    return route.fulfill({ json: { api_version: 1, capabilities: ['catalog.read'] } });
+  });
+  const sent = [];
+  page.on('request', req => {
+    if (/\/api\/v1\/(reviews|resources)(\/|[?]|$)/.test(req.url())) sent.push(req.url());
+  });
+  const all = messages(info);
+  const lang = `?lang=${info.project.metadata.locale}`;
+  await page.goto(`${base}/courses/course${lang}`);
+  try {
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Test Course' })).toHaveCount(0);
+    expect(sent).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Test Course' })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.academic.subject.writeCourse, exact: true })).toHaveCount(0);
+  await expect(page.locator('.launcher-bar, .launcher-phone')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: all.academic.subject.courseReviews })).toHaveCount(0);
+  await expect(page.locator('a[href="/resources"]')).toHaveCount(0);
+  for (const path of ['/resources', '/resources/new', '/resources/items/synthetic', '/me/resources', '/me/reviews']) {
+    await page.goto(base + path + lang);
+    await expect(page.getByRole('heading', { name: all.notFound.disabled })).toBeVisible();
+  }
+  expect(sent).toEqual([]);
+});
+
+test('read-only reviews stay available and omit publication entry points', async ({ page }, info) => {
+  const all = messages(info);
+  await academicFixture(page);
+  await discovery(page, ['catalog.read', 'reviews.read']);
+  const compose = [];
+  page.on('request', req => { if (req.url().includes('/api/v1/reviews/compose')) compose.push(req.url()); });
+  await page.goto(`${base}/courses/course?write=1&lang=${info.project.metadata.locale}`);
+  await expect(page.getByRole('tab', { name: all.academic.subject.courseReviews })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('button', { name: all.academic.subject.writeCourse, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: all.academic.review.reply, exact: true })).toHaveCount(0);
+  expect(compose).toEqual([]);
 });
 
 test('a missing course offers search only while the search module runs', async ({ page }, info) => {

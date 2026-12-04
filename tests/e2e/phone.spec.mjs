@@ -5,6 +5,11 @@ const base = 'http://127.0.0.1:18787';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 const challengeId = 'c'.repeat(43);
 
+// The mask uses LEFT-TO-RIGHT ISOLATE and POP DIRECTIONAL ISOLATE inside the translated label.
+function maskedLabel(security, mask) {
+  return security.phoneBoundMasked.replace('{phone}', '\u2066' + mask + '\u2069');
+}
+
 // Phone endpoints following the session contract. `answers` lets a test script failures.
 async function phoneServer(page, answers = {}) {
   const state = { bound: true, masked: '138****1234', calls: [] };
@@ -28,7 +33,7 @@ test('changing the number sends a code to the new number, keeps the number after
   const state = await phoneServer(page, { 'POST /api/v1/auth/phone/change': [{ status: 422, json: { code: 'phone_code_invalid' } }] });
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
   const row = page.locator('.group-row').filter({ hasText: c.security.phone });
-  await expect(row.getByText(c.security.phoneBoundMasked.replace('{phone}', '138****1234'))).toBeVisible();
+  await expect(row.getByText(maskedLabel(c.security, '138****1234'), { exact: true })).toBeVisible();
   await row.getByRole('button', { name: p.change, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(p.newNumber).fill('13800138000');
@@ -42,7 +47,7 @@ test('changing the number sends a code to the new number, keeps the number after
   await dialog.getByLabel(p.code).fill('222222');
   await dialog.getByRole('button', { name: p.confirm }).click();
   await expect(dialog).toBeHidden();
-  await expect(row.getByText(c.security.phoneBoundMasked.replace('{phone}', '138****8000'))).toBeVisible();
+  await expect(row.getByText(maskedLabel(c.security, '138****8000'), { exact: true })).toBeVisible();
   const changes = state.calls.filter((call) => call.path.endsWith('/change'));
   expect(changes.map((call) => call.body)).toEqual([{ phone: '13800138000', challenge_id: challengeId, code: '111111' }, { phone: '13800138000', challenge_id: challengeId, code: '222222' }]);
   // A corrected code is a new submission with its own key; codes never appear in an address.
@@ -92,6 +97,6 @@ test('a bound number the server cannot recognise shows no digits', async ({ page
   state.masked = '****';
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
   const row = page.locator('.group-row').filter({ hasText: c.security.phone });
-  await expect(row.getByText(c.security.phoneBoundMasked.replace('{phone}', '****'), { exact: true })).toBeVisible();
+  await expect(row.getByText(maskedLabel(c.security, '****'), { exact: true })).toBeVisible();
   await expect(row).not.toContainText(/\d{3}\*{4}/);
 });

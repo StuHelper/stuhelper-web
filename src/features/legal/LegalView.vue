@@ -103,7 +103,12 @@ async function jump(id: string) {
   tocOpen.value = false
   active.value = id
   await nextTick()
-  body.value?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const heading = body.value?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+  if (heading) {
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+    heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   history.replaceState(history.state, '', `#${id}`)
 }
 const print = () => window.print()
@@ -139,7 +144,7 @@ const print = () => window.print()
       >
         <ol class="legal-timeline">
           <li
-            v-for="(item, index) in versions.items.value"
+            v-for="item in versions.items.value"
             :key="item.version"
           >
             <RouterLink
@@ -154,10 +159,6 @@ const print = () => window.print()
                 >{{ item.title }}</span>
                 <span class="subtle small">{{ t('legal.effectiveOn', { date: day(item.effective_date) }) }}</span>
               </span>
-              <span
-                v-if="index === 0"
-                class="legal-pill"
-              >{{ t('legal.latest') }}</span>
             </RouterLink>
           </li>
         </ol>
@@ -377,14 +378,11 @@ const print = () => window.print()
 .legal-release:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
 .legal-release-body { display: grid; gap: .125rem; flex: 1; min-width: 0; }
 .legal-release-title { font-weight: 600; }
-.legal-pill { padding: .125rem .5rem; border-radius: 999px; background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 600; }
 
 @media (max-width: 40rem) {
   .legal-body :deep(h2) { margin-block-start: 2rem; padding-block-start: 1rem; }
-  .legal-release { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .75rem; }
-  .legal-release .legal-badge { grid-area: 1 / 1; justify-self: start; }
-  .legal-release .legal-pill { grid-area: 1 / 2; justify-self: end; }
-  .legal-release-body { grid-row: 2; grid-column: 1 / -1; }
+  .legal-release { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .legal-release .legal-badge { justify-self: start; }
 }
 
 /* Desktop: the contents become a sticky rail beside the text and are always open. */

@@ -22,6 +22,7 @@
       "src/features/academic/ReadingAccessView.test.ts#shows the temporary restriction and reloads access after it expires",
       "src/features/academic/ReadingAccessView.test.ts#displays a permanent restriction and retries the original appeal with the same key",
       "tests/e2e/review-reading-access.spec.mjs#a temporary reading restriction offers an appeal and community reading returns after expiry",
+      "tests/e2e/review-reading-access.spec.mjs#the same reading appeal stays visible after reload and a resolved case has no form",
       "tests/e2e/review-reading-access.spec.mjs#a script-client rejection shows the browser guidance without offering an account appeal"
     ],
     "SV-IDV2-02": [
@@ -70,7 +71,9 @@
     ],
     "I18N-06": [
       "tests/e2e/legal.spec.mjs#legal body and table keep their reading direction and fit the viewport",
-      "tests/e2e/legal.spec.mjs#long published versions fit the history cards at a 375 pixel viewport"
+      "tests/e2e/legal.spec.mjs#long published versions fit the history cards at a 375 pixel viewport",
+      "tests/e2e/locale-switch.spec.mjs#switching language on a page opened with ?lang= keeps the new language and anchor after reload",
+      "tests/e2e/locale-switch.spec.mjs#a slower catalogue cannot replace the latest language or direction"
     ],
     "AE-ACCESS-05": [
       "tests/e2e/page-state-regressions.spec.mjs#own vote receipts link to the review and a withdrawal removes only the selected vote",
@@ -109,6 +112,7 @@
       "src/features/academic/ownCourses.test.ts#requests projected review courses and leaves hidden course names without a link",
       "src/features/academic/ownCourses.test.ts#uses owner references for omitted courses and never labels an unknown course with its id",
       "tests/e2e/resources.spec.mjs#upload uses current terms and retries the original metadata request",
+      "tests/e2e/resources.spec.mjs#multiple attachments reuse completed uploads and replace a pending file without editing metadata",
       "tests/e2e/resources.spec.mjs#starting another upload after saving creates two independent drafts",
       "tests/e2e/resources.spec.mjs#course suggestions load on opening the picker and closing discards a pending search"
     ],
@@ -151,12 +155,14 @@
       "tests/demo/my-courses.spec.mjs#a term with only original time text opens as a list and cannot be exported"
     ],
     "QQ-01": [
-      "tests/e2e/groups.spec.mjs#an application missing a QQ binding links to the binding and shows the deadline",
+      "tests/e2e/groups.spec.mjs#an application missing QQ Connect links to the binding and shows the deadline",
       "tests/e2e/groups.spec.mjs#facts that cannot be confirmed are named and the list refreshes on request"
     ],
     "QQ-11": [
-      "tests/e2e/groups.spec.mjs#an application missing a QQ binding links to the binding and shows the deadline",
-      "tests/e2e/groups.spec.mjs#later pages load on request and the empty list explains itself"
+      "tests/e2e/groups.spec.mjs#an application missing QQ Connect links to the binding and shows the deadline",
+      "tests/e2e/groups.spec.mjs#later pages load on request and the empty list explains itself",
+      "tests/e2e/groups.spec.mjs#group cards show the school and passcode requirement and hide unavailable QQ actions",
+      "tests/e2e/groups.spec.mjs#my groups display only the passcode hint provided for each passcode group"
     ],
     "QQ-12": [
       "tests/e2e/groups.spec.mjs#facts that cannot be confirmed are named and the list refreshes on request",
@@ -168,8 +174,11 @@
     ],
     "RES-CLIENT-08": [
       "tests/e2e/unlock.spec.mjs#buying access waits for the grant before offering the download",
+      "tests/e2e/unlock.spec.mjs#leaving a resource while a purchase is pending ignores the late receipt",
       "tests/e2e/unlock.spec.mjs#a resource that cannot be delivered after payment reports the refund, not success",
-      "tests/e2e/unlock.spec.mjs#either account can be chosen when both prices are set"
+      "tests/e2e/unlock.spec.mjs#either account can be chosen when both prices are set",
+      "tests/e2e/unlock.spec.mjs#resource price increases require a fresh confirmation and decreases charge the lower price",
+      "tests/e2e/unlock.spec.mjs#an existing resource entitlement cannot be bought again when download qualification is unavailable"
     ],
     "RES-CLIENT-09": [
       "tests/e2e/unlock.spec.mjs#an insufficient balance names the missing amount and links to the wallet"
@@ -181,15 +190,24 @@
       "tests/e2e/membership.spec.mjs#buying a plan pays from the chosen account and lists the membership",
       "tests/e2e/membership.spec.mjs#an insufficient balance names the missing points in the purchase dialog",
       "tests/e2e/membership.spec.mjs#a pending purchase keeps its account and reports the returned order state",
-      "tests/e2e/membership.spec.mjs#a purchase sheet exposes a close button and returns focus to the plan"
+      "tests/e2e/membership.spec.mjs#a purchase sheet exposes a close button and returns focus to the plan",
+      "tests/e2e/membership.spec.mjs#membership price increases require a fresh confirmation and decreases charge the lower price"
+    ],
+    "WP-CLIENT-03": [
+      "tests/e2e/wallet.spec.mjs#ledger-only wallet shows history without making commerce requests",
+      "tests/e2e/wallet.spec.mjs#wallet uses the nearest expiry and seven-day amount from the authoritative balance",
+      "tests/e2e/wallet.spec.mjs#a ledger-only wallet shows past rewards and current rules without enabling trade",
+      "tests/e2e/wallet.spec.mjs#order history shows the actual points charged for memberships and resource unlocks"
     ],
     "CAP-01": [
       "tests/e2e/capabilities.spec.mjs#disabled modules hide personal entries and direct wallet sends no billing request",
       "tests/e2e/capabilities.spec.mjs#enabled modules show personal entries and discovery failure leaves them available",
       "tests/e2e/capabilities.spec.mjs#loading capabilities blocks wallet requests until discovery finishes",
-      "tests/e2e/capabilities.spec.mjs#disabled groups preserve card consent and disabled QQ lists its three parts as not open without requests",
+      "tests/e2e/capabilities.spec.mjs#disabled groups preserve card consent and disabled QQ lists both parts as not open without requests",
       "tests/e2e/capabilities.spec.mjs#disabled favorites and search send no list lookups or personal vote requests",
-      "tests/e2e/capabilities.spec.mjs#disabled academic modules block direct course and review link requests"
+      "tests/e2e/capabilities.spec.mjs#disabled academic modules block direct course and review link requests",
+      "tests/e2e/capabilities.spec.mjs#catalog-only deployment waits for discovery and mounts no review or resource reads",
+      "tests/e2e/capabilities.spec.mjs#read-only reviews stay available and omit publication entry points"
     ],
     "SESSION-AVAILABILITY-01": [
       "src/shared/session.test.ts#coalesces 25 failures, waits with bounded backoff and preserves the signed-in snapshot"
@@ -300,6 +318,7 @@
       "tests/e2e/academic.spec.mjs#the standing review entry lists own courses only with school data authorization and opens the editor with term and teachers chosen",
       "tests/e2e/academic.spec.mjs#the editor names what is still missing and keeps plain field names beside the counters",
       "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
+      "tests/e2e/review-cards.spec.mjs#publishing a reply locates it and keeps pages already open",
       "src/features/academic/ReviewEditor.test.ts#starts from the latest enrolled term and its enrolled teachers",
       "src/features/academic/ReviewEditor.test.ts#selects only enrolled teachers after the author chooses a term",
       "src/features/academic/ReviewEditor.test.ts#keeps current teacher choices visible during a visibility recheck",
@@ -314,7 +333,7 @@
     ],
     "NT-01": [
       "tests/e2e/notifications.spec.mjs#notifications show localized reasons and open a comment’s root review",
-      "tests/e2e/notifications.spec.mjs#reply and like preferences are saved independently",
+      "tests/e2e/notifications.spec.mjs#reply preference is saved without showing a like preference",
       "tests/e2e/notifications.spec.mjs#a rejected preference change restores the saved switch state"
     ],
     "NT-02": [
@@ -322,20 +341,32 @@
       "tests/e2e/notifications.spec.mjs#a late mark-all response keeps the new box unread",
       "tests/e2e/notifications.spec.mjs#the navigation bell shows the unread count on every page and follows the message center"
     ],
+    "NT-03": [
+      "src/features/notifications/api.test.ts#links reports and supplement notices to their own receipts",
+      "tests/e2e/notifications.spec.mjs#a processed resource report opens the exact receipt outside the loaded list",
+      "tests/e2e/notifications.spec.mjs#a report about the member’s content opens the decision with an author-specific title",
+      "tests/e2e/notifications.spec.mjs#a receipt deep link shows a current access denial without revealing its content",
+      "tests/e2e/notifications.spec.mjs#student and teacher supplement notices open the corresponding application"
+    ],
+    "NT-06": [
+      "tests/e2e/notifications.spec.mjs#a notification can be deleted by keyboard and a failed deletion keeps the row unread",
+      "tests/e2e/notifications.spec.mjs#deleting the last visible notification loads the next one when more are available"
+    ],
     "NT-07": [
       "src/features/notifications/title.test.ts#withholds context IDs and reason codes from title interpolation",
       "src/features/notifications/title.test.ts#localizes a known reason code",
       "src/features/notifications/title.test.ts#shows no reason when the code is unknown or missing"
     ],
     "NOTIFY-BELL-01": [
-      "tests/e2e/notifications.spec.mjs#opening a comment updates the bell before the unread count returns",
-      "tests/e2e/notifications.spec.mjs#opening a comment uses the known bell count while the first inbox summary is pending",
+      "tests/e2e/notifications.spec.mjs#opening a comment updates the bell from the committed write",
+      "tests/e2e/notifications.spec.mjs#an older unread summary cannot overwrite a confirmed read",
+      "tests/e2e/notifications.spec.mjs#a confirmed bulk read updates every badge even when the summary endpoint fails",
       "tests/e2e/notifications.spec.mjs#the navigation bell shows the unread count on every page and follows the message center",
       "tests/e2e/notifications.spec.mjs#a failed unread count leaves the bell without a number and breaks nothing",
-      "src/features/notifications/unread.test.ts#shares one request, reuses a fresh count and reads again when forced or stale",
-      "src/features/notifications/unread.test.ts#keeps the last known count when a read fails and never goes below zero",
+      "src/features/notifications/unread.test.ts#shares a full summary and only reloads when forced or stale",
+      "src/features/notifications/unread.test.ts#retains confirmed counts and reports the refresh failure separately",
       "src/features/notifications/unread.test.ts#keeps a newer mark-all-read result when an older count request finishes",
-      "src/features/notifications/unread.test.ts#does not restore a cleared count from a request started before the reset",
+      "src/features/notifications/unread.test.ts#abandons reads and writes from the old account after reset",
       "tests/e2e/notifications.spec.mjs#opening an unread notification twice changes the count only once"
     ],
     "ME-MENU-01": [
@@ -353,7 +384,21 @@
       "tests/e2e/review-cards.spec.mjs#rating range switches keep the current bars in place and use the server ratio"
     ],
     "ACAD-07": [
-      "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten"
+      "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten",
+      "tests/e2e/review-cards.spec.mjs#a nested reply can be voted on using its own public identifier"
+    ],
+    "AE-ACCESS-06": [
+      "src/features/account/access.test.ts#allows a current teacher without a student qualification into the content area",
+      "tests/e2e/academic.spec.mjs#course teachers can publish and remove only their own independent note"
+    ],
+    "ACAD-43": [
+      "tests/e2e/academic.spec.mjs#course review lists the semester teachers, highlights own enrollment, takes several teachers and a grade, and publishes once",
+      "tests/e2e/academic.spec.mjs#the course summary displays counts only for the assessment methods supplied by the server"
+    ],
+    "ACAD-44": [
+      "tests/e2e/academic.spec.mjs#course teachers can publish and remove only their own independent note",
+      "tests/e2e/academic.spec.mjs#teacher note drafts survive opening and cancelling the course review editor",
+      "tests/e2e/academic.spec.mjs#declining to leave an uncertain teacher note preserves its original retry"
     ],
     "ACAD-45": [
       "tests/e2e/review-public-ids.spec.mjs#review links that differ only in case open different reviews on the short course address",
@@ -363,6 +408,7 @@
     "ACAD-19": [
       "tests/e2e/my-reviews-discussion.spec.mjs#a reply link pins the review and opens the linked reply inside its card",
       "tests/e2e/page-state-regressions.spec.mjs#discarding a root reply clears its text and sends no write",
+      "tests/e2e/review-cards.spec.mjs#publishing a reply locates it and keeps pages already open",
       "tests/e2e/review-public-ids.spec.mjs#review cards link to the exact public ID, and following a copied link returns to the same review",
       "tests/e2e/review-public-ids.spec.mjs#a withdrawn draft republishes under the public ID of its review",
       "src/features/academic/api.test.ts#accepts private draft IDs from draft writes and requires a public ID from publishing",
@@ -372,17 +418,48 @@
     "REVIEW-REPLY-PREVIEW-01": [
       "tests/e2e/academic.spec.mjs#review cards show replies from the list without asking for replies one by one"
     ],
+    "RS-11": [
+      "tests/e2e/resources.spec.mjs#a late folder package stays out of the next directory"
+    ],
+    "RS-26": [
+      "tests/e2e/resources.spec.mjs#reopening an inline preview requests current access and clears denied content",
+      "tests/e2e/resources.spec.mjs#switching attachments discards a late preview and reopening rechecks access"
+    ],
+    "LEGAL-02": [
+      "tests/e2e/legal.spec.mjs#a contents jump moves keyboard focus into the chosen legal article",
+      "tests/e2e/legal.spec.mjs#future legal publications show their effective date and keep the current link separate"
+    ],
+    "RS-13": [
+      "tests/e2e/resources.spec.mjs#a terminal delivery failure is named alongside the proposal without replacing the published file"
+    ],
+    "RS-22": [
+      "tests/e2e/resources.spec.mjs#a sensitive-content rejection names the fields to revise and keeps the saved draft"
+    ],
     "RS-27": [
       "tests/e2e/resources.spec.mjs#a signed-in rights holder can file a complaint when resource details are denied"
     ],
     "PC-03": [
       "tests/e2e/resources.spec.mjs#an uploader can correct owned metadata using its saved category when category browsing is denied"
     ],
+    "WP-19": [
+      "tests/e2e/wallet.spec.mjs#closing an order check keeps the next payment sheet on its own order"
+    ],
     "WP-20": [
-      "tests/e2e/wallet.spec.mjs#a refund stores and replaces payout details without showing the stored account"
+      "tests/e2e/wallet.spec.mjs#a refund stores and replaces payout details without showing the stored account",
+      "tests/e2e/wallet.spec.mjs#a manual-only or retired channel can be refunded up to the available balance",
+      "tests/e2e/wallet.spec.mjs#withdrawing a pending refund retries the same request and releases the held balance",
+      "tests/e2e/wallet.spec.mjs#a refund entering payout during confirmation shows the refreshed state and keeps funds held"
+    ],
+    "SV-05": [
+      "tests/e2e/verification-ux.spec.mjs#a matched school record can switch to the available manual review method",
+      "src/features/verification/method-errors.test.ts#renders method-specific failure messages in all eight languages"
+    ],
+    "SV-28": [
+      "tests/e2e/verification-ux.spec.mjs#a verification notification opens its application outside the first history page"
     ],
     "SV-TEACHER-01": [
       "tests/e2e/teacher.spec.mjs#a failed teacher evidence read can be retried before editing",
+      "tests/e2e/teacher.spec.mjs#a teacher can supplement a selected application while another awaits review",
       "tests/e2e/teacher.spec.mjs#the current teacher application and its school can both follow a full first page"
     ],
     "ST-08": [
@@ -394,6 +471,18 @@
       "src/features/storage/useCustody.test.ts#ignores a late poll after a mutation and its full reload",
       "tests/e2e/custody.spec.mjs#switching away from custody clears the unfinished account and password",
       "tests/e2e/custody.spec.mjs#adding a contribution with no account left goes straight to connecting one"
+    ],
+    "PC-05": [
+      "tests/e2e/profile.spec.mjs#a guest opens a shared profile using only its published facts and current avatar"
+    ],
+    "PC-08": [
+      "tests/e2e/profile.spec.mjs#saving a profile locks every submitted field until the server replies",
+      "src/shared/session.test.ts#discards a late profile response after changing accounts or returning to the original"
+    ],
+    "FAV-01": [
+      "tests/e2e/favorites.spec.mjs#a rejected folder name keeps the input but lets focus move without another write",
+      "tests/e2e/favorites.spec.mjs#a stale folder rename reads back the current revision while preserving the name typed",
+      "tests/e2e/favorites.spec.mjs#the default folder name counts normalized code points and can be cleared"
     ],
     "PC-01": [
       "tests/e2e/personal-center.spec.mjs#every personal page can be reached from the personal center on a phone and on a wide screen"
@@ -409,32 +498,59 @@
     "DS-01": [
       "tests/e2e/search.spec.mjs#expired popular ranking stays on screen until the reader refreshes"
     ],
+    "SSO-07": [
+      "src/shared/session.test.ts#clears the current account but reports all-device sign-out as unconfirmed after a 401",
+      "tests/e2e/sign-out.spec.mjs#an expired session asks the user to sign in again before signing out everywhere"
+    ],
     "SSO-01": [
       "tests/e2e/profile.spec.mjs#profile writes use the current browser session and origin"
     ],
     "CM-10": [
       "src/features/account/lifecycle-actions.test.ts#keeps evidence after a refusal and appends it to the selected pending appeal",
       "tests/e2e/my-reviews-discussion.spec.mjs#a pending appeal receipt appends evidence to its original request after a lost response",
-      "tests/e2e/my-reviews-discussion.spec.mjs#a request whose entry is past retention keeps its record and state without a content link or appeal"
+      "tests/e2e/my-reviews-discussion.spec.mjs#a request whose entry is past retention keeps its record and state without a content link or appeal",
+      "tests/e2e/academic.spec.mjs#personal review receipts page with the server cursor and resolve owned resource versions",
+      "tests/e2e/academic.spec.mjs#a report link opens the exact owned receipt before the listed pages"
     ],
     "ST-03": [
       "tests/e2e/contributions.spec.mjs#resuming a contribution shows the applied state without a manual refresh",
       "src/features/storage/useContributions.test.ts#re-reads the page in place until the accepted change is applied",
+      "src/features/storage/useContributions.test.ts#does not poll when only a private label edit advanced the edit revision",
       "src/features/storage/useContributions.test.ts#cancels an in-flight poll during confirmation and resumes after cancellation",
       "src/features/account/lifecycle-actions.test.ts#requires new consent and a future end date to reopen the exited binding",
       "tests/e2e/contributions.spec.mjs#an exited contribution reactivates its original ID with fresh consent and retries the same command",
       "tests/e2e/contributions.spec.mjs#records stay distinguishable by masked account and an optional nickname",
       "tests/e2e/contributions.spec.mjs#a nickname never rides along on renewal, and accounts with the same mask stay apart"
     ],
+    "OP-01": [
+      "tests/e2e/open-platform.spec.mjs#a new application checks redirect addresses and is submitted for review",
+      "tests/e2e/open-platform.spec.mjs#only pending applications and those needing changes can be resubmitted"
+    ],
+    "OP-02": [
+      "tests/e2e/open-platform.spec.mjs#consent requires an explicit choice and returns to the application with the selected scopes",
+      "tests/e2e/open-platform.spec.mjs#consent discloses sensitive existing scopes and refreshes a changed grant before approval"
+    ],
+    "OP-03": [
+      "tests/e2e/open-platform.spec.mjs#the active grants page never pages through revoked history"
+    ],
+    "OP-09": [
+      "tests/e2e/open-platform.spec.mjs#the pending badge requests only an outstanding notice",
+      "tests/e2e/open-platform.spec.mjs#a developer can finish a received withdrawal notice and later report deletion after retention"
+    ],
+    "QQB-01": [
+      "tests/e2e/account-security.spec.mjs#a binding conflict gives the person a copyable case reference"
+    ],
     "QQB-02": [
-      "tests/e2e/account-security.spec.mjs#QQ binding shows three parts and completes after the bot code and QQ Connect",
+      "tests/e2e/account-security.spec.mjs#QQ binding completes after the OneBot code and QQ Connect",
+      "tests/e2e/account-security.spec.mjs#the QQ callback shows the expired session result and a way back",
+      "tests/e2e/account-security.spec.mjs#an unavailable QQ confirmation can retry the same request",
       "tests/e2e/account-security.spec.mjs#only the QQ Connect part opens when it alone is switched on, and QQ errors are explained",
-      "tests/e2e/account-security.spec.mjs#an account with only the older QQ login can remove it here, unless QQ is its last way to sign in"
+      "tests/e2e/account-security.spec.mjs#a legacy QQ login shows the contact for manual unlinking"
     ],
     "QQB-05": [
       "tests/e2e/account-security.spec.mjs#a stale QQ binding poll is replaced on focus",
       "tests/e2e/account-security.spec.mjs#a stale QQ binding poll is replaced on expiry",
-      "tests/e2e/account-security.spec.mjs#a slow QQ unlink readback cannot replace a newer binding"
+      "tests/e2e/account-security.spec.mjs#manual QQ number binding requires two matching entries"
     ],
     "ACAD-11": [
       "src/shared/api/http.test.ts#shows the specific review rejection returned for a write",
@@ -499,6 +615,12 @@
       "src/features/account/closure.test.ts#opens the first application when the host reports no matching closure",
       "src/features/account/closure.test.ts#reports a missing route, denial or host failure to the page",
       "tests/e2e/account-security.spec.mjs#closure needs the points acknowledgement and the typed phrase, and can be cancelled while cooling"
+    ],
+    "DS-08": [
+      "tests/e2e/search.spec.mjs#the palette drops old hits while loading and links the recovered result list",
+      "tests/e2e/search.spec.mjs#full search sends supplementary code points and clearing restores readable votes",
+      "tests/e2e/search.spec.mjs#full search combines school, course, teacher and newest filters",
+      "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization"
     ]
   }
 }

@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { errorCode } from '../../shared/api/errors'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useAsync, useMutation, useRequestScope } from '../../shared/composables/async'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
-import { finalStates, minorText, useWalletApi, type Order, type PayAccount } from '../wallet/api'
+import { finalStates, minorText, quotedAmount, useWalletApi, type Order, type PayAccount, type UnlockQuote } from '../wallet/api'
 
 // Buy access to one restricted resource. Paying and receiving access are two steps:
 // billing takes the payment, then the resources module grants access. The panel only
@@ -34,64 +33,78 @@ const accounts = computed<PayAccount[]>(() => {
 })
 const account = ref<PayAccount>('points')
 watch(accounts, (list) => {
-  if (list.length && !list.includes(account.value)) account.value = list[0]!
+  const first = list[0]
+  if (first && !list.includes(account.value)) account.value = first
 }, { immediate: true })
 // Ivory is a product name and stays untranslated, as on the wallet page.
 const ivory = (minor: number) => `${minorText(minor)} Ivory`
-const priceText = (kind: PayAccount) => (kind === 'points' ? t('wallet.pointsAmount', { amount: format.value.number(price.data.value?.points ?? 0) }) : ivory(price.data.value?.ivory_minor ?? 0))
-const currentBalanceText = computed(() => {
+const formatPrice = (kind: PayAccount, amount: number) => kind === 'points' ? t('wallet.pointsAmount', { amount: format.value.number(amount) }) : ivory(amount)
+const priceText = (kind: PayAccount) => formatPrice(kind, quotedAmount(price.data.value, kind))
+function balanceText(kind: PayAccount) {
   const have = balance.data.value
-  if (!have) return ''
-  return account.value === 'points'
-    ? t('wallet.pointsAmount', { amount: format.value.number(have.points) })
-    : ivory(have.ivory_minor)
+  return have ? formatPrice(kind, quotedAmount(have, kind)) : ''
+}
+const currentBalanceText = computed(() => balanceText(account.value))
+const quote = shallowRef<UnlockQuote>()
+const confirmMessage = computed(() => {
+  const chosen = quote.value
+  if (!chosen) return ''
+  const price = formatPrice(chosen.account, chosen.expected_amount)
+  const balance = balanceText(chosen.account)
+  return balance ? t('resources.unlock.confirmMessageWithBalance', { price, balance }) : t('resources.unlock.confirmMessage', { price })
 })
-const confirming = ref(false)
-const confirmMessage = computed(() => (currentBalanceText.value
-  ? t('resources.unlock.confirmMessageWithBalance', { price: priceText(account.value), balance: currentBalanceText.value })
-  : t('resources.unlock.confirmMessage', { price: priceText(account.value) })))
 
 const write = useMutation()
+const locked = computed(() => write.busy.value || write.uncertain.value)
 useLeaveGuard(() => write.uncertain.value ? t('common.leaveUncertain') : '')
 const order = ref<Order>()
 const waiting = ref(false)
+const tracking = useRequestScope()
 let timer: ReturnType<typeof setTimeout> | undefined
-let stopped = false
-onBeforeUnmount(() => {
-  stopped = true
-  clearTimeout(timer)
-})
+onBeforeUnmount(() => clearTimeout(timer))
 
 // Missing amount for an insufficient balance, from the server's price and balance.
 const missing = computed(() => {
   const value = price.data.value
   const have = balance.data.value
   if (!value || !have) return ''
-  if (account.value === 'points') {
-    const gap = (value.points ?? 0) - have.points
-    return gap > 0 ? t('wallet.pointsAmount', { amount: format.value.number(gap) }) : ''
-  }
-  const gap = (value.ivory_minor ?? 0) - have.ivory_minor
-  return gap > 0 ? ivory(gap) : ''
+  const kind = account.value
+  const gap = quotedAmount(value, kind) - quotedAmount(have, kind)
+  return gap > 0 ? formatPrice(kind, gap) : ''
 })
 watch(() => write.error.value, (code) => {
   if (code === 'billing_insufficient_funds') void balance.reload()
   if (code === 'billing_already_accessible') emit('unlocked')
+  if (code === 'billing_price_changed') void price.reload()
 })
 
+function confirm() {
+  const amount = quotedAmount(price.data.value, account.value)
+  if (!amount || locked.value) return
+  quote.value = { resource_id: props.resourceId, account: account.value, expected_amount: amount }
+}
 async function buy() {
-  confirming.value = false
-  const result = await write.run(`unlock:${props.resourceId}:${account.value}`, { resource_id: props.resourceId, account: account.value }, (body, key) => wallet.unlockResource(body, key))
-  if (result) follow(result)
+  const chosen = quote.value
+  if (!chosen || locked.value) return
+  quote.value = undefined
+  const signal = startTracking()
+  const result = await write.run(`unlock:${chosen.resource_id}:${chosen.account}`, chosen, (body, key) => wallet.unlockResource(body, key))
+  if (result) track(result, 0, signal)
 }
 async function retry() {
+  if (write.busy.value) return
+  const signal = startTracking()
   const result = await write.retry()
-  if (result) follow(result as Order)
+  if (result) track(result as Order, 0, signal)
 }
 
+function startTracking() {
+  clearTimeout(timer)
+  return tracking.start()
+}
 // Poll the order until access is granted or the payment is returned; wait up to about a minute.
-function follow(current: Order, attempt = 0) {
-  if (stopped) return
+function track(current: Order, attempt: number, signal: AbortSignal) {
+  if (signal.aborted) return
   order.value = current
   if (current.state === 'fulfilled') {
     waiting.value = false
@@ -106,9 +119,9 @@ function follow(current: Order, attempt = 0) {
   waiting.value = true
   if (attempt >= 12) { waiting.value = false; return }
   timer = setTimeout(() => {
-    wallet.order(current.id).then((next) => follow(next, attempt + 1), (failure) => {
+    wallet.order(current.id, signal).then((next) => track(next, attempt + 1, signal), () => {
       // Keep the paid order on screen; a failed status read does not mean the purchase failed.
-      if (errorCode(failure)) follow(current, attempt + 1)
+      track(current, attempt + 1, signal)
     })
   }, Math.min(1000 * 2 ** Math.min(attempt, 3), 5000))
 }
@@ -141,7 +154,10 @@ const pending = computed(() => order.value && !finalStates.includes(order.value.
       @retry="price.reload"
     />
     <template v-else-if="accounts.length && !order">
-      <fieldset class="stack-sm">
+      <fieldset
+        class="stack-sm"
+        :disabled="locked"
+      >
         <legend class="small">
           {{ t('resources.unlock.payWith') }}
         </legend>
@@ -170,7 +186,9 @@ const pending = computed(() => order.value && !finalStates.includes(order.value.
         class="notice notice-error"
         role="alert"
       >
-        <span>{{ write.error.value === 'billing_insufficient_funds' ? (missing ? t('resources.unlock.short', { amount: missing }) : t('resources.unlock.insufficient', { account: account === 'points' ? t('wallet.points') : 'Ivory' })) : errorText(write.error.value) }}</span>
+        <span v-if="write.error.value === 'billing_insufficient_funds'">{{ missing ? t('resources.unlock.short', { amount: missing }) : t('resources.unlock.insufficient', { account: account === 'points' ? t('wallet.points') : 'Ivory' }) }}</span>
+        <span v-else-if="write.error.value === 'billing_price_changed'">{{ t('wallet.priceChanged') }}</span>
+        <span v-else>{{ errorText(write.error.value) }}</span>
         <RouterLink
           v-if="write.error.value === 'billing_insufficient_funds'"
           class="btn btn-sm"
@@ -191,19 +209,19 @@ const pending = computed(() => order.value && !finalStates.includes(order.value.
         <button
           class="btn btn-primary"
           type="button"
-          :disabled="write.busy.value"
-          @click="confirming = true"
+          :disabled="locked"
+          @click="confirm"
         >
           {{ t('resources.unlock.buy', { price: priceText(account) }) }}
         </button>
       </div>
       <ConfirmDialog
-        :open="confirming"
+        :open="!!quote"
         :title="t('resources.unlock.confirmTitle')"
         :message="confirmMessage"
         :busy="write.busy.value"
         @confirm="void buy()"
-        @cancel="confirming = false"
+        @cancel="quote = undefined"
       />
     </template>
     <p
@@ -223,7 +241,7 @@ const pending = computed(() => order.value && !finalStates.includes(order.value.
           v-if="!waiting"
           type="button"
           class="btn btn-sm"
-          @click="follow(order, 0)"
+          @click="track(order, 0, startTracking())"
         >
           {{ t('common.refresh') }}
         </button>

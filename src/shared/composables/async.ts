@@ -4,6 +4,27 @@ import { Mutation } from '../api/mutation'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 
+/** Each new request invalidates the preceding signal, even if the caller cannot abort the underlying work. */
+export function createRequestScope() {
+  let current: AbortController | undefined
+  function cancel() {
+    current?.abort()
+    current = undefined
+  }
+  function start() {
+    cancel()
+    current = new AbortController()
+    return current.signal
+  }
+  return { start, cancel }
+}
+
+export function useRequestScope() {
+  const scope = createRequestScope()
+  onScopeDispose(scope.cancel)
+  return scope
+}
+
 /**
  * Load one value. A new load cancels the previous one and clears the old value.
  * With keepData the old value stays during refresh and is cleared if the refresh fails.
@@ -12,22 +33,20 @@ export function useAsync<T>(loader: (signal: AbortSignal) => Promise<T>, options
   const data = shallowRef<T>()
   const status = ref<LoadStatus>('idle')
   const error = ref('')
-  let current: AbortController | undefined
+  const request = createRequestScope()
 
   async function reload() {
-    current?.abort()
-    const controller = new AbortController()
-    current = controller
+    const signal = request.start()
     status.value = 'loading'
     error.value = ''
     if (!options.keepData) data.value = undefined
     try {
-      const value = await loader(controller.signal)
-      if (current !== controller) return
+      const value = await loader(signal)
+      if (signal.aborted) return
       data.value = value
       status.value = 'ready'
     } catch (failure) {
-      if (current !== controller) return
+      if (signal.aborted) return
       if (options.keepData) data.value = undefined
       error.value = errorCode(failure)
       status.value = 'error'
@@ -35,8 +54,7 @@ export function useAsync<T>(loader: (signal: AbortSignal) => Promise<T>, options
   }
 
   function clear() {
-    current?.abort()
-    current = undefined
+    request.cancel()
     data.value = undefined
     error.value = ''
     status.value = 'idle'
@@ -67,12 +85,10 @@ export function usePaged<T>(loader: (cursor: string, signal: AbortSignal) => Pro
   const error = ref('')
   const appending = ref(false)
   const refreshing = ref(false)
-  let current: AbortController | undefined
+  const request = createRequestScope()
 
   async function load(cursor: string): Promise<void> {
-    current?.abort()
-    const controller = new AbortController()
-    current = controller
+    const signal = request.start()
     status.value = 'loading'
     error.value = ''
     appending.value = cursor !== ''
@@ -84,14 +100,14 @@ export function usePaged<T>(loader: (cursor: string, signal: AbortSignal) => Pro
       next.value = ''
     }
     try {
-      const page = await loader(cursor, controller.signal)
-      if (current !== controller) return
+      const page = await loader(cursor, signal)
+      if (signal.aborted) return
       items.value = cursor ? [...items.value, ...page.items] : page.items
       // A repeated cursor would loop forever; stop instead.
       next.value = page.next && page.next !== cursor ? page.next : ''
       status.value = 'ready'
     } catch (failure) {
-      if (current !== controller) return
+      if (signal.aborted) return
       // A version-bound cursor cannot be retried after the directory changes.
       // Reset once; a failure of the first page follows the normal error path.
       if (cursor && options.resetOnConflict && failure instanceof ApiError && failure.status === 409) {
@@ -105,7 +121,7 @@ export function usePaged<T>(loader: (cursor: string, signal: AbortSignal) => Pro
       }
       status.value = 'error'
     } finally {
-      if (current === controller) {
+      if (!signal.aborted) {
         appending.value = false
         refreshing.value = false
       }
@@ -113,8 +129,7 @@ export function usePaged<T>(loader: (cursor: string, signal: AbortSignal) => Pro
   }
 
   function clear() {
-    current?.abort()
-    current = undefined
+    request.cancel()
     items.value = []
     next.value = ''
     error.value = ''

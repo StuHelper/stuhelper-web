@@ -63,9 +63,9 @@ watch(cacheScope, async () => {
 const capabilities = useCapabilities()
 // An optional module that this deployment does not run shows as unavailable;
 // the page waits until the module list is known so it sends no request first.
-const capability = computed(() => route.meta.capability)
-const waiting = computed(() => !!capability.value && (capabilities.status.value === 'idle' || capabilities.status.value === 'loading'))
-const missing = computed(() => !!capability.value && !waiting.value && !capabilities.has(capability.value))
+const required = computed(() => route.meta.capability ?? [])
+const waiting = computed(() => required.value.length > 0 && (capabilities.status.value === 'idle' || capabilities.status.value === 'loading'))
+const missing = computed(() => required.value.length > 0 && !waiting.value && !capabilities.has(...required.value))
 const blocked = computed(() => (route.meta.access === 'verified' && access.state.value !== 'verified') || (route.meta.access === 'member' && session.state.value !== 'member'))
 </script>
 

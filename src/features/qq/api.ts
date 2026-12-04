@@ -2,28 +2,23 @@ import { httpsUrl } from '../../shared/urls'
 import { ApiError } from '../../shared/api/errors'
 import qqContract from '../../../contracts/qq-binding.openapi.json'
 import type { components } from '../../api/qq-binding.gen'
-import { segment, type Http } from '../../shared/api/http'
+import type { Http } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
 export type QqStatus = Schemas['Status']
-export type QqCode = Schemas['CodeWithReplies']
-export type QqPart = 'onebot' | 'official' | 'connect'
+export type QqCode = Schemas['Code']
+export type QqPart = 'onebot' | 'connect'
 export type BotPart = Exclude<QqPart, 'connect'>
 
 const schemas = qqContract.components.schemas
 const parse = {
   status: schemaOf<QqStatus>(schemas, 'Status'),
-  code: schemaOf<QqCode>(schemas, 'CodeWithReplies'),
+  code: schemaOf<QqCode>(schemas, 'Code'),
   authorization: schemaOf<Schemas['Authorization']>(schemas, 'Authorization'),
 }
 
-/**
- * QQ binding has three independent parts: the QQ number from the OneBot bot, the QQ Connect
- * openid and unionid, and the openid under the official QQ bot. Binding counts as complete
- * only when all three are bound; the server decides and reports `complete`.
- */
 export class QqBindingApi {
   constructor(private readonly http: Http) {}
 
@@ -37,7 +32,7 @@ export class QqBindingApi {
    * `locale`, the language the page is shown in.
    */
   code(kind: BotPart, key: string, locale: string, signal?: AbortSignal) {
-    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key, signal, headers: { 'X-StuHelper-QQ-Bot-Replies': '1', 'Accept-Language': locale } })
+    return this.http.json('/api/v1/qq-binding/codes', parse.code, { method: 'POST', body: { kind }, key, signal, headers: { 'Accept-Language': locale } })
   }
 
   /** The QQ Connect authorization address. The browser leaves the site to open it. */
@@ -69,13 +64,17 @@ export class QqBindingApi {
     return this.http.json('/api/v1/qq-binding/connect/cancel', parse.status, { method: 'POST', body, key, signal })
   }
 
-  unlink(kind: QqPart, revision: number, key: string) {
-    return this.http.json(`/api/v1/qq-binding/bindings/${segment(kind)}/unlink`, parse.status, { method: 'POST', body: { revision }, key })
+  bindNumber(body: { qq_number: string; confirm_qq_number: string }, key: string) {
+    return this.http.json('/api/v1/qq-binding/number/manual', parse.status, { method: 'POST', body, key })
   }
 }
 
 export function useQqBindingApi() {
   return new QqBindingApi(useHttp())
+}
+
+export function qqErrorCode(code: string) {
+  return code.replace(/^qq_binding_/, '')
 }
 
 /** Hide the middle digits of the caller's QQ number on screen; the first and last two stay visible. */

@@ -60,11 +60,11 @@ const platform = [
     <p
       v-if="signedOut"
       class="notice"
-      :class="signedOut.upstreamEnded ? 'notice-success' : 'notice-warning'"
+      :class="signedOut.scope !== 'allUnconfirmed' && signedOut.upstreamEnded ? 'notice-success' : 'notice-warning'"
       role="status"
     >
-      {{ t(signedOut.scope === 'all' ? 'account.signedOut.all' : 'account.signedOut.device') }}
-      <template v-if="!signedOut.upstreamEnded">
+      {{ t(`account.signedOut.${signedOut.scope}`) }}
+      <template v-if="signedOut.scope !== 'allUnconfirmed' && !signedOut.upstreamEnded">
         {{ t('account.upstreamStillActive') }}
       </template>
     </p>

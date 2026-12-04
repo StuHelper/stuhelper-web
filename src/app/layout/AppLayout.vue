@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { teacherDirectoryEnabled } from '../features'
 import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, Scale, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
@@ -25,6 +24,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const section = computed(() => route.meta.section)
 const capabilities = useCapabilities()
+const canWriteReview = computed(() => capabilities.has(feature.reviewsWrite) && !writingReview.value)
 const linkAvailable = useLinkAvailable()
 const campusSections = ['home', 'courses', 'teachers', 'resources']
 const product = computed(() => {
@@ -53,7 +53,7 @@ const inBar = (link: (typeof productLinks)[number]) =>
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
   { to: '/campus', label: 'nav.discover', icon: Compass, active: () => section.value === 'home' },
   { to: '/courses', label: 'nav.courses', icon: BookOpen, active: () => section.value === 'courses' && route.path !== '/compare' },
-  ...(teacherDirectoryEnabled ? [{ to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' }] : []),
+  { to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' },
   { to: '/resources', label: 'nav.resources', icon: FolderOpen, active: () => section.value === 'resources' },
   { to: '/compare', label: 'search.compare.title', icon: Scale, active: () => route.path === '/compare' },
 ]
@@ -62,7 +62,7 @@ const subnav: { to: string; label: string; icon: Component; active: () => boolea
 const tabs: { to: string; label: string; section: string; icon: Component }[] = [
   { to: '/campus', label: 'nav.discover', section: 'home', icon: Compass },
   { to: '/courses', label: 'nav.courses', section: 'courses', icon: BookOpen },
-  ...(teacherDirectoryEnabled ? [{ to: '/teachers', label: 'nav.teachers', section: 'teachers', icon: GraduationCap }] : []),
+  { to: '/teachers', label: 'nav.teachers', section: 'teachers', icon: GraduationCap },
   { to: '/resources', label: 'nav.resources', section: 'resources', icon: FolderOpen },
   { to: '/me', label: 'nav.me', section: 'me', icon: UserRound },
 ]
@@ -138,7 +138,7 @@ watch(() => route.path, async (_path, previous) => {
   >{{ t('shell.skip') }}</a>
   <div
     class="shell"
-    :class="{ 'has-tabbar': !promotional, 'has-review-launcher': product === 'campus' }"
+    :class="{ 'has-tabbar': !promotional, 'has-review-launcher': product === 'campus' && canWriteReview }"
     :data-product="product"
   >
     <header
@@ -263,7 +263,7 @@ watch(() => route.path, async (_path, previous) => {
           </div>
           <!-- Writing a course review is one click away on every campus page. -->
           <ReviewLauncher
-            v-if="!writingReview"
+            v-if="canWriteReview"
             :key="accountScope"
             variant="bar"
             :secondary="onCoursePage"
@@ -318,7 +318,7 @@ watch(() => route.path, async (_path, previous) => {
     </footer>
     <!-- Phones have no sub-navigation, so the review entry floats above the tab bar. -->
     <div
-      v-if="product === 'campus' && !writingReview"
+      v-if="product === 'campus' && canWriteReview"
       class="launcher-phone"
     >
       <ReviewLauncher

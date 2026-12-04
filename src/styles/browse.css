@@ -24,7 +24,7 @@
 .d-dots { display: inline-flex; gap: 2px; }
 .d-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--fill-strong); }
 .d-dots i.on { background: var(--dot, var(--accent-fill)); }
-.d-unread { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; min-width: 16px; height: 16px; padding-inline: 4px; border-radius: var(--pill); background: #b91c1c; color: #fff; font-size: .625rem; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.d-unread { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; min-width: 16px; height: 16px; padding-inline: 4px; border-radius: var(--pill); background: var(--badge-fill); color: #fff; font-size: .625rem; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 .d-progress { height: 6px; border-radius: var(--pill); background: var(--fill); overflow: hidden; }
 .d-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent-fill); transition: width .6s var(--ease-out); }
 .d-drawer-overlay { position: fixed; inset: 0; z-index: 100; background: rgb(0 0 0 / .35); animation: d-fade .2s; }

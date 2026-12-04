@@ -105,7 +105,8 @@ async function signOutAll() {
     <QqBinding
       v-if="capabilities.status.value !== 'idle' && capabilities.status.value !== 'loading'"
       :available="capabilities.has(feature.qq)"
-      :open="{ connect: capabilities.has(feature.qqConnect), onebot: capabilities.has(feature.qqOnebot), official: capabilities.has(feature.qqOfficial) }"
+      :open="{ connect: capabilities.has(feature.qqConnect), onebot: capabilities.has(feature.qqOnebot) }"
+      :code-available="capabilities.has(feature.qqBot)"
     />
 
     <section

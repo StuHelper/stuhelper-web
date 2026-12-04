@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sessionContract from '../../contracts/session.openapi.json'
 import { schemaOf } from './api/schema'
-import { setUnread, unreadCount } from '../features/notifications/unread'
+import { refreshUnread, unreadCount } from '../features/notifications/unread'
 import { toggleCompare, compareList } from '../features/search/compare'
 import { favoriteOf, rememberFavorite } from '../features/favorites/state'
 import { sessionFetch } from './api/transport'
@@ -15,31 +15,42 @@ import { createAccessStore } from '../features/account/access'
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 const logoutSchema = sessionContract.paths['/api/v1/auth/logout'].post.responses['200'].content['application/json'].schema
 const parseLogout = schemaOf<{ signed_out: boolean; upstream_ended?: boolean }>({ Logout: logoutSchema }, 'Logout')
+const previousUnread = {
+  count: 3,
+  by_box: { interaction: 3, review: 0, verification: 0, system: 0 },
+  by_type: { interaction: 3, business: 0, security: 0, account: 0 },
+}
 const session = { authenticated: true, content_school_id: 'school', profile: { id: '00000000-0000-4000-8000-000000000001', nickname: 'A', nickname_required: false, bio: '', visibility: { school: true, badge: true, department: true, grade: false, reviews: true, resources: true }, group_card_consent: { school: false, grade: false, department: false, name: false, student_id: false, gender: false, nickname: false }, revision: 1 }, csrf_token: 'a'.repeat(43), phone_bound: false, administrator: false, expires_at: '2030-01-01T00:00:00Z', consent_required: false }
 
 describe('application session', () => {
   it('reloads the verification summary when the account changes during revalidation', async () => {
     let id = session.profile.id
-    const account = createSessionStore(async () => Response.json({ ...session, profile: { ...session.profile, id } }))
+    let school = session.content_school_id
+    const account = createSessionStore(async () => Response.json({ ...session, content_school_id: school, profile: { ...session.profile, id } }))
     const summary = (verified: boolean) => Response.json({
       identity_verified: verified, campus_eligibility: false, teacher_verified: false,
       evaluated_at: '2026-01-01T00:00:00Z', next_evaluation_at: null, revision: 1,
     })
     let finish!: (value: Response) => void
     const next = new Promise<Response>(resolve => { finish = resolve })
-    const reads: string[] = []
+    const reads: Array<{ account: string; school: string | null }> = []
     const access = createAccessStore(async input => {
-      if (String(input) !== '/api/v1/verification/summary') return Response.json([])
-      reads.push(id)
+      const url = new URL(String(input), window.location.origin)
+      if (url.pathname !== '/api/v1/verification/summary') return Response.json([])
+      reads.push({ account: id, school: url.searchParams.get('school_id') })
       return id === session.profile.id ? summary(true) : next
     }, account)
     await account.reload()
     await vi.waitFor(() => expect(access.summary.value?.identity_verified).toBe(true))
     await account.reload()
-    expect(reads).toEqual([id])
+    expect(reads).toEqual([{ account: id, school }])
     id = '00000000-0000-4000-8000-000000000002'
+    school = 'other-school'
     await account.reload()
-    expect(reads).toEqual([session.profile.id, id])
+    expect(reads).toEqual([
+      { account: session.profile.id, school: session.content_school_id },
+      { account: id, school },
+    ])
     expect(access.summary.value).toBeUndefined()
     finish(summary(false))
     await vi.waitFor(() => expect(access.summary.value?.identity_verified).toBe(false))
@@ -72,10 +83,31 @@ describe('application session', () => {
     }
   })
 
-  it('forgets saved return filters and unread counts when the current session ends', () => {
+  it('clears the current account but reports all-device sign-out as unconfirmed after a 401', async () => {
+    const store = createSessionStore(async (_input, init) => init?.method === 'POST'
+      ? Response.json({ code: 'unauthenticated' }, { status: 401 })
+      : Response.json(session))
+    await store.reload()
+    await refreshUnread(async () => previousUnread, true)
+    expect(unreadCount.value).toBe(3)
+    const assign = vi.fn()
+    vi.stubGlobal('window', { location: { assign } })
+
+    await store.signOut(true)
+
+    expect(store.state.value).toBe('guest')
+    expect(store.session.value).toBeNull()
+    expect(unreadCount.value).toBeUndefined()
+    expect(takeSignOutNotice()).toEqual({ scope: 'allUnconfirmed' })
+    expect(takeSignOutNotice()).toBeUndefined()
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  it('forgets saved return filters and unread counts when the current session ends', async () => {
     const store = createSessionStore(vi.fn<typeof fetch>())
     sessionStorage.setItem('stuhelper.returnFilters', JSON.stringify({ path: '/courses', filters: { q: 'previous search' } }))
-    setUnread(3)
+    await refreshUnread(async () => previousUnread, true)
+    expect(unreadCount.value).toBe(3)
     store.invalidate()
     expect(sessionStorage.getItem('stuhelper.returnFilters')).toBeNull()
     expect(unreadCount.value).toBeUndefined()
@@ -136,6 +168,29 @@ describe('application session', () => {
     await Promise.all([store.reload(), vi.advanceTimersByTimeAsync(8000)])
     expect(store.state.value).toBe('member')
     expect(store.session.value?.profile.nickname).toBe('A')
+  })
+
+  it('discards a late profile response after changing accounts or returning to the original', async () => {
+    for (const returnToOriginal of [false, true]) {
+      let finish!: (response: Response) => void
+      const request = new Promise<Response>(resolve => { finish = resolve })
+      let active = session
+      const store = createSessionStore(async (_input, init) => init?.method === 'PUT' ? request : Response.json(active))
+      await store.reload()
+
+      const pending = store.saveProfile({ nickname: 'Old edit', revision: 1 }, 'previous-account')
+      const other = { ...session.profile, id: '00000000-0000-4000-8000-000000000002', nickname: 'Current account' }
+      active = { ...session, profile: other }
+      await store.reload()
+      if (returnToOriginal) {
+        active = { ...session, profile: { ...session.profile, nickname: 'Current edit', revision: 3 } }
+        await store.reload()
+      }
+      finish(Response.json({ ...session.profile, nickname: 'Old edit', revision: 2 }))
+
+      expect(await pending).toBeUndefined()
+      expect(store.session.value?.profile).toEqual(active.profile)
+    }
   })
 
   it('updates the profile with an idempotency key and keeps the session in sync', async () => {

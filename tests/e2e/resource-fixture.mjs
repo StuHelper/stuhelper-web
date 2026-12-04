@@ -121,6 +121,7 @@ export function fixture() {
     version,
     resource,
     media,
+    uploads: new Map(),
     capabilities,
     receipt,
     task,
@@ -210,6 +211,30 @@ export async function routes(page, s) {
       body: req.method() === 'POST' ? req.postDataJSON() : null,
     });
     if (url.pathname.endsWith('/intake')) return route.fulfill({ json: s.intake ?? {mode: 'bhpan'} });
+    if (s.capabilities.max_resource_files) {
+      if (req.method() === 'POST') {
+        const { filename, content_type, size, sha256 } = req.postDataJSON();
+        const n = s.uploads.size + 1;
+        const created = { ...s.media, id: `media-${n}`, file_id: `file-${n}`, upload_id: `upload-${n}`, filename, content_type, size, sha256 };
+        s.uploads.set(created.upload_id, created);
+        return route.fulfill({ json: created });
+      }
+      const item = s.uploads.get(url.pathname.split('/')[5]);
+      if (!item) return route.fulfill({ status: 404, json: { code: 'media_not_found' } });
+      if (req.method() === 'DELETE') {
+        item.state = 'cancelled';
+        return route.fulfill({ json: item });
+      }
+      if (req.method() === 'PUT') {
+        if (s.uncertainFile === item.filename) {
+          item.state = 'verifying';
+          return route.fulfill({ status: 503, json: { code: 'media_upload_result_unconfirmed' } });
+        }
+        item.state = 'awaiting_approval';
+        return route.fulfill({ json: item });
+      }
+      return route.fulfill({ json: { ...item, healthy: 1, desired: 3, storage_state: 'pending' } });
+    }
     if (req.method() === 'POST') return route.fulfill({ json: s.media });
     if (req.method() === 'DELETE') {
       s.media.state = 'cancelled';
@@ -386,6 +411,29 @@ export async function routes(page, s) {
       };
       return route.fulfill({ json: s.resource });
     }
+    if (path.endsWith('/files') && req.method() === 'PUT') {
+      const previous = s.resource.proposal ?? s.resource.current;
+      const existing = previous.files ?? (previous.file ? [previous.file] : []);
+      const files = body.media_version_ids.map((id) => {
+        const current = existing.find((file) => file.version_id === id);
+        if (current) return current;
+        const { filename, content_type, size, sha256 } = [...s.uploads.values()].find((item) => item.id === id);
+        return { version_id: id, filename, content_type, size, sha256 };
+      });
+      const revision = s.resource.revision + 1;
+      s.resource = {
+        ...s.resource,
+        revision,
+        proposal: {
+          ...previous,
+          id: previous.state === 'draft' ? previous.id : `version-${revision}`,
+          state: body.submit ? 'pending' : 'draft',
+          file: files[0],
+          files: files.length > 1 ? files : undefined,
+        },
+      };
+      return route.fulfill({ json: s.resource });
+    }
     if (path.endsWith('/file')) {
       s.resource = {
         ...s.resource,
@@ -441,6 +489,8 @@ export async function routes(page, s) {
       };
       return route.fulfill({ json: s.task });
     }
+    if (url.pathname === '/api/v1/moderation/tasks/page')
+      return route.fulfill({ json: { items: [s.task], next_cursor: '' } });
     if (url.pathname === '/api/v1/moderation/tasks')
       return route.fulfill({ json: [s.task] });
     return route.fulfill({

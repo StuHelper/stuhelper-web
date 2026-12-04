@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -13,7 +13,7 @@ import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useErrorText } from '../../shared/ui/messages'
-import { readyStates, finishedStates, type MediaVersion, localName, typeLabel, Upload, useResourcesApi, type Metadata, type Resource } from './api'
+import { readyStates, finishedStates, type MediaVersion, localName, resourceFiles, typeLabel, Upload, useResourcesApi, type Metadata, type Resource } from './api'
 import { useCampusId } from '../account/access'
 import CatalogPicker from './CatalogPicker.vue'
 import DirectoryPicker from './DirectoryPicker.vue'
@@ -44,9 +44,20 @@ const entry = shallowRef<Resource>()
 const tags = ref<string[]>([])
 const tagsInvalid = computed(() => tags.value.length > 20 || tags.value.some(tag => [...tag].length > 64))
 const consent = ref(false)
-const file = shallowRef<File>()
+interface QueuedFile {
+  id: string
+  file: File
+  replaces?: string
+  transfer?: Upload
+  version?: MediaVersion
+}
+const queued = shallowRef<QueuedFile[]>([])
+const removals = ref<string[]>([])
+const replacementInput = ref<HTMLInputElement>()
+let replacementTarget: string | undefined
 const uploadState = ref('')
 const uploadError = ref('')
+const failedFile = ref('')
 const uploadBusy = ref(false)
 const uploadedBytes = ref(0)
 const uploadTotalBytes = ref(0)
@@ -54,7 +65,6 @@ const dragging = ref(false)
 const cancelling = ref(false)
 const reused = ref(false)
 const submitted = ref(false)
-let upload: Upload | undefined
 let uploadAttempt = 0
 
 function queryId(name: string) {
@@ -113,19 +123,24 @@ const setup = useAsync(async (signal) => {
 const capabilities = computed(() => setup.data.value?.capabilities)
 const category = computed(() => setup.data.value?.categories.find((item) => item.id === metadata.value.category_id))
 const profile = computed(() => capabilities.value?.upload_profiles.find((item) => item.school_id === metadata.value.associations.school_id && item.access === metadata.value.access))
+const attachmentMode = computed(() => capabilities.value?.max_resource_files !== undefined)
+const attachmentLimit = computed(() => capabilities.value?.max_resource_files ?? 1)
+const attachmentLimitText = computed(() => t('resources.editor.attachmentLimit', { count: format.value.number(attachmentLimit.value) }))
 const intakeReason = ref('')
 const intakeLoading = ref(false)
 const intakeRefresh = ref(0)
-watch([file, profile, intakeRefresh], async ([chosen, purpose], _, onCleanup) => {
+watch([queued, profile, intakeRefresh], async ([files, purpose], _, onCleanup) => {
   intakeReason.value = ''
   intakeLoading.value = false
-  if (!chosen?.size || !purpose) return
+  const sizes = [...new Set(files.filter((item) => item.transfer?.purpose !== purpose?.purpose && item.file.size > 0).map((item) => item.file.size))]
+  if (!sizes.length || !purpose) return
   intakeLoading.value = true
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   try {
-    const result = await api.checkIntake(purpose.purpose, chosen.size, controller.signal)
-    if (!controller.signal.aborted && result.mode === 'paused') intakeReason.value = result.reason ?? 'storage_status_unknown'
+    const results = await Promise.all(sizes.map((size) => api.checkIntake(purpose.purpose, size, controller.signal)))
+    const paused = results.find((value) => value.mode === 'paused')
+    if (!controller.signal.aborted && paused) intakeReason.value = paused.reason ?? 'storage_status_unknown'
   } catch {
     if (!controller.signal.aborted) intakeReason.value = 'storage_status_unknown'
   } finally {
@@ -136,7 +151,13 @@ const fingerprint = () => JSON.stringify([metadata.value, tags.value, consent.va
 const baseline = ref('')
 const dirty = computed(() => baseline.value !== '' && fingerprint() !== baseline.value)
 const proposal = computed(() => entry.value?.proposal)
-const step = computed(() => (!proposal.value || dirty.value ? 1 : !proposal.value?.file ? 2 : 3))
+const attachedFiles = computed(() => resourceFiles(proposal.value ?? entry.value?.current))
+const keptFiles = computed(() => attachedFiles.value.filter((item) => !removals.value.includes(item.version_id)))
+const proposedCount = computed(() => keptFiles.value.length + queued.value.filter((item) => !item.replaces).length)
+const hasFileChanges = computed(() => !!queued.value.length || !!removals.value.length)
+const targetChanged = computed(() => queued.value.some((item) => item.replaces && !keptFiles.value.some((file) => file.version_id === item.replaces)))
+const resubmitFiles = computed(() => attachmentMode.value && ['pending', 'preparing'].includes(proposal.value?.state ?? ''))
+const step = computed(() => !entry.value || dirty.value || (!attachmentMode.value && !proposal.value) ? 1 : proposal.value?.file ? 3 : 2)
 // 一次只显示当前步骤。上传完成后文件状态仍和提交审核一起显示。已完成的步骤可以点回去修改。
 const viewStep = ref(step.value)
 watch(step, (value) => { viewStep.value = value })
@@ -205,12 +226,13 @@ watch(() => [bound.value, metadata.value.associations.course_id, metadata.value.
 
 // 课程必选：能浏览目录时，资料必须关联一门课程才能保存。
 const courseMissing = computed(() => !!setup.data.value?.canBrowse && !metadata.value.associations.course_id)
-const fileDisabled = computed(() => !entry.value || dirty.value || anyBusy.value || anyUncertain.value || (!!upload && !attaching.error.value && !!uploadState.value && uploadState.value !== 'attached'))
-const canSubmit = computed(() => !!proposal.value?.file && !dirty.value && !['pending', 'preparing'].includes(proposal.value.state))
+const fileDisabled = computed(() => !entry.value?.owned || entry.value.state === 'blocked' || dirty.value || anyBusy.value || anyUncertain.value ||
+  !profile.value || (metadata.value.origin.kind === 'original' && !consent.value) || (!attachmentMode.value && proposal.value?.state !== 'draft'))
+const canSubmit = computed(() => !!proposal.value?.file && proposal.value.state === 'draft' && !dirty.value && !hasFileChanges.value)
 const anyBusy = computed(() => saving.busy.value || attaching.busy.value || submitting.busy.value || uploadBusy.value || cancelling.value)
 const anyUncertain = computed(() => saving.uncertain.value || attaching.uncertain.value || submitting.uncertain.value)
 
-useLeaveGuard(() => (anyUncertain.value ? t('common.leaveUncertain') : dirty.value || anyBusy.value ? t('common.leaveUnsaved') : ''))
+useLeaveGuard(() => (anyUncertain.value ? t('common.leaveUncertain') : dirty.value || anyBusy.value || hasFileChanges.value ? t('common.leaveUnsaved') : ''))
 onMounted(() => {
   void setup.reload()
   void own.reload()
@@ -246,84 +268,129 @@ function saved(result: Resource) {
   if (!props.id) void router.replace(`/resources/items/${encodeURIComponent(result.id)}/edit`)
 }
 
-function pickFile(chosen: File | undefined) {
+function pickFiles(chosen: File[], replaces?: string) {
+  if (fileDisabled.value || !chosen.length) return
   attaching.dismiss()
-  file.value = chosen
-  upload = undefined
   uploadState.value = ''
   uploadError.value = ''
+  failedFile.value = ''
   uploadedBytes.value = 0
   uploadTotalBytes.value = 0
   reused.value = false
+  const toUpload = chosen.map((file) => shallowReactive<QueuedFile>({ id: crypto.randomUUID(), file, replaces }))
+  if (!attachmentMode.value) {
+    toUpload[0]!.replaces = keptFiles.value[0]?.version_id
+    queued.value = toUpload.slice(0, 1)
+    return
+  }
+  const count = replaces ? proposedCount.value : proposedCount.value + toUpload.length
+  if (count > attachmentLimit.value) {
+    uploadError.value = 'too_many_attachments'
+    return
+  }
+  queued.value = [...queued.value, ...toUpload]
 }
 
 function chooseFile(event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return
-  pickFile(event.target.files?.[0])
+  pickFiles(Array.from(event.target.files ?? []))
+  event.target.value = ''
+}
+
+function replaceFile(id: string) {
+  replacementTarget = id
+  replacementInput.value?.click()
+}
+
+function chooseReplacement(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const chosen = event.target.files?.[0]
+  if (chosen && replacementTarget) pickFiles([chosen], replacementTarget)
+  event.target.value = ''
+  replacementTarget = undefined
+}
+
+function toggleRemoval(id: string) {
+  attaching.dismiss()
+  removals.value = removals.value.includes(id) ? removals.value.filter((value) => value !== id) : [...removals.value, id]
 }
 
 function dropFile(event: DragEvent) {
   dragging.value = false
-  if (fileDisabled.value) return
-  const dropped = event.dataTransfer?.files?.[0]
-  if (dropped) pickFile(dropped)
+  pickFiles(Array.from(event.dataTransfer?.files ?? []))
 }
 
 async function sendFile() {
-  const chosen = file.value
   const limits = capabilities.value
   const purpose = profile.value?.purpose
   const current = entry.value
-  if (!chosen || !limits || !purpose || !current || dirty.value || uploadBusy.value || cancelling.value || !upload && (intakeLoading.value || intakeReason.value)) return
+  if (!limits || !purpose || !current || fileDisabled.value || !hasFileChanges.value || targetChanged.value ||
+      proposedCount.value < 1 || proposedCount.value > attachmentLimit.value || intakeLoading.value || intakeReason.value) return
   uploadError.value = ''
-  if (!chosen.size) {
-    uploadError.value = 'empty_file'
-    return
-  }
-  if (chosen.size > limits.max_file_size) {
-    uploadError.value = 'upload_too_large'
-    return
-  }
-  if (!limits.allowed_types.includes(chosen.type || 'application/octet-stream')) {
-    uploadError.value = 'type_not_allowed'
-    return
+  failedFile.value = ''
+  for (const { file } of queued.value) {
+    if (!file.size) uploadError.value = 'empty_file'
+    else if (file.size > limits.max_file_size) uploadError.value = 'upload_too_large'
+    else if (!limits.allowed_types.includes(file.type || 'application/octet-stream')) uploadError.value = 'type_not_allowed'
+    if (uploadError.value) {
+      failedFile.value = file.name
+      return
+    }
   }
   const attempt = ++uploadAttempt
   uploadBusy.value = true
   uploadedBytes.value = 0
-  uploadTotalBytes.value = chosen.size
+  uploadTotalBytes.value = queued.value.reduce((total, item) => total + item.file.size, 0)
   try {
-    if (!upload || upload.purpose !== purpose) upload = new Upload(api, chosen, purpose)
-    const version = await upload.run((loaded, total) => {
-      uploadedBytes.value = loaded
-      uploadTotalBytes.value = total
-    })
-    if (attempt === uploadAttempt) await applyUpload(version)
-  } catch (failure) {
-    if (attempt !== uploadAttempt || errorCode(failure) === 'cancelled') return
-    uploadError.value = errorCode(failure)
-    // A lost response keeps the session; the next attempt resumes it.
-    if (!isUncertain(failure) && !(failure instanceof ApiError && failure.code === 'reuse_pending')) upload = undefined
+    let completedBytes = 0
+    for (const item of queued.value) {
+      if (!item.transfer || item.transfer.purpose !== purpose) {
+        item.transfer = new Upload(api, item.file, purpose)
+        item.version = undefined
+      }
+      // Recheck the same upload receipt on retry, including already stored files.
+      try {
+        uploadState.value = ''
+        const version = await item.transfer.run((loaded) => {
+          uploadedBytes.value = completedBytes + loaded
+        })
+        if (attempt !== uploadAttempt) return
+        item.version = version
+        uploadState.value = version.state
+        uploadError.value = version.error_code ? normalizeCode(version.error_code) : ''
+        reused.value ||= version.reused === true
+        if (!readyStates.includes(version.state)) {
+          failedFile.value = item.file.name
+          if (finishedStates.includes(version.state)) item.transfer = undefined
+          return
+        }
+        completedBytes += item.file.size
+        uploadedBytes.value = completedBytes
+      } catch (failure) {
+        if (attempt !== uploadAttempt || errorCode(failure) === 'cancelled') return
+        failedFile.value = item.file.name
+        uploadError.value = errorCode(failure)
+        if (!isUncertain(failure) && uploadError.value !== 'reuse_pending') item.transfer = undefined
+        return
+      }
+    }
+    await saveAttachments(current)
   } finally {
     uploadBusy.value = false
   }
 }
 
-async function applyUpload(version: MediaVersion) {
-  uploadError.value = version.error_code ? normalizeCode(version.error_code) : ''
-  uploadState.value = version.state
-  reused.value = version.reused === true
-  if (readyStates.includes(version.state)) await attach(version.id)
-  else if (finishedStates.includes(version.state)) {
-    file.value = undefined
-    upload = undefined
+async function saveAttachments(current: Resource) {
+  const nextFiles = keptFiles.value.map((file) =>
+    queued.value.find((item) => item.replaces === file.version_id)?.version?.id ?? file.version_id,
+  )
+  for (const item of queued.value) {
+    if (!item.replaces && item.version) nextFiles.push(item.version.id)
   }
-}
-
-async function attach(mediaVersion: string) {
-  const current = entry.value
-  if (!current) return
-  const result = await attaching.run(`attach:${current.id}`, { revision: current.revision, media_version_id: mediaVersion }, (value, key) => api.attachFile(current.id, value, key))
+  const submit = resubmitFiles.value
+  const result = attachmentMode.value
+    ? await attaching.run(`files:${current.id}`, { revision: current.revision, media_version_ids: nextFiles, ...(submit ? { submit } : {}) }, (value, key) => api.setFiles(current.id, value, key))
+    : await attaching.run(`attach:${current.id}`, { revision: current.revision, media_version_id: nextFiles[0]! }, (value, key) => api.attachFile(current.id, value, key))
   if (result) attached(result)
 }
 async function retryAttach() {
@@ -333,37 +400,32 @@ async function retryAttach() {
 function attached(result: Resource) {
   entry.value = result
   uploadState.value = 'attached'
-  file.value = undefined
-  upload = undefined
+  queued.value = []
+  removals.value = []
+  submitted.value = result.proposal?.state === 'pending'
 }
 
 async function cancelUpload() {
   if (cancelling.value || attaching.busy.value || attaching.uncertain.value) return
-  if (!upload) {
-    uploadState.value = ''
-    uploadError.value = ''
-    file.value = undefined
-    return
-  }
+  uploadAttempt++
   uploadError.value = ''
-  // A known session now belongs to the cancellation; ignore late content responses.
-  if (upload.version) uploadAttempt++
   cancelling.value = true
-  try {
-    await applyUpload(await upload.cancel())
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'cancelled' && !error.uncertain) {
-      uploadAttempt++
-      file.value = undefined
-      upload = undefined
-      uploadState.value = ''
-      return
+  const pending: QueuedFile[] = []
+  for (const item of queued.value) {
+    if (!item.transfer) continue
+    try {
+      await item.transfer.cancel()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'cancelled' && !error.uncertain) continue
+      pending.push(item)
     }
-    // Show "cancelling" until the server confirms; a network error is not a cancellation.
-    uploadError.value = 'cancel_pending'
-  } finally {
-    cancelling.value = false
   }
+  queued.value = pending
+  removals.value = []
+  uploadState.value = ''
+  if (pending.length) uploadError.value = 'cancel_pending'
+  attaching.dismiss()
+  cancelling.value = false
 }
 
 async function submit() {
@@ -782,17 +844,56 @@ function uploadMessage(state: string) {
             >
               {{ t('resources.editor.noProfile') }}
             </p>
-            <p
-              v-if="proposal?.file"
-              class="small"
+            <ul
+              v-if="attachedFiles.length"
+              class="list stack-sm"
             >
-              {{ t('resources.editor.currentFile', { name: proposal.file.filename, size: format.bytes(proposal.file.size) }) }}
-            </p>
+              <li
+                v-for="attachment in attachedFiles"
+                :key="attachment.version_id"
+                class="row-between attachment-row"
+              >
+                <span :class="{ 'removed-attachment': removals.includes(attachment.version_id) }">
+                  {{ attachment.filename }} · {{ format.bytes(attachment.size) }}
+                </span>
+                <div
+                  v-if="attachmentMode"
+                  class="row"
+                >
+                  <button
+                    class="btn btn-sm"
+                    type="button"
+                    :aria-label="t('resources.editor.replaceNamedAttachment', { name: attachment.filename })"
+                    :disabled="fileDisabled || removals.includes(attachment.version_id) || queued.some((item) => item.replaces === attachment.version_id)"
+                    @click="replaceFile(attachment.version_id)"
+                  >
+                    {{ t('resources.editor.replaceAttachment') }}
+                  </button>
+                  <button
+                    class="btn btn-sm btn-ghost"
+                    type="button"
+                    :aria-label="t('resources.editor.removeNamedAttachment', { name: attachment.filename })"
+                    :disabled="fileDisabled || queued.some((item) => item.replaces === attachment.version_id) || (!removals.includes(attachment.version_id) && proposedCount <= 1)"
+                    @click="toggleRemoval(attachment.version_id)"
+                  >
+                    {{ t(removals.includes(attachment.version_id) ? 'resources.editor.keepAttachment' : 'resources.editor.removeAttachment') }}
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <input
+              v-if="attachmentMode && attachedFiles.length"
+              ref="replacementInput"
+              type="file"
+              :accept="capabilities.allowed_types.join(',')"
+              hidden
+              @change="chooseReplacement"
+            >
             <label
               class="field app-file dropzone"
               :data-dragging="dragging || undefined"
-              @dragenter.prevent="!fileDisabled && (dragging = true)"
-              @dragover.prevent="!fileDisabled && (dragging = true)"
+              @dragenter.prevent="!fileDisabled && (!attachmentMode || proposedCount < attachmentLimit) && (dragging = true)"
+              @dragover.prevent="!fileDisabled && (!attachmentMode || proposedCount < attachmentLimit) && (dragging = true)"
               @dragleave.prevent="dragging = false"
               @drop.prevent="dropFile"
             >
@@ -801,12 +902,25 @@ function uploadMessage(state: string) {
                 class="app-file-input"
                 :aria-label="t('resources.editor.chooseFile')"
                 type="file"
+                :multiple="attachmentMode"
                 :accept="capabilities.allowed_types.join(',')"
-                :disabled="fileDisabled"
+                :disabled="fileDisabled || (attachmentMode && proposedCount >= attachmentLimit)"
                 @change="chooseFile"
               >
-              <span class="app-file-row"><span class="btn btn-sm">{{ t('resources.editor.browseFile') }}</span><span class="subtle truncate">{{ file?.name ?? t('resources.editor.dropOrBrowse') }}</span></span>
+              <span class="app-file-row"><span class="btn btn-sm">{{ t(attachmentMode ? 'resources.editor.addAttachments' : 'resources.editor.browseFile') }}</span><span class="subtle truncate">{{ queued.length === 1 ? queued[0]?.file.name : attachmentMode ? attachmentLimitText : t('resources.editor.dropOrBrowse') }}</span></span>
             </label>
+            <ul
+              v-if="queued.length > 1"
+              class="list stack-sm"
+            >
+              <li
+                v-for="item in queued"
+                :key="item.id"
+                class="attachment-row"
+              >
+                {{ item.file.name }}
+              </li>
+            </ul>
             <div
               v-if="uploadBusy && uploadTotalBytes > 0"
               class="stack-sm"
@@ -824,6 +938,25 @@ function uploadMessage(state: string) {
               class="field-hint"
             >
               {{ t('resources.editor.saveFirst') }}
+            </p>
+            <p
+              v-else-if="metadata.origin.kind === 'original' && !consent"
+              class="field-hint"
+            >
+              {{ t('resources.editor.attachmentConsent') }}
+            </p>
+            <p
+              v-if="targetChanged"
+              class="notice notice-warning"
+              role="status"
+            >
+              {{ t('resources.editor.attachmentTargetChanged') }}
+            </p>
+            <p
+              v-else-if="resubmitFiles && hasFileChanges"
+              class="field-hint"
+            >
+              {{ t('resources.editor.attachmentResubmitHint') }}
             </p>
             <p
               v-if="uploadState"
@@ -857,7 +990,11 @@ function uploadMessage(state: string) {
               class="notice notice-error small"
               role="alert"
             >
-              {{ uploadError === 'reuse_pending' ? t('resources.editor.reusePending') : uploadError === 'cancel_pending' ? t('resources.editor.cancelPending') : errorText(uploadError) }}
+              <span
+                v-if="failedFile && queued.length > 1"
+                class="attachment-row"
+              >{{ failedFile }}<br></span>
+              {{ uploadError === 'too_many_attachments' ? attachmentLimitText : uploadError === 'reuse_pending' ? t('resources.editor.reusePending') : uploadError === 'cancel_pending' ? t('resources.editor.cancelPending') : errorText(uploadError) }}
             </p>
             <MutationNotice
               :busy="attaching.busy.value"
@@ -869,19 +1006,27 @@ function uploadMessage(state: string) {
               <button
                 class="btn btn-primary"
                 type="button"
-                :disabled="uploadBusy || attaching.busy.value || attaching.uncertain.value || !file || !entry || dirty || !profile || (!upload && (intakeLoading || !!intakeReason))"
+                :disabled="fileDisabled || !hasFileChanges || targetChanged || proposedCount < 1 || proposedCount > attachmentLimit || intakeLoading || !!intakeReason"
                 @click="sendFile"
               >
-                {{ t(uploadError || uploadState ? 'common.retry' : 'resources.editor.send') }}
+                {{ t(resubmitFiles ? 'resources.editor.replaceAndResubmit' : uploadError || (hasFileChanges && uploadState) ? 'common.retry' : attachmentMode ? 'resources.editor.saveAttachments' : 'resources.editor.send') }}
               </button>
               <button
-                v-if="file"
+                v-if="attaching.error.value === 'conflict'"
+                class="btn"
+                type="button"
+                @click="setup.reload"
+              >
+                {{ t('common.refresh') }}
+              </button>
+              <button
+                v-if="hasFileChanges"
                 class="btn"
                 type="button"
                 :disabled="cancelling || attaching.busy.value || attaching.uncertain.value"
                 @click="cancelUpload"
               >
-                {{ t('resources.editor.cancelUpload') }}
+                {{ t(attachmentMode ? 'resources.editor.discardAttachmentChanges' : 'resources.editor.cancelUpload') }}
               </button>
             </div>
           </section>
@@ -936,6 +1081,8 @@ function uploadMessage(state: string) {
 
 <style scoped>
 .bound-course { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-radius: var(--radius-lg); background: var(--fill); }
+.attachment-row { overflow-wrap: anywhere; }
+.removed-attachment { text-decoration: line-through; }
 .bound-icon { flex: none; width: 1.25rem; height: 1.25rem; color: var(--accent); }
 .bound-main { display: grid; flex: 1; min-width: 0; gap: .125rem; }
 .bound-code { margin-inline-start: .5rem; font-weight: 400; }

@@ -63,22 +63,20 @@ const favoriteCount = useAsync(async (signal) => (await favorites.allFolders(sig
 // Ivory is stored in hundredths; the card shows the balance in whole units with any cents.
 const balance = useAsync(async (signal) => (await wallet.wallet(signal)).ivory_minor / 100)
 const activity = useAsync(async (signal) => (await notifications.list(undefined, '', signal)).items.slice(0, 4))
-// Optional modules (favorites, wallet, notifications) are only read when this deployment
-// runs them; their numbers and links are hidden otherwise.
 const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
 watch(() => [verified.value, known.value] as const, ([value, ready]) => {
   if (!value || !ready) return
-  void overview.reload()
-  void ownResources.reload()
+  if (capabilities.has(feature.reviews)) void overview.reload()
+  if (capabilities.has(feature.resources)) void ownResources.reload()
   if (capabilities.has(feature.favorites)) void favoriteCount.reload()
   if (capabilities.has(feature.wallet)) void balance.reload()
   if (capabilities.has(feature.notifications)) void activity.reload()
 }, { immediate: true })
 const dash = '\u2014'
 const stats = computed(() => [
-  { to: '/me/reviews', label: 'browse.reviews', value: overview.data.value?.review_count },
-  { to: '/me/resources', label: 'browse.resourcesShort', value: ownResources.data.value?.resource_count },
+  ...(available('/me/reviews') ? [{ to: '/me/reviews', label: 'browse.reviews', value: overview.data.value?.review_count }] : []),
+  ...(available('/me/resources') ? [{ to: '/me/resources', label: 'browse.resourcesShort', value: ownResources.data.value?.resource_count }] : []),
   ...(capabilities.has(feature.favorites) && available('/me/favorites') ? [{ to: '/me/favorites', label: 'browse.favorites', value: favoriteCount.data.value }] : []),
   ...(capabilities.has(feature.wallet) && available('/me/wallet') ? [{ to: '/me/wallet', label: 'browse.ivory', value: balance.data.value }] : []),
 ])
@@ -172,7 +170,7 @@ async function signOut() {
       <section class="card profile">
         <div class="profile-head">
           <span
-            class="profile-avatar"
+            class="avatar profile-avatar"
             aria-hidden="true"
           >{{ [...profile.nickname][0] || t('nav.me').slice(0, 1) }}</span>
           <div class="profile-copy">
@@ -482,7 +480,7 @@ async function signOut() {
 <style scoped>
 .profile { display: grid; gap: 1rem; }
 .profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
-.profile-avatar { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: 1.75rem; font-weight: 600; }
+.profile-avatar { --avatar: 64px; }
 .profile-copy { display: grid; flex: 1 1 12rem; justify-items: start; gap: .25rem; min-width: 0; }
 .profile-copy h2 { max-width: 100%; }
 .sign-out { justify-content: flex-start; min-height: 44px; color: var(--accent); font-weight: 500; }
@@ -496,7 +494,7 @@ async function signOut() {
 .stat .subtle { font-size: .75rem; line-height: 1.3; overflow-wrap: break-word; }
 @media (max-width: 600px) { .stat { padding-inline: .625rem; } .stat .subtle { font-size: .6875rem; } }
 @media (max-width: 600px) {
-  .profile-avatar { width: 48px; height: 48px; font-size: 1.375rem; }
+  .profile-avatar { --avatar: 48px; }
   .profile-head { gap: .75rem; }
 }
 .stat:hover { text-decoration: none; transform: translateY(-2px); }

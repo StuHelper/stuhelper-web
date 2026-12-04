@@ -241,7 +241,7 @@ async function signOut() {
 </template>
 
 <style scoped>
-.avatar { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: linear-gradient(145deg, #6f8dff, #2d5bff); color: #fff; font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; transition: transform .3s var(--spring); }
+.avatar { --avatar: 32px; padding: 0; border: 0; font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; transition: transform .3s var(--spring); }
 .avatar:active { transform: scale(.92); }
 .avatar-busy { cursor: progress; }
 .avatar-busy svg { width: 18px; height: 18px; animation: spin .7s linear infinite; }

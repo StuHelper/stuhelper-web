@@ -26,11 +26,11 @@ const sub = (row: DirectoryItem) => {
   return [row.object.code, credits === undefined ? '' : t('academic.subject.credits', { credits: format.value.number(credits) })].filter(Boolean).join(' · ')
 }
 // Phones fold everything into one line: code, then the college (or, inside a college group,
-// the credits or category), then the review count; the verdict follows at the end.
-const phoneLine = (row: DirectoryItem, compact: boolean) => {
+// the credits or category), which truncates; the review count and the verdict always stay visible.
+const phoneLead = (row: DirectoryItem, compact: boolean) => {
   const credits = knownCredits(row.object)
   const second = compact ? (credits === undefined ? row.categories[0]?.name : t('academic.subject.credits', { credits: format.value.number(credits) })) : row.departments[0]?.name
-  return [row.object.code, second, reviewText(row.review_count)].filter(Boolean).join(' · ')
+  return [row.object.code, second].filter(Boolean).join(' · ')
 }
 const inCompare = (id: string) => compareList.course.includes(id)
 // An em dash marks "no reviews" in the narrow count column; it is a symbol, not text.
@@ -58,7 +58,7 @@ const dash = '\u2014'
           :to="coursePath(r.object)"
         >{{ r.object.name }}</RouterLink>
         <span class="subtle truncate">{{ sub(r) }}</span>
-        <span class="subtle phone"><span class="truncate">{{ phoneLine(r, compact) }}</span><RatingLevel
+        <span class="subtle phone"><span class="truncate">{{ phoneLead(r, compact) }}</span><span class="count">{{ reviewText(r.review_count) }}</span><RatingLevel
           v-if="level(r)"
           :level="level(r)"
         /></span>
@@ -155,6 +155,8 @@ li.line { min-height: 48px; padding-block: .25rem; }
   .phone { display: flex; align-items: center; gap: .5rem; min-width: 0; }
   .main > .subtle.truncate:not(.phone) { display: none; }
   .phone :deep(.d-level) { flex: none; font-size: .75rem; }
+  .phone .count { flex: none; }
+  .phone .count::before { content: "·" / ""; margin-inline-end: .5rem; }
   .name { white-space: normal; }
   .line { padding: .5rem .875rem; }
   .ops .btn { opacity: 1; }

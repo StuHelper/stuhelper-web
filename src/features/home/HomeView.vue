@@ -4,7 +4,7 @@ import { ArrowRight, BookOpen, ChevronRight, Bookmark, CalendarClock, FileText, 
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
-import { myCoursesEnabled, teacherDirectoryEnabled } from '../../app/features'
+import { myCoursesEnabled } from '../../app/features'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
 import { useAsync } from '../../shared/composables/async'
@@ -53,7 +53,7 @@ const shortcutRow = ref<HTMLElement>()
 const shortcutFade = useEdgeFade(shortcutRow)
 const shortcuts = [
   { to: '/courses', title: 'nav.courses', icon: BookOpen, tile: 'var(--c-blue)' },
-  ...(teacherDirectoryEnabled ? [{ to: '/teachers', title: 'nav.teachers', icon: GraduationCap, tile: 'var(--c-purple)' }] : []),
+  { to: '/teachers', title: 'nav.teachers', icon: GraduationCap, tile: 'var(--c-purple)' },
   { to: '/resources', title: 'nav.resources', icon: FolderOpen, tile: 'var(--c-orange)' },
   { to: '/popular', title: 'search.popular.title', icon: Flame, tile: 'var(--c-orange)' },
   { to: '/compare', title: 'search.compare.title', icon: Scale, tile: 'var(--c-indigo)' },
@@ -81,9 +81,20 @@ const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
 watch(() => [verified.value, known.value] as const, ([value, ready]) => {
   if (!value || !ready) return
-  for (const part of [classDay, overview, latestDraft, hot, fresh, categories]) void part.reload()
+  if (capabilities.has(feature.catalog)) {
+    if (myCoursesEnabled) void classDay.reload()
+    void hot.reload()
+  }
+  if (capabilities.has(feature.reviews)) {
+    void overview.reload()
+    void latestDraft.reload()
+  }
+  if (capabilities.has(feature.resources)) {
+    void fresh.reload()
+    void categories.reload()
+  }
   // The navigation bell reads the same count; the shared store sends one request for both.
-  if (capabilities.has(feature.notifications)) void refreshUnread(() => notifications.unread())
+  if (capabilities.has(feature.notifications)) void refreshUnread((signal) => notifications.summary(signal))
 }, { immediate: true })
 
 const showClassDay = computed(() => myCoursesEnabled && classDay.data.value?.state === 'available' && classDay.data.value.items.length > 0)
@@ -411,6 +422,7 @@ function search() {
       </section>
 
       <section
+        v-if="capabilities.has(feature.resources)"
         class="stack"
         :class="showClassDay ? 'd-span-5' : recent.length ? 'd-span-7' : 'd-span-12'"
         style="order: 4"

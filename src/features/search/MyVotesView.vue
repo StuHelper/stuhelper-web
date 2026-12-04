@@ -3,6 +3,7 @@ import { ThumbsDown, ThumbsUp } from 'lucide-vue-next'
 import { shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import { useMutation, usePaged } from '../../shared/composables/async'
 import PagedState from '../../shared/ui/PagedState.vue'
@@ -12,6 +13,7 @@ import { arrayCursor, listSize, useAcademic, type OwnVote, type Reference } from
 // Withdrawal uses the review service's own-vote action even after campus eligibility expires.
 const { t } = useI18n()
 const academic = useAcademic()
+const capabilities = useCapabilities()
 const names = shallowRef(new Map<string, Reference>())
 const list = usePaged<OwnVote>(async (after, signal) => {
   const items = await academic.myVotes({ after, limit: listSize }, signal)
@@ -78,6 +80,7 @@ watch(list.items, async (items) => {
             </span>
           </RouterLink>
           <button
+            v-if="capabilities.has(feature.reviewsWrite)"
             class="btn btn-sm btn-ghost"
             type="button"
             :disabled="write.busy.value || write.uncertain.value"

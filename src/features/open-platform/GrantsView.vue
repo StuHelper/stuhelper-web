@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useFormat } from '../../app/i18n'
@@ -17,9 +17,8 @@ import { usePlatformApi, type Grant, type Scope } from './api'
 const { t } = useI18n()
 const format = useFormat()
 const api = usePlatformApi()
-const grants = usePaged<Grant>((after, signal) => api.grants(after, signal))
+const grants = usePaged<Grant>((after, signal) => api.activeGrants(after, signal))
 void grants.reload()
-const active = computed(() => grants.items.value.filter((grant) => grant.state === 'active' && grant.scopes.length > 0))
 
 const target = shallowRef<Grant>()
 const chosen = ref<Scope[]>([])
@@ -41,8 +40,11 @@ async function retry() {
   if (result) done(result as Grant)
 }
 function done(result: Grant) {
-  grants.items.value = grants.items.value.map((grant) => (grant.id === result.id ? result : grant))
-  toast(t(result.state === 'revoked' || !result.scopes.length ? 'platform.grants.revokedAll' : 'platform.grants.revokedSome', { name: result.app_name }))
+  const revoked = result.state === 'revoked'
+  grants.items.value = revoked
+    ? grants.items.value.filter((grant) => grant.id !== result.id)
+    : grants.items.value.map((grant) => grant.id === result.id ? result : grant)
+  toast(t(revoked ? 'platform.grants.revokedAll' : 'platform.grants.revokedSome', { name: result.app_name }))
   target.value = undefined
 }
 function close() {
@@ -59,7 +61,7 @@ function close() {
     <PagedState
       :status="grants.status.value"
       :error="grants.error.value"
-      :count="active.length"
+      :count="grants.items.value.length"
       :next="grants.next.value"
       :appending="grants.appending.value"
       :empty-text="t('platform.grants.empty')"
@@ -68,13 +70,13 @@ function close() {
     >
       <ul class="list">
         <li
-          v-for="grant in active"
+          v-for="grant in grants.items.value"
           :key="grant.id"
           class="card stack"
         >
           <div class="row nowrap">
             <span
-              class="logo"
+              class="avatar logo"
               aria-hidden="true"
             >{{ [...grant.app_name][0] ?? '?' }}</span>
             <div class="group-body">
@@ -171,7 +173,7 @@ function close() {
 
 <style scoped>
 .nowrap { flex-wrap: nowrap; gap: .75rem; }
-.logo { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-weight: 650; }
+.logo { --avatar: 44px; border-radius: 11px; font-size: 1rem; font-weight: 650; }
 .check { display: flex; align-items: flex-start; gap: .5rem; }
 .check input { margin-block-start: .25rem; }
 .stack-xs { display: grid; gap: .125rem; }

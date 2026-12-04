@@ -45,6 +45,29 @@ memberTest('signing out everywhere says all signed-in devices were signed out an
   expect(logout.calls).toEqual(['POST']);
 });
 
+memberTest('an expired session asks the user to sign in again before signing out everywhere', async ({ page }, info) => {
+  const c = catalogue(info);
+  let expired = false;
+  let requests = 0;
+  await page.route('**/api/v1/auth/session', route => expired
+    ? route.fulfill({ status: 401, json: { code: 'unauthenticated' } })
+    : route.fallback());
+  await page.route('**/api/v1/auth/logout-all', route => {
+    expired = true;
+    requests++;
+    return route.fulfill({ status: 401, json: { code: 'unauthenticated' } });
+  });
+  await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
+  await page.getByRole('button', { name: c.security.signOutAll, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: c.security.signOutAll, exact: true }).click();
+
+  await expect(page).toHaveURL(`${base}/`);
+  const notice = page.getByRole('status').filter({ hasText: c.account.signedOut.allUnconfirmed });
+  await expect(notice).toBeVisible();
+  await expect(notice).not.toContainText(c.account.signedOut.all);
+  expect(requests).toBe(1);
+});
+
 memberTest('cancelling sign out everywhere keeps the dialog on that choice while it closes', async ({ page }, info) => {
   const c = catalogue(info);
   await page.goto(`${base}/me?lang=${info.project.metadata.locale}`);

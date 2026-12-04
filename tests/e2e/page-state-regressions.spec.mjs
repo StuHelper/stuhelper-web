@@ -102,7 +102,7 @@ test('a configured choice field shows its saved option and accepts a new one', a
 test('an expired qualification keeps own records open and closes public content', async ({ page }, info) => {
   const all = catalogue(info), locale = info.project.metadata.locale;
   await demo(page);
-  await page.route('**/api/v1/verification/summary', (route) => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
+  await page.route('**/api/v1/verification/summary{,?*}', (route) => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
   await page.route('**/api/v1/verification/credentials*', (route) => route.fulfill({ json: [{ id: 'credential', school_id: 'school', method: 'manual_material_review', stage: 'bachelor', kind: 'student', state: 'expired', student_display: '2026****01', revision: 1, verified_at: '2026-10-01T00:00:00Z', expires_at: null }] }));
   await page.goto(`${base}/me/reviews?lang=${locale}`);
   await expect(page.getByRole('tab', { name: all.me.reviewTabs.entries, exact: true })).toBeVisible();
@@ -130,7 +130,7 @@ test('switching the review tab asks before discarding an edited draft', async ({
 test('own vote receipts link to the review and a withdrawal removes only the selected vote', async ({ page }, info) => {
   const all = catalogue(info);
   await academicFixture(page);
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
   const ids = { up: 'VoteUp000001', down: 'VoteDown0001' };
   let votes = ['up', 'down'].map((name, index) => ({
     id: ids[name], root_id: 'Discussion01', school_id: 'school', kind: 'reply', target_id: 'course', term_id: 'term', my_vote: index ? -1 : 1,
@@ -142,7 +142,7 @@ test('own vote receipts link to the review and a withdrawal removes only the sel
   await page.route(`**/api/v1/reviews/${ids.down}/actions`, route => {
     expect(route.request().postDataJSON()).toEqual({ action: 'vote', vote: 0 });
     votes = votes.filter(vote => vote.id !== ids.down);
-    return route.fulfill({ json: { id: ids.down, state: 'published', revision: 2 } });
+    return route.fulfill({ json: { id: ids.down } });
   });
   await page.goto(`${base}/me/votes?lang=${info.project.metadata.locale}`);
   await expect(page).toHaveURL(/\/me\/votes\?/);
@@ -159,7 +159,7 @@ test('an expired member edits draft text without resolving unverified catalog re
   await academicFixture(page);
   const draft = { id: 'draft', revision: 1, input: { kind: 'course', target_id: 'hidden', term_id: 'term', teacher_ids: [], title: 'Draft', body: 'Saved', ratings: [3, 3, 3, 3, 3], signed: false }, withdrawn: false, reference_ids: [], reference_state: 'unverified' };
   const lookups = [], saves = [];
-  await page.route('**/api/v1/verification/summary', route => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
+  await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: { campus_eligibility: false, teacher_verified: false, identity_verified: false, evaluated_at: '2026-10-28T00:00:00Z', revision: 1, next_evaluation_at: null } }));
   await page.route('**/api/v1/reviews/me/references?**', route => {
     lookups.push(route.request().url());
     return route.fulfill({ status: 404, json: { code: 'not_found' } });
