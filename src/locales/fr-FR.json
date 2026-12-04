@@ -1788,8 +1788,8 @@
       "action": "Vérifier à nouveau"
     },
     "unavailable": {
-      "title": "Impossible de confirmer votre éligibilité pour le moment",
-      "text": "Le service de compte ou de vérification n’a pas répondu. Votre vérification reste inchangée.",
+      "title": "Le service de compte ou de vérification ne répond pas",
+      "text": "Ce n’est pas de votre faute, le problème vient de mon côté. Réessayez plus tard.",
       "action": "Vérifier à nouveau l’éligibilité"
     }
   },

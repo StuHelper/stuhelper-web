@@ -1788,8 +1788,8 @@
       "action": "Verify again"
     },
     "unavailable": {
-      "title": "Cannot confirm your eligibility right now",
-      "text": "The account or verification service did not respond. Your verification record stays as it is.",
+      "title": "The account or verification service is not responding",
+      "text": "This isn't your fault. The problem is on my side. Please try again later.",
       "action": "Check eligibility again"
     }
   },
