@@ -298,6 +298,8 @@ test('teacher note drafts survive opening and cancelling the course review edito
   const cancelReview = editor.getByRole('button', { name: common.cancel, exact: true });
   const writeReview = main.getByRole('button', { name: academic.subject.writeCourse, exact: true });
   const panel = main.getByRole('region', { name: messages.title, exact: true });
+  const leaveCourse = main.getByRole('link', { name: nav.courses, exact: true });
+  const leaveDialog = page.getByRole('dialog', { name: common.leaveUnsaved, exact: true });
   const editNotes = panel.getByRole('button', { name: messages.edit, exact: true });
   const assessment = panel.getByRole('textbox', { name: messages.fields.assessment, exact: true });
   const references = panel.getByRole('textbox', { name: messages.fields.references, exact: true });
@@ -323,6 +325,10 @@ test('teacher note drafts survive opening and cancelling the course review edito
   const completed = page.waitForResponse(response => isSave(response.request()));
   await panel.getByRole('button', { name: common.save, exact: true }).click();
   await requested;
+  await leaveCourse.click();
+  await expect(leaveDialog).toBeVisible();
+  await leaveDialog.getByRole('button', { name: common.cancel, exact: true }).click();
+  await expect(assessment).toBeDisabled();
   await writeReview.click();
   await expect(editor).toBeVisible();
   releaseSave();
@@ -333,12 +339,60 @@ test('teacher note drafts survive opening and cancelling the course review edito
   await editNotes.click();
   await assessment.fill('Pending amendment');
 
-  await main.getByRole('link', { name: nav.courses, exact: true }).click();
+  await leaveCourse.click();
+  await expect(leaveDialog).toBeVisible();
+  await leaveDialog.getByRole('button', { name: common.cancel, exact: true }).click();
+  await expect(assessment).toHaveValue('Pending amendment');
+  await leaveCourse.click();
+  await leaveDialog.getByRole('button', { name: common.confirm, exact: true }).click();
   await main.getByRole('link', { name: /Another course/ }).click();
   await expect(main.getByRole('heading', { name: 'Another course', exact: true })).toBeVisible();
   await editNotes.click();
   await expect(assessment).toHaveValue('');
+  await leaveCourse.click();
+  await expect(page).toHaveURL(url => url.pathname === '/courses');
+  await expect(leaveDialog).toBeHidden();
   expect(writes).toEqual([{ method: 'PUT', body: { revision: 0, assessment: 'Open-book exam', references: 'See the reading list', office_hours: 'Tuesday afternoon' } }]);
+});
+
+test('declining to leave an uncertain teacher note preserves its original retry', async ({ page }, info) => {
+  const { academic, common, nav } = catalogue(info), locale = info.project.metadata.locale;
+  const messages = academic.teacherNotes;
+  await academicFixture(page);
+  let saved;
+  const writes = [];
+  await page.route('**/api/v1/reviews/courses/course/teacher-notes', route => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: { items: saved ? [saved] : [], can_edit: true } });
+    const body = request.postDataJSON();
+    writes.push({ body, key: request.headers()['idempotency-key'] });
+    if (writes.length === 1) return route.abort('failed');
+    saved = { ...body, teacher_id: 'teacher-a', teacher_name: 'Fixture Teacher', updated_at: '2026-11-18T13:00:00Z', revision: 1, mine: true };
+    return route.fulfill({ json: saved });
+  });
+  await page.goto(`/courses/course?lang=${locale}`);
+  const main = page.getByRole('main');
+  const panel = main.getByRole('region', { name: messages.title, exact: true });
+  await panel.getByRole('button', { name: messages.edit, exact: true }).click();
+  const assessment = panel.getByRole('textbox', { name: messages.fields.assessment, exact: true });
+  await assessment.fill('Open-book exam');
+  await panel.getByRole('button', { name: common.save, exact: true }).click();
+  const retry = panel.getByRole('button', { name: common.retryOriginal, exact: true });
+  await expect(retry).toBeVisible();
+  const leaveCourse = main.getByRole('link', { name: nav.courses, exact: true });
+  await leaveCourse.click();
+  const dialog = page.getByRole('dialog', { name: common.leaveUncertain, exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: common.cancel, exact: true }).click();
+  await expect(assessment).toHaveValue('Open-book exam');
+  await expect(assessment).toBeDisabled();
+  await retry.click();
+  await expect(panel.getByText('Open-book exam', { exact: true })).toBeVisible();
+  expect(writes[0].key).toBeTruthy();
+  expect(writes).toEqual([writes[0], writes[0]]);
+  await leaveCourse.click();
+  await expect(page).toHaveURL(url => url.pathname === '/courses');
+  await expect(dialog).toBeHidden();
 });
 
 function moderationTask(id, objectId, reason) {

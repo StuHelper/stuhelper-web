@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { useAsync, useMutation, useRequestScope } from '../../shared/composables/async'
+import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -24,7 +25,16 @@ const mine = computed(() => notes.data.value?.items.find((note) => note.mine))
 const canEdit = computed(() => notes.data.value?.can_edit && capabilities.has(feature.reviewsWrite))
 const confirming = ref(false)
 const draft = ref<TeacherNoteInput>()
+let initialDraft: TeacherNoteInput | undefined
+const dirty = computed(() => {
+  const input = draft.value
+  return !!input && fields.some((field) => input[field] !== initialDraft?.[field])
+})
 const locked = computed(() => write.busy.value || write.uncertain.value)
+useLeaveGuard(() => {
+  if (write.uncertain.value) return t('common.leaveUncertain')
+  return dirty.value || write.busy.value ? t('common.leaveUnsaved') : ''
+})
 const maxLength = 2000
 const cleaned = computed(() => draft.value && {
   revision: draft.value.revision,
@@ -52,7 +62,8 @@ watch(() => props.visible, (visible) => {
 
 function edit() {
   const note = mine.value
-  draft.value = { revision: note?.revision ?? 0, assessment: note?.assessment ?? '', references: note?.references ?? '', office_hours: note?.office_hours ?? '' }
+  initialDraft = { revision: note?.revision ?? 0, assessment: note?.assessment ?? '', references: note?.references ?? '', office_hours: note?.office_hours ?? '' }
+  draft.value = { ...initialDraft }
   write.dismiss()
 }
 
