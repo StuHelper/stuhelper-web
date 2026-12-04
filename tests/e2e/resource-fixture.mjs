@@ -147,6 +147,7 @@ export function fixture() {
   };
 }
 export async function routes(page, s) {
+  await page.route('**/api/v1/favorites/items?kind=resource&*', route => route.fulfill({ json: { items: [], next: '' } }));
   await page.route('**/api/v1/catalog/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/v1/catalog/objects/lookup') {

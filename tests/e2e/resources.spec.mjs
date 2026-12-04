@@ -893,14 +893,20 @@ test('published resource opens the takedown form with My requests in its actions
   expect(locale === 'ar-EG' ? submitBox.x - requestsBox.x : requestsBox.x - submitBox.x).toBeGreaterThan(0);
   await layout(page, errors, locale);
   const screenshots = process.env.RESOURCE_REQUEST_SCREENSHOTS;
-  if (screenshots) await form.screenshot({ path: path.join(screenshots, `${info.project.name}-before.png`) });
+  if (screenshots) {
+    await actions.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, `${info.project.name}-before.png`) });
+  }
 
   await submit.click();
   await expect(form.getByText(m.request.received, { exact: true })).toBeVisible();
   await expect(submit).toHaveCount(0);
   await expect(requests).toBeVisible();
   await expect(requests).toHaveClass('btn');
-  if (screenshots) await form.screenshot({ path: path.join(screenshots, `${info.project.name}-after.png`) });
+  if (screenshots) {
+    await actions.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, `${info.project.name}-after.png`) });
+  }
   expect(posts(s)).toEqual([
     expect.objectContaining({ path: '/items/resource/requests', body: { kind: 'withdrawal', reason: 'Fixture takedown request', evidence: [] }, key: expect.any(String) }),
   ]);
