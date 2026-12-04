@@ -21,6 +21,12 @@ it('offers nothing on another user’s resource', () => {
   expect(ownerActions(resource({ owned: false, proposal: version('pending') }))).toEqual([])
 })
 
+it('offers neither direct action while the resource is blocked', () => {
+  expect(ownerActions(resource({ state: 'blocked', proposal: version('pending') }))).toEqual([])
+  expect(ownerActions(resource({ state: 'blocked', proposal: version('draft') }))).toEqual([])
+  expect(ownerActions(resource({ state: 'blocked', proposal: version('rejected') }))).toEqual([])
+})
+
 it('asks for a takedown only when a published copy exists', () => {
   expect(canRequestTakedown(resource({ proposal: version('pending') }))).toBe(false)
   expect(canRequestTakedown(resource({ state: 'published', current: version('published') }))).toBe(true)

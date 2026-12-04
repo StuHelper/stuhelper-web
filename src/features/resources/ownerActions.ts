@@ -9,9 +9,9 @@ export type OwnerAction = 'withdraw' | 'delete'
  * The server still decides: deletion is refused when requests, grants or purchases are linked.
  */
 export function ownerActions(resource: Resource): OwnerAction[] {
-  if (!resource.owned) return []
+  if (!resource.owned || resource.state === 'blocked') return []
   if (resource.proposal?.state === 'pending') return ['withdraw']
-  if (!resource.current && (resource.proposal?.state === 'draft' || resource.proposal?.state === 'rejected')) return ['delete']
+  if (resource.state === 'draft' && !resource.current && (resource.proposal?.state === 'draft' || resource.proposal?.state === 'rejected')) return ['delete']
   return []
 }
 

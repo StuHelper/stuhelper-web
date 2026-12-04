@@ -239,7 +239,7 @@ export class ResourcesApi {
 
   /** Take an own pending proposal back to a draft; its review task is cancelled. */
   withdrawProposal(id: string, body: Schema['Command'], key: string) {
-    return this.http.json(`/api/v1/resources/items/${segment(id)}/withdraw`, parse.resource, { method: 'POST', body, key })
+    return this.http.json(`/api/v1/resources/items/${segment(id)}/withdraw`, parse.resource, { method: 'POST', body, key, headers: attachmentHeaders })
   }
 
   /** Delete a never-published draft or rejected resource; the server refuses one with linked records. */

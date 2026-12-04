@@ -779,19 +779,133 @@ test('inline preview, directory picker, file-type filter, group order and expire
   await layout(page, errors, locale);
 });
 
-test('transient list download failures toast in place and my-resources withdrawal auto-opens request form', async ({ page }, info) => {
-  const { all, m, errors, locale } = await setup(page, info);
+test('transient list download failures toast in place', async ({ page }, info) => {
+  const { all, errors, locale } = await setup(page, info);
   await page.route('**/api/v1/resources/items/resource/download', (route) => route.fulfill({ status: 503, json: { code: 'unavailable' } }));
   // Download is a visible row button at every width.
   await page.getByRole('button', { name: all.browse.downloadItem.replace('{p0}', 'Fixture notes'), exact: true }).click();
   await expect(page.getByText(all.errors.unavailable, { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/resources(\?|$)/);
+  await layout(page, errors, locale);
+});
 
-  await page.goto(`http://127.0.0.1:18787/me/resources?lang=${locale}`);
-  // Withdrawal is in each resource row's menu, at every width; it still opens the request form.
-  await page.getByRole('button', { name: all.browse.moreActionsFor.replace('{p0}', 'Fixture notes'), exact: true }).click();
+function unpublishedProposal(state) {
+  return (s) => {
+    s.resource = {
+      ...s.resource, current: undefined, state: 'draft', download_allowed: false,
+      access_reason: 'not_published', proposal: { ...s.version, state },
+    };
+  };
+}
+
+function resourceMenu(page, all) {
+  return page.getByRole('button', { name: all.browse.moreActionsFor.replace('{p0}', 'Fixture notes'), exact: true });
+}
+
+async function confirmOwnerAction(page, m, action) {
+  const dialog = page.getByRole('dialog', { name: m.owner[`${action}Title`], exact: true });
+  await dialog.getByRole('button', { name: m.owner[action], exact: true }).click();
+  return dialog;
+}
+
+test('own resource rows withdraw pending review and delete the resulting draft', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/resources', unpublishedProposal('pending'));
+  await resourceMenu(page, all).click();
+  await expect(page.getByRole('menuitem', { name: all.me.requestWithdrawal, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: m.owner.delete, exact: true })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: m.owner.withdraw, exact: true }).click();
+  const withdraw = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/items/resource/withdraw'));
+  await expect(await confirmOwnerAction(page, m, 'withdraw')).toBeHidden();
+  expect((await withdraw).headers()['x-stuhelper-resource-files']).toBe('1');
+  await resourceMenu(page, all).click();
+  await expect(page.getByRole('menuitem', { name: m.owner.withdraw, exact: true })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: m.owner.delete, exact: true }).click();
+  await expect(await confirmOwnerAction(page, m, 'delete')).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Fixture notes', exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/me\/resources(?:\?|$)/);
+  const writes = s.calls.filter(({ method }) => method === 'POST' || method === 'DELETE');
+  expect(writes).toEqual([
+    expect.objectContaining({ method: 'POST', path: '/items/resource/withdraw', body: { revision: 2 }, key: expect.any(String) }),
+    expect.objectContaining({ method: 'DELETE', path: '/items/resource', query: { revision: '3' }, key: expect.any(String) }),
+  ]);
+  await layout(page, errors, locale);
+});
+
+test('pending resource detail explains unavailable download and becomes editable after withdrawal', async ({ page }, info) => {
+  const { m, s, errors, locale } = await setup(page, info, '/resources/items/resource', unpublishedProposal('pending'));
+  await expect(page.getByText(m.access.not_published, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: m.detail.download, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: m.detail.requestOwner, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: m.owner.withdraw, exact: true }).click();
+  await expect(await confirmOwnerAction(page, m, 'withdraw')).toBeHidden();
+  await expect(page.getByRole('button', { name: m.owner.delete, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: m.owner.withdraw, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: m.edit, exact: true })).toHaveAttribute('href', '/resources/items/resource/edit');
+  expect(s.resource.proposal.state).toBe('draft');
+  await expect(page).toHaveURL(/\/resources\/items\/resource(?:\?|$)/);
+  await layout(page, errors, locale);
+});
+
+test('deleting a never-published rejected resource from detail returns to my resources', async ({ page }, info) => {
+  const { m, s, errors, locale } = await setup(page, info, '/resources/items/resource', unpublishedProposal('rejected'));
+  await page.getByRole('button', { name: m.owner.delete, exact: true }).click();
+  await confirmOwnerAction(page, m, 'delete');
+  await expect(page).toHaveURL(/\/me\/resources(?:\?|$)/);
+  await expect(page.getByRole('link', { name: 'Fixture notes', exact: true })).toHaveCount(0);
+  expect(s.calls.find(({ method }) => method === 'DELETE')).toMatchObject({ path: '/items/resource', query: { revision: '2' }, key: expect.any(String) });
+  await layout(page, errors, locale);
+});
+
+test('refused deletion displays the server conflict and leaves the draft listed', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/resources', (state) => {
+    unpublishedProposal('draft')(state);
+    state.refuseDelete = true;
+  });
+  await resourceMenu(page, all).click();
+  await page.getByRole('menuitem', { name: m.owner.delete, exact: true }).click();
+  const dialog = await confirmOwnerAction(page, m, 'delete');
+  await expect(dialog.getByRole('alert')).toHaveText(all.errors.conflict);
+  await dialog.getByRole('button', { name: all.common.cancel, exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Fixture notes', exact: true })).toBeVisible();
+  expect(s.calls.filter(({ method }) => method === 'DELETE')).toHaveLength(1);
+  await layout(page, errors, locale);
+});
+
+test('published resource opens the takedown form with My requests in its actions before and after submission', async ({ page }, info) => {
+  const { all, m, s, errors, locale } = await setup(page, info, '/me/resources');
+  await resourceMenu(page, all).click();
+  await expect(page.getByRole('menuitem', { name: m.owner.withdraw, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: m.owner.delete, exact: true })).toHaveCount(0);
   await page.getByRole('menuitem', { name: all.me.requestWithdrawal, exact: true }).click();
-  await expect(page.getByLabel(m.request.reason, { exact: true })).toBeVisible();
+  const reason = page.getByLabel(m.request.reason, { exact: true });
+  const form = page.locator('form').filter({ has: reason });
+  const actions = form.locator('.form-actions');
+  const submit = actions.getByRole('button', { name: all.common.submit, exact: true });
+  const requests = actions.getByRole('link', { name: all.me.requests, exact: true });
+  await reason.fill('Fixture takedown request');
+  await expect(submit).toBeEnabled();
+  await expect(requests).toBeVisible();
+  await expect(requests).toHaveClass('btn');
+  await expect(requests).toHaveAttribute('href', '/me/requests');
+  const submitBox = await submit.boundingBox();
+  const requestsBox = await requests.boundingBox();
+  expect(Math.abs(submitBox.y - requestsBox.y)).toBeLessThan(2);
+  expect(locale === 'ar-EG' ? submitBox.x - requestsBox.x : requestsBox.x - submitBox.x).toBeGreaterThan(0);
+  await layout(page, errors, locale);
+  const screenshots = process.env.RESOURCE_REQUEST_SCREENSHOTS;
+  if (screenshots) await form.screenshot({ path: path.join(screenshots, `${info.project.name}-before.png`) });
+
+  await submit.click();
+  await expect(form.getByText(m.request.received, { exact: true })).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await expect(requests).toBeVisible();
+  await expect(requests).toHaveClass('btn');
+  if (screenshots) await form.screenshot({ path: path.join(screenshots, `${info.project.name}-after.png`) });
+  expect(posts(s)).toEqual([
+    expect.objectContaining({ path: '/items/resource/requests', body: { kind: 'withdrawal', reason: 'Fixture takedown request', evidence: [] }, key: expect.any(String) }),
+  ]);
+  await requests.click();
+  await expect(page).toHaveURL(/\/me\/requests(?:\?|$)/);
   await layout(page, errors, locale);
 });
 
