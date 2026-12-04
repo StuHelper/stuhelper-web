@@ -99,5 +99,5 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
 <style scoped>
 .public-profile { max-inline-size: 42rem; margin-inline: auto; }
 .profile-intro { flex-wrap: nowrap; gap: 1rem; }
-.avatar { display: grid; flex: none; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: 1.375rem; font-weight: 600; object-fit: cover; }
+.avatar { --avatar: 56px; }
 </style>

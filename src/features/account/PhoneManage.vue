@@ -143,7 +143,7 @@ onMounted(() => {
     <template v-if="phone.status.value === 'ready'">
       <button
         v-if="phone.data.value?.bound"
-        class="btn btn-sm btn-ghost"
+        class="btn btn-sm"
         type="button"
         :aria-label="t('phone.unbindLabel')"
         @click="unbind.dismiss(); removing = true"

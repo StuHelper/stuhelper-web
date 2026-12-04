@@ -76,7 +76,7 @@ function close() {
         >
           <div class="row nowrap">
             <span
-              class="logo"
+              class="avatar logo"
               aria-hidden="true"
             >{{ [...grant.app_name][0] ?? '?' }}</span>
             <div class="group-body">
@@ -173,7 +173,7 @@ function close() {
 
 <style scoped>
 .nowrap { flex-wrap: nowrap; gap: .75rem; }
-.logo { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-weight: 650; }
+.logo { --avatar: 44px; border-radius: 11px; font-size: 1rem; font-weight: 650; }
 .check { display: flex; align-items: flex-start; gap: .5rem; }
 .check input { margin-block-start: .25rem; }
 .stack-xs { display: grid; gap: .125rem; }
