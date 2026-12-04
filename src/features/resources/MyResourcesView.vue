@@ -2,7 +2,7 @@
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Archive, Pencil } from 'lucide-vue-next'
+import { Archive, Pencil, Trash2, Undo2 } from 'lucide-vue-next'
 import { RouterLink, useRouter } from 'vue-router'
 import RowMore from '../../shared/ui/RowMore.vue'
 import { useFormat } from '../../app/i18n'
@@ -12,16 +12,28 @@ import { usePageFilters } from '../../shared/pageFilters'
 import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import MeLayout from '../account/MeLayout.vue'
-import { localName, typeExtension, useResourcesApi, type Reference, type Version } from './api'
+import { localName, typeExtension, useResourcesApi, type Reference, type Resource, type Version } from './api'
+import OwnerActionDialog from './OwnerActionDialog.vue'
+import { canRequestTakedown, ownerActions, type OwnerAction } from './ownerActions'
 
-// The uploader's resources. Resources are corrected or withdrawn by request;
-// there is no plain delete.
+// The uploader's resources. A pending submission can be withdrawn and a never-published one
+// deleted directly; a published resource is corrected, or taken down by request.
 const { t, locale } = useI18n()
 const format = useFormat()
 const api = useResourcesApi()
 const deployment = useCapabilities()
 const canWrite = computed(() => deployment.has(feature.resourcesWrite))
 const router = useRouter()
+const acting = shallowRef<{ resource: Resource; action: OwnerAction }>()
+const actionIcons = { withdraw: Undo2, delete: Trash2 }
+const rowActions = (item: Resource) => [
+  ...ownerActions(item).map((action) => ({ label: t(`resources.owner.${action}`), icon: actionIcons[action], action: () => { acting.value = { resource: item, action } } })),
+  ...(canRequestTakedown(item) ? [{ label: t('me.requestWithdrawal'), icon: Archive, action: () => void router.push({ path: `/resources/items/${encodeURIComponent(item.id)}`, query: { action: 'withdraw' } }) }] : []),
+]
+function acted() {
+  acting.value = undefined
+  void mine.reload()
+}
 const page = usePageFilters(['file_type', 'sort'] as const)
 const fileType = computed(() => (/^[a-z0-9]{1,12}$/.test(page.values.value.file_type) ? page.values.value.file_type : ''))
 const sort = computed<'newest' | 'id'>(() => (page.values.value.sort === 'id' ? 'id' : 'newest'))
@@ -122,8 +134,8 @@ function tone(state: Version['state']) {
       @more="mine.loadMore"
     >
       <!-- One resource per row: title and its state, then course · category · type · date, and the
-           pending version as its own word. Correcting stays at the row's end; asking for withdrawal
-           is in the row menu and still goes through the request form. -->
+           pending version as its own word. Correcting stays at the row's end; the row menu holds
+           withdrawing or deleting an unpublished resource and the takedown request. -->
       <ul class="rows">
         <li
           v-for="item in mine.items.value"
@@ -174,14 +186,21 @@ function tone(state: Version['state']) {
                 <Pencil aria-hidden="true" /><span class="correct-text">{{ t('me.correct') }}</span>
               </RouterLink>
               <RowMore
+                v-if="rowActions(item).length"
                 :label="t('browse.moreActionsFor', { p0: (item.proposal ?? item.current)?.metadata.title ?? '' })"
-                :items="[{ label: t('me.requestWithdrawal'), icon: Archive, action: () => void router.push({ path: `/resources/items/${encodeURIComponent(item.id)}`, query: { action: 'withdraw' } }) }]"
+                :items="rowActions(item)"
               />
             </div>
           </div>
         </li>
       </ul>
     </PagedState>
+    <OwnerActionDialog
+      :resource="acting?.resource"
+      :action="acting?.action"
+      @close="acting = undefined"
+      @done="acted"
+    />
   </MeLayout>
 </template>
 

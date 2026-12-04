@@ -114,10 +114,15 @@
       "tests/e2e/resources.spec.mjs#upload uses current terms and retries the original metadata request",
       "tests/e2e/resources.spec.mjs#multiple attachments reuse completed uploads and replace a pending file without editing metadata",
       "tests/e2e/resources.spec.mjs#starting another upload after saving creates two independent drafts",
-      "tests/e2e/resources.spec.mjs#course suggestions load on opening the picker and closing discards a pending search"
+      "tests/e2e/resources.spec.mjs#course suggestions load on opening the picker and closing discards a pending search",
+      "tests/e2e/resources.spec.mjs#own resource rows withdraw pending review and delete the resulting draft",
+      "tests/e2e/resources.spec.mjs#pending resource detail explains unavailable download and becomes editable after withdrawal",
+      "tests/e2e/resources.spec.mjs#deleting a never-published rejected resource from detail returns to my resources",
+      "tests/e2e/resources.spec.mjs#refused deletion displays the server conflict and leaves the draft listed"
     ],
     "RES-CLIENT-05": [
-      "tests/e2e/resources.spec.mjs#current denial clears resource data and request receipts survive navigation"
+      "tests/e2e/resources.spec.mjs#current denial clears resource data and request receipts survive navigation",
+      "tests/e2e/resources.spec.mjs#published resource opens the takedown form with My requests in its actions before and after submission"
     ],
     "RES-CLIENT-06": [
       "tests/e2e/resources.spec.mjs#folder packages list every part and allow individual retry"

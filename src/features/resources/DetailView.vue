@@ -3,7 +3,7 @@ import { coursePath } from '../academic/paths'
 import { Download, Eye, Maximize2 } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useAsync, useTask } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
@@ -15,12 +15,15 @@ import { useErrorText } from '../../shared/ui/messages'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { attributeText, localName, maxPreviewBytes, previewKind, resourceFiles, type ResourceFile, typeLabel, useResourcesApi } from './api'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
+import OwnerActionDialog from './OwnerActionDialog.vue'
+import { canRequestTakedown, ownerActions, type OwnerAction } from './ownerActions'
 import RequestForm from './RequestForm.vue'
 import UnlockPanel from './UnlockPanel.vue'
 
 const props = defineProps<{ id: string }>()
 const { t, te, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const format = useFormat()
 const errorText = useErrorText()
 const api = useResourcesApi()
@@ -32,6 +35,13 @@ const entry = useAsync((signal) => api.item(props.id, signal))
 // Users see the published version; a pending new version does not replace it until approved.
 const version = computed(() => entry.data.value?.current ?? entry.data.value?.proposal)
 const entryValue = computed(() => entry.data.value)
+const acting = ref<OwnerAction>()
+
+function acted(action: OwnerAction) {
+  acting.value = undefined
+  if (action === 'delete') void router.replace('/me/resources')
+  else void entry.reload()
+}
 
 const previewOpen = ref(false)
 const previewFullscreen = ref(false)
@@ -202,8 +212,19 @@ function accessReason(code: string) {
           >
             {{ t('resources.edit') }}
           </RouterLink>
+          <template v-if="canWrite">
+            <button
+              v-for="action in ownerActions(entryValue)"
+              :key="action"
+              class="btn"
+              type="button"
+              @click="acting = action"
+            >
+              {{ t(`resources.owner.${action}`) }}
+            </button>
+          </template>
           <button
-            v-if="canWrite"
+            v-if="canWrite && canRequestTakedown(entryValue)"
             class="btn btn-ghost"
             type="button"
             :aria-expanded="requesting"
@@ -453,20 +474,30 @@ function accessReason(code: string) {
       </div>
 
       <section
-        v-if="canWrite && requesting"
+        v-if="canWrite && requesting && canRequestTakedown(entryValue)"
         class="card"
       >
         <RequestForm
           :resource-id="entryValue.id"
           :owned="entryValue.owned"
-        />
-        <p class="small">
-          <RouterLink to="/me/requests">
-            {{ t('me.requests') }}
-          </RouterLink>
-        </p>
+        >
+          <template #actions>
+            <RouterLink
+              class="btn"
+              to="/me/requests"
+            >
+              {{ t('me.requests') }}
+            </RouterLink>
+          </template>
+        </RequestForm>
       </section>
 
+      <OwnerActionDialog
+        :resource="entryValue"
+        :action="acting"
+        @close="acting = undefined"
+        @done="acted"
+      />
       <SheetDialog
         :open="previewFullscreen"
         :title="version.metadata.title ?? t('resources.detail.previewTitle')"

@@ -938,6 +938,14 @@
     "currentStillAvailable": "La version actuelle reste téléchargeable"
   },
   "resources": {
+    "owner": {
+      "withdraw": "Retirer de la vérification",
+      "withdrawTitle": "Retirer cette soumission ?",
+      "withdrawText": "La ressource redevient un brouillon et sa vérification est annulée. Vous pourrez la modifier et la soumettre à nouveau.",
+      "delete": "Supprimer la ressource",
+      "deleteTitle": "Supprimer cette ressource ?",
+      "deleteText": "La ressource et ses fichiers envoyés seront définitivement supprimés. Cette action est irréversible."
+    },
     "eyebrow": "Partage de ressources",
     "upload": "Déposer une ressource",
     "edit": "Modifier / nouvelle version",
