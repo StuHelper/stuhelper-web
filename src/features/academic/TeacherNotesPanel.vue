@@ -2,12 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
+import { ApiError } from '../../shared/api/errors'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { useAsync, useMutation, useRequestScope } from '../../shared/composables/async'
+import { useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
+import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useAcademic, type TeacherNoteInput } from './api'
 
@@ -16,16 +17,34 @@ const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const capabilities = useCapabilities()
-const notes = useAsync((signal) => api.teacherNotes(props.courseId, signal))
 const write = useMutation()
 const lifecycle = useRequestScope()
 let lifetime: AbortSignal
 const fields = ['assessment', 'references', 'office_hours'] as const
-const mine = computed(() => notes.data.value?.items.find((note) => note.mine))
-const canEdit = computed(() => notes.data.value?.can_edit && capabilities.has(feature.reviewsWrite))
 const confirming = ref(false)
 const draft = ref<TeacherNoteInput>()
 let initialDraft: TeacherNoteInput | undefined
+const canEditNote = ref(false)
+const notes = usePaged(async (after, signal) => {
+  if (!after) canEditNote.value = false
+  try {
+    const page = await api.teacherNotes(props.courseId, after, signal)
+    if (!signal.aborted) {
+      canEditNote.value = page.can_edit
+      if (!page.can_edit) resetEditor()
+    }
+    return page
+  } catch (error) {
+    if (!signal.aborted && error instanceof ApiError && error.denied) {
+      canEditNote.value = false
+      resetEditor()
+    }
+    throw error
+  }
+})
+const showNotes = computed(() => !!(notes.error.value || notes.items.value.length || notes.next.value))
+const mine = computed(() => notes.items.value.find((note) => note.mine))
+const canEdit = computed(() => canEditNote.value && capabilities.has(feature.reviewsWrite))
 const dirty = computed(() => {
   const input = draft.value
   return !!input && fields.some((field) => input[field] !== initialDraft?.[field])
@@ -47,10 +66,16 @@ const canSave = computed(() => {
   return canEdit.value && input && fields.some((field) => input[field]) && fields.every((field) => [...input[field]].length <= maxLength)
 })
 
+function resetEditor() {
+  draft.value = undefined
+  initialDraft = undefined
+  confirming.value = false
+}
+
 watch(() => props.courseId, () => {
   lifetime = lifecycle.start()
-  draft.value = undefined
-  confirming.value = false
+  resetEditor()
+  canEditNote.value = false
   if (props.visible) void notes.reload()
   else notes.clear()
 }, { immediate: true })
@@ -99,19 +124,27 @@ async function remove() {
 
 <template>
   <section
-    v-if="notes.error.value || notes.data.value?.items.length || canEdit"
+    v-if="showNotes || canEdit"
     v-show="visible"
     class="card stack"
     :aria-label="t('academic.teacherNotes.title')"
   >
     <h2>{{ t('academic.teacherNotes.title') }}</h2>
-    <AsyncState
+    <PagedState
+      v-if="showNotes"
       :status="notes.status.value"
       :error="notes.error.value"
-      @retry="notes.reload"
+      :count="notes.items.value.length"
+      :next="notes.next.value"
+      :appending="notes.appending.value"
+      @retry="notes.next.value ? notes.loadMore() : notes.reload()"
+      @more="notes.loadMore"
     >
+      <template #empty>
+        <span hidden />
+      </template>
       <article
-        v-for="note in notes.data.value?.items"
+        v-for="note in notes.items.value"
         :key="note.teacher_id"
         class="note stack-sm"
       >
@@ -141,66 +174,66 @@ async function remove() {
           </div>
         </dl>
       </article>
+    </PagedState>
 
-      <form
-        v-if="draft && canEdit"
-        class="stack"
-        @submit.prevent="save"
+    <form
+      v-if="draft && canEdit"
+      class="stack"
+      @submit.prevent="save"
+    >
+      <label
+        v-for="field in fields"
+        :key="field"
+        class="field"
       >
-        <label
-          v-for="field in fields"
-          :key="field"
-          class="field"
+        <span class="field-label">{{ t(`academic.teacherNotes.fields.${field}`) }}</span>
+        <textarea
+          v-model="draft[field]"
+          class="textarea"
+          rows="3"
+          dir="auto"
+          :disabled="locked"
+          :aria-invalid="[...draft[field]].length > maxLength || undefined"
+        />
+      </label>
+      <div class="row">
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="locked || !canSave"
         >
-          <span class="field-label">{{ t(`academic.teacherNotes.fields.${field}`) }}</span>
-          <textarea
-            v-model="draft[field]"
-            class="textarea"
-            rows="3"
-            dir="auto"
-            :disabled="locked"
-            :aria-invalid="[...draft[field]].length > maxLength || undefined"
-          />
-        </label>
-        <div class="row">
-          <button
-            class="btn btn-primary"
-            type="submit"
-            :disabled="locked || !canSave"
-          >
-            {{ t('common.save') }}
-          </button>
-          <button
-            class="btn"
-            type="button"
-            :disabled="locked"
-            @click="draft = undefined; write.dismiss()"
-          >
-            {{ t('common.cancel') }}
-          </button>
-        </div>
-      </form>
-      <div
-        v-else-if="canEdit"
-        class="row"
-      >
+          {{ t('common.save') }}
+        </button>
         <button
           class="btn"
           type="button"
-          @click="edit"
+          :disabled="locked"
+          @click="draft = undefined; write.dismiss()"
         >
-          {{ t('academic.teacherNotes.edit') }}
-        </button>
-        <button
-          v-if="mine"
-          class="btn btn-ghost"
-          type="button"
-          @click="confirming = true; write.dismiss()"
-        >
-          {{ t('academic.teacherNotes.remove') }}
+          {{ t('common.cancel') }}
         </button>
       </div>
-    </AsyncState>
+    </form>
+    <div
+      v-else-if="canEdit"
+      class="row"
+    >
+      <button
+        class="btn"
+        type="button"
+        @click="edit"
+      >
+        {{ t('academic.teacherNotes.edit') }}
+      </button>
+      <button
+        v-if="mine"
+        class="btn btn-ghost"
+        type="button"
+        @click="confirming = true; write.dismiss()"
+      >
+        {{ t('academic.teacherNotes.remove') }}
+      </button>
+    </div>
     <MutationNotice
       v-if="!confirming"
       :busy="write.busy.value"

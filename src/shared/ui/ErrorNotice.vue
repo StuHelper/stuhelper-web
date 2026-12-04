@@ -22,7 +22,6 @@ const errorText = useErrorText()
     >
       {{ t('common.goHome') }}
     </RouterLink>
-    <!-- A reading restriction has its own page with the end time and the appeal form. -->
     <RouterLink
       v-else-if="code === 'reading_suspended'"
       class="btn btn-sm"

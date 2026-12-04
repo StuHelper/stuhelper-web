@@ -31,6 +31,7 @@ const modules = {
   },
   catalog: { repo: 'catalog', files: { 'contracts/catalog.openapi.json': 'contracts/catalog.openapi.json', 'sdk/catalog.gen.ts': 'src/api/catalog.gen.ts' } },
   reviews: { repo: 'reviews', files: { 'contracts/reviews.openapi.json': 'contracts/reviews.openapi.json', 'sdk/reviews.gen.ts': 'src/api/reviews.gen.ts' } },
+  guard: { repo: 'guard', files: { 'contracts/guard.openapi.json': 'contracts/guard.openapi.json', 'sdk/guard.gen.ts': 'src/api/guard.gen.ts' } },
   moderation: { repo: 'moderation', files: { 'contracts/moderation.openapi.json': 'contracts/moderation.openapi.json', 'sdk/moderation.gen.ts': 'src/api/moderation.gen.ts' } },
   resources: { repo: 'resources', files: { 'contracts/resources.openapi.json': 'contracts/resources.openapi.json', 'sdk/resources.gen.ts': 'src/api/resources.gen.ts' } },
   media: { repo: 'media', files: { 'contracts/media.openapi.json': 'contracts/media.openapi.json', 'sdk/media.gen.ts': 'src/api/media.gen.ts' } },

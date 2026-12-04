@@ -11,6 +11,7 @@ import { decodeReviewResponse, textEncodingHeader, textEncodingVersion } from '.
 import { whenUnobserved } from '../../shared/protection'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
+import { subjectPath as catalogSubjectPath, type Addressable } from './paths'
 
 export type CatalogObject = Catalog['schemas']['Object']
 export type ObjectKind = CatalogObject['kind']
@@ -56,8 +57,6 @@ export type Reference = Reviews['schemas']['Reference']
 export type ReviewSummary = Reviews['schemas']['ReviewSummary']
 export type ReviewSummaries = Reviews['schemas']['ReviewSummaries']
 export type OwnOverview = Reviews['schemas']['OwnOverview']
-export type ReadingState = Reviews['schemas']['ReadingRestriction']
-export type ReadingAppealReceipt = Reviews['schemas']['ReadingAppealReceipt']
 /** The name fields a review card shows. Catalog objects and own-record references both provide them. */
 export type NamedObject = { id: string; kind: string; name: string }
 
@@ -105,8 +104,6 @@ const parse = {
   presentation: schemaOf<PresentationView>(reviews, 'PresentationView'),
   summaries: schemaOf<ReviewSummaries>(reviews, 'ReviewSummaries'),
   overview: schemaOf<OwnOverview>(reviews, 'OwnOverview'),
-  readingState: schemaOf<ReadingState>(reviews, 'ReadingRestriction'),
-  appealReceipt: schemaOf<ReadingAppealReceipt>(reviews, 'ReadingAppealReceipt'),
   task: schemaOf<Task>(moderation, 'TaskView'),
   taskPage: schemaOf<Moderation['schemas']['TaskPage']>(moderation, 'TaskPage'),
 }
@@ -169,15 +166,12 @@ export class AcademicApi {
     return this.http.json(`/api/v1/catalog/objects/${segment(id)}/summary`, parse.summary, { signal })
   }
 
-  /**
-   * The object behind a page address: the current short address, an older one, or an
-   * internal id. `object.address_id` is the address to show; references keep using the id.
-   */
+  /** Resolves a published page address or a historical course code. */
   address(kind: 'course' | 'teacher', address: string, signal?: AbortSignal) {
     return this.http.json(`/api/v1/catalog/addresses/${kind}/${segment(address)}`, parse.resolution, { signal })
   }
 
-  /** The current object for an id, including an old course id kept after a code change. */
+  /** Resolves an opaque object reference to the current object and page address. */
   resolution(id: string, signal?: AbortSignal) {
     return this.http.json(`/api/v1/catalog/objects/${segment(id)}/resolution`, parse.resolution, { signal })
   }
@@ -348,16 +342,6 @@ export class AcademicApi {
     return this.http.json('/api/v1/reviews', parse.result, { method: 'POST', body: input, key })
   }
 
-  /** Whether this account may read community reviews now, and the case behind a restriction. */
-  readingRestriction(signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews/me/reading-restriction', parse.readingState, { signal })
-  }
-
-  /** Appeal one's own reading restriction. The path is built from the case id, never taken from a response. */
-  appealReading(caseId: string, message: string, key: string) {
-    return this.http.json(`/api/v1/reviews/me/reading-cases/${segment(caseId)}/appeals`, parse.appealReceipt, { method: 'POST', body: { message }, key })
-  }
-
   reply(parentId: string, input: ReviewInput, key: string) {
     return this.http.json(`/api/v1/reviews/${segment(parentId)}/replies`, parse.result, { method: 'POST', body: input, key })
   }
@@ -371,8 +355,8 @@ export class AcademicApi {
     return this.http.json(path, parse.result, options)
   }
 
-  teacherNotes(courseId: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, parse.teacherNotes, { signal })
+  teacherNotes(courseId: string, after: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/reviews/courses/${segment(courseId)}/teacher-notes`, parse.teacherNotes, { query: { after }, signal })
   }
 
   saveTeacherNote(courseId: string, input: TeacherNoteInput, key: string) {
@@ -412,11 +396,8 @@ export function arrayCursor<T>(rows: T[], id: (row: T) => string) {
   return rows.length === listSize && last !== undefined ? id(last) : ''
 }
 
-const subjectPrefixes: Partial<Record<ObjectKind, string>> = { course: 'courses', teacher: 'teachers' }
-
-export function subjectPath(object: { id: string; kind: string }) {
-  const base = subjectPrefixes[object.kind as ObjectKind]
-  return base ? `/${base}/${encodeURIComponent(object.id)}` : ''
+export function subjectPath(object: Addressable & { kind: string }) {
+  return object.kind === 'course' || object.kind === 'teacher' ? catalogSubjectPath(object.kind, object) : ''
 }
 
 /** Credits are unknown when absent; zero credits is a real value. */

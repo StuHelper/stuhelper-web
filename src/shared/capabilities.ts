@@ -51,6 +51,7 @@ export function useCapabilities() {
 /** Capability each optional feature needs, named after the backend module descriptors. */
 export const feature = {
   catalog: 'catalog.read',
+  guard: 'guard.read',
   reviews: 'reviews.read',
   reviewsWrite: 'reviews.write',
   resources: 'resources.read',
