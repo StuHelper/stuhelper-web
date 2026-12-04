@@ -1883,6 +1883,17 @@
     "deleteFolderConfirm": "确认删除收藏夹“{p0}”？其中的收藏内容将移入“{p1}”。"
   },
   "qq": {
+    "profileAdoption": {
+      "consent": "允许读取 QQ 昵称和头像供我预览，稍后可选择是否使用。",
+      "title": "使用 QQ 资料？",
+      "description": "任选要用于站内资料的项目，也可以跳过。之后可在个人资料中修改。",
+      "nickname": "使用 QQ 昵称",
+      "avatar": "使用 QQ 头像",
+      "skip": "跳过",
+      "apply": "使用所选资料",
+      "expired": "此次 QQ 资料预览已失效。",
+      "previewFailed": "暂时无法预览 QQ 头像。"
+    },
     "title": "QQ 绑定",
     "complete": "已完成",
     "progress": "已完成 {done}/{total}",
@@ -2021,6 +2032,24 @@
     "phoneBoundMasked": "已绑定 {phone}"
   },
   "profile": {
+    "nicknameReview": {
+      "applied": "昵称已更新。",
+      "pending": "新昵称已提交审核，通过后才会显示。",
+      "rejected": "新昵称未通过审核。"
+    },
+    "avatar": {
+      "applied": "头像已更新。",
+      "title": "头像",
+      "choose": "选择头像图片",
+      "upload": "上传并提交审核",
+      "remove": "移除头像",
+      "cancelPending": "取消待审核头像",
+      "pending": "头像已提交。审核通过并可用后会自动更新。",
+      "rejected": "新头像未通过审核。",
+      "failed": "暂时无法处理新头像。",
+      "type": "请选择 JPEG、PNG 或 WebP 图片。",
+      "uploading": "正在上传头像…"
+    },
     "title": "个人资料",
     "description": "昵称在署名评价和资料中显示。匿名发布的内容不会关联到你。",
     "preview": "预览公开主页",

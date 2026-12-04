@@ -9,12 +9,14 @@ import { useHttp } from '../../shared/session'
 type Schemas = components['schemas']
 export type QqStatus = Schemas['Status']
 export type QqCode = Schemas['Code']
+export type QqProfileOffer = Schemas['ProfileOffer']
 export type QqPart = 'onebot' | 'connect'
 export type BotPart = Exclude<QqPart, 'connect'>
 
 const schemas = qqContract.components.schemas
 const parse = {
   status: schemaOf<QqStatus>(schemas, 'Status'),
+  confirmation: schemaOf<Schemas['ConnectConfirmation']>(schemas, 'ConnectConfirmation'),
   code: schemaOf<QqCode>(schemas, 'Code'),
   authorization: schemaOf<Schemas['Authorization']>(schemas, 'Authorization'),
 }
@@ -36,10 +38,20 @@ export class QqBindingApi {
   }
 
   /** The QQ Connect authorization address. The browser leaves the site to open it. */
-  async startConnect(key: string) {
-    const result = await this.http.json('/api/v1/qq-binding/connect/start', parse.authorization, { method: 'POST', body: {}, key })
+  async startConnect(key: string, offerProfile = false) {
+    const body = offerProfile ? { offer_profile: true } : {}
+    const result = await this.http.json('/api/v1/qq-binding/connect/start', parse.authorization, { method: 'POST', body, key })
     if (!httpsUrl(result.url)) throw new ApiError('incompatible')
     return result
+  }
+
+  async previewProfileAvatar(token: string, signal?: AbortSignal) {
+    const image = await this.http.blob('/api/v1/qq-binding/connect/profile-offer/avatar', 512 * 1024, {
+      method: 'POST', body: { token }, redirect: 'error', timeout: 10_000, signal,
+      headers: { Accept: 'image/jpeg, image/png, image/webp' },
+    })
+    if (!image.size || !['image/jpeg', 'image/png', 'image/webp'].includes(image.type)) throw new ApiError('incompatible')
+    return image
   }
 
   /**
@@ -49,7 +61,7 @@ export class QqBindingApi {
    */
   async confirmConnect(body: { state: string; code: string }, key: string, wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)), signal?: AbortSignal) {
     const processing = Symbol('processing')
-    const read = (value: unknown) => (typeof value === 'object' && value !== null && (value as { code?: unknown }).code === 'qq_binding_processing' ? processing : parse.status(value))
+    const read = (value: unknown) => (typeof value === 'object' && value !== null && (value as { code?: unknown }).code === 'qq_binding_processing' ? processing : parse.confirmation(value))
     for (let attempt = 0; attempt < 12; attempt++) {
       signal?.throwIfAborted()
       const result = await this.http.json('/api/v1/qq-binding/connect/confirm', read, { method: 'POST', body, key, signal })

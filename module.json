@@ -489,6 +489,20 @@
       "tests/e2e/profile.spec.mjs#saving a profile locks every submitted field until the server replies",
       "src/shared/session.test.ts#discards a late profile response after changing accounts or returning to the original"
     ],
+    "PC-15": [
+      "tests/e2e/account-security.spec.mjs#QQ profile adoption sends only the selected nickname",
+      "tests/e2e/account-security.spec.mjs#QQ profile adoption sends only the selected avatar for review",
+      "tests/e2e/profile.spec.mjs#removing an avatar cancels pending review without losing unsaved preferences",
+      "tests/e2e/profile.spec.mjs#replacing a profile avatar uses the existing media upload and waits for approval",
+      "tests/e2e/profile.spec.mjs#the personal profile shows its confirmed avatar without advertising unavailable writes",
+      "tests/e2e/profile.spec.mjs#the personal profile picks up an approved avatar without a second write"
+    ],
+    "PC-16": [
+      "tests/e2e/profile.spec.mjs#a pending first nickname keeps the empty active value and does not block preference edits",
+      "tests/e2e/profile.spec.mjs#a rejected nickname stays editable while the last active name remains in use",
+      "tests/e2e/profile.spec.mjs#the overview acknowledges a first nickname in review and lets the owner edit again",
+      "tests/e2e/account-security.spec.mjs#retrying adoption of both QQ fields reuses only the original request"
+    ],
     "FAV-01": [
       "tests/e2e/favorites.spec.mjs#a rejected folder name keeps the input but lets focus move without another write",
       "tests/e2e/favorites.spec.mjs#a stale folder rename reads back the current revision while preserving the name typed",
@@ -561,6 +575,11 @@
       "tests/e2e/account-security.spec.mjs#a stale QQ binding poll is replaced on focus",
       "tests/e2e/account-security.spec.mjs#a stale QQ binding poll is replaced on expiry",
       "tests/e2e/account-security.spec.mjs#manual QQ number binding requires two matching entries"
+    ],
+    "QQB-07": [
+      "tests/e2e/account-security.spec.mjs#QQ profile preview is offered separately and starts unchecked",
+      "tests/e2e/account-security.spec.mjs#QQ profile offer previews same origin and can be skipped without a profile write",
+      "tests/e2e/account-security.spec.mjs#an expired QQ profile offer preserves the completed binding and can be dismissed"
     ],
     "ACAD-11": [
       "src/shared/api/http.test.ts#shows the specific review rejection returned for a write",

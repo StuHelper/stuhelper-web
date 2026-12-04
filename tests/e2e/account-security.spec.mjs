@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { member } from './demo-fixture.mjs';
 import { expect, memberTest as test, test as guestTest } from '../session-fixture.mjs';
 
 const base = 'http://127.0.0.1:18787';
@@ -29,7 +30,15 @@ function qq(page, initial = {}, login = 'unbound') {
       return route.fulfill({ json: { code, copy_text: `StuHelper/OB-${code}`, bots: [bot], expires_at: state.expiresAt ?? new Date(Date.now() + 300_000).toISOString(), notice_key: 'qq_binding.only_own_code' } });
     }
     if (path === '/connect/start') return route.fulfill({ json: { url: 'https://qq.example.invalid/authorize', expires_at: new Date(Date.now() + 300_000).toISOString() } });
-    if (path === '/connect/confirm') { state.parts.connect = { bound: true, revision: 1 }; state.login = 'linked'; return route.fulfill({ json: status() }); }
+    if (path === '/connect/confirm') {
+      state.parts.connect = { bound: true, revision: 1 };
+      state.login = 'linked';
+      return route.fulfill({ json: { ...status(), ...(state.offer ? { profile_offer: state.offer } : {}) } });
+    }
+    if (path === '/connect/profile-offer/avatar') {
+      expect(new URL(request.url()).search).toBe('');
+      return route.fulfill({ path: 'public/brand.png', contentType: 'image/png' });
+    }
     if (path === '/connect/cancel') return route.fulfill({ json: status() });
     if (path === '/number/manual') {
       state.parts.onebot = { bound: true, revision: 1 };
@@ -71,6 +80,7 @@ test('QQ binding completes after the OneBot code and QQ Connect', async ({ page 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(state.writes[0]).toMatchObject({ path: '/codes', body: { kind: 'onebot' } });
   // QQ returns to the registered /me/qq/callback page, which confirms the binding once.
+  await expect(page.locator('[aria-labelledby="qq-title"]').getByRole('checkbox')).toHaveCount(0);
   await page.route('https://qq.example.invalid/authorize', route => route.fulfill({
     status: 302, headers: { location: `${base}/me/qq/callback?state=s1&code=c1` },
   }));
@@ -81,6 +91,118 @@ test('QQ binding completes after the OneBot code and QQ Connect', async ({ page 
   expect(state.writes.at(-1)).toMatchObject({ path: '/connect/confirm', body: { state: 's1', code: 'c1' } });
   await page.getByRole('link', { name: q.callback.back }).last().click();
   await expect(page.getByText(q.complete, { exact: true }).first()).toBeVisible();
+});
+
+test('QQ profile preview is offered separately and starts unchecked', async ({ page }, info) => {
+  const { qq: q } = catalogue(info);
+  const state = qq(page);
+  await closure(page);
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: {
+    api_version: 1, capabilities: ['qq-binding.manage', 'qq-binding.connect', 'profiles.qq-profile-adoption'],
+  } }));
+  await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
+  const consent = page.locator('[aria-labelledby="qq-title"]').getByRole('checkbox');
+  await expect(consent).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  expect(state.writes).toEqual([]);
+  await page.route('https://qq.example.invalid/authorize', route => route.fulfill({ status: 302, headers: {
+    location: `${base}/me/qq/callback?state=s1&code=c1`,
+  } }));
+  await page.getByRole('button', { name: fill(q.bindPart, { part: q.parts.connect.title }), exact: true }).click();
+  await expect(page.getByText(q.callback.bound)).toBeVisible();
+  expect(state.writes[0]).toMatchObject({ path: '/connect/start', body: { offer_profile: true } });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('QQ profile offer previews same origin and can be skipped without a profile write', async ({ page }, info) => {
+  const { qq: q } = catalogue(info);
+  const state = qq(page);
+  state.offer = { token: 'fixture_offer', expires_at: new Date(Date.now() + 300_000).toISOString(), avatar_available: true, nickname: 'سارة · QQ' };
+  const writes = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/v1/profiles/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.goto(`${base}/me/qq/callback?state=fixture-state&code=fixture-code&lang=${info.project.metadata.locale}`);
+  const dialog = page.getByRole('dialog', { name: q.profileAdoption.title, exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: new RegExp(q.profileAdoption.nickname) })).not.toBeChecked();
+  const avatar = dialog.getByRole('checkbox', { name: q.profileAdoption.avatar, exact: true });
+  await expect(avatar).toBeEnabled();
+  await expect(avatar).not.toBeChecked();
+  await expect.poll(() => avatar.evaluate(input => {
+    const label = input.closest('label').querySelector('span');
+    return input.getBoundingClientRect().x > label.getBoundingClientRect().x;
+  })).toBe(info.project.metadata.locale === 'ar-EG');
+  expect(state.writes.at(-1)).toMatchObject({ path: '/connect/profile-offer/avatar', body: { token: 'fixture_offer' } });
+  await expect(page).toHaveURL(`${base}/me/qq/callback`);
+  await expect(page.locator('html')).toHaveAttribute('dir', info.project.metadata.locale === 'ar-EG' ? 'rtl' : 'ltr');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(q.callback.bound)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+async function expectProfileAdoption(page, info, selection) {
+  const { qq: q, profile: p, common } = catalogue(info);
+  const state = qq(page);
+  const nickname = selection !== 'avatar';
+  const avatar = selection !== 'nickname';
+  state.offer = { token: 'fixture_offer', expires_at: new Date(Date.now() + 300_000).toISOString(), avatar_available: true, nickname: 'Imported name' };
+  await page.route('**/api/v1/profiles/me', route => route.fulfill({ json: member.profile }));
+  const incoming = [];
+  await page.route('**/api/v1/profiles/me/qq-adoption', route => {
+    const request = route.request();
+    incoming.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
+    if (selection === 'both' && incoming.length === 1) return route.abort();
+    return route.fulfill({ json: {
+      ...member.profile, revision: 2,
+      nickname: selection === 'both' ? member.profile.nickname : nickname ? 'Imported name' : member.profile.nickname,
+      ...(selection === 'both' ? { nickname_submission_state: 'pending' } : {}),
+      ...(avatar ? { avatar_submission_state: 'pending' } : {}),
+    } });
+  });
+  await page.goto(`${base}/me/qq/callback?state=fixture-state&code=fixture-code&lang=${info.project.metadata.locale}`);
+  const dialog = page.getByRole('dialog', { name: q.profileAdoption.title, exact: true });
+  const chooseNickname = dialog.getByRole('checkbox', { name: new RegExp(q.profileAdoption.nickname) });
+  const chooseAvatar = dialog.getByRole('checkbox', { name: q.profileAdoption.avatar, exact: true });
+  const submit = dialog.getByRole('button', { name: q.profileAdoption.apply, exact: true });
+  await expect(submit).toBeDisabled();
+  if (nickname) await chooseNickname.check();
+  if (avatar) await chooseAvatar.check();
+  await submit.click();
+  if (selection === 'both') {
+    await expect(chooseNickname).toBeDisabled();
+    await expect(chooseAvatar).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: q.profileAdoption.skip, exact: true })).toBeDisabled();
+    await dialog.getByRole('button', { name: common.retryOriginal, exact: true }).click();
+  }
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(q.callback.bound, { exact: true })).toBeVisible();
+  if (nickname) await expect(page.getByText(selection === 'both' ? p.nicknameReview.pending : p.nicknameReview.applied, { exact: true })).toBeVisible();
+  if (avatar) await expect(page.getByText(p.avatar.pending, { exact: true })).toBeVisible();
+  expect(incoming[0].key).toBeTruthy();
+  expect(incoming[0].body).toEqual({ offer_token: 'fixture_offer', use_nickname: nickname, use_avatar: avatar, revision: 1 });
+  expect(incoming).toEqual(selection === 'both' ? [incoming[0], incoming[0]] : [incoming[0]]);
+}
+
+test('QQ profile adoption sends only the selected nickname', ({ page }, info) => expectProfileAdoption(page, info, 'nickname'));
+test('QQ profile adoption sends only the selected avatar for review', ({ page }, info) => expectProfileAdoption(page, info, 'avatar'));
+test('retrying adoption of both QQ fields reuses only the original request', ({ page }, info) => expectProfileAdoption(page, info, 'both'));
+
+test('an expired QQ profile offer preserves the completed binding and can be dismissed', async ({ page }, info) => {
+  const { qq: q } = catalogue(info);
+  const state = qq(page);
+  state.offer = { token: 'fixture_offer', expires_at: new Date(Date.now() + 300_000).toISOString(), avatar_available: false, nickname: 'Expired preview' };
+  await page.route('**/api/v1/profiles/me', route => route.fulfill({ json: member.profile }));
+  await page.route('**/api/v1/profiles/me/qq-adoption', route => route.fulfill({ status: 404, json: { code: 'qq_profile_offer_not_found' } }));
+  await page.goto(`${base}/me/qq/callback?state=fixture-state&code=fixture-code&lang=${info.project.metadata.locale}`);
+  const dialog = page.getByRole('dialog', { name: q.profileAdoption.title, exact: true });
+  await dialog.getByRole('checkbox', { name: new RegExp(q.profileAdoption.nickname) }).check();
+  await dialog.getByRole('button', { name: q.profileAdoption.apply, exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText(q.profileAdoption.expired);
+  await dialog.getByRole('button', { name: q.profileAdoption.skip, exact: true }).click();
+  await expect(page.getByText(q.callback.bound, { exact: true })).toBeVisible();
 });
 
 guestTest('the QQ callback shows the expired session result and a way back', async ({ page }, info) => {
