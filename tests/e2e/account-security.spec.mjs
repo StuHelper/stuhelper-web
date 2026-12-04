@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { expect, memberTest as test } from '../session-fixture.mjs';
+import { expect, memberTest as test, test as guestTest } from '../session-fixture.mjs';
 
 const base = 'http://127.0.0.1:18787';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
@@ -81,6 +81,19 @@ test('QQ binding completes after the OneBot code and QQ Connect', async ({ page 
   expect(state.writes.at(-1)).toMatchObject({ path: '/connect/confirm', body: { state: 's1', code: 'c1' } });
   await page.getByRole('link', { name: q.callback.back }).last().click();
   await expect(page.getByText(q.complete, { exact: true }).first()).toBeVisible();
+});
+
+guestTest('the QQ callback shows the expired session result and a way back', async ({ page }, info) => {
+  const { qq: q } = catalogue(info);
+  await page.route('**/api/v1/qq-binding/connect/confirm', route => route.fulfill({
+    status: 401, json: { code: 'qq_binding_unauthenticated' },
+  }));
+  await page.goto(`${base}/me/qq/callback?state=fixture-state&code=fixture-code&lang=${info.project.metadata.locale}`);
+
+  const result = page.locator('main').getByRole('status');
+  await expect(result.getByText(q.errors.unauthenticated, { exact: true })).toBeVisible();
+  await expect(result.getByRole('link', { name: q.callback.back, exact: true })).toHaveAttribute('href', '/me/account');
+  await expect(page).toHaveURL(`${base}/me/qq/callback`);
 });
 
 test('declining QQ Connect cancels the state and unlinking is directed to support', async ({ page }, info) => {

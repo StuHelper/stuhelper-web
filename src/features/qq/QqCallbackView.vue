@@ -87,6 +87,7 @@ const loginPending = computed(() => phase.value === 'bound' && result.value?.con
     :title="t('qq.callback.title')"
     back="/me/account"
     :back-label="t('qq.callback.back')"
+    :require-sign-in="false"
   >
     <div
       class="card stack center"
