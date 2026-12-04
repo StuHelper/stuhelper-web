@@ -3072,6 +3072,7 @@
                 "catalog.teacher-sites.read",
                 "catalog.teacher-sites.refresh",
                 "moderation.review",
+                "moderation.manage",
                 "moderation.configure",
                 "reviews.configure",
                 "resources.manage",
@@ -3128,6 +3129,77 @@
           },
           "503": {
             "description": "Authorization or school directory unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session/admin/navigation": {
+      "get": {
+        "operationId": "getAdminNavigation",
+        "description": "Returns the current administrator's authorized page paths. Site administrators use all=true; paths is empty. Scoped access uses all=false and only returns the available authorized page paths. Empty scoped paths are valid. Module availability and per-object authorization remain independently enforced.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current navigation permissions for the authenticated session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminNavigation"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -4307,6 +4379,29 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
+          }
+        }
+      },
+      "AdminNavigation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "all",
+          "paths"
+        ],
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "paths": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^/[a-z0-9/-]*$"
+            }
           }
         }
       }
