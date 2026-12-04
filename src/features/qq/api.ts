@@ -46,7 +46,7 @@ export class QqBindingApi {
   }
 
   async previewProfileAvatar(token: string, signal?: AbortSignal) {
-    const image = await this.http.blob('/api/v1/qq-binding/connect/profile-offer/avatar', 10 * 1024 * 1024, {
+    const image = await this.http.blob('/api/v1/qq-binding/connect/profile-offer/avatar', 512 * 1024, {
       method: 'POST', body: { token }, redirect: 'error', timeout: 10_000, signal,
       headers: { Accept: 'image/jpeg, image/png, image/webp' },
     })
