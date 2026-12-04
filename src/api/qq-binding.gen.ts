@@ -175,6 +175,24 @@ export interface paths {
         patch: operations["setNumberSettings"];
         trace?: never;
     };
+    "/api/v1/qq-binding/admin/connect-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 读取 QQ 互联绑定的实时开关、部署接入状态和当前修订。需要全站 QQ 绑定管理权限。 */
+        get: operations["getConnectSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 按修订开启或暂停新的 QQ 互联绑定。暂停立即作废尚未完成的授权，保留现有绑定和解绑入口。仅在已接入 QQ 互联时可开启。 */
+        patch: operations["setConnectSettings"];
+        trace?: never;
+    };
     "/api/v1/qq-binding/connect/confirm": {
         parameters: {
             query?: never;
@@ -307,6 +325,19 @@ export interface components {
          * @enum {string}
          */
         NumberMode: "code" | "manual";
+        ConnectSettings: {
+            /** @description 运营设置中的开关。 */
+            enabled: boolean;
+            /** @description 部署已装配可用的 QQ 互联与登录适配。 */
+            available: boolean;
+            /** Format: int64 */
+            revision: number;
+        };
+        ConnectSettingsInput: {
+            enabled: boolean;
+            /** Format: int64 */
+            revision: number;
+        };
         NumberSettings: {
             number_mode: components["schemas"]["NumberMode"];
             /** Format: int64 */
@@ -1178,6 +1209,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NumberSettings"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 绑定归属、当前修订或幂等冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getConnectSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectSettings"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setConnectSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description 已保存配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectSettings"];
                 };
             };
             /** @description 请求参数无效 */

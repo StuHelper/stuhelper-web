@@ -1,6 +1,6 @@
 {
   "repository": "StuHelper/stuhelper-platform",
-  "revision": "5b363726e569fa12f0f6c26fd85723f20f72fa74",
+  "revision": "e1cd8d5204ed4cd3d94ca017a9bbaa9af641c172",
   "version": "0.2.1",
   "files": {
     "contracts/platform.openapi.yaml": "contracts/platform.openapi.yaml",
