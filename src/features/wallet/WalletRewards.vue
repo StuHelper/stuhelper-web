@@ -15,6 +15,10 @@ void rewards.reload()
 void rules.reload()
 
 const points = (value: number) => t('wallet.pointsAmount', { amount: format.value.number(value) })
+function ruleLabel(id: string) {
+  const generated = /^rule-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(id)
+  return generated ? t('wallet.rewards.platformReward') : id
+}
 const durationUnits = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]] as const
 function duration(seconds: number) {
   const [unit, size] = durationUnits.find(([, size]) => seconds % size === 0) ?? durationUnits[3]
@@ -51,7 +55,7 @@ function duration(seconds: number) {
             class="card stack-sm"
           >
             <div class="row-between">
-              <bdi>{{ reward.rule_id }}</bdi>
+              <bdi>{{ ruleLabel(reward.rule_id) }}</bdi>
               <StatusTag :tone="reward.revoked ? 'warning' : reward.state === 'granted' ? 'success' : 'neutral'">
                 {{ t(`wallet.rewards.state.${reward.revoked ? 'revoked' : reward.state}`) }}
               </StatusTag>
@@ -102,7 +106,7 @@ function duration(seconds: number) {
             class="card stack-sm"
           >
             <div class="row-between">
-              <bdi>{{ rule.id }}</bdi>
+              <bdi>{{ ruleLabel(rule.id) }}</bdi>
               <span>{{ points(rule.points) }}</span>
             </div>
             <p class="small">

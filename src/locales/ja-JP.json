@@ -2224,6 +2224,7 @@
       "emptyHistory": "特典の履歴はありません。",
       "rules": "現在の特典ルール",
       "emptyRules": "有効な特典ルールはありません。",
+      "platformReward": "プラットフォーム特典",
       "state": {
         "granted": "付与済み",
         "disabled": "ルール無効",

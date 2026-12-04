@@ -2224,6 +2224,7 @@
       "emptyHistory": "보상 내역이 없습니다.",
       "rules": "현재 보상 규칙",
       "emptyRules": "활성 보상 규칙이 없습니다.",
+      "platformReward": "플랫폼 보상",
       "state": {
         "granted": "지급됨",
         "disabled": "규칙 비활성",

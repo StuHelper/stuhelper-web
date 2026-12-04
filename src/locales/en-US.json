@@ -2224,6 +2224,7 @@
       "emptyHistory": "No reward history yet.",
       "rules": "Current reward rules",
       "emptyRules": "No reward rules are enabled.",
+      "platformReward": "Platform reward",
       "state": {
         "granted": "Granted",
         "disabled": "Rule disabled",
