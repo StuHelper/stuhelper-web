@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper application sessions",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/api/v1/auth/session": {
@@ -3049,6 +3049,95 @@
           }
         ]
       }
+    },
+    "/api/v1/admin/school-options": {
+      "get": {
+        "operationId": "listAdminSchoolOptions",
+        "description": "Lists served schools for which the authenticated operator currently holds the requested school-wide administrative capability. School labels come from the current Catalog school directory. The configured community school is preferred only when included in the authorized result.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "capability",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "catalog.maintain",
+                "catalog.import",
+                "catalog.teacher-sites.read",
+                "catalog.teacher-sites.refresh",
+                "moderation.review",
+                "moderation.configure",
+                "reviews.configure",
+                "resources.manage",
+                "resources.directories.manage",
+                "resources.taxonomy.manage",
+                "verification.console",
+                "platform.authorization.manage",
+                "platform.eligibility.manage",
+                "billing.manage"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized school candidates and an authorized default.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSchoolOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported capability or malformed query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No served school is in the current permitted scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authorization or school directory unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4177,6 +4266,47 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "Opaque exclusive cursor ordered by (created_at DESC, id DESC)."
+          }
+        }
+      },
+      "AdminSchoolOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "AdminSchoolOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "default_school_id"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSchoolOption"
+            }
+          },
+          "default_school_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         }
       }

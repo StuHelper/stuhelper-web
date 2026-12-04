@@ -149,7 +149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 经管理员人工核查后解除指定账号的 QQ 号码或 QQ 互联绑定。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。 */
+        /** @description 解除指定账号的 QQ 号码或 QQ 互联绑定，系统自动记录操作者、对象、动作和时间。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。 */
         post: operations["releaseConflict"];
         delete?: never;
         options?: never;
@@ -1031,8 +1031,6 @@ export interface operations {
                      * @description 待解除绑定项的当前修订号。只有处于初始修订且仅在 Casdoor 关联 QQ 登录的互联绑定可以使用 0。
                      */
                     revision: number;
-                    /** @description 释放原因为单行，最多 500 个 Unicode 码点。 */
-                    reason: string;
                 };
             };
         };

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper QQ Binding",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "paths": {
     "/api/v1/qq-binding/me": {
@@ -1101,13 +1101,6 @@
                     "format": "int64",
                     "minimum": 0,
                     "description": "待解除绑定项的当前修订号。只有处于初始修订且仅在 Casdoor 关联 QQ 登录的互联绑定可以使用 0。"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500,
-                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029][^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$",
-                    "description": "释放原因为单行，最多 500 个 Unicode 码点。"
                   }
                 },
                 "not": {
@@ -1122,14 +1115,13 @@
                 },
                 "required": [
                   "kind",
-                  "revision",
-                  "reason"
+                  "revision"
                 ]
               }
             }
           }
         },
-        "description": "经管理员人工核查后解除指定账号的 QQ 号码或 QQ 互联绑定。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。"
+        "description": "解除指定账号的 QQ 号码或 QQ 互联绑定，系统自动记录操作者、对象、动作和时间。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。"
       }
     },
     "/api/v1/qq-binding/admin/settings": {

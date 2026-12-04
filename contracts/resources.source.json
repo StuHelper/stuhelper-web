@@ -1,13 +1,13 @@
 {
   "repository": "StuHelper/stuhelper-resources",
-  "revision": "7c4a927824425c2afc36fb0eb51551b108d34dfb",
+  "revision": "d5177e03127162e92d6c350b83c3ddb32fd7a3c5",
   "version": "0.8.0",
   "files": {
     "contracts/resources.openapi.json": "contracts/resources.openapi.json",
     "sdk/resources.gen.ts": "src/api/resources.gen.ts"
   },
   "sha256": {
-    "contracts/resources.openapi.json": "55813e60b1c3466d94a766ba45cda3ab3137cde03f4305e86d43532d71e4cb95",
-    "src/api/resources.gen.ts": "fe9207afd6512fd2d03ee919d2c181a2e1192a055fe9b6ef09f472d6ba11a970"
+    "contracts/resources.openapi.json": "b678ccb714472dbba9a53a93098a65d606b33f8210410693efe158867e75b09b",
+    "src/api/resources.gen.ts": "3da6b43b409faab592ceb51585dac5ccb16830b9ca260dd8625c84cb83bb1903"
   }
 }
