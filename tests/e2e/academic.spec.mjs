@@ -123,20 +123,21 @@ test('course choices distinguish selection from enrollment in both themes', asyn
       identity: 'choice', rule_version: 'fixture',
     } });
   });
-  await page.goto(`/courses/course?lang=${locale}&write=1`);
-  const basis = page.locator('form.editor .editor-body');
-  await expect(basis.locator('input[value="李明"]')).toBeChecked();
-  await pick(basis, 'Camille Moreau');
-  await pick(basis, '李明');
-  const group = basis.getByRole('group', { name: a.editor.teacher, exact: true });
-  const first = await group.locator('label').first().boundingBox();
-  const last = await group.locator('label').last().boundingBox();
-  expect(last.y).toBeGreaterThan(first.y + first.height);
-  await basis.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
   for (const scheme of ['light', 'dark']) {
+    // Set the scheme before the first paint so one sample uses a single palette.
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.goto(`/courses/course?lang=${locale}&write=1`);
+    const basis = page.locator('form.editor .editor-body');
+    await expect(basis.locator('input[value="李明"]')).toBeChecked();
+    await pick(basis, 'Camille Moreau');
+    await pick(basis, '李明');
+    const group = basis.getByRole('group', { name: a.editor.teacher, exact: true });
+    const first = await group.locator('label').first().boundingBox();
+    const last = await group.locator('label').last().boundingBox();
+    expect(last.y).toBeGreaterThan(first.y + first.height);
+    await basis.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
     for (const [value, checked, marked] of [['spring', true, true], ['fall', false, false], ['Camille Moreau', true, false], ['李明', false, true], ['王宁', true, true]]) {
       const choice = basis.locator(`label:has(input[value="${value}"])`);
       await expect(choice.locator('input')).toBeChecked({ checked });

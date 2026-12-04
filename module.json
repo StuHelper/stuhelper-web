@@ -541,6 +541,7 @@
     ],
     "QQB-02": [
       "tests/e2e/account-security.spec.mjs#QQ binding completes after the OneBot code and QQ Connect",
+      "tests/e2e/account-security.spec.mjs#the QQ callback shows the expired session result and a way back",
       "tests/e2e/account-security.spec.mjs#an unavailable QQ confirmation can retry the same request",
       "tests/e2e/account-security.spec.mjs#only the QQ Connect part opens when it alone is switched on, and QQ errors are explained",
       "tests/e2e/account-security.spec.mjs#a legacy QQ login shows the contact for manual unlinking"
