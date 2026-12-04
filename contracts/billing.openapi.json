@@ -4905,15 +4905,11 @@
                   },
                   "plan_id": {
                     "type": "string"
-                  },
-                  "reason": {
-                    "type": "string"
                   }
                 },
                 "required": [
                   "target",
-                  "plan_id",
-                  "reason"
+                  "plan_id"
                 ]
               }
             }
@@ -5029,16 +5025,12 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "退款额度；付费订单须为正整数，撤回管理员免费授予的会员期限时传 0"
-                  },
-                  "reason": {
-                    "type": "string"
                   }
                 },
                 "required": [
                   "target",
                   "order_id",
-                  "amount",
-                  "reason"
+                  "amount"
                 ]
               }
             }
@@ -5753,7 +5745,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "用户提交的退款说明、购买积分异常退款类型或历史操作记录中的说明，其他情况为空。"
           },
           "created_at": {
             "type": "string",
@@ -6137,7 +6130,7 @@
           "revoke_reason": {
             "type": "string",
             "maxLength": 1000,
-            "description": "管理员追回该笔奖励时填写的原因"
+            "description": "历史奖励追回记录中的说明。"
           },
           "revoked_at": {
             "type": "string",
@@ -6319,9 +6312,6 @@
           "event_id": {
             "type": "string"
           },
-          "reason": {
-            "type": "string"
-          },
           "restore_quota": {
             "type": "boolean",
             "default": false,
@@ -6330,8 +6320,7 @@
         },
         "required": [
           "target",
-          "event_id",
-          "reason"
+          "event_id"
         ]
       },
       "PurchaseRefundInput": {
@@ -6344,18 +6333,19 @@
           "purchase_id": {
             "type": "string"
           },
-          "reason": {
+          "category": {
             "type": "string",
             "enum": [
               "duplicate_charge",
               "under_delivery"
-            ]
+            ],
+            "description": "购买积分异常退款的适用情形：重复扣费或未足额到账。"
           }
         },
         "required": [
           "target",
           "purchase_id",
-          "reason"
+          "category"
         ]
       },
       "ReviewInput": {
@@ -6368,12 +6358,6 @@
           "approve": {
             "type": "boolean"
           },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000,
-            "description": "必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。"
-          },
           "manual": {
             "type": "boolean"
           }
@@ -6381,7 +6365,6 @@
         "required": [
           "target",
           "approve",
-          "reason",
           "manual"
         ]
       },
@@ -6413,12 +6396,6 @@
             "maxLength": 256,
             "description": "付款成功必须填写真实渠道流水。失败时可以省略或留空，提供的失败流水也不占用成功流水。UTF-8 最多 256 字节。"
           },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000,
-            "description": "必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。"
-          },
           "payment_channel": {
             "type": "string",
             "minLength": 1,
@@ -6429,10 +6406,9 @@
         "required": [
           "target",
           "succeeded",
-          "reason",
           "payment_channel"
         ],
-        "description": "所有付款结果都记录渠道和原因。succeeded 为 true 时 payment_reference 必填且须有非空白正文。"
+        "description": "所有付款结果都记录实际付款渠道。succeeded 为 true 时 payment_reference 必填且须有非空白正文。"
       },
       "Callback": {
         "type": "object",
@@ -6659,7 +6635,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "用户提交的退款说明、购买积分异常退款类型或历史操作记录中的说明，其他情况为空。"
           },
           "created_at": {
             "type": "string",
@@ -6933,16 +6910,11 @@
               "confirm_late_returned"
             ]
           },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
           "evidence_reference": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "渠道核实依据编号；仅保存引用，不提交支付载荷。"
+            "description": "渠道核实依据编号。确认渠道结果时必填，只读重查可省略。仅保存引用，不提交支付载荷。"
           },
           "provider_reference": {
             "type": "string",
@@ -6953,9 +6925,7 @@
         },
         "required": [
           "target",
-          "action",
-          "reason",
-          "evidence_reference"
+          "action"
         ]
       },
       "ResourcePrice": {

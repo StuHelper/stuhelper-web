@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: StuHelper Verification
-  version: 0.9.0
+  version: 0.10.0
   description: Private verification API. Authentication supplies issuer and subject. All dates are RFC3339 UTC. Writes require an actor-scoped Idempotency-Key. School administration is authorized on every request.
 servers:
   - url: /
@@ -312,14 +312,14 @@ paths:
       - $ref: '#/components/parameters/ID'
     post:
       operationId: revokeTeacherCredential
-      description: Revoke a teacher qualification and release its active bindings; retain audit and history. Approve must be true.
+      description: Revoke a teacher qualification and release its active bindings. The operation automatically records audit and history.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/DecisionInput' }
+            schema: { $ref: '#/components/schemas/CredentialActionInput' }
       responses:
         '200':
           description: Current result.
@@ -1004,7 +1004,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/DecisionInput' }
+            schema: { $ref: '#/components/schemas/CredentialActionInput' }
       responses:
         '200':
           description: Revoked credential with preserved history.
@@ -1024,7 +1024,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/DecisionInput' }
+            schema: { $ref: '#/components/schemas/CredentialActionInput' }
       responses:
         '200':
           description: Alumni status preserves eligibility and the original study experience.
@@ -1301,16 +1301,15 @@ components:
     TeacherReviewInput:
       type: object
       additionalProperties: false
-      required: [decision, note, revision, teacher_ids]
+      required: [decision, revision]
       properties:
         decision: { type: string, enum: [approve, reject, supplement] }
-        note: { type: string, minLength: 1, maxLength: 500 }
         revision: { type: integer, format: int64, minimum: 1 }
         teacher_ids:
           type: array
           maxItems: 100
           uniqueItems: true
-          description: Nonempty on approval, otherwise empty. All canonical teacher profiles must belong to the application school.
+          description: Required and nonempty on approval. Omit or leave empty for other decisions. All canonical teacher profiles must belong to the application school.
           items: { type: string, minLength: 1, maxLength: 128 }
         expires_at: { type: string, format: date-time, nullable: true, description: Null means valid until revoked. }
     TeacherCredential:
@@ -1327,7 +1326,7 @@ components:
         verified_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time, nullable: true }
         source: { type: string, description: Manual approval evidence reference; no raw material. }
-        note: { type: string, description: Approval or revocation explanation. }
+        note: { type: string, description: Historical approval or revocation explanation. Empty for new decisions. }
         disclosures: { $ref: '#/components/schemas/TeacherDisclosures' }
     TeacherDisclosureInput:
       type: object
@@ -1428,7 +1427,7 @@ components:
         expires_at: { type: string, format: date-time }
         credential_id: { type: string }
         result_code: { type: string }
-        review_note: { type: string }
+        review_note: { type: string, description: Historical review feedback when present. }
         material_type: { type: string, maxLength: 64, description: 'Non-sensitive material category selected in manual submission.' }
         material_count: { type: integer, minimum: 0, maximum: 5, description: 'Number of captured images submitted with the manual form.' }
         school_challenge: { $ref: '#/components/schemas/SchoolChallenge' }
@@ -1585,10 +1584,9 @@ components:
     ReviewInput:
       type: object
       additionalProperties: false
-      required: [decision, note, revision]
+      required: [decision, revision]
       properties:
         decision: { type: string, enum: [approve, reject, supplement] }
-        note: { type: string, minLength: 1, maxLength: 500 }
         revision: { type: integer, format: int64, minimum: 1 }
         expires_at: { type: string, format: date-time, nullable: true, description: 'Optional reviewer override, only for newcomers.' }
     Credential:
@@ -1656,10 +1654,15 @@ components:
     DecisionInput:
       type: object
       additionalProperties: false
-      required: [approve, note, revision]
+      required: [approve, revision]
       properties:
         approve: { type: boolean }
-        note: { type: string, minLength: 1, maxLength: 500 }
+        revision: { type: integer, format: int64, minimum: 1 }
+    CredentialActionInput:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
         revision: { type: integer, format: int64, minimum: 1 }
     SuggestionInput:
       type: object

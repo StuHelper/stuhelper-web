@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper Guard",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "servers": [
     {
@@ -185,7 +185,7 @@
     "/api/v1/guard/admin/reading-cases": {
       "get": {
         "operationId": "listReadingCases",
-        "description": "需要 guard.evidence.read 或 guard.cases.decide。默认返回待复核和已申诉。",
+        "description": "需要 guard.evidence.read 或 guard.cases.decide。默认返回待复核和已申诉。选中用户后精确筛选案件并在服务端自动记录查询对象。",
         "tags": [
           "guard"
         ],
@@ -198,7 +198,7 @@
               "type": "string",
               "maxLength": 256
             },
-            "description": "服务端返回的不透明游标，最多翻到第 50 页。"
+            "description": "服务端返回的不透明游标，最多翻到第 50 页。分页须使用同一管理员及相同筛选条件。"
           },
           {
             "name": "limit",
@@ -222,6 +222,18 @@
                 "resolved"
               ]
             }
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 2048,
+              "pattern": "^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$"
+            },
+            "description": "从后台用户搜索结果中选中的用户，使用结果的内部标识精确筛选。分页时须沿用同一个用户。"
           }
         ],
         "responses": {
@@ -810,7 +822,7 @@
     "/api/v1/guard/admin/policy/rules/publish": {
       "post": {
         "operationId": "publishGuardRulesDraft",
-        "description": "需要 guard.rules.manage。校验草稿与预览，记录理由并创建新发布修订。第一期运行仍为影子模式。",
+        "description": "需要 guard.rules.manage。校验草稿与预览，自动记录操作审计并创建新发布修订。第一期运行仍为影子模式。",
         "tags": [
           "guard"
         ],
@@ -917,7 +929,7 @@
     "/api/v1/guard/admin/policy/rules/rollback": {
       "post": {
         "operationId": "rollbackGuardRulesPolicy",
-        "description": "需要 guard.rules.manage。校验当前发布修订及回退目标，记录理由并以历史配置创建新发布修订。",
+        "description": "需要 guard.rules.manage。校验当前发布修订及回退目标，自动记录操作审计并以历史配置创建新发布修订。",
         "tags": [
           "guard"
         ],
@@ -1294,7 +1306,7 @@
     "/api/v1/guard/admin/policy/captcha/publish": {
       "post": {
         "operationId": "publishGuardCaptchaDraft",
-        "description": "需要 guard.captcha.manage。校验草稿与预览，记录理由并创建新发布修订。第一期运行仍为影子模式。",
+        "description": "需要 guard.captcha.manage。校验草稿与预览，自动记录操作审计并创建新发布修订。第一期运行仍为影子模式。",
         "tags": [
           "guard"
         ],
@@ -1401,7 +1413,7 @@
     "/api/v1/guard/admin/policy/captcha/rollback": {
       "post": {
         "operationId": "rollbackGuardCaptchaPolicy",
-        "description": "需要 guard.captcha.manage。校验当前发布修订及回退目标，记录理由并以历史配置创建新发布修订。",
+        "description": "需要 guard.captcha.manage。校验当前发布修订及回退目标，自动记录操作审计并以历史配置创建新发布修订。",
         "tags": [
           "guard"
         ],
@@ -1508,7 +1520,7 @@
     "/api/v1/guard/admin/policy/history": {
       "get": {
         "operationId": "listGuardPolicyHistory",
-        "description": "需要 guard.view。分页读取发布修订历史，按号码从新到旧排列。",
+        "description": "分页读取发布修订历史，按号码从新到旧排列。拥有 guard.view 可读两个范围，拥有 guard.rules.manage 或 guard.captcha.manage 可读各自负责的范围，须传入 lane。",
         "tags": [
           "guard"
         ],
@@ -1929,8 +1941,7 @@
         "additionalProperties": false,
         "required": [
           "action",
-          "expected_revision",
-          "reason"
+          "expected_revision"
         ],
         "properties": {
           "action": {
@@ -1944,11 +1955,6 @@
           "expected_revision": {
             "type": "integer",
             "minimum": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
           }
         }
       },
@@ -2005,10 +2011,6 @@
           },
           "actor": {
             "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 1000
           }
         }
       },
@@ -2234,12 +2236,6 @@
             "maximum": 1000000000000000,
             "description": "以该规则的计量单位表示的非零整数。下载字节规则以字节计。"
           },
-          "manual_reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000,
-            "description": "审计理由。去除首尾空白后须包含内容。"
-          },
           "auto_min": {
             "type": "integer",
             "minimum": 1,
@@ -2255,7 +2251,7 @@
             "description": "以该规则的计量单位表示的非零整数。下载字节规则以字节计。"
           }
         },
-        "description": "手动来源需要填写手动值与理由。自动值始终限制在设定区间内。",
+        "description": "手动来源需要填写手动值。自动值始终限制在设定区间内。",
         "required": [
           "window_seconds",
           "source",
@@ -2762,18 +2758,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000,
-            "description": "审计理由。去除首尾空白后须包含内容。"
           }
         },
         "required": [
           "draft_revision",
-          "preview_id",
-          "reason"
+          "preview_id"
         ]
       },
       "RollbackPolicyRequest": {
@@ -2791,18 +2780,11 @@
             "minimum": 1,
             "format": "int64",
             "description": "修订号。"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000,
-            "description": "审计理由。去除首尾空白后须包含内容。"
           }
         },
         "required": [
           "expected_revision",
-          "target_revision",
-          "reason"
+          "target_revision"
         ]
       },
       "PolicyPreviewLevel": {
@@ -2901,12 +2883,6 @@
             "format": "date-time",
             "description": "修订发布时间。使用 RFC 3339 时间戳。"
           },
-          "reason": {
-            "type": "string",
-            "minLength": 0,
-            "maxLength": 1000,
-            "description": "发布或回退理由。初始修订可为空。"
-          },
           "actor": {
             "type": "string",
             "minLength": 1,
@@ -2917,7 +2893,6 @@
           "lane",
           "revision",
           "published_at",
-          "reason",
           "actor"
         ]
       },
@@ -2975,12 +2950,6 @@
             "minLength": 1,
             "maxLength": 128
           },
-          "reason": {
-            "type": "string",
-            "minLength": 0,
-            "maxLength": 1000,
-            "description": "发布或回退理由。初始修订可为空。"
-          },
           "recorded_at": {
             "type": "string",
             "format": "date-time",
@@ -3032,12 +3001,6 @@
             "format": "date-time",
             "description": "修订发布时间。使用 RFC 3339 时间戳。"
           },
-          "reason": {
-            "type": "string",
-            "minLength": 0,
-            "maxLength": 1000,
-            "description": "发布或回退理由。初始修订可为空。"
-          },
           "configuration": {
             "$ref": "#/components/schemas/RulesConfiguration"
           }
@@ -3045,7 +3008,6 @@
         "required": [
           "revision",
           "published_at",
-          "reason",
           "configuration"
         ]
       },
@@ -3136,12 +3098,6 @@
             "format": "date-time",
             "description": "修订发布时间。使用 RFC 3339 时间戳。"
           },
-          "reason": {
-            "type": "string",
-            "minLength": 0,
-            "maxLength": 1000,
-            "description": "发布或回退理由。初始修订可为空。"
-          },
           "configuration": {
             "$ref": "#/components/schemas/CaptchaConfiguration"
           }
@@ -3149,7 +3105,6 @@
         "required": [
           "revision",
           "published_at",
-          "reason",
           "configuration"
         ]
       },

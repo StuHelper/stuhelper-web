@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 需要 guard.evidence.read 或 guard.cases.decide。默认返回待复核和已申诉。 */
+        /** @description 需要 guard.evidence.read 或 guard.cases.decide。默认返回待复核和已申诉。选中用户后精确筛选案件并在服务端自动记录查询对象。 */
         get: operations["listReadingCases"];
         put?: never;
         post?: never;
@@ -166,7 +166,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 需要 guard.rules.manage。校验草稿与预览，记录理由并创建新发布修订。第一期运行仍为影子模式。 */
+        /** @description 需要 guard.rules.manage。校验草稿与预览，自动记录操作审计并创建新发布修订。第一期运行仍为影子模式。 */
         post: operations["publishGuardRulesDraft"];
         delete?: never;
         options?: never;
@@ -183,7 +183,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 需要 guard.rules.manage。校验当前发布修订及回退目标，记录理由并以历史配置创建新发布修订。 */
+        /** @description 需要 guard.rules.manage。校验当前发布修订及回退目标，自动记录操作审计并以历史配置创建新发布修订。 */
         post: operations["rollbackGuardRulesPolicy"];
         delete?: never;
         options?: never;
@@ -251,7 +251,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 需要 guard.captcha.manage。校验草稿与预览，记录理由并创建新发布修订。第一期运行仍为影子模式。 */
+        /** @description 需要 guard.captcha.manage。校验草稿与预览，自动记录操作审计并创建新发布修订。第一期运行仍为影子模式。 */
         post: operations["publishGuardCaptchaDraft"];
         delete?: never;
         options?: never;
@@ -268,7 +268,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 需要 guard.captcha.manage。校验当前发布修订及回退目标，记录理由并以历史配置创建新发布修订。 */
+        /** @description 需要 guard.captcha.manage。校验当前发布修订及回退目标，自动记录操作审计并以历史配置创建新发布修订。 */
         post: operations["rollbackGuardCaptchaPolicy"];
         delete?: never;
         options?: never;
@@ -283,7 +283,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description 需要 guard.view。分页读取发布修订历史，按号码从新到旧排列。 */
+        /** @description 分页读取发布修订历史，按号码从新到旧排列。拥有 guard.view 可读两个范围，拥有 guard.rules.manage 或 guard.captcha.manage 可读各自负责的范围，须传入 lane。 */
         get: operations["listGuardPolicyHistory"];
         put?: never;
         post?: never;
@@ -388,7 +388,6 @@ export interface components {
             /** @enum {string} */
             action: "lift" | "uphold" | "permanent";
             expected_revision: number;
-            reason: string;
         };
         ReadingEvidenceSummary: {
             /**
@@ -409,7 +408,6 @@ export interface components {
              */
             at: string;
             actor?: string;
-            reason?: string;
         };
         ReadingCase: {
             id: string;
@@ -487,7 +485,7 @@ export interface components {
          * @enum {string}
          */
         Disposition: "allow" | "rate_limit" | "captcha" | "suspend";
-        /** @description 手动来源需要填写手动值与理由。自动值始终限制在设定区间内。 */
+        /** @description 手动来源需要填写手动值。自动值始终限制在设定区间内。 */
         ThresholdConfig: {
             /** @description 规则用到的统计窗口，单位为秒。 */
             window_seconds: number;
@@ -497,8 +495,6 @@ export interface components {
              * @description 以该规则的计量单位表示的非零整数。下载字节规则以字节计。
              */
             manual_value?: number;
-            /** @description 审计理由。去除首尾空白后须包含内容。 */
-            manual_reason?: string;
             /**
              * Format: int64
              * @description 以该规则的计量单位表示的非零整数。下载字节规则以字节计。
@@ -677,8 +673,6 @@ export interface components {
              */
             draft_revision: number;
             preview_id: string;
-            /** @description 审计理由。去除首尾空白后须包含内容。 */
-            reason: string;
         };
         RollbackPolicyRequest: {
             /**
@@ -691,8 +685,6 @@ export interface components {
              * @description 修订号。
              */
             target_revision: number;
-            /** @description 审计理由。去除首尾空白后须包含内容。 */
-            reason: string;
         };
         PolicyPreviewLevel: {
             /** @description 风险等级，0 至 4 分别对应 L0 至 L4。 */
@@ -738,8 +730,6 @@ export interface components {
              * @description 修订发布时间。使用 RFC 3339 时间戳。
              */
             published_at: string;
-            /** @description 发布或回退理由。初始修订可为空。 */
-            reason: string;
             actor: string;
         };
         PolicyHistoryPage: {
@@ -762,8 +752,6 @@ export interface components {
             /** @enum {string} */
             action: "save_draft" | "preview" | "publish" | "rollback";
             actor: string;
-            /** @description 发布或回退理由。初始修订可为空。 */
-            reason?: string;
             /**
              * Format: date-time
              * @description 审计记录生成时间。使用 RFC 3339 时间戳。
@@ -786,8 +774,6 @@ export interface components {
              * @description 修订发布时间。使用 RFC 3339 时间戳。
              */
             published_at: string;
-            /** @description 发布或回退理由。初始修订可为空。 */
-            reason: string;
             configuration: components["schemas"]["RulesConfiguration"];
         };
         RulesDraft: {
@@ -836,8 +822,6 @@ export interface components {
              * @description 修订发布时间。使用 RFC 3339 时间戳。
              */
             published_at: string;
-            /** @description 发布或回退理由。初始修订可为空。 */
-            reason: string;
             configuration: components["schemas"]["CaptchaConfiguration"];
         };
         CaptchaDraft: {
@@ -1017,10 +1001,12 @@ export interface operations {
     listReadingCases: {
         parameters: {
             query?: {
-                /** @description 服务端返回的不透明游标，最多翻到第 50 页。 */
+                /** @description 服务端返回的不透明游标，最多翻到第 50 页。分页须使用同一管理员及相同筛选条件。 */
                 after?: string;
                 limit?: number;
                 stage?: "open" | "resolved";
+                /** @description 从后台用户搜索结果中选中的用户，使用结果的内部标识精确筛选。分页时须沿用同一个用户。 */
+                subject?: string;
             };
             header?: never;
             path?: never;

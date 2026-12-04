@@ -950,6 +950,7 @@ export interface components {
             points: number;
             reference: string;
             channel: string;
+            /** @description 用户提交的退款说明、购买积分异常退款类型或历史操作记录中的说明，其他情况为空。 */
             reason: string;
             /** Format: date-time */
             created_at: string;
@@ -1068,7 +1069,7 @@ export interface components {
             occurred_at: string;
             lot_id: string;
             revoked: boolean;
-            /** @description 管理员追回该笔奖励时填写的原因 */
+            /** @description 历史奖励追回记录中的说明。 */
             revoke_reason?: string;
             /**
              * Format: date-time
@@ -1134,7 +1135,6 @@ export interface components {
         RevokeInput: {
             target: components["schemas"]["Target"];
             event_id: string;
-            reason: string;
             /**
              * @description 为 true 时（如复审纠错撤销奖励）同步回退原奖励占用的周期配额
              * @default false
@@ -1144,27 +1144,26 @@ export interface components {
         PurchaseRefundInput: {
             target: components["schemas"]["Target"];
             purchase_id: string;
-            /** @enum {string} */
-            reason: "duplicate_charge" | "under_delivery";
+            /**
+             * @description 购买积分异常退款的适用情形：重复扣费或未足额到账。
+             * @enum {string}
+             */
+            category: "duplicate_charge" | "under_delivery";
         };
         ReviewInput: {
             target: components["schemas"]["Target"];
             approve: boolean;
-            /** @description 必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。 */
-            reason: string;
             manual: boolean;
         };
         ReceiptInput: {
             receipt_reference: string;
         };
-        /** @description 所有付款结果都记录渠道和原因。succeeded 为 true 时 payment_reference 必填且须有非空白正文。 */
+        /** @description 所有付款结果都记录实际付款渠道。succeeded 为 true 时 payment_reference 必填且须有非空白正文。 */
         ManualInput: {
             target: components["schemas"]["Target"];
             succeeded: boolean;
             /** @description 付款成功必须填写真实渠道流水。失败时可以省略或留空，提供的失败流水也不占用成功流水。UTF-8 最多 256 字节。 */
             payment_reference?: string;
-            /** @description 必填原因。去除首尾空白后须有正文，UTF-8 最多 1000 字节，不接受控制字符。 */
-            reason: string;
             /** @description 实际人工付款渠道的稳定标识。只有付款成功才唯一占用该渠道的流水号。 */
             payment_channel: string;
         };
@@ -1227,6 +1226,7 @@ export interface components {
             points: number;
             reference: string;
             channel: string;
+            /** @description 用户提交的退款说明、购买积分异常退款类型或历史操作记录中的说明，其他情况为空。 */
             reason: string;
             /** Format: date-time */
             created_at: string;
@@ -1311,9 +1311,8 @@ export interface components {
             target: components["schemas"]["Target"];
             /** @enum {string} */
             action: "retry_query" | "confirm_succeeded" | "confirm_failed" | "confirm_late_settled" | "confirm_late_returned";
-            reason: string;
-            /** @description 渠道核实依据编号；仅保存引用，不提交支付载荷。 */
-            evidence_reference: string;
+            /** @description 渠道核实依据编号。确认渠道结果时必填，只读重查可省略。仅保存引用，不提交支付载荷。 */
+            evidence_reference?: string;
             /** @description 核实充值成功时确认的原渠道交易号，可为无已知交易号的晚到充值补充。 */
             provider_reference?: string;
         };
@@ -5032,7 +5031,6 @@ export interface operations {
                 "application/json": {
                     target: components["schemas"]["Principal"];
                     plan_id: string;
-                    reason: string;
                 };
             };
         };
@@ -5121,7 +5119,6 @@ export interface operations {
                      * @description 退款额度；付费订单须为正整数，撤回管理员免费授予的会员期限时传 0
                      */
                     amount: number;
-                    reason: string;
                 };
             };
         };
