@@ -16,6 +16,7 @@ import PublicProfileView from './PublicProfileView.vue'
 import { feature, useCapabilities } from '../../shared/capabilities'
 
 const capabilities = useCapabilities()
+const manageAvatar = computed(() => capabilities.status.value === 'ready' && capabilities.has(feature.profileAvatarManagement))
 
 // The owner's profile: nickname, bio and which academic facts the public profile shows.
 // Lengths count Unicode code points, as the server does.
@@ -137,6 +138,7 @@ const previewOpen = ref(false)
         :active="profile.data.value.avatar_version_id"
         :submission="profile.data.value.avatar_submission_state"
         :revision="profile.data.value.revision"
+        :editable="manageAvatar"
         :disabled="saving"
         :write="session.changeProfileAvatar"
         @saved="saveAvatar"

@@ -15,6 +15,7 @@ const props = defineProps<{
   active?: string
   submission?: Profile['avatar_submission_state']
   disabled: boolean
+  editable: boolean
   revision: number
   write: (selection: AvatarChange, key: string) => Promise<Profile | undefined>
 }>()
@@ -100,81 +101,83 @@ async function retry() {
       </h2>
     </div>
     <ProfileSubmissionNotice :avatar="submission" />
-    <p
-      v-if="uploadBusy"
-      role="status"
-      class="muted small"
-    >
-      {{ t('profile.avatar.uploading') }}
-    </p>
-    <p
-      v-if="uploadError || mutation.error.value"
-      role="alert"
-      class="notice notice-warning small"
-    >
-      {{ uploadError || message(mutation.error.value) }}
-    </p>
-    <button
-      v-if="mutation.error.value === 'conflict'"
-      class="btn btn-sm"
-      type="button"
-      @click="mutation.dismiss(); emit('reload')"
-    >
-      {{ t('profile.reload') }}
-    </button>
-    <div class="field">
-      <label
-        class="field-label"
-        for="profile-avatar-file"
-      >{{ t('profile.avatar.choose') }}</label>
-      <input
-        id="profile-avatar-file"
-        ref="input"
-        class="input avatar-file"
-        type="file"
-        :accept="allowed.join(',')"
-        :disabled="disabled"
-        @change="choose"
+    <template v-if="editable">
+      <p
+        v-if="uploadBusy"
+        role="status"
+        class="muted small"
       >
-    </div>
-    <div class="form-actions">
+        {{ t('profile.avatar.uploading') }}
+      </p>
+      <p
+        v-if="uploadError || mutation.error.value"
+        role="alert"
+        class="notice notice-warning small"
+      >
+        {{ uploadError || message(mutation.error.value) }}
+      </p>
       <button
-        v-if="active"
-        class="btn"
+        v-if="mutation.error.value === 'conflict'"
+        class="btn btn-sm"
         type="button"
-        :disabled="disabled"
-        @click="change('')"
+        @click="mutation.dismiss(); emit('reload')"
       >
-        {{ t('profile.avatar.remove') }}
+        {{ t('profile.reload') }}
       </button>
-      <button
-        v-if="submission === 'pending'"
-        class="btn"
-        type="button"
-        :disabled="disabled"
-        @click="change(active ?? '')"
-      >
-        {{ t('profile.avatar.cancelPending') }}
-      </button>
-      <button
-        v-if="mutation.uncertain.value"
-        class="btn btn-primary"
-        type="button"
-        :disabled="mutation.busy.value"
-        @click="retry"
-      >
-        {{ t('common.retryOriginal') }}
-      </button>
-      <button
-        v-else
-        class="btn btn-primary"
-        type="button"
-        :disabled="disabled || !transfer"
-        @click="upload"
-      >
-        {{ t('profile.avatar.upload') }}
-      </button>
-    </div>
+      <div class="field">
+        <label
+          class="field-label"
+          for="profile-avatar-file"
+        >{{ t('profile.avatar.choose') }}</label>
+        <input
+          id="profile-avatar-file"
+          ref="input"
+          class="input avatar-file"
+          type="file"
+          :accept="allowed.join(',')"
+          :disabled="disabled"
+          @change="choose"
+        >
+      </div>
+      <div class="form-actions">
+        <button
+          v-if="active"
+          class="btn"
+          type="button"
+          :disabled="disabled"
+          @click="change('')"
+        >
+          {{ t('profile.avatar.remove') }}
+        </button>
+        <button
+          v-if="submission === 'pending'"
+          class="btn"
+          type="button"
+          :disabled="disabled"
+          @click="change(active ?? '')"
+        >
+          {{ t('profile.avatar.cancelPending') }}
+        </button>
+        <button
+          v-if="mutation.uncertain.value"
+          class="btn btn-primary"
+          type="button"
+          :disabled="mutation.busy.value"
+          @click="retry"
+        >
+          {{ t('common.retryOriginal') }}
+        </button>
+        <button
+          v-else
+          class="btn btn-primary"
+          type="button"
+          :disabled="disabled || !transfer"
+          @click="upload"
+        >
+          {{ t('profile.avatar.upload') }}
+        </button>
+      </div>
+    </template>
   </section>
 </template>
 

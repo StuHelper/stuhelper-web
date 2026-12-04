@@ -63,6 +63,7 @@ export const feature = {
   notifications: 'notifications.inbox',
   openPlatform: 'open-platform.data',
   publicProfile: 'profiles.public',
+  profileAvatarManagement: 'profiles.avatar-management',
   qq: 'qq-binding.manage',
   qqConnect: 'qq-binding.connect',
   qqProfileAdoption: 'profiles.qq-profile-adoption',

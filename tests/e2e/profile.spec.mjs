@@ -6,6 +6,12 @@ import { expect, memberTest, test } from '../session-fixture.mjs';
 const base = 'http://127.0.0.1:18787';
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 
+function avatarManagement(page) {
+  return page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: {
+    api_version: 1, capabilities: ['profiles.manage', 'profiles.avatar-management'],
+  } }));
+}
+
 function profiles(page, conflictFirst = false) {
   const state = { profile: structuredClone(member.profile), writes: [], conflict: conflictFirst };
   page.route('**/api/v1/profiles/me', async (route) => {
@@ -132,7 +138,8 @@ memberTest('saving a profile locks every submitted field until the server replie
   expect(state.writes).toEqual([expect.objectContaining({ visibility: expect.objectContaining({ school: false }), group_card_consent: expect.objectContaining({ grade: true }) })]);
 });
 
-memberTest('the personal profile shows its current confirmed avatar', async ({ page }, info) => {
+memberTest('the personal profile shows its confirmed avatar without advertising unavailable writes', async ({ page }, info) => {
+  const p = catalogue(info).profile;
   const state = profiles(page);
   state.profile.avatar_version_id = 'fixture-avatar';
   const avatar = `/api/v1/profiles/${state.profile.id}/avatar`;
@@ -141,10 +148,13 @@ memberTest('the personal profile shows its current confirmed avatar', async ({ p
   const current = page.locator(`main img[src="${avatar}"]`);
   await expect(current).toBeVisible();
   await expect.poll(() => current.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByLabel(p.avatar.choose, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: p.avatar.remove, exact: true })).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });
 
 memberTest('removing an avatar cancels pending review without losing unsaved preferences', async ({ page }, info) => {
+  await avatarManagement(page);
   const state = profiles(page);
   state.profile.avatar_version_id = 'current-avatar';
   state.profile.avatar_submission_state = 'pending';
@@ -171,6 +181,7 @@ memberTest('removing an avatar cancels pending review without losing unsaved pre
 });
 
 memberTest('replacing a profile avatar uses the existing media upload and waits for approval', async ({ page }, info) => {
+  await avatarManagement(page);
   const p = catalogue(info).profile;
   const state = profiles(page);
   const received = [];

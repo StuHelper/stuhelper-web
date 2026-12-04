@@ -494,6 +494,7 @@
       "tests/e2e/account-security.spec.mjs#QQ profile adoption sends only the selected avatar for review",
       "tests/e2e/profile.spec.mjs#removing an avatar cancels pending review without losing unsaved preferences",
       "tests/e2e/profile.spec.mjs#replacing a profile avatar uses the existing media upload and waits for approval",
+      "tests/e2e/profile.spec.mjs#the personal profile shows its confirmed avatar without advertising unavailable writes",
       "tests/e2e/profile.spec.mjs#the personal profile picks up an approved avatar without a second write"
     ],
     "PC-16": [
