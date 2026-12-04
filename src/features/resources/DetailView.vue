@@ -475,17 +475,21 @@ function accessReason(code: string) {
 
       <section
         v-if="canWrite && requesting && canRequestTakedown(entryValue)"
-        class="card stack"
+        class="card"
       >
         <RequestForm
           :resource-id="entryValue.id"
           :owned="entryValue.owned"
-        />
-        <p class="small">
-          <RouterLink to="/me/requests">
-            {{ t('me.requests') }}
-          </RouterLink>
-        </p>
+        >
+          <template #actions>
+            <RouterLink
+              class="btn"
+              to="/me/requests"
+            >
+              {{ t('me.requests') }}
+            </RouterLink>
+          </template>
+        </RequestForm>
       </section>
 
       <OwnerActionDialog
