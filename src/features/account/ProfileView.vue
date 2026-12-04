@@ -265,7 +265,7 @@ const previewOpen = ref(false)
 <style scoped>
 .avatar-row { flex-wrap: nowrap; gap: 1rem; }
 .grow { flex: 1; min-width: 0; }
-.avatar { display: grid; flex: none; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: 1.75rem; font-weight: 600; }
+.avatar { --avatar: 72px; }
 .profile-fields { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
 .check { display: flex; align-items: center; gap: .5rem; }
 .save { position: sticky; inset-block-end: calc(var(--tab-height) + 1rem); }

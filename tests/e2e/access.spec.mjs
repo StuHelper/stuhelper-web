@@ -140,7 +140,7 @@ memberTest('the account page shows the masked phone number and offers a retry wh
   await expect(row.getByRole('button', { name: all.common.retry })).toBeVisible();
   fail = false;
   await row.getByRole('button', { name: all.common.retry }).click();
-  await expect(row.getByText(all.security.phoneBoundMasked.replace('{phone}', '138****1234'))).toBeVisible();
+  await expect(row.getByText(all.security.phoneBoundMasked.replace('{phone}', '\u2066138****1234\u2069'), { exact: true })).toBeVisible();
 });
 
 memberTest('the account page only says the identity is verified; the masked details open with View', async ({ page }, info) => {

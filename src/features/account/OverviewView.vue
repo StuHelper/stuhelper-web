@@ -170,7 +170,7 @@ async function signOut() {
       <section class="card profile">
         <div class="profile-head">
           <span
-            class="profile-avatar"
+            class="avatar profile-avatar"
             aria-hidden="true"
           >{{ [...profile.nickname][0] || t('nav.me').slice(0, 1) }}</span>
           <div class="profile-copy">
@@ -480,7 +480,7 @@ async function signOut() {
 <style scoped>
 .profile { display: grid; gap: 1rem; }
 .profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
-.profile-avatar { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(145deg, #5e9cff, var(--c-blue)); color: #fff; font-size: 1.75rem; font-weight: 600; }
+.profile-avatar { --avatar: 64px; }
 .profile-copy { display: grid; flex: 1 1 12rem; justify-items: start; gap: .25rem; min-width: 0; }
 .profile-copy h2 { max-width: 100%; }
 .sign-out { justify-content: flex-start; min-height: 44px; color: var(--accent); font-weight: 500; }
@@ -494,7 +494,7 @@ async function signOut() {
 .stat .subtle { font-size: .75rem; line-height: 1.3; overflow-wrap: break-word; }
 @media (max-width: 600px) { .stat { padding-inline: .625rem; } .stat .subtle { font-size: .6875rem; } }
 @media (max-width: 600px) {
-  .profile-avatar { width: 48px; height: 48px; font-size: 1.375rem; }
+  .profile-avatar { --avatar: 48px; }
   .profile-head { gap: .75rem; }
 }
 .stat:hover { text-decoration: none; transform: translateY(-2px); }
