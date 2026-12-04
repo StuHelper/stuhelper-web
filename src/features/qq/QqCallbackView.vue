@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import PageHeader from '../../shared/ui/PageHeader.vue'
+import MeLayout from '../account/MeLayout.vue'
 import { qqErrorCode, useQqBindingApi, type QqStatus } from './api'
 import QqConflictReference from './QqConflictReference.vue'
 
@@ -83,12 +83,11 @@ const loginPending = computed(() => phase.value === 'bound' && result.value?.con
 </script>
 
 <template>
-  <div class="stack-lg narrow">
-    <PageHeader
-      :title="t('qq.callback.title')"
-      back="/me/account"
-      :back-label="t('qq.callback.back')"
-    />
+  <MeLayout
+    :title="t('qq.callback.title')"
+    back="/me/account"
+    :back-label="t('qq.callback.back')"
+  >
     <div
       class="card stack center"
       role="status"
@@ -146,11 +145,10 @@ const loginPending = computed(() => phase.value === 'bound' && result.value?.con
         {{ t('qq.callback.back') }}
       </RouterLink>
     </div>
-  </div>
+  </MeLayout>
 </template>
 
 <style scoped>
-.narrow { max-width: 36rem; }
 .center { justify-items: center; text-align: center; }
 .icon { width: 2.5rem; height: 2.5rem; color: var(--label-3); }
 .success { color: var(--success); }
