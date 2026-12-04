@@ -7,7 +7,7 @@ import { ApiError } from '../../shared/api/errors'
 import ReadingAccessView from './ReadingAccessView.vue'
 
 const api = vi.hoisted(() => ({ readingRestriction: vi.fn(), appealReading: vi.fn() }))
-vi.mock('./api', () => ({ useAcademic: () => api }))
+vi.mock('./api', () => ({ useAccessGuard: () => api }))
 vi.mock('../account/MeLayout.vue', () => ({
   default: {
     setup: (_props: unknown, { slots }: { slots: Slots }) => () => h('main', slots.default?.()),
@@ -15,7 +15,7 @@ vi.mock('../account/MeLayout.vue', () => ({
 }))
 
 const caseId = 'fixture-reading-case'
-const appealPath = `/api/v1/reviews/me/reading-cases/${caseId}/appeals`
+const appealPath = `/api/v1/guard/me/reading-cases/${caseId}/appeals`
 const deadline = new Date('2026-11-30T08:00:05Z')
 const t = i18n.global.t
 const format = createFormatters(defaultLocale, timeZone)

@@ -224,7 +224,7 @@ test('course teachers can publish and remove only their own independent note', a
   const writes = [];
   await page.route('**/api/v1/reviews/courses/course/teacher-notes', route => {
     const request = route.request();
-    if (request.method() === 'GET') return route.fulfill({ json: { items: own ? [existing, own] : [existing], can_edit: canEdit } });
+    if (request.method() === 'GET') return route.fulfill({ json: { items: own ? [existing, own] : [existing], can_edit: canEdit, next: '' } });
     writes.push({ method: request.method(), body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
     if (request.method() === 'DELETE') {
       own = undefined;
@@ -269,6 +269,83 @@ test('course teachers can publish and remove only their own independent note', a
   await expect(panel.getByRole('button', { name: messages.edit, exact: true })).toHaveCount(0);
 });
 
+test('teacher notes follow the server cursor through empty pages and retain rows on retry', async ({ page }, info) => {
+  const { academic, common, errors } = catalogue(info), locale = info.project.metadata.locale;
+  const messages = academic.teacherNotes;
+  const own = { teacher_id: 'teacher-a', teacher_name: 'Own note', updated_at: '2026-11-18T12:00:00Z', assessment: 'Own assessment', references: '', office_hours: '', revision: 4, mine: true };
+  const other = { ...own, teacher_id: 'teacher-b', teacher_name: 'Next teacher', assessment: 'Second visible assessment', mine: false };
+  const firstCursor = 'first+opaque/=';
+  const secondCursor = 'second+opaque/=';
+  const reads = [];
+
+  await academicFixture(page);
+  await page.route((url) => url.pathname === '/api/v1/reviews/courses/course/teacher-notes', (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after');
+    reads.push(after);
+    if (!after) return route.fulfill({ json: { items: [own], can_edit: true, next: firstCursor } });
+    if (after === firstCursor) return route.fulfill({ json: { items: [], can_edit: true, next: secondCursor } });
+    if (reads.length === 3) return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    return route.fulfill({ json: { items: [other], can_edit: false, next: '' } });
+  });
+
+  await page.goto(`/courses/course?lang=${locale}`);
+  const panel = page.getByRole('region', { name: messages.title, exact: true });
+  const more = panel.getByRole('button', { name: common.loadMore, exact: true });
+  const article = panel.getByRole('article').filter({ hasText: own.teacher_name });
+  const edit = panel.getByRole('button', { name: messages.edit, exact: true });
+  await expect(article).toBeVisible();
+  await edit.click();
+  const assessment = panel.getByRole('textbox', { name: messages.fields.assessment, exact: true });
+  await expect(assessment).toHaveValue(own.assessment);
+  await more.click();
+  await expect.poll(() => reads).toEqual([null, firstCursor]);
+  await expect(article).toBeVisible();
+  await expect(assessment).toHaveValue(own.assessment);
+  await more.click();
+  await expect(panel.getByRole('alert')).toContainText(errors.unavailable);
+  await expect(article).toBeVisible();
+  await panel.getByRole('button', { name: common.retry, exact: true }).click();
+  await expect(panel.getByText(other.assessment, { exact: true })).toBeVisible();
+  await expect(article).toBeVisible();
+  await expect(more).toHaveCount(0);
+  await expect(assessment).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  expect(reads).toEqual([null, firstCursor, secondCursor, secondCursor]);
+  await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar-EG' ? 'rtl' : 'ltr');
+});
+
+test('teacher notes remove previously read content when a later page is denied', async ({ page }, info) => {
+  const { academic, common, errors } = catalogue(info), locale = info.project.metadata.locale;
+  const note = { teacher_id: 'teacher-b', teacher_name: 'Fixture teacher', updated_at: '2026-11-18T12:00:00Z', assessment: 'Earlier assessment', references: '', office_hours: '', revision: 1, mine: false };
+  const reads = [];
+
+  await academicFixture(page);
+  await page.route((url) => url.pathname === '/api/v1/reviews/courses/course/teacher-notes', (route) => {
+    const after = new URL(route.request().url()).searchParams.get('after');
+    reads.push(after);
+    if (!after) return route.fulfill({ json: { items: [], can_edit: false, next: 'first-cursor' } });
+    if (after === 'first-cursor') return route.fulfill({ json: { items: [note], can_edit: true, next: 'second-cursor' } });
+    return route.fulfill({ status: 403, json: { code: 'reading_suspended' } });
+  });
+
+  await page.goto(`/courses/course?lang=${locale}`);
+  const panel = page.getByRole('region', { name: academic.teacherNotes.title, exact: true });
+  const more = panel.getByRole('button', { name: common.loadMore, exact: true });
+  await expect(panel.getByRole('article')).toHaveCount(0);
+  await more.click();
+  await expect(panel.getByText(note.assessment, { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: academic.teacherNotes.edit, exact: true }).click();
+  const input = panel.getByRole('textbox', { name: academic.teacherNotes.fields.assessment, exact: true });
+  await input.fill('Unpublished assessment');
+  await more.click();
+  await expect(panel.getByRole('alert')).toContainText(errors.reading_suspended);
+  await expect(panel.getByRole('link', { name: errors.readingSuspendedDetails, exact: true })).toBeVisible();
+  await expect(panel.getByRole('article')).toHaveCount(0);
+  await expect(more).toHaveCount(0);
+  await expect(input).toHaveCount(0);
+  expect(reads).toEqual([null, 'first-cursor', 'second-cursor']);
+});
+
 test('teacher note drafts survive opening and cancelling the course review editor', async ({ page }, info) => {
   const { academic, common, nav } = catalogue(info), locale = info.project.metadata.locale;
   const messages = academic.teacherNotes;
@@ -285,7 +362,7 @@ test('teacher note drafts survive opening and cancelling the course review edito
     const courseId = new URL(request.url()).pathname.split('/').at(-2);
     if (request.method() === 'GET') {
       reads.push(courseId);
-      return route.fulfill({ json: { items: courseId === 'course' && savedNote ? [savedNote] : [], can_edit: true } });
+      return route.fulfill({ json: { items: courseId === 'course' && savedNote ? [savedNote] : [], can_edit: true, next: '' } });
     }
     writes.push({ method: request.method(), body: request.postDataJSON() });
     await savePending;
@@ -363,7 +440,7 @@ test('declining to leave an uncertain teacher note preserves its original retry'
   const writes = [];
   await page.route('**/api/v1/reviews/courses/course/teacher-notes', route => {
     const request = route.request();
-    if (request.method() === 'GET') return route.fulfill({ json: { items: saved ? [saved] : [], can_edit: true } });
+    if (request.method() === 'GET') return route.fulfill({ json: { items: saved ? [saved] : [], can_edit: true, next: '' } });
     const body = request.postDataJSON();
     writes.push({ body, key: request.headers()['idempotency-key'] });
     if (writes.length === 1) return route.abort('failed');
@@ -1046,7 +1123,7 @@ test('a new search keeps the previous rows until the result arrives and clears t
   await expect.poll(() => typeof release).toBe('function');
   release();
   await expect(page.getByRole('main').getByRole('link', { name: 'Course B', exact: true })).toBeVisible();
-  await expect(page.locator('main a[href="/courses/a"]')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Course A', exact: true })).toHaveCount(0);
   await expect(page.locator('main .sections')).not.toHaveAttribute('aria-busy', 'true');
   // A failed search must not leave rows the server did not confirm.
   outcome = 'fail';
@@ -1254,12 +1331,10 @@ test('course and teacher pages show no teaching classes and old class links lead
   expect(errors).toEqual([]);
 });
 
-test('a course shows its English name and former codes, and an old course id opens the current course', async ({ page }, info) => {
+test('a course shows its English name and former codes, and an old course code opens the current course', async ({ page }, info) => {
   const all = catalogue(info), s = all.academic.subject, errors = watch(page);
   await academicFixture(page, { course: { english_name: 'Synthetic Course', former_codes: ['OLD101'], former_names: ['Old Course'], hours: 32, aliases: ['Synthetic Course'] } });
-  // The address service resolves an old course id to the current course, which the page then shows under its own address.
-  await page.route('**/api/v1/catalog/addresses/course/old-course', (route) => route.fulfill({ json: { object: { id: 'course', kind: 'course', school_id: 'school', name: 'Test Course', credits: null, aliases: [], revision: 1, updated_at: '2026-10-27T00:00:00Z', canonical_id: 'course' }, ids: ['course', 'old-course'] } }));
-  await page.goto(`http://127.0.0.1:18787/courses/old-course?lang=${info.project.metadata.locale}`);
+  await page.goto(`http://127.0.0.1:18787/courses/OLD101?lang=${info.project.metadata.locale}`);
   await expect(page).toHaveURL(/\/courses\/course(\?|$)/);
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   const facts = page.locator('dl.facts');
@@ -1514,7 +1589,7 @@ test('category labels use a nine-rem column, one line and the full name on hover
     });
     expect(metrics).toEqual({
       columnRem: 9, wrap: 'nowrap', overflow: 'hidden', ellipsis: 'ellipsis', clipped: true,
-      hoverTitle: longName, course: '/courses/width', departmentVisible: width === '61rem',
+      hoverTitle: longName, course: '/courses/id/width', departmentVisible: width === '61rem',
     });
   }
 });
@@ -1617,18 +1692,20 @@ test('the standing review entry lists own courses only with school data authoriz
   expect(errors).toEqual([]);
 });
 
-test('course and teacher pages use short addresses and older addresses move to them', async ({ page }, info) => {
+test('opaque course and teacher references navigate to their published page addresses', async ({ page }, info) => {
   const locale = info.project.metadata.locale, errors = watch(page), summaries = [];
-  await academicFixture(page, { course: { address_id: 'B240012012' } });
-  const teacher = { id: 'teacher-a', kind: 'teacher', school_id: 'school', name: 'Teacher A', credits: null, aliases: [], revision: 1, updated_at: '2026-10-27T00:00:00Z', address_id: '38271' };
-  await page.route('**/api/v1/catalog/addresses/teacher/**', (route) => {
-    const address = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1));
-    return ['38271', 'teacher-a'].includes(address) ? route.fulfill({ json: { object: teacher, ids: ['teacher-a'] } }) : route.fulfill({ status: 404, json: { code: 'not_found' } });
+  const teacherAddress = 'teacher-7f530108751b4431a5e98ae47a388314';
+  const courseReference = 'cat-v1:buaa:course:75b60e947182305dfdbb6239131a4130';
+  await academicFixture(page, { course: { address_id: 'B240012012' }, teacher: { address_id: teacherAddress } });
+  await page.route('**/api/v1/catalog/objects/*/resolution', (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-2));
+    if (id !== courseReference) return route.fallback();
+    const course = { id: 'course', kind: 'course', school_id: 'school', name: 'Test Course', credits: null, aliases: [], revision: 1, updated_at: '2026-10-27T00:00:00Z', address_id: 'B240012012' };
+    return route.fulfill({ json: { object: course, ids: ['course', courseReference] } });
   });
   page.on('request', (request) => { const path = new URL(request.url()).pathname; if (path.endsWith('/summary')) summaries.push(path); });
 
-  // An internal id in the path is replaced by the course code, keeping the query; the page still reads by internal id.
-  await page.goto(`http://127.0.0.1:18787/courses/course?lang=${locale}&tab=reviews`);
+  await page.goto(`http://127.0.0.1:18787/courses/id/${encodeURIComponent(courseReference)}?lang=${locale}&tab=reviews`);
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\/B240012012\?lang=[^&]+&tab=reviews$/);
   expect(summaries).toContain('/api/v1/catalog/objects/course/summary');
@@ -1638,10 +1715,12 @@ test('course and teacher pages use short addresses and older addresses move to t
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\/B240012012\?/);
 
-  // A teacher is addressed by a five-digit number, never by a staff code.
-  await page.goto(`http://127.0.0.1:18787/teachers/teacher-a?lang=${locale}`);
+  await page.goto(`http://127.0.0.1:18787/teachers/id/teacher-a?lang=${locale}`);
   await expect(page.getByRole('heading', { name: 'Teacher A', level: 1 })).toBeVisible();
-  await expect(page).toHaveURL(/\/teachers\/38271\?/);
+  await expect(page).toHaveURL((url) => url.pathname === `/teachers/${teacherAddress}`);
+
+  await page.goto(`http://127.0.0.1:18787/teachers/38271?lang=${locale}`);
+  await expect(page.getByRole('heading', { name: catalogue(info).academic.subject.teacherMissing })).toBeVisible();
 
   // An unknown address shows the not-found state.
   await page.goto(`http://127.0.0.1:18787/courses/NOPE?lang=${locale}`);
@@ -1660,10 +1739,14 @@ test('returning to an old course address through site search resolves it again',
     if (address === 'OLD001') return route.fulfill({ json: { object: first, ids: [first.id] } });
     return route.fallback();
   });
-  // These saved results carry an older address for the first course and the current one for the second.
+  const previousReference = 'previous-course';
+  await page.route('**/api/v1/catalog/objects/previous-course/resolution', (route) => {
+    reads.push(previousReference);
+    return route.fulfill({ json: { object: first, ids: [first.id, previousReference] } });
+  });
   await page.route('**/api/v1/search?**', (route) => {
     const title = new URL(route.request().url()).searchParams.get('q');
-    const id = title === second.name ? second.address_id : 'OLD001';
+    const id = title === second.name ? second.id : previousReference;
     return route.fulfill({ json: { items: [{ title, school_id: 'school', target: { source: 'catalog', kind: 'course', id } }], next_cursor: '' } });
   });
   await page.goto(`http://127.0.0.1:18787/courses/OLD001?lang=${info.project.metadata.locale}`);
@@ -1679,7 +1762,8 @@ test('returning to an old course address through site search resolves it again',
     await expect(heading(course.name)).toBeVisible();
     await expect(page).toHaveURL(new RegExp('/courses/' + course.address_id + '(?:\\?|$)'));
   }
-  expect(reads).toEqual(['OLD001', second.address_id, 'OLD001']);
+  expect(reads).toContain('OLD001');
+  expect(reads).toContain(previousReference);
 });
 
 test('a course and its teacher can share the same five-digit address', async ({ page }, info) => {

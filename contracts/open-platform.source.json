@@ -1,13 +1,13 @@
 {
   "repository": "StuHelper/stuhelper-open-platform",
-  "revision": "d584ad99d0584a3214e4e4b417627dbaa6aabff5",
-  "version": "0.2.0",
+  "revision": "220c0e91de43d8832ace612c3298fd84785ecfb4",
+  "version": "0.2.1",
   "files": {
     "contracts/open-platform.openapi.json": "contracts/open-platform.openapi.json",
     "sdk/open-platform.gen.ts": "src/api/open-platform.gen.ts"
   },
   "sha256": {
-    "contracts/open-platform.openapi.json": "9f5ffa9f79e9323dc507cf431151346f032e14e0fb37fb71402a3e824d19abc7",
-    "src/api/open-platform.gen.ts": "e342e8750aaf3ab7112140610871f3815d5880381b90ffbf9094c6e106e4e81e"
+    "contracts/open-platform.openapi.json": "fe3853f41e50bad6d56b183a7dc1b080cc2fe4331a1dd96bc7fd7130f85f289f",
+    "src/api/open-platform.gen.ts": "068c7eca291557e6360d3a9b739c3162f0babd5192646dd3231a06cdc97d8a80"
   }
 }

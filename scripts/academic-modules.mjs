@@ -1,1 +1,1 @@
-export const academicModules = ['catalog', 'reviews', 'moderation', 'resources', 'media', 'favorites', 'profiles', 'open-platform', 'billing', 'qq-binding', 'notifications', 'search', 'groups'];
+export const academicModules = ['catalog', 'reviews', 'guard', 'moderation', 'resources', 'media', 'favorites', 'profiles', 'open-platform', 'billing', 'qq-binding', 'notifications', 'search', 'groups'];

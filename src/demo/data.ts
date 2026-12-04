@@ -56,7 +56,7 @@ const teacherSeeds = [
   ['p9', '方亦舟', 'd-cs', '机器学习方向，课程项目自由度高。'], ['p10', '苏以安', 'd-hum', '近现代史方向，讲课以史料为线索。'],
   ['p11', '韩一鸣', 'd-pe', '球类与传统体育方向，课堂以分组练习为主。'], ['p12', '程语微', 'd-lang', '学术英语方向，重视写作反馈。'], ['p13', '唐敬之', 'd-marx', '马克思主义理论方向，常用案例讨论。'], ['p14', '沈南乔', 'd-hum', '艺术与心理方向，课程以赏析和讨论为主。'],
 ]
-export const teachers = teacherSeeds.map(([id, name, department_id, biography]) => obj(id!, 'teacher', name!, { department_id, biography, address_id: String(10000 + ((Number(id!.slice(1)) * 7919) % 90000)) }))
+export const teachers = teacherSeeds.map(([id, name, department_id, biography]) => obj(id!, 'teacher', name!, { department_id, biography, address_id: `teacher-19a39d18e25b41ecaf${Number(id!.slice(1)).toString(16).padStart(14, '0')}` }))
 
 const links: [course: string, teacher: string][] = [['c1', 'p1'], ['c1', 'p2'], ['c2', 'p2'], ['c3', 'p3'], ['c4', 'p4'], ['c4', 'p3'], ['c5', 'p5'], ['c6', 'p6'], ['c7', 'p7'], ['c8', 'p8'], ['c9', 'p2'], ['c10', 'p9'], ['c11', 'p6'], ['c12', 'p10'], ['c13', 'p11'], ['c14', 'p11'], ['c15', 'p11'], ['c16', 'p11'], ['c17', 'p12'], ['c18', 'p12'], ['c19', 'p12'], ['c20', 'p13'], ['c21', 'p13'], ['c22', 'p13'], ['c23', 'p10'], ['c24', 'p10'], ['c25', 'p14'], ['c26', 'p14'], ['c27', 'p14'], ['c28', 'p14'], ['c29', 'p9']]
 export const teachesIn = links

@@ -224,7 +224,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (p === '/profiles/me/closure') { closure = { id: '00000000-0000-4000-8000-0000000000c1', state: 'cooling', revision: 1, requested_at: new Date().toISOString(), cooling_ends_at: new Date(Date.now() + 7 * 864e5).toISOString(), completed_steps: [], blocker: '', points_policy: 'forfeit_all_points_and_pending_deductions', profile_id: demoProfile.id }; return json(closure) }
   if (p.startsWith('/profiles/me/closure/') && p.endsWith('/cancel') && closure) { closure = { ...closure, state: 'cancelled', revision: closure.revision + 1 }; return json(closure) }
   // 原型为这些可选模块提供了模拟接口，对应页面和入口随之开放。群组和会员没有模拟接口，保持关闭。
-  if (p === '/system/capabilities') return json({ api_version: 1, capabilities: ['catalog.read', 'reviews.read', 'reviews.write', 'resources.read', 'resources.write', 'platform.status', 'favorites.manage', 'billing.wallet', 'billing.commerce', 'billing.resource-unlock', 'notifications.inbox', 'open-platform.data', 'qq-binding.manage', 'search.query'] })
+  if (p === '/system/capabilities') return json({ api_version: 1, capabilities: ['catalog.read', 'guard.read', 'reviews.read', 'reviews.write', 'resources.read', 'resources.write', 'platform.status', 'favorites.manage', 'billing.wallet', 'billing.commerce', 'billing.resource-unlock', 'notifications.inbox', 'open-platform.data', 'qq-binding.manage', 'search.query'] })
   const legal = publicLegalRoute(p, method, u.searchParams)
   if (legal) return legal
   if (who === 'guest' && !p.startsWith('/verification/schools')) return nope('unauthenticated', 401)
@@ -282,10 +282,13 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
   if (p === '/catalog/me/next-class-day') return json(myCoursesEnabled ? nextClassDay() : { state: 'unavailable', reason: 'enrollment_display_not_granted', date: '', time_zone: 'Asia/Shanghai', items: [] })
   if (p === '/catalog/me/recent-courses' && method === 'DELETE') { recentCourses.length = 0; return json({ cleared: true }) }
   if (p === '/catalog/me/recent-courses') return json({ resources_state: 'available', items: recentCourses.map((id, i) => ({ course: d.allObjects.find((o) => o.id === id), visited_at: new Date(Date.now() - i * 36e5).toISOString(), resource_count: resources.filter((r) => r.current?.metadata.associations.course_id === id).length })) })
-  // Page addresses: the short address, or an internal id that the page then replaces.
   if (p.startsWith('/catalog/addresses/')) {
     const [kind, address] = p.split('/').slice(-2).map(decodeURIComponent)
-    const o = d.allObjects.find((x) => x.kind === kind && ((x as { address_id?: string }).address_id === address || x.id === address))
+    if (!kind || !address) return nope('not_found', 404)
+    const o = d.allObjects.find((x) => {
+      const page = x as { address_id?: string; former_codes?: string[] }
+      return x.kind === kind && (page.address_id === address || (kind === 'course' && page.former_codes?.includes(address)))
+    })
     return o ? json({ object: o, ids: [o.id] }) : nope('not_found', 404)
   }
   if (p === '/catalog/objects/lookup') {
@@ -294,6 +297,11 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     return json({ items, missing_ids: ids.filter((id) => !items.some((o) => o.id === id)) })
   }
   if (p.endsWith('/summary') && p.startsWith('/catalog/objects/')) return summary(decodeURIComponent(p.split('/').at(-2)!))
+  if (p.endsWith('/resolution') && p.startsWith('/catalog/objects/')) {
+    const id = decodeURIComponent(p.split('/').at(-2)!)
+    const object = d.allObjects.find((item) => item.id === id)
+    return object ? json({ object, ids: [id] }) : nope('not_found', 404)
+  }
   if (p.startsWith('/catalog/objects/')) { const o = d.allObjects.find((x) => x.id === decodeURIComponent(p.split('/').at(-1)!)); return o ? json(o) : nope('not_found', 404) }
   if (p === '/catalog/me/enrollments') return json(d.enrollments)
   if (p === '/catalog/me/schedule') return json({ items: schedule(u.searchParams.get('term_id') ?? ''), next: '' })
@@ -329,18 +337,18 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
     reviews.unshift({ ...shown, id, root_id: id, school_id: d.SCHOOL, author: { anonymous: !input.signed, handle: input.signed ? '小航同学' : '匿名同学' }, revision: 1, published_at: new Date().toISOString(), upvotes: 0, downvotes: 0, my_vote: 0, mine: true, can_edit: true, state: 'published', ...(input.kind === 'course' ? { enrollment_status: schoolDataActive() ? 'enrolled' : 'unknown' } : {}) })
     return result(id)
   }
-  if (/^\/reviews\/courses\/[^/]+\/teacher-notes$/.test(p) && method === 'GET') return json({ items: [], can_edit: false })
+  if (/^\/reviews\/courses\/[^/]+\/teacher-notes$/.test(p) && method === 'GET') return json({ items: [], can_edit: false, next: '' })
   // The demo account is under a temporary reading restriction while localStorage holds stuhelper-demo-restricted.
-  if (p === '/reviews/me/reading-restriction') {
+  if (p === '/guard/me/reading-restriction') {
     if (!localStorage.getItem('stuhelper-demo-restricted')) return json({ state: 'clear' })
     const submittedAt = localStorage.getItem('stuhelper-demo-reading-appeal')
     return json({
       state: 'temporary', case_id: 'case-demo', until: new Date(Date.now() + 6 * 36e5).toISOString(),
       ...(submittedAt ? { case_stage: 'appealed', appeal: { appeal_id: 'appeal-demo', submitted_at: submittedAt } }
-        : { case_stage: 'awaiting_review', appeal_path: '/api/v1/reviews/me/reading-cases/case-demo/appeals' }),
+        : { case_stage: 'awaiting_review', appeal_path: '/api/v1/guard/me/reading-cases/case-demo/appeals' }),
     })
   }
-  if (p === '/reviews/me/reading-cases/case-demo/appeals' && method === 'POST') {
+  if (p === '/guard/me/reading-cases/case-demo/appeals' && method === 'POST') {
     const submittedAt = new Date().toISOString()
     localStorage.setItem('stuhelper-demo-reading-appeal', submittedAt)
     return json({ appeal_id: 'appeal-demo', submitted_at: submittedAt }, 202)
@@ -461,7 +469,7 @@ async function route(u: URL, method: string, init?: RequestInit): Promise<Respon
 const encodedReads = /^\/api\/v1\/reviews(\/me\/entries)?(\/[^/]+)?$/
 async function encodeReviewText(u: URL, method: string, headers: HeadersInit | undefined, response: Response) {
   const asked = new Headers(headers).get(textEncodingHeader) === textEncodingVersion
-  const reserved = ['statistics', 'summaries', 'compose', 'presentation', 'overview', 'drafts', 'votes', 'reading-restriction']
+  const reserved = ['statistics', 'summaries', 'compose', 'presentation', 'overview', 'drafts', 'votes']
   const last = u.pathname.split('/').at(-1) ?? ''
   if (!asked || method !== 'GET' || response.status !== 200 || !encodedReads.test(u.pathname) || reserved.includes(last)) return response
   const value: unknown = await response.json()

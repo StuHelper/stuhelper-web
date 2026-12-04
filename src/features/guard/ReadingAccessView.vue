@@ -7,13 +7,11 @@ import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import MeLayout from '../account/MeLayout.vue'
 import { ShieldAlert, ShieldCheck } from 'lucide-vue-next'
-import { useAcademic } from './api'
+import { useAccessGuard } from './api'
 
-// The reader's own access to community reviews. A restriction shows when it ends and
-// takes an appeal; the page reloads by itself when a temporary restriction runs out.
 const { t } = useI18n()
 const format = useFormat()
-const api = useAcademic()
+const api = useAccessGuard()
 const appealLimit = 2000
 
 const status = useAsync((signal) => api.readingRestriction(signal))

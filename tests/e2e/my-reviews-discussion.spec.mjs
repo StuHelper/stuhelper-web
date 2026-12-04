@@ -142,8 +142,8 @@ test('a reply link pins the review and opens the linked reply inside its card', 
   const locale = info.project.metadata.locale;
   await academicFixture(page);
 
-  await page.route('**/api/v1/catalog/addresses/course/merged-course', (route) => route.fulfill({ json: {
-    object: { id: 'course', kind: 'course', school_id: 'school', name: 'Test Course', credits: null, aliases: [], revision: 1, updated_at: '2026-11-10T00:00:00Z' },
+  await page.route('**/api/v1/catalog/objects/merged-course/resolution', (route) => route.fulfill({ json: {
+    object: { id: 'course', kind: 'course', school_id: 'school', name: 'Test Course', credits: null, aliases: [], revision: 1, updated_at: '2026-11-10T00:00:00Z', address_id: 'course' },
     ids: ['merged-course', 'course'],
   } }));
   const rootId = 'R00tReview01', replyId = '1rPlyAb2Cd3E', newReplyId = 'zY9xW8vU7tS6';

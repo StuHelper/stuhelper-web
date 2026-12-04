@@ -1,15 +1,17 @@
-/**
- * Page paths of courses and teachers. A page is addressed by the short address the catalog
- * assigns (`address_id`, such as a course code or a five-digit teacher number). An object
- * known only by its internal id still links by that id; the page resolves it and shows the
- * short address. Favorites and other references keep the internal id. Reviews and replies
- * use the 12-character case-sensitive public ID that the Reviews API returns, unchanged.
- */
 export interface Addressable { id: string; address_id?: string | null }
 
+function subjectPrefix(kind: 'course' | 'teacher'): string {
+  return kind === 'course' ? '/courses' : '/teachers'
+}
+
+export function subjectAddressPath(kind: 'course' | 'teacher', address: string): string {
+  return `${subjectPrefix(kind)}/${encodeURIComponent(address)}`
+}
+
 export function subjectPath(kind: 'course' | 'teacher', target: Addressable | string): string {
-  const address = typeof target === 'string' ? target : target.address_id || target.id
-  return `/${kind === 'course' ? 'courses' : 'teachers'}/${encodeURIComponent(address)}`
+  if (typeof target !== 'string' && target.address_id) return subjectAddressPath(kind, target.address_id)
+  const id = typeof target === 'string' ? target : target.id
+  return `${subjectPrefix(kind)}/id/${encodeURIComponent(id)}`
 }
 export const coursePath = (target: Addressable | string) => subjectPath('course', target)
 export const teacherPath = (target: Addressable | string) => subjectPath('teacher', target)

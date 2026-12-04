@@ -6,7 +6,7 @@ import { expect, memberTest as test } from '../session-fixture.mjs';
 const time = new Date('2026-11-30T08:00:00Z');
 const until = new Date(time.getTime() + 120_000).toISOString();
 const caseId = 'fixture-reading-case';
-const appealPath = `/api/v1/reviews/me/reading-cases/${caseId}/appeals`;
+const appealPath = `/api/v1/guard/me/reading-cases/${caseId}/appeals`;
 const message = 'Please review my reading restriction.';
 
 function catalogue(locale) {
@@ -32,7 +32,7 @@ test('a temporary reading restriction offers an appeal and community reading ret
   await page.route('**/api/v1/reviews?*', route => restricted
     ? route.fulfill({ status: 403, json: { code: 'reading_suspended', ...paused } })
     : route.fallback());
-  await page.route('**/api/v1/reviews/me/reading-restriction', route => {
+  await page.route('**/api/v1/guard/me/reading-restriction', route => {
     statusReads++;
     return route.fulfill({ json: restricted ? paused : { state: 'clear' } });
   });
@@ -95,7 +95,7 @@ test('the same reading appeal stays visible after reload and a resolved case has
   const receipt = { appeal_id: 'fixture-appeal', submitted_at: time.toISOString() };
   let stage = 'awaiting_review';
   let writes = 0;
-  await page.route('**/api/v1/reviews/me/reading-restriction', route => route.fulfill({ json: {
+  await page.route('**/api/v1/guard/me/reading-restriction', route => route.fulfill({ json: {
     state: stage === 'resolved' ? 'clear' : 'permanent',
     case_id: caseId,
     case_stage: stage,
