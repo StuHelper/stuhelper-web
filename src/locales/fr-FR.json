@@ -1883,6 +1883,17 @@
     "deleteFolderConfirm": "Supprimer le dossier « {p0} » ? Ses éléments enregistrés seront déplacés vers « {p1} »."
   },
   "qq": {
+    "profileAdoption": {
+      "consent": "Autoriser StuHelper à lire mon pseudo et mon avatar QQ pour les prévisualiser et choisir de les utiliser.",
+      "title": "Utiliser vos données QQ ?",
+      "description": "Choisissez les données à utiliser sur StuHelper ou passez cette étape. Vous pourrez les modifier dans votre profil.",
+      "nickname": "Utiliser le pseudo QQ",
+      "avatar": "Utiliser l’avatar QQ",
+      "skip": "Passer",
+      "apply": "Utiliser les données sélectionnées",
+      "expired": "Cet aperçu du profil QQ a expiré.",
+      "previewFailed": "L’aperçu de l’avatar QQ est indisponible."
+    },
     "title": "Liaison QQ",
     "complete": "Terminée",
     "progress": "{done} sur {total} terminées",
@@ -2021,6 +2032,24 @@
     "phoneBoundMasked": "Associé {phone}"
   },
   "profile": {
+    "nicknameReview": {
+      "applied": "Pseudo mis à jour.",
+      "pending": "Le nouveau pseudo a été soumis. Il s’affichera après validation.",
+      "rejected": "Le nouveau pseudo a été refusé."
+    },
+    "avatar": {
+      "applied": "Avatar mis à jour.",
+      "title": "Photo de profil",
+      "choose": "Choisir une image d’avatar",
+      "upload": "Envoyer pour examen",
+      "remove": "Supprimer l’avatar",
+      "cancelPending": "Annuler l’avatar en attente",
+      "pending": "Avatar envoyé. Il sera mis à jour automatiquement après validation, dès qu’il sera disponible.",
+      "rejected": "Le nouvel avatar a été refusé.",
+      "failed": "Impossible de traiter le nouvel avatar.",
+      "type": "Choisissez une image JPEG, PNG ou WebP.",
+      "uploading": "Envoi de l’avatar…"
+    },
     "title": "Profil",
     "description": "Votre pseudo apparaît sur les avis signés et les ressources. Les publications anonymes ne sont jamais liées à vous.",
     "preview": "Aperçu du profil public",

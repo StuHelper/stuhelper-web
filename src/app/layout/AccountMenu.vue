@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAccess } from '../../features/account/access'
+import ProfileAvatar from '../../features/account/ProfileAvatar.vue'
 import SessionNotice from '../../shared/ui/SessionNotice.vue'
 import { useSession } from '../../shared/session'
 import { useLinkAvailable } from '../../shared/capabilities'
@@ -85,7 +86,12 @@ async function signOut() {
       class="avatar"
       :aria-label="t('nav.account')"
     >
-      <span aria-hidden="true">{{ [...session.session.value.profile.nickname][0] || t('nav.account').slice(0, 1) }}</span>
+      <ProfileAvatar
+        :id="session.session.value.profile.id"
+        class="account-icon"
+        :nickname="session.session.value.profile.nickname || t('nav.account')"
+        :version="session.session.value.profile.avatar_version_id"
+      />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
@@ -243,6 +249,7 @@ async function signOut() {
 <style scoped>
 .avatar { --avatar: 32px; padding: 0; border: 0; font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; transition: transform .3s var(--spring); }
 .avatar:active { transform: scale(.92); }
+.account-icon { --avatar: 32px; }
 .avatar-busy { cursor: progress; }
 .avatar-busy svg { width: 18px; height: 18px; animation: spin .7s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .avatar-busy svg { animation: none; } }

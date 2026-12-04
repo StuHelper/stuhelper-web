@@ -1883,6 +1883,17 @@
     "deleteFolderConfirm": "Delete folder “{p0}”? Its saved items will move to “{p1}”."
   },
   "qq": {
+    "profileAdoption": {
+      "consent": "Allow StuHelper to read my QQ nickname and avatar so I can preview and choose them.",
+      "title": "Use your QQ profile details?",
+      "description": "Choose what to use on StuHelper, or skip. You can change these details later in your profile.",
+      "nickname": "Use QQ nickname",
+      "avatar": "Use QQ avatar",
+      "skip": "Skip",
+      "apply": "Use selected details",
+      "expired": "This QQ profile preview has expired.",
+      "previewFailed": "The QQ avatar preview is unavailable."
+    },
     "title": "QQ binding",
     "complete": "Complete",
     "progress": "{done} of {total} done",
@@ -2021,6 +2032,24 @@
     "phoneBoundMasked": "Linked {phone}"
   },
   "profile": {
+    "nicknameReview": {
+      "applied": "Nickname updated.",
+      "pending": "The new nickname was submitted for review. It will appear once approved.",
+      "rejected": "The new nickname was rejected."
+    },
+    "avatar": {
+      "applied": "Avatar updated.",
+      "title": "Avatar",
+      "choose": "Choose an avatar image",
+      "upload": "Upload for review",
+      "remove": "Remove avatar",
+      "cancelPending": "Cancel pending avatar",
+      "pending": "Avatar submitted. It will update automatically once it is approved and ready.",
+      "rejected": "The new avatar was rejected.",
+      "failed": "The new avatar could not be processed.",
+      "type": "Choose a JPEG, PNG, or WebP image.",
+      "uploading": "Uploading avatar…"
+    },
     "title": "Profile",
     "description": "Your nickname appears on signed reviews and resources. Anonymous posts are never linked to you.",
     "preview": "Preview public profile",

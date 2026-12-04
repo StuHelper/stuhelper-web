@@ -65,6 +65,7 @@ export const feature = {
   publicProfile: 'profiles.public',
   qq: 'qq-binding.manage',
   qqConnect: 'qq-binding.connect',
+  qqProfileAdoption: 'profiles.qq-profile-adoption',
   qqOnebot: 'qq-binding.onebot',
   qqBot: 'qq-binding.bot',
   search: 'search.query',

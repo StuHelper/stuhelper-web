@@ -21,6 +21,8 @@ import { useWalletApi } from '../wallet/api'
 import { useAccess } from './access'
 import { meGroups, meLinks } from './links'
 import MeLayout from './MeLayout.vue'
+import ProfileAvatar from './ProfileAvatar.vue'
+import ProfileSubmissionNotice from './ProfileSubmissionNotice.vue'
 
 // Personal center overview. Campus eligibility, independent identity and phone
 // binding are separate states and are shown separately.
@@ -32,6 +34,7 @@ const editing = ref(false)
 const nickname = ref('')
 const nicknameValid = computed(() => !!nickname.value.trim() && [...nickname.value.trim()].length <= 20)
 const saved = ref('')
+const nicknameReview = ref<Profile['nickname_submission_state']>()
 const current = ref<Profile>()
 // The dialog keeps showing the chosen scope while it closes, so its text does not
 // switch to the other scope during the closing animation.
@@ -87,6 +90,16 @@ const profile = computed(() => session.session.value?.profile)
 onMounted(() => {
   nickname.value = profile.value?.nickname ?? ''
 })
+watch([() => profile.value?.id, () => profile.value?.nickname_required], async ([id, required], _, cleanup) => {
+  nicknameReview.value = undefined
+  if (!id || !required) return
+  const stop = new AbortController()
+  cleanup(() => stop.abort())
+  try {
+    const latest = await session.currentProfile(stop.signal)
+    if (!stop.signal.aborted && latest.id === id) nicknameReview.value = latest.nickname_submission_state
+  } catch { /* A missing profile status does not close the editor. */ }
+}, { immediate: true })
 
 // Phones have no side navigation, so this page lists every personal page, grouped like a settings menu.
 const menu = computed(() => meGroups.map((group) => ({ ...group, links: meLinks.filter((link) => link.group === group.id && available(link.to)) })).filter((group) => group.links.length))
@@ -104,8 +117,7 @@ async function submit() {
   const body: ProfileUpdate = { nickname: nickname.value.trim(), revision: profile.value.revision }
   const result = await save.run('profile', body, (value, key) => session.saveProfile(value, key))
   if (result) {
-    editing.value = false
-    saved.value = t('me.profile.saved')
+    nicknameSaved(result)
     return
   }
   // Another device changed the profile: show the saved version and let the user choose.
@@ -119,10 +131,14 @@ async function submit() {
 }
 
 async function retry() {
-  if (await save.retry()) {
-    editing.value = false
-    saved.value = t('me.profile.saved')
-  }
+  const result = await save.retry() as Profile | undefined
+  if (result) nicknameSaved(result)
+}
+
+function nicknameSaved(result: Profile) {
+  nicknameReview.value = result.nickname_submission_state
+  editing.value = nicknameReview.value === 'rejected'
+  saved.value = nicknameReview.value ? '' : t('me.profile.saved')
 }
 
 function useCurrent() {
@@ -141,10 +157,7 @@ async function keepMine() {
   const body: ProfileUpdate = { nickname: nickname.value.trim(), revision: current.value.revision }
   current.value = undefined
   const result = await save.run('profile', body, (value, key) => session.saveProfile(value, key))
-  if (result) {
-    editing.value = false
-    saved.value = t('me.profile.saved')
-  }
+  if (result) nicknameSaved(result)
 }
 
 async function signOut() {
@@ -169,10 +182,12 @@ async function signOut() {
     >
       <section class="card profile">
         <div class="profile-head">
-          <span
-            class="avatar profile-avatar"
-            aria-hidden="true"
-          >{{ [...profile.nickname][0] || t('nav.me').slice(0, 1) }}</span>
+          <ProfileAvatar
+            :id="profile.id"
+            class="profile-avatar"
+            :nickname="profile.nickname || t('nav.me')"
+            :version="profile.avatar_version_id"
+          />
           <div class="profile-copy">
             <h2 class="truncate">
               {{ profile.nickname_required && !profile.nickname ? t('profile.nicknameRequired') : profile.nickname }}
@@ -199,6 +214,7 @@ async function signOut() {
             {{ t('me.profile.edit') }}
           </button>
         </div>
+        <ProfileSubmissionNotice :nickname="nicknameReview ?? profile.nickname_submission_state" />
         <div
           class="row"
           :aria-label="t('me.status.title')"
