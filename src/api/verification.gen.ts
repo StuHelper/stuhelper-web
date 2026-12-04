@@ -272,7 +272,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Revoke a teacher qualification and release its active bindings; retain audit and history. Approve must be true. */
+        /** @description Revoke a teacher qualification and release its active bindings. The operation automatically records audit and history. */
         post: operations["revokeTeacherCredential"];
         delete?: never;
         options?: never;
@@ -1111,11 +1111,10 @@ export interface components {
         TeacherReviewInput: {
             /** @enum {string} */
             decision: "approve" | "reject" | "supplement";
-            note: string;
             /** Format: int64 */
             revision: number;
-            /** @description Nonempty on approval, otherwise empty. All canonical teacher profiles must belong to the application school. */
-            teacher_ids: string[];
+            /** @description Required and nonempty on approval. Omit or leave empty for other decisions. All canonical teacher profiles must belong to the application school. */
+            teacher_ids?: string[];
             /**
              * Format: date-time
              * @description Null means valid until revoked.
@@ -1136,7 +1135,7 @@ export interface components {
             expires_at: string | null;
             /** @description Manual approval evidence reference; no raw material. */
             source: string;
-            /** @description Approval or revocation explanation. */
+            /** @description Historical approval or revocation explanation. Empty for new decisions. */
             note: string;
             disclosures: components["schemas"]["TeacherDisclosures"];
         };
@@ -1219,6 +1218,7 @@ export interface components {
             expires_at: string;
             credential_id: string;
             result_code: string;
+            /** @description Historical review feedback when present. */
             review_note?: string;
             /** @description Non-sensitive material category selected in manual submission. */
             material_type?: string;
@@ -1376,7 +1376,6 @@ export interface components {
         ReviewInput: {
             /** @enum {string} */
             decision: "approve" | "reject" | "supplement";
-            note: string;
             /** Format: int64 */
             revision: number;
             /**
@@ -1457,7 +1456,10 @@ export interface components {
         };
         DecisionInput: {
             approve: boolean;
-            note: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        CredentialActionInput: {
             /** Format: int64 */
             revision: number;
         };
@@ -2090,7 +2092,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionInput"];
+                "application/json": components["schemas"]["CredentialActionInput"];
             };
         };
         responses: {
@@ -3213,7 +3215,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionInput"];
+                "application/json": components["schemas"]["CredentialActionInput"];
             };
         };
         responses: {
@@ -3244,7 +3246,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionInput"];
+                "application/json": components["schemas"]["CredentialActionInput"];
             };
         };
         responses: {
