@@ -2,6 +2,7 @@
 import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { ApiError } from '../../shared/api/errors'
 import { useAsync } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import { readingPaused } from '../../shared/protection'
@@ -21,8 +22,9 @@ const resolved = useAsync(async (signal) => {
   const entry = await api.review(props.id, signal)
   const root = entry.root_id === entry.id ? entry : await api.review(entry.root_id, signal)
   const kind = root.kind === 'mentor' ? 'teacher' : 'course'
-  const target = (await api.address(kind, root.target_id, signal)).object
+  const target = (await api.resolution(root.target_id, signal)).object
   signal.throwIfAborted()
+  if (target.kind !== kind) throw new ApiError('not_found')
   const query: Record<string, string> = { review: root.id }
   if (typeof route.query.lang === 'string') query.lang = route.query.lang
   if (entry.id !== root.id) query.reply = entry.id

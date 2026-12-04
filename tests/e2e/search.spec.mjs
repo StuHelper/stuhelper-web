@@ -159,7 +159,10 @@ memberTest('popular lists switch between courses and teachers', async ({ page },
   await page.goto(`${base}/popular?lang=${info.project.metadata.locale}`);
   await expect(page.getByRole('link', { name: /Test Course/ })).toBeVisible();
   await page.getByRole('tab', { name: s.popular.teachers, exact: true }).click();
-  await expect(page.getByRole('link', { name: /Teacher A/ })).toHaveAttribute('href', '/teachers/teacher-a');
+  const teacher = page.getByRole('link', { name: /Teacher A/ });
+  await expect(teacher).toHaveAttribute('href', '/teachers/id/teacher-a');
+  await teacher.click();
+  await expect(page).toHaveURL((url) => url.pathname === '/teachers/teacher-a');
   expect(seen).toEqual(['/api/v1/search/popular?kind=course&limit=20', '/api/v1/search/popular?kind=teacher&limit=20']);
 });
 

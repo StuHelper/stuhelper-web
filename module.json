@@ -7,6 +7,7 @@
   "optional": [
     "catalog",
     "reviews",
+    "guard",
     "moderation",
     "storage",
     "media",
@@ -18,9 +19,13 @@
     "README.md"
   ],
   "scenario_tests": {
-    "REVREAD-06": [
-      "src/features/academic/ReadingAccessView.test.ts#shows the temporary restriction and reloads access after it expires",
-      "src/features/academic/ReadingAccessView.test.ts#displays a permanent restriction and retries the original appeal with the same key",
+    "GUARD-03": [
+      "tests/e2e/academic.spec.mjs#teacher notes follow the server cursor through empty pages and retain rows on retry",
+      "tests/e2e/academic.spec.mjs#teacher notes remove previously read content when a later page is denied"
+    ],
+    "GUARD-04": [
+      "src/features/guard/ReadingAccessView.test.ts#shows the temporary restriction and reloads access after it expires",
+      "src/features/guard/ReadingAccessView.test.ts#displays a permanent restriction and retries the original appeal with the same key",
       "tests/e2e/review-reading-access.spec.mjs#a temporary reading restriction offers an appeal and community reading returns after expiry",
       "tests/e2e/review-reading-access.spec.mjs#the same reading appeal stays visible after reload and a resolved case has no form",
       "tests/e2e/review-reading-access.spec.mjs#a script-client rejection shows the browser guidance without offering an account appeal"
@@ -278,7 +283,7 @@
     "WEB-CATALOG-01": [
       "tests/e2e/academic.spec.mjs#returning to an old course address through site search resolves it again",
       "tests/e2e/academic.spec.mjs#a course and its teacher can share the same five-digit address",
-      "tests/e2e/academic.spec.mjs#course and teacher pages use short addresses and older addresses move to them",
+      "tests/e2e/academic.spec.mjs#opaque course and teacher references navigate to their published page addresses",
       "tests/e2e/academic.spec.mjs#invisible courses and review links show the standard not-found state",
       "tests/e2e/search.spec.mjs#two teachers added from their pages are compared over one time range",
       "tests/e2e/search.spec.mjs#a course outside the visible catalog can be removed from comparison while the visible course remains"
