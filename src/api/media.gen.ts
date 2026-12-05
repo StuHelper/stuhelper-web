@@ -4,6 +4,42 @@
  */
 
 export interface paths {
+    "/api/v1/media/admin/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns current Media quotas and their deployment ceilings. Requires the global media.policy.manage capability. */
+        get: operations["GetOperationalPolicy"];
+        /** @description Updates the five operating quotas at the current revision. New work uses the committed policy. Started uploads and admitted packs remain usable under their original admission and current permissions. Requires the global media.policy.manage capability. */
+        put: operations["SetOperationalPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/admin/lifecycle-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns the deployed or current revision of the lifetime policy for new uploads. Requires media.policy.manage at platform scope. */
+        get: operations["GetLifecyclePolicy"];
+        /** @description Updates lifetimes for newly created versions only. Keeps existing deadlines and leases. Upload lifetime cannot exceed unreferenced lifetime, which cannot exceed the pending approval lifetime. Requires media.policy.manage at platform scope. */
+        put: operations["SetLifecyclePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/profiles": {
         parameters: {
             query?: never;
@@ -11,7 +47,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Lists authorized purposes and their effective upload limits. Current business upload rules may narrow the server-managed purpose profile. */
+        /** @description Lists authorized purposes and their effective upload limits. Current business upload rules may narrow the server-managed purpose profile. Archive limits and the lifetime reported for a new upload reflect the current Media policies. */
         get: operations["ListProfiles"];
         put?: never;
         post?: never;
@@ -30,7 +66,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A new upload reservation must meet the current purpose and business limits for content type and size. An authorized replay keeps its original request. Creating a session from a prior reservation still requires the current deployment limits. */
+        /** @description A new upload reservation must meet current purpose limits. New sessions also check current operating limits on unfinished uploads, files per account and versions per file. An authorized replay keeps its original request. Creating a session from a prior reservation still requires the current deployment limits. */
         post: operations["CreateUpload"];
         delete?: never;
         options?: never;
@@ -231,6 +267,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/review/profile-avatars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists verified profile avatars that are awaiting approval in the currently configured avatar protection scope. Requires current media.versions.review authorization for the collection and each returned version. Ordered oldest first by file creation time and then by version identifier. IDs, byte sizes and media types identify versions for existing review operations. */
+        get: operations["ListPendingProfileAvatarReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/archives/manifest": {
         parameters: {
             query?: never;
@@ -240,6 +293,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Uses current archive limits at admission. Current access to each reference is required. */
         post: operations["ArchiveManifest"];
         delete?: never;
         options?: never;
@@ -256,6 +310,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Uses current archive limits at admission. Current access to each reference is required. */
         post: operations["DownloadArchive"];
         delete?: never;
         options?: never;
@@ -338,6 +393,40 @@ export interface paths {
         /** @description Checks the proposed size against current upload limits and consults storage placement when the size is allowed. */
         get: operations["GetUploadIntake"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/admin/upload-purposes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists configured non-resource Media upload purposes and their current and deployed limits. Requires platform media.policy.manage. Revision zero denotes deployment values. */
+        get: operations["listPurposePolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/admin/upload-purposes/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Changes new upload admission for an installed non-resource purpose within its deployment ceilings. Existing uploads retain their accepted parameters. Requires platform media.policy.manage, current revision and idempotency key. */
+        put: operations["setPurposePolicy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -595,11 +684,101 @@ export interface components {
             /** Format: int64 */
             deleted_events: number;
         };
+        OperationalLimits: {
+            /** @description Concurrent unfinished uploads per account. */
+            max_open_uploads: number;
+            /** @description Current logical files per account. */
+            max_files_per_owner: number;
+            /** @description Cumulative immutable versions per logical file. */
+            max_versions: number;
+            /** @description File count per newly admitted ZIP. */
+            max_archive_files: number;
+            /**
+             * Format: int64
+             * @description Total uncompressed bytes per newly admitted ZIP.
+             */
+            max_archive_bytes: number;
+        };
+        OperationalPolicy: {
+            /**
+             * Format: int64
+             * @description Current policy revision. A write increments this value.
+             */
+            revision: number;
+            /** @description Concurrent unfinished uploads per account. */
+            max_open_uploads: number;
+            /** @description Current logical files per account. */
+            max_files_per_owner: number;
+            /** @description Cumulative immutable versions per logical file. */
+            max_versions: number;
+            /** @description File count per newly admitted ZIP. */
+            max_archive_files: number;
+            /**
+             * Format: int64
+             * @description Total uncompressed bytes per newly admitted ZIP.
+             */
+            max_archive_bytes: number;
+        };
+        OperationalPolicyView: {
+            policy: components["schemas"]["OperationalPolicy"];
+            limits: components["schemas"]["OperationalLimits"];
+        };
+        LifecyclePolicy: {
+            /**
+             * Format: int64
+             * @description Current revision. A write increments this value.
+             */
+            revision: number;
+            /** @description New upload lifetime in seconds. */
+            upload_ttl_seconds: number;
+            /** @description Initial unreferenced lifetime for a new version, in seconds. */
+            unreferenced_ttl_seconds: number;
+            /** @description Lifetime snapshotted for each new version, applied when a version is bound for review and capped at the original storage handle deadline. */
+            pending_approval_ttl_seconds: number;
+        };
         UploadIntake: {
             /** @enum {string} */
             mode: "bhpan" | "mixed" | "cos_only" | "paused";
             /** @enum {string} */
             reason?: "storage_replica_shortage" | "storage_replica_space" | "file_too_large" | "storage_restricted_encryption_unavailable";
+        };
+        PendingProfileAvatarReview: {
+            /** @description Media version identifier used by review-content and the existing decision operations. */
+            id: string;
+            content_type: string;
+            /** Format: int64 */
+            size: number;
+            /**
+             * Format: date-time
+             * @description Time when the logical file was created, in UTC.
+             */
+            created_at: string;
+        };
+        PendingProfileAvatarReviewPage: {
+            items: components["schemas"]["PendingProfileAvatarReview"][];
+            /** @description Continuation cursor. Omitted when there is no next page. */
+            next_cursor?: string;
+        };
+        PurposeUploadLimits: {
+            allowed_types: string[];
+            /** Format: int64 */
+            max_size: number;
+        };
+        PurposePolicy: {
+            /** Format: int64 */
+            revision: number;
+            allowed_types: string[];
+            /** Format: int64 */
+            max_size: number;
+        };
+        PurposePolicyView: {
+            purpose: string;
+            module: string;
+            policy: components["schemas"]["PurposePolicy"];
+            limits: components["schemas"]["PurposeUploadLimits"];
+        };
+        PurposePolicyViewList: {
+            items: components["schemas"]["PurposePolicyView"][];
         };
     };
     responses: {
@@ -630,6 +809,126 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetOperationalPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current policy and deployment ceilings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalPolicyView"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
+        };
+    };
+    SetOperationalPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationalPolicy"];
+            };
+        };
+        responses: {
+            /** @description Current policy and revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalPolicy"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            /** @description Stale revision or idempotency key conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            413: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
+        };
+    };
+    GetLifecyclePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current lifecycle policy for future versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecyclePolicy"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
+        };
+    };
+    SetLifecyclePolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LifecyclePolicy"];
+            };
+        };
+        responses: {
+            /** @description Current lifecycle policy for future versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecyclePolicy"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            409: components["responses"]["SanitizedFailure"];
+            413: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
+        };
+    };
     ListProfiles: {
         parameters: {
             query?: never;
@@ -1637,6 +1936,34 @@ export interface operations {
             503: components["responses"]["RetryableFailure"];
         };
     };
+    ListPendingProfileAvatarReviews: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Continuation cursor returned by this operation. Omit on the first page. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current authorized pending avatar page. An authorized empty queue returns an empty items array. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingProfileAvatarReviewPage"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
+        };
+    };
     ArchiveManifest: {
         parameters: {
             query?: never;
@@ -2189,6 +2516,72 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listPurposePolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current policy and deployment ceilings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposePolicyViewList"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
+        };
+    };
+    setPurposePolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                purpose: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurposePolicy"];
+            };
+        };
+        responses: {
+            /** @description Current policy and revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurposePolicyView"];
+                };
+            };
+            400: components["responses"]["SanitizedFailure"];
+            401: components["responses"]["SanitizedFailure"];
+            403: components["responses"]["SanitizedFailure"];
+            /** @description Stale revision or idempotency key conflict. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            413: components["responses"]["SanitizedFailure"];
+            503: components["responses"]["RetryableFailure"];
         };
     };
 }

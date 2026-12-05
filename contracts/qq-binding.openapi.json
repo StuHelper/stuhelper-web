@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "StuHelper QQ Binding",
-    "version": "0.9.0"
+    "version": "0.10.0"
   },
   "paths": {
     "/api/v1/qq-binding/me": {
@@ -1112,7 +1112,9 @@
                 "not": {
                   "properties": {
                     "kind": {
-                      "enum": ["onebot"]
+                      "enum": [
+                        "onebot"
+                      ]
                     },
                     "revision": {
                       "maximum": 0
@@ -1862,6 +1864,342 @@
           }
         }
       }
+    },
+    "/api/v1/qq-binding/admin/bot-replies/bots": {
+      "get": {
+        "operationId": "listBotReplySettings",
+        "description": "列出已装配 OneBot 的当前回复模式、模板覆盖与内建模板，需要独立的验证码回复管理权限。",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前可操作的验证码机器人，最多 20 项。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotReplySettingsList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前操作未获授权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "读取验证码回复设置"
+      },
+      "patch": {
+        "operationId": "setBotReplySettings",
+        "description": "使用当前修订保存一个已登记 OneBot 的回复设置。",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[ -~]*[!-~][ -~]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BotReplySettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已保存的显示名和新修订。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotReplySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前操作未获授权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "机器人未装配为验证码候选。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前修订或幂等键冲突。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "操作频率过高",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "保存验证码回复设置"
+      }
+    },
+    "/api/v1/qq-binding/admin/code-guide/bots": {
+      "get": {
+        "operationId": "listCodeGuideBotNames",
+        "description": "列出用于 QQ 验证码指引的已装配 OneBot 及当前显示名，需要全站 QQ 绑定管理权限。",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前可操作的验证码机器人，最多 20 项。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeGuideBotNames"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前操作未获授权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "setCodeGuideBotName",
+        "description": "按当前修订保存现有验证码机器人的指引显示名。空名称沿用机器人号码。凭据和机器人身份由部署管理。",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[ -~]*[!-~][ -~]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeGuideBotName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已保存的显示名和新修订。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeGuideBotName"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "需要登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前操作未获授权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "机器人未装配为验证码候选。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前修订或幂等键冲突。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "操作频率过高",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2286,6 +2624,211 @@
             "description": "是否提供可尝试预览和采用的 QQ 头像。"
           }
         }
+      },
+      "BotReplyTemplateSet": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "invalid": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "already_bound": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "conflict": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "conflict_with_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "rate_limited": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "unavailable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "notice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "BotReplyTemplates": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "zh-CN": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "en-US": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "fr-FR": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "ru-RU": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "ja-JP": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "ko-KR": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "es-ES": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          },
+          "ar-EG": {
+            "$ref": "#/components/schemas/BotReplyTemplateSet"
+          }
+        }
+      },
+      "BotReplySettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bot_id",
+          "display_name",
+          "revision",
+          "replies",
+          "reply_messages"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "replies": {
+            "type": "boolean"
+          },
+          "reply_messages": {
+            "$ref": "#/components/schemas/BotReplyTemplates"
+          }
+        }
+      },
+      "BotReplySettingsUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bot_id",
+          "revision",
+          "replies",
+          "reply_messages"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "replies": {
+            "type": "boolean"
+          },
+          "reply_messages": {
+            "$ref": "#/components/schemas/BotReplyTemplates"
+          }
+        }
+      },
+      "BotReplySettingsList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "defaults"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/BotReplySettings"
+            }
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/BotReplyTemplates"
+          }
+        }
+      },
+      "CodeGuideBotName": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "已装配的 OneBot 身份。"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$",
+            "description": "验证码指引中的名称。空名称沿用机器人号码。不允许控制字符。"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "当前修订。提交时必须匹配读取值，0 表示尚未由管理员修改。"
+          }
+        },
+        "required": [
+          "bot_id",
+          "display_name",
+          "revision"
+        ]
+      },
+      "CodeGuideBotNames": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/CodeGuideBotName"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
       }
     },
     "securitySchemes": {

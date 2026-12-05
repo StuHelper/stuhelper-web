@@ -11,10 +11,189 @@
     }
   ],
   "paths": {
+    "/api/v1/media/admin/policy": {
+      "get": {
+        "operationId": "GetOperationalPolicy",
+        "description": "Returns current Media quotas and their deployment ceilings. Requires the global media.policy.manage capability.",
+        "responses": {
+          "200": {
+            "description": "Current policy and deployment ceilings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "SetOperationalPolicy",
+        "description": "Updates the five operating quotas at the current revision. New work uses the committed policy. Started uploads and admitted packs remain usable under their original admission and current permissions. Requires the global media.policy.manage capability.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationalPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current policy and revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "409": {
+            "description": "Stale revision or idempotency key conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
+      }
+    },
+    "/api/v1/media/admin/lifecycle-policy": {
+      "get": {
+        "operationId": "GetLifecyclePolicy",
+        "description": "Returns the deployed or current revision of the lifetime policy for new uploads. Requires media.policy.manage at platform scope.",
+        "responses": {
+          "200": {
+            "description": "Current lifecycle policy for future versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecyclePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "SetLifecyclePolicy",
+        "description": "Updates lifetimes for newly created versions only. Keeps existing deadlines and leases. Upload lifetime cannot exceed unreferenced lifetime, which cannot exceed the pending approval lifetime. Requires media.policy.manage at platform scope.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecyclePolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current lifecycle policy for future versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecyclePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "409": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "413": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
+      }
+    },
     "/api/v1/media/profiles": {
       "get": {
         "operationId": "ListProfiles",
-        "description": "Lists authorized purposes and their effective upload limits. Current business upload rules may narrow the server-managed purpose profile.",
+        "description": "Lists authorized purposes and their effective upload limits. Current business upload rules may narrow the server-managed purpose profile. Archive limits and the lifetime reported for a new upload reflect the current Media policies.",
         "responses": {
           "200": {
             "description": "Authorized upload purposes and package limits for the current user without internal storage classifications.",
@@ -122,7 +301,7 @@
     "/api/v1/media/uploads": {
       "post": {
         "operationId": "CreateUpload",
-        "description": "A new upload reservation must meet the current purpose and business limits for content type and size. An authorized replay keeps its original request. Creating a session from a prior reservation still requires the current deployment limits.",
+        "description": "A new upload reservation must meet current purpose limits. New sessions also check current operating limits on unfinished uploads, files per account and versions per file. An authorized replay keeps its original request. Creating a session from a prior reservation still requires the current deployment limits.",
         "parameters": [
           {
             "in": "header",
@@ -1666,9 +1845,61 @@
         }
       }
     },
+    "/api/v1/media/review/profile-avatars": {
+      "get": {
+        "operationId": "ListPendingProfileAvatarReviews",
+        "description": "Lists verified profile avatars that are awaiting approval in the currently configured avatar protection scope. Requires current media.versions.review authorization for the collection and each returned version. Ordered oldest first by file creation time and then by version identifier. IDs, byte sizes and media types identify versions for existing review operations.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "description": "Continuation cursor returned by this operation. Omit on the first page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized pending avatar page. An authorized empty queue returns an empty items array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingProfileAvatarReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
+      }
+    },
     "/api/v1/media/archives/manifest": {
       "post": {
         "operationId": "ArchiveManifest",
+        "description": "Uses current archive limits at admission. Current access to each reference is required.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1744,6 +1975,7 @@
     "/api/v1/media/archives/content": {
       "post": {
         "operationId": "DownloadArchive",
+        "description": "Uses current archive limits at admission. Current access to each reference is required.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2405,6 +2637,112 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/media/admin/upload-purposes": {
+      "get": {
+        "operationId": "listPurposePolicies",
+        "description": "Lists configured non-resource Media upload purposes and their current and deployed limits. Requires platform media.policy.manage. Revision zero denotes deployment values.",
+        "responses": {
+          "200": {
+            "description": "Current policy and deployment ceilings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposePolicyViewList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
+      }
+    },
+    "/api/v1/media/admin/upload-purposes/{purpose}": {
+      "put": {
+        "operationId": "setPurposePolicy",
+        "description": "Changes new upload admission for an installed non-resource purpose within its deployment ceilings. Existing uploads retain their accepted parameters. Requires platform media.policy.manage, current revision and idempotency key.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurposePolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current policy and revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurposePolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "401": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "403": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "409": {
+            "description": "Stale revision or idempotency key conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/SanitizedFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/RetryableFailure"
+          }
+        }
       }
     }
   },
@@ -3343,6 +3681,155 @@
           }
         }
       },
+      "OperationalLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "max_open_uploads",
+          "max_files_per_owner",
+          "max_versions",
+          "max_archive_files",
+          "max_archive_bytes"
+        ],
+        "properties": {
+          "max_open_uploads": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Concurrent unfinished uploads per account."
+          },
+          "max_files_per_owner": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "Current logical files per account."
+          },
+          "max_versions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Cumulative immutable versions per logical file."
+          },
+          "max_archive_files": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "File count per newly admitted ZIP."
+          },
+          "max_archive_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1073741824,
+            "description": "Total uncompressed bytes per newly admitted ZIP."
+          }
+        }
+      },
+      "OperationalPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "max_open_uploads",
+          "max_files_per_owner",
+          "max_versions",
+          "max_archive_files",
+          "max_archive_bytes"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Current policy revision. A write increments this value."
+          },
+          "max_open_uploads": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Concurrent unfinished uploads per account."
+          },
+          "max_files_per_owner": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "Current logical files per account."
+          },
+          "max_versions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Cumulative immutable versions per logical file."
+          },
+          "max_archive_files": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "File count per newly admitted ZIP."
+          },
+          "max_archive_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1073741824,
+            "description": "Total uncompressed bytes per newly admitted ZIP."
+          }
+        }
+      },
+      "OperationalPolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy",
+          "limits"
+        ],
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/OperationalPolicy"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/OperationalLimits"
+          }
+        }
+      },
+      "LifecyclePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Current revision. A write increments this value."
+          },
+          "upload_ttl_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "New upload lifetime in seconds."
+          },
+          "unreferenced_ttl_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "Initial unreferenced lifetime for a new version, in seconds."
+          },
+          "pending_approval_ttl_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "Lifetime snapshotted for each new version, applied when a version is bound for review and capped at the original storage handle deadline."
+          }
+        },
+        "required": [
+          "revision",
+          "upload_ttl_seconds",
+          "unreferenced_ttl_seconds",
+          "pending_approval_ttl_seconds"
+        ]
+      },
       "UploadIntake": {
         "type": "object",
         "additionalProperties": false,
@@ -3367,6 +3854,159 @@
               "file_too_large",
               "storage_restricted_encryption_unavailable"
             ]
+          }
+        }
+      },
+      "PendingProfileAvatarReview": {
+        "type": "object",
+        "required": [
+          "id",
+          "content_type",
+          "size",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Media version identifier used by review-content and the existing decision operations."
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time when the logical file was created, in UTC."
+          }
+        }
+      },
+      "PendingProfileAvatarReviewPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingProfileAvatarReview"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "description": "Continuation cursor. Omitted when there is no next page."
+          }
+        }
+      },
+      "PurposeUploadLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allowed_types",
+          "max_size"
+        ],
+        "properties": {
+          "allowed_types": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "max_size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1073741824
+          }
+        }
+      },
+      "PurposePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "allowed_types",
+          "max_size"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "allowed_types": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "max_size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1073741824
+          }
+        }
+      },
+      "PurposePolicyView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "purpose",
+          "module",
+          "policy",
+          "limits"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "module": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PurposePolicy"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PurposeUploadLimits"
+          }
+        }
+      },
+      "PurposePolicyViewList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "$ref": "#/components/schemas/PurposePolicyView"
+            }
           }
         }
       }
