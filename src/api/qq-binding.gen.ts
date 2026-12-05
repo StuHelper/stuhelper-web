@@ -244,6 +244,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qq-binding/admin/bot-replies/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取验证码回复设置
+         * @description 列出已装配 OneBot 的当前回复模式、模板覆盖与内建模板，需要独立的验证码回复管理权限。
+         */
+        get: operations["listBotReplySettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 保存验证码回复设置
+         * @description 使用当前修订保存一个已登记 OneBot 的回复设置。
+         */
+        patch: operations["setBotReplySettings"];
+        trace?: never;
+    };
+    "/api/v1/qq-binding/admin/code-guide/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 列出用于 QQ 验证码指引的已装配 OneBot 及当前显示名，需要全站 QQ 绑定管理权限。 */
+        get: operations["listCodeGuideBotNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 按当前修订保存现有验证码机器人的指引显示名。空名称沿用机器人号码。凭据和机器人身份由部署管理。 */
+        patch: operations["setCodeGuideBotName"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -386,6 +428,59 @@ export interface components {
             nickname?: string;
             /** @description 是否提供可尝试预览和采用的 QQ 头像。 */
             avatar_available: boolean;
+        };
+        BotReplyTemplateSet: {
+            success?: string;
+            invalid?: string;
+            already_bound?: string;
+            conflict?: string;
+            conflict_with_ref?: string;
+            rate_limited?: string;
+            unavailable?: string;
+            notice?: string;
+        };
+        BotReplyTemplates: {
+            "zh-CN"?: components["schemas"]["BotReplyTemplateSet"];
+            "en-US"?: components["schemas"]["BotReplyTemplateSet"];
+            "fr-FR"?: components["schemas"]["BotReplyTemplateSet"];
+            "ru-RU"?: components["schemas"]["BotReplyTemplateSet"];
+            "ja-JP"?: components["schemas"]["BotReplyTemplateSet"];
+            "ko-KR"?: components["schemas"]["BotReplyTemplateSet"];
+            "es-ES"?: components["schemas"]["BotReplyTemplateSet"];
+            "ar-EG"?: components["schemas"]["BotReplyTemplateSet"];
+        };
+        BotReplySettings: {
+            bot_id: string;
+            display_name: string;
+            /** Format: int64 */
+            revision: number;
+            replies: boolean;
+            reply_messages: components["schemas"]["BotReplyTemplates"];
+        };
+        BotReplySettingsUpdate: {
+            bot_id: string;
+            /** Format: int64 */
+            revision: number;
+            replies: boolean;
+            reply_messages: components["schemas"]["BotReplyTemplates"];
+        };
+        BotReplySettingsList: {
+            items: components["schemas"]["BotReplySettings"][];
+            defaults: components["schemas"]["BotReplyTemplates"];
+        };
+        CodeGuideBotName: {
+            /** @description 已装配的 OneBot 身份。 */
+            bot_id: string;
+            /** @description 验证码指引中的名称。空名称沿用机器人号码。不允许控制字符。 */
+            display_name: string;
+            /**
+             * Format: int64
+             * @description 当前修订。提交时必须匹配读取值，0 表示尚未由管理员修改。
+             */
+            revision: number;
+        };
+        CodeGuideBotNames: {
+            items: components["schemas"]["CodeGuideBotName"][];
         };
     };
     responses: never;
@@ -1707,6 +1802,278 @@ export interface operations {
                 };
             };
             /** @description 读取头像暂不可用。 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBotReplySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前可操作的验证码机器人，最多 20 项。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotReplySettingsList"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setBotReplySettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotReplySettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description 已保存的显示名和新修订。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotReplySettings"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 机器人未装配为验证码候选。 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前修订或幂等键冲突。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCodeGuideBotNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前可操作的验证码机器人，最多 20 项。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeGuideBotNames"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setCodeGuideBotName: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeGuideBotName"];
+            };
+        };
+        responses: {
+            /** @description 已保存的显示名和新修订。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeGuideBotName"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 机器人未装配为验证码候选。 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前修订或幂等键冲突。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -1,15 +1,15 @@
 {
-  "repository": "StuHelper/stuhelper-storage-contribution",
-  "revision": "d213170e5b7a05d7315c0feef8c3f9152e363efb",
-  "version": "0.2.0",
+  "repository": "StuHelper/stuhelper-storage",
+  "revision": "ec6dffad1c0dfbf046a6e01b3d0c7ce8fa70ccaf",
+  "version": "0.2.1",
   "files": {
-    "contracts/contribution.openapi.json": "contracts/contribution.openapi.json",
-    "sdk/contribution.gen.ts": "src/api/contribution.gen.ts",
-    "sdk/browser.ts": "src/api/contribution.ts"
+    "contribution/contracts/contribution.openapi.json": "contracts/contribution.openapi.json",
+    "contribution/sdk/contribution.gen.ts": "src/api/contribution.gen.ts",
+    "contribution/sdk/browser.ts": "src/api/contribution.ts"
   },
   "sha256": {
-    "contracts/contribution.openapi.json": "d8d4879aed3a5ef4d12917b13a60fc7fd9541664c8883d0e7d96ce0d5a7d9a28",
-    "src/api/contribution.gen.ts": "d1bd2661557900b9dc9c7045c1da57bb02e5b85fe151ad4574eed6009b58f6bf",
+    "contracts/contribution.openapi.json": "1dc0e5c42ac3fbbf3d9d47896b796d37d026c2e86cf18adee22667e4f4fd7789",
+    "src/api/contribution.gen.ts": "919d1f2315b4e6fe4ae897cfcaab954562cea42c1eed14185a292dea6b5f5829",
     "src/api/contribution.ts": "7912ef0fa91b23f942ba689985dc68a7dadb3ca6c3d81752a08d64deb20c9917"
   }
 }
