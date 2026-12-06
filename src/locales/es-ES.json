@@ -1883,6 +1883,17 @@
     "deleteFolderConfirm": "¿Eliminar la carpeta «{p0}»? Sus elementos guardados se moverán a «{p1}»."
   },
   "qq": {
+    "profileAdoption": {
+      "consent": "Permitir que StuHelper lea mi apodo y avatar de QQ para verlos y elegir si los uso.",
+      "title": "¿Usar tus datos de QQ?",
+      "description": "Elige qué datos usar en StuHelper o salta este paso. Podrás cambiarlos después en tu perfil.",
+      "nickname": "Usar apodo de QQ",
+      "avatar": "Usar avatar de QQ",
+      "skip": "Saltar",
+      "apply": "Usar datos seleccionados",
+      "expired": "La vista previa de QQ ha caducado.",
+      "previewFailed": "La vista previa del avatar de QQ no está disponible."
+    },
     "title": "Vinculación de QQ",
     "complete": "Completada",
     "progress": "{done} de {total} completadas",
@@ -2021,6 +2032,24 @@
     "phoneBoundMasked": "Vinculado {phone}"
   },
   "profile": {
+    "nicknameReview": {
+      "applied": "Apodo actualizado.",
+      "pending": "Se ha enviado el nuevo apodo a revisión. Se mostrará cuando se apruebe.",
+      "rejected": "El nuevo apodo no se ha aprobado."
+    },
+    "avatar": {
+      "applied": "Avatar actualizado.",
+      "title": "Foto de perfil",
+      "choose": "Elegir una imagen de avatar",
+      "upload": "Subir para revisión",
+      "remove": "Quitar avatar",
+      "cancelPending": "Cancelar avatar pendiente",
+      "pending": "Avatar enviado. Se actualizará automáticamente cuando esté aprobado y disponible.",
+      "rejected": "El nuevo avatar no se ha aprobado.",
+      "failed": "No se ha podido procesar el nuevo avatar.",
+      "type": "Elige una imagen JPEG, PNG o WebP.",
+      "uploading": "Subiendo avatar…"
+    },
     "title": "Perfil",
     "description": "Tu apodo aparece en las reseñas firmadas y en los recursos. Las publicaciones anónimas nunca se vinculan contigo.",
     "preview": "Vista previa del perfil público",
@@ -2195,6 +2224,7 @@
       "emptyHistory": "Aún no hay recompensas en el historial.",
       "rules": "Reglas de recompensas actuales",
       "emptyRules": "No hay reglas de recompensas activas.",
+      "platformReward": "Recompensa de la plataforma",
       "state": {
         "granted": "Concedida",
         "disabled": "Regla desactivada",

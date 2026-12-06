@@ -3,6 +3,7 @@ import { CircleCheck, Copy, Link2, MessageSquare } from 'lucide-vue-next'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useAsync, useMutation } from '../../shared/composables/async'
 import { useNow } from '../../shared/composables/clock'
@@ -17,6 +18,7 @@ const props = withDefaults(defineProps<{ available?: boolean; codeAvailable?: bo
 const partOpen = (kind: QqPart) => props.available && props.open[kind] === true && (kind !== 'onebot' || props.codeAvailable || status.data.value?.number_mode === 'manual')
 const { t, te, locale } = useI18n()
 const api = useQqBindingApi()
+const capabilities = useCapabilities()
 // The clock only ticks while a verification code is on screen.
 const now = useNow(1000, () => !!code.value)
 const status = useAsync((signal) => api.status(signal))
@@ -177,10 +179,12 @@ const loginHint = computed(() => {
   return login === 'reauthorize' || login === 'out_of_sync' ? t(`qq.login.${login}`) : ''
 })
 const leaving = ref(false)
+const previewProfile = ref(false)
+const canPreviewProfile = computed(() => capabilities.status.value === 'ready' && capabilities.has(feature.qqProfileAdoption))
 async function connect() {
   leaving.value = true
   try {
-    const authorization = await api.startConnect(crypto.randomUUID())
+    const authorization = await api.startConnect(crypto.randomUUID(), canPreviewProfile.value && previewProfile.value)
     window.location.assign(authorization.url)
   } catch (failure) {
     leaving.value = false
@@ -300,6 +304,17 @@ function detail(value: QqStatus, kind: QqPart) {
             v-else
             class="group-detail"
           >{{ detail(status.data.value, part.kind) }}</span>
+          <label
+            v-if="status.data.value && part.kind === 'connect' && partOpen(part.kind) && canPreviewProfile && (!bound(status.data.value, 'connect') || status.data.value.connect_login === 'out_of_sync')"
+            class="profile-consent small"
+          >
+            <input
+              v-model="previewProfile"
+              type="checkbox"
+              :disabled="leaving"
+            >
+            <span>{{ t('qq.profileAdoption.consent') }}</span>
+          </label>
           <QqConflictReference :reference="status.data.value?.[part.kind].conflict_ref" />
         </span>
         <span
@@ -510,6 +525,8 @@ function detail(value: QqStatus, kind: QqPart) {
 </template>
 
 <style scoped>
+.profile-consent { display: flex; align-items: baseline; gap: .5rem; margin-block-start: .375rem; }
+.profile-consent input { flex: none; }
 .code { padding: 1rem; border-radius: var(--radius); background: var(--fill); font-family: var(--mono); font-size: 1.375rem; font-weight: 600; letter-spacing: .08em; text-align: center; overflow-wrap: anywhere; user-select: all; }
 .manual-form { display: grid; gap: .625rem; }
 .center { text-align: center; }

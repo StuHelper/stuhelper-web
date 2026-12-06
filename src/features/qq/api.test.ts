@@ -35,6 +35,12 @@ it('reports a confirmation that needs a new authorization', async () => {
   await expect(api.confirmConnect({ state: 's1', code: 'c1' }, 'k1', async () => {})).rejects.toMatchObject({ code: 'qq_binding_reauthorization_required' })
 })
 
+it('rejects a QQ avatar preview larger than the provider limit', async () => {
+  const oversized = new Uint8Array(512 * 1024 + 1)
+  const api = new QqBindingApi(new Http(async () => new Response(oversized, { headers: { 'Content-Type': 'image/png' } })))
+  await expect(api.previewProfileAvatar('fixture_offer')).rejects.toMatchObject({ code: 'capacity_exceeded' })
+})
+
 it('stops after a bounded number of processing answers with an uncertain result', async () => {
   let calls = 0
   const api = new QqBindingApi(new Http(async () => {

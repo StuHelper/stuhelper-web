@@ -1,5 +1,7 @@
 import { inject, readonly, ref, shallowRef, type InjectionKey } from 'vue'
 import contract from '../../contracts/session.openapi.json'
+import profileContract from '../../contracts/profiles.openapi.json'
+import type { components as ProfileComponents } from '../api/profiles.gen'
 import type { components, operations } from '../api/session.gen'
 import { ApiError } from './api/errors'
 import { Http } from './api/http'
@@ -20,10 +22,13 @@ import { mediaFetch } from './api/media'
 type LoginProvider = NonNullable<NonNullable<operations['startLogin']['parameters']['query']>['provider']>
 
 /** The full session of an account that accepted the current terms. */
-export type Session = components['schemas']['FullSession']
+export type Session = Omit<components['schemas']['FullSession'], 'profile'> & { profile: Profile }
 type SessionResponse = components['schemas']['Session']
-export type Profile = components['schemas']['Profile']
-export type ProfileUpdate = components['schemas']['ProfileUpdate']
+type ProfileSchemas = ProfileComponents['schemas']
+export type Profile = ProfileSchemas['Profile']
+export type ProfileUpdate = ProfileSchemas['ProfileUpdate']
+export type QqAdoption = ProfileSchemas['QQAdoption']
+export type AvatarChange = ProfileSchemas['AvatarChange']
 /** `consent`: signed in, but the current user agreement or privacy policy still needs acceptance. */
 export type SessionState = 'loading' | 'guest' | 'consent' | 'member' | 'error'
 export type LegalConsentStatus = components['schemas']['LegalConsentStatus']
@@ -33,7 +38,7 @@ export type LegalConsentDocument = components['schemas']['LegalConsentDocument']
 const schemas = contract.components.schemas
 const parseSession = schemaOf<SessionResponse>(schemas, 'Session')
 const parseConsent = schemaOf<LegalConsentStatus>(schemas, 'LegalConsentStatus')
-export const parseProfile = schemaOf<Profile>(schemas, 'Profile')
+export const parseProfile = schemaOf<Profile>(profileContract.components.schemas, 'Profile')
 export type OwnPhone = components['schemas']['OwnPhone']
 const parseOwnPhone = schemaOf<OwnPhone>(schemas, 'OwnPhone')
 export type PhoneCodeChallenge = components['schemas']['PhoneCodeChallenge']
@@ -194,19 +199,36 @@ export function createSessionStore(fetcher: typeof fetch) {
   }
 
   async function currentProfile(signal?: AbortSignal) {
-    return http.json('/api/v1/profiles/me', parseProfile, { signal })
-  }
-
-  async function saveProfile(profile: ProfileUpdate, key: string) {
     const current = generation
     const owner = session.value?.profile.id
-    const saved = await http.json('/api/v1/profiles/me', parseProfile, { method: 'PUT', body: profile, key, timeout: 10_000 })
+    const profile = await http.json('/api/v1/profiles/me', parseProfile, { signal })
+    const active = session.value
+    if (current === generation && active && active.profile.id === owner && owner === profile.id && profile.revision >= active.profile.revision) {
+      session.value = { ...active, profile }
+    }
+    return profile
+  }
+
+  async function writeProfile(path: string, method: string, body: ProfileUpdate | QqAdoption | AvatarChange, key: string, timeout = 10_000) {
+    const current = generation
+    const owner = session.value?.profile.id
+    const saved = await http.json(path, parseProfile, { method, body, key, timeout })
     if (current !== generation || !session.value || owner !== session.value.profile.id || owner !== saved.id) return
     session.value = { ...session.value, profile: saved }
     return saved
   }
 
-  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile }
+  function saveProfile(profile: ProfileUpdate, key: string) {
+    return writeProfile('/api/v1/profiles/me', 'PUT', profile, key)
+  }
+  function adoptQqProfile(profile: QqAdoption, key: string) {
+    return writeProfile('/api/v1/profiles/me/qq-adoption', 'POST', profile, key, 30_000)
+  }
+  function changeProfileAvatar(selection: AvatarChange, key: string) {
+    return writeProfile('/api/v1/profiles/me/avatar', 'PATCH', selection, key)
+  }
+
+  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>

@@ -24,6 +24,9 @@ importers:
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
+      '@stuhelper/sdk':
+        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#78ee35423c249cead0d7e46a67f24ffccbff9bab
+        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/78ee35423c249cead0d7e46a67f24ffccbff9bab
       disable-devtool:
         specifier: 0.3.9
         version: 0.3.9(patch_hash=62a81da781e23c108f2847228da90d0fac281099f8c457a7bb4e6d89ab0e844b)
@@ -435,6 +438,11 @@ packages:
     version: 0.1.12
     engines: {node: 24.22.1, pnpm: 10.33.4}
     hasBin: true
+
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/78ee35423c249cead0d7e46a67f24ffccbff9bab':
+    resolution: {gitHosted: true, integrity: sha512-ffOpG/K2sVqKsgfyFhV5tfqxgAX8g6TgbQBKGSzS5z6kdCL5L+RFdgANhv3O5LS4wOK3mptw7OFNYfogu3eLfQ==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/78ee35423c249cead0d7e46a67f24ffccbff9bab}
+    version: 0.1.0
+    engines: {node: 24.22.1, pnpm: 10.33.4}
 
   '@swc/helpers@0.5.23':
     resolution: {integrity: sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw==}
@@ -2385,6 +2393,8 @@ snapshots:
       yaml: 2.9.1
     transitivePeerDependencies:
       - supports-color
+
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/78ee35423c249cead0d7e46a67f24ffccbff9bab': {}
 
   '@swc/helpers@0.5.23':
     dependencies:

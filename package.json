@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@noble/hashes": "2.4.0",
+    "@stuhelper/sdk": "git+https://github.com/StuHelper/stuhelper-sdk-ts.git#78ee35423c249cead0d7e46a67f24ffccbff9bab",
     "disable-devtool": "0.3.9",
     "lucide-vue-next": "0.577.0",
     "qrcode": "1.5.4",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import sessionContract from '../../../contracts/session.openapi.json'
@@ -9,6 +9,7 @@ import { schemaOf } from '../../shared/api/schema'
 import { useAsync } from '../../shared/composables/async'
 import { useHttp } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
+import ProfileAvatar from './ProfileAvatar.vue'
 
 type PublicProfile = components['schemas']['PublicProfile']
 const parsePublic = schemaOf<PublicProfile>(sessionContract.components.schemas, 'PublicProfile')
@@ -18,9 +19,7 @@ const { t } = useI18n()
 const http = useHttp()
 const path = computed(() => `/api/v1/profiles/${segment(props.id)}`)
 const profile = useAsync((signal) => http.json(path.value, parsePublic, { signal }))
-const avatarFailed = ref(false)
 watch(path, () => { void profile.reload() }, { immediate: true })
-watch(() => profile.data.value?.avatar_version_id, () => { avatarFailed.value = false })
 const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, row.department, row.grade].filter(Boolean).join(' · ')
 </script>
 
@@ -38,18 +37,11 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
         :class="{ card: !preview }"
       >
         <div class="row profile-intro">
-          <img
-            v-if="profile.data.value.avatar_version_id && !avatarFailed"
-            class="avatar"
-            :src="`${path}/avatar`"
-            alt=""
-            @error="avatarFailed = true"
-          >
-          <span
-            v-else
-            class="avatar"
-            aria-hidden="true"
-          >{{ [...profile.data.value.nickname][0] }}</span>
+          <ProfileAvatar
+            :id="profile.data.value.id"
+            :nickname="profile.data.value.nickname"
+            :version="profile.data.value.avatar_version_id"
+          />
           <div class="group-body">
             <component
               :is="preview ? 'b' : 'h1'"

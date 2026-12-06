@@ -4,10 +4,15 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useLeaveGuard } from '../../shared/composables/leave'
+import { useMutation } from '../../shared/composables/async'
 import { ApiError, errorCode } from '../../shared/api/errors'
+import { useSession, type Profile } from '../../shared/session'
+import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
-import { qqErrorCode, useQqBindingApi, type QqStatus } from './api'
+import ProfileSubmissionNotice from '../account/ProfileSubmissionNotice.vue'
+import { qqErrorCode, useQqBindingApi, type QqProfileOffer, type QqStatus } from './api'
 import QqConflictReference from './QqConflictReference.vue'
+import QqProfileOfferDialog from './QqProfileOffer.vue'
 
 // QQ Connect returns here with `state` and `code`, or with `state` and an error when the
 // user declined. The page confirms or cancels once, then removes the parameters from the
@@ -16,10 +21,20 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const api = useQqBindingApi()
+const session = useSession()
+const errorText = useErrorText()
 const phase = ref<'working' | 'bound' | 'declined' | 'failed'>('working')
 const failure = ref('')
 const conflictReference = ref<string>()
 const result = ref<QqStatus>()
+const profileOffer = ref<QqProfileOffer>()
+const adoption = useMutation()
+const preparingAdoption = ref(false)
+const adoptionError = ref('')
+const offerUnavailable = ref(false)
+const appliedNickname = ref<Profile['nickname_submission_state'] | 'applied'>()
+const appliedAvatar = ref<Profile['avatar_submission_state'] | 'applied'>()
+let requested = { nickname: false, avatar: false }
 
 // QQ sends exactly one state and either one code or one error. Anything else (missing,
 // repeated or both) is an invalid callback and is never sent to the server.
@@ -35,7 +50,7 @@ const state = one(query.state)
 const code = one(query.code)
 const providerError = one(query.error)
 const retryable = ref(false)
-useLeaveGuard(() => phase.value === 'working' || retryable.value ? t('common.leaveUncertain') : '')
+useLeaveGuard(() => phase.value === 'working' || retryable.value || preparingAdoption.value || adoption.busy.value || adoption.uncertain.value ? t('common.leaveUncertain') : '')
 
 // What QQ's own error means once the attempt has been closed on the server.
 function qqOutcome(error: string): { phase: 'declined' | 'failed'; failure: string } {
@@ -54,8 +69,10 @@ async function confirm() {
   }
   try {
     if (code) {
-      result.value = await api.confirmConnect({ state, code }, key, undefined, lifetime.signal)
+      const { profile_offer, ...status } = await api.confirmConnect({ state, code }, key, undefined, lifetime.signal)
+      result.value = status
       phase.value = 'bound'
+      if (status.connect.bound && profile_offer && (profile_offer.nickname || profile_offer.avatar_available)) profileOffer.value = profile_offer
     } else {
       // Declining or failing at QQ still ends this attempt so the state cannot be used later.
       result.value = await api.cancelConnect({ state }, key, lifetime.signal)
@@ -70,6 +87,38 @@ async function confirm() {
     failure.value = code
     conflictReference.value = code === 'ownership_conflict' && error instanceof ApiError ? error.details?.conflictRef : undefined
   }
+}
+
+function settleAdoption(saved: Profile | undefined) {
+  if (!saved) {
+    const failure = adoption.error.value
+    offerUnavailable.value = ['not_found', 'qq_profile_offer_not_found'].includes(failure)
+    adoptionError.value = failure === 'conflict' ? t('profile.conflict')
+      : offerUnavailable.value ? t('qq.profileAdoption.expired')
+        : errorText(failure)
+    return
+  }
+  if (requested.nickname) appliedNickname.value = saved.nickname_submission_state ?? 'applied'
+  if (requested.avatar) appliedAvatar.value = saved.avatar_submission_state ?? 'applied'
+  profileOffer.value = undefined
+}
+async function applyProfileOffer(nickname: boolean, avatar: boolean) {
+  const offer = profileOffer.value
+  if (!offer || preparingAdoption.value || adoption.busy.value || adoption.uncertain.value) return
+  preparingAdoption.value = true
+  adoptionError.value = ''
+  try {
+    if (session.state.value !== 'member') await session.reload()
+    const current = await session.currentProfile(lifetime.signal)
+    requested = { nickname, avatar }
+    const selection = { offer_token: offer.token, use_nickname: nickname, use_avatar: avatar, revision: current.revision }
+    settleAdoption(await adoption.run('qq-profile-adoption', selection, session.adoptQqProfile))
+  } catch (failure) {
+    adoptionError.value = errorText(errorCode(failure))
+  } finally { preparingAdoption.value = false }
+}
+async function retryAdoption() {
+  settleAdoption(await adoption.retry() as Profile | undefined)
 }
 onMounted(() => {
   // The code and state leave the address at once, so reloading or sharing cannot reuse them.
@@ -146,6 +195,29 @@ const loginPending = computed(() => phase.value === 'bound' && result.value?.con
         {{ t('qq.callback.back') }}
       </RouterLink>
     </div>
+    <ProfileSubmissionNotice
+      :nickname="appliedNickname"
+      :avatar="appliedAvatar"
+    />
+    <RouterLink
+      v-if="appliedNickname || appliedAvatar"
+      class="btn"
+      to="/me/profile"
+    >
+      {{ t('profile.title') }}
+    </RouterLink>
+    <QqProfileOfferDialog
+      v-if="profileOffer"
+      :open="true"
+      :offer="profileOffer"
+      :busy="preparingAdoption || adoption.busy.value"
+      :retryable="adoption.uncertain.value"
+      :error="adoptionError"
+      :unavailable="offerUnavailable"
+      @close="profileOffer = undefined"
+      @apply="applyProfileOffer"
+      @retry="retryAdoption"
+    />
   </MeLayout>
 </template>
 

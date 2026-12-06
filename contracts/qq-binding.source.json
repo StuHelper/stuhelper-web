@@ -1,13 +1,13 @@
 {
-  "repository": "StuHelper/stuhelper-qq-binding",
-  "revision": "52abf0c27509cbaf3187b120afa21d0f85f303f0",
-  "version": "0.7.0",
+  "repository": "StuHelper/stuhelper-verification",
+  "revision": "ec00163fe46fc7efaf92800f5a68b53b2d785402",
+  "version": "0.10.0",
   "files": {
-    "contracts/qq-binding.openapi.json": "contracts/qq-binding.openapi.json",
-    "sdk/qq-binding.gen.ts": "src/api/qq-binding.gen.ts"
+    "qqbinding/contracts/qq-binding.openapi.json": "contracts/qq-binding.openapi.json",
+    "qqbinding/sdk/qq-binding.gen.ts": "src/api/qq-binding.gen.ts"
   },
   "sha256": {
-    "contracts/qq-binding.openapi.json": "15d44de4e8906de5da7acdefce1674f25dc7088234ad546bee0022bb29bb2773",
-    "src/api/qq-binding.gen.ts": "ce3a9f9f9806c87800048ebd1ce9a5c91832fdc70856e9c04bff08675c4361ca"
+    "contracts/qq-binding.openapi.json": "00be46fffabc76afb6c973d5d94fea725504001ab2bac38cc7fc287fe221a63a",
+    "src/api/qq-binding.gen.ts": "a66be725bf4479114cfbfe0de84d90fe918c8358dd99c0c4dd1632d4d4e41935"
   }
 }

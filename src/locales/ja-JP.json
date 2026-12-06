@@ -1883,6 +1883,17 @@
     "deleteFolderConfirm": "フォルダ「{p0}」を削除しますか？中の保存済み項目は「{p1}」に移動します。"
   },
   "qq": {
+    "profileAdoption": {
+      "consent": "確認して選べるように、QQ のニックネームとアバターの取得を許可する。",
+      "title": "QQ のプロフィール情報を使いますか？",
+      "description": "StuHelper で使う項目を選ぶか、この手順をスキップしてください。後からプロフィールで変更できます。",
+      "nickname": "QQ のニックネームを使う",
+      "avatar": "QQ のアバターを使う",
+      "skip": "スキップ",
+      "apply": "選んだ項目を使う",
+      "expired": "QQ プロフィールのプレビューの有効期限が切れました。",
+      "previewFailed": "QQ のアバターをプレビューできません。"
+    },
     "title": "QQ 連携",
     "complete": "完了",
     "progress": "{total} 件中 {done} 件完了",
@@ -2021,6 +2032,24 @@
     "phoneBoundMasked": "連携済み {phone}"
   },
   "profile": {
+    "nicknameReview": {
+      "applied": "ニックネームを更新しました。",
+      "pending": "新しいニックネームを審査に提出しました。承認後に表示されます。",
+      "rejected": "新しいニックネームは承認されませんでした。"
+    },
+    "avatar": {
+      "applied": "アバターを更新しました。",
+      "title": "アバター",
+      "choose": "アバター画像を選ぶ",
+      "upload": "アップロードして審査に出す",
+      "remove": "アバターを削除",
+      "cancelPending": "審査待ちのアバターを取り消す",
+      "pending": "アバターを提出しました。審査を通過し、利用可能になると自動で更新されます。",
+      "rejected": "新しいアバターは審査で承認されませんでした。",
+      "failed": "新しいアバターを処理できませんでした。",
+      "type": "JPEG、PNG、WebP の画像を選んでください。",
+      "uploading": "アバターをアップロードしています…"
+    },
     "title": "プロフィール",
     "description": "ニックネームは署名付きの評価や資料に表示されます。匿名の投稿があなたと結び付くことはありません。",
     "preview": "公開プロフィールをプレビュー",
@@ -2195,6 +2224,7 @@
       "emptyHistory": "特典の履歴はありません。",
       "rules": "現在の特典ルール",
       "emptyRules": "有効な特典ルールはありません。",
+      "platformReward": "プラットフォーム特典",
       "state": {
         "granted": "付与済み",
         "disabled": "ルール無効",

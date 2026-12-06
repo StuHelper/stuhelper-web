@@ -149,7 +149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 经管理员人工核查后解除指定账号的 QQ 号码或 QQ 互联绑定。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。 */
+        /** @description 解除指定账号的 QQ 号码或 QQ 互联绑定，系统自动记录操作者、对象、动作和时间。QQ 互联解绑同步清除 Casdoor 登录字段，并保留最后一种可用登录方式保护。 */
         post: operations["releaseConflict"];
         delete?: never;
         options?: never;
@@ -173,6 +173,24 @@ export interface paths {
         head?: never;
         /** @description 按修订设置全站号码绑定方式。切换至手填作废尚未提交的验证码。 */
         patch: operations["setNumberSettings"];
+        trace?: never;
+    };
+    "/api/v1/qq-binding/admin/connect-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 读取 QQ 互联绑定的实时开关、部署接入状态和当前修订。需要全站 QQ 绑定管理权限。 */
+        get: operations["getConnectSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 按修订开启或暂停新的 QQ 互联绑定。暂停立即作废尚未完成的授权，保留现有绑定和解绑入口。仅在已接入 QQ 互联时可开启。 */
+        patch: operations["setConnectSettings"];
         trace?: never;
     };
     "/api/v1/qq-binding/connect/confirm": {
@@ -207,6 +225,65 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qq-binding/connect/profile-offer/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 已登录用户预览当前会话的 QQ 头像。响应 Cache-Control 为 no-store。请求不修改绑定或个人资料。 */
+        post: operations["previewConnectProfileAvatar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qq-binding/admin/bot-replies/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取验证码回复设置
+         * @description 列出已装配 OneBot 的当前回复模式、模板覆盖与内建模板，需要独立的验证码回复管理权限。
+         */
+        get: operations["listBotReplySettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 保存验证码回复设置
+         * @description 使用当前修订保存一个已登记 OneBot 的回复设置。
+         */
+        patch: operations["setBotReplySettings"];
+        trace?: never;
+    };
+    "/api/v1/qq-binding/admin/code-guide/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 列出用于 QQ 验证码指引的已装配 OneBot 及当前显示名，需要全站 QQ 绑定管理权限。 */
+        get: operations["listCodeGuideBotNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 按当前修订保存现有验证码机器人的指引显示名。空名称沿用机器人号码。凭据和机器人身份由部署管理。 */
+        patch: operations["setCodeGuideBotName"];
         trace?: never;
     };
 }
@@ -307,10 +384,103 @@ export interface components {
          * @enum {string}
          */
         NumberMode: "code" | "manual";
+        ConnectSettings: {
+            /** @description 运营设置中的开关。 */
+            enabled: boolean;
+            /** @description 部署已装配可用的 QQ 互联与登录适配。 */
+            available: boolean;
+            /** Format: int64 */
+            revision: number;
+        };
+        ConnectSettingsInput: {
+            enabled: boolean;
+            /** Format: int64 */
+            revision: number;
+        };
         NumberSettings: {
             number_mode: components["schemas"]["NumberMode"];
             /** Format: int64 */
             revision: number;
+        };
+        ConnectConfirmation: {
+            /** @description QQ 互联和 QQ 号码两项均已绑定。 */
+            complete: boolean;
+            onebot: components["schemas"]["Part"];
+            connect: components["schemas"]["Part"];
+            /** @description 服务端脱敏后的已绑定 QQ 号码，未绑定时为空字符串。本人状态查询保留前两位和末两位，中间每位替换为星号，四位及以下按原样返回。 */
+            qq_number: string;
+            /**
+             * @description 本人及管理员账号查询的 Casdoor QQ 登录状态。配置了 Casdoor 同步时，确认成功也返回 linked。reauthorize 表示 Casdoor 已关联、StuHelper 尚缺 QQ 互联身份。out_of_sync 表示本地已绑定且两侧 OpenID 状态不一致。
+             * @enum {string}
+             */
+            connect_login?: "unbound" | "reauthorize" | "linked" | "out_of_sync" | "unavailable";
+            /** @description QQ 号码是否曾由已认证的 OneBot 私聊验证码核验。 */
+            qq_number_verified: boolean;
+            number_mode: components["schemas"]["NumberMode"];
+            profile_offer?: components["schemas"]["ProfileOffer"];
+        };
+        ProfileOffer: {
+            /** @description 仅供本次会话使用的不透明预览凭据。不得写入地址、日志或持久化浏览器存储。 */
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description 可采用的 QQ 昵称。未返回或不适用时省略。 */
+            nickname?: string;
+            /** @description 是否提供可尝试预览和采用的 QQ 头像。 */
+            avatar_available: boolean;
+        };
+        BotReplyTemplateSet: {
+            success?: string;
+            invalid?: string;
+            already_bound?: string;
+            conflict?: string;
+            conflict_with_ref?: string;
+            rate_limited?: string;
+            unavailable?: string;
+            notice?: string;
+        };
+        BotReplyTemplates: {
+            "zh-CN"?: components["schemas"]["BotReplyTemplateSet"];
+            "en-US"?: components["schemas"]["BotReplyTemplateSet"];
+            "fr-FR"?: components["schemas"]["BotReplyTemplateSet"];
+            "ru-RU"?: components["schemas"]["BotReplyTemplateSet"];
+            "ja-JP"?: components["schemas"]["BotReplyTemplateSet"];
+            "ko-KR"?: components["schemas"]["BotReplyTemplateSet"];
+            "es-ES"?: components["schemas"]["BotReplyTemplateSet"];
+            "ar-EG"?: components["schemas"]["BotReplyTemplateSet"];
+        };
+        BotReplySettings: {
+            bot_id: string;
+            display_name: string;
+            /** Format: int64 */
+            revision: number;
+            replies: boolean;
+            reply_messages: components["schemas"]["BotReplyTemplates"];
+        };
+        BotReplySettingsUpdate: {
+            bot_id: string;
+            /** Format: int64 */
+            revision: number;
+            replies: boolean;
+            reply_messages: components["schemas"]["BotReplyTemplates"];
+        };
+        BotReplySettingsList: {
+            items: components["schemas"]["BotReplySettings"][];
+            defaults: components["schemas"]["BotReplyTemplates"];
+        };
+        CodeGuideBotName: {
+            /** @description 已装配的 OneBot 身份。 */
+            bot_id: string;
+            /** @description 验证码指引中的名称。空名称沿用机器人号码。不允许控制字符。 */
+            display_name: string;
+            /**
+             * Format: int64
+             * @description 当前修订。提交时必须匹配读取值，0 表示尚未由管理员修改。
+             */
+            revision: number;
+        };
+        CodeGuideBotNames: {
+            items: components["schemas"]["CodeGuideBotName"][];
         };
     };
     responses: never;
@@ -593,7 +763,13 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /**
+                     * @description 仅在用户明确同意读取 QQ 昵称与头像以预览时设为 true。同意预览不修改站内资料。
+                     * @default false
+                     */
+                    offer_profile?: boolean;
+                };
             };
         };
         responses: {
@@ -1031,8 +1207,6 @@ export interface operations {
                      * @description 待解除绑定项的当前修订号。只有处于初始修订且仅在 Casdoor 关联 QQ 登录的互联绑定可以使用 0。
                      */
                     revision: number;
-                    /** @description 释放原因为单行，最多 500 个 Unicode 码点。 */
-                    reason: string;
                 };
             };
         };
@@ -1238,6 +1412,133 @@ export interface operations {
             };
         };
     };
+    getConnectSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectSettings"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setConnectSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description 已保存配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectSettings"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 绑定归属、当前修订或幂等冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     confirmConnect: {
         parameters: {
             query?: never;
@@ -1257,13 +1558,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 绑定成功，返回 Status。生产环境同步 Casdoor QQ 登录并读回成功后，connect.bound 为 true，connect_login 为 linked。 */
+            /** @description 绑定成功。已完成 Casdoor 登录同步时 connect.bound 为 true，connect_login 为 linked。用户发起时同意预览且 QQ 返回可用资料时，可附五分钟内可用的 profile_offer。资料查询失败不影响已完成的绑定。 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Status"];
+                    "application/json": components["schemas"]["ConnectConfirmation"];
                 };
             };
             /** @description qq_binding_processing：同一操作处理中，使用相同请求稍后查询。 */
@@ -1425,6 +1726,354 @@ export interface operations {
                 };
             };
             /** @description QQ 互联能力关闭（qq_binding_connect_disabled）、配置缺失（qq_binding_connect_unconfigured）或依赖暂不可用。 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewConnectProfileAvatar: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 仅供本次会话使用的不透明预览凭据。不得写入地址、日志或持久化浏览器存储。 */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 经验证的头像。单文件不超过 512 KiB，宽和高各不超过 512 像素。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description 请求格式无效。 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要当前登录会话。 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 同源或 CSRF 校验失败，或账号已关闭。 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 凭据失效、会话或绑定修订不匹配，或无可用头像。 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 读取头像暂不可用。 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBotReplySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前可操作的验证码机器人，最多 20 项。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotReplySettingsList"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setBotReplySettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BotReplySettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description 已保存的显示名和新修订。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BotReplySettings"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 机器人未装配为验证码候选。 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前修订或幂等键冲突。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCodeGuideBotNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前可操作的验证码机器人，最多 20 项。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeGuideBotNames"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setCodeGuideBotName: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeGuideBotName"];
+            };
+        };
+        responses: {
+            /** @description 已保存的显示名和新修订。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeGuideBotName"];
+                };
+            };
+            /** @description 请求参数无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前操作未获授权 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 机器人未装配为验证码候选。 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前修订或幂等键冲突。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 操作频率过高 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 暂不可用 */
             503: {
                 headers: {
                     [name: string]: unknown;

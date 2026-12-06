@@ -1,10 +1,10 @@
 {
-  "repository": "StuHelper/stuhelper-favorites",
-  "revision": "818009b6d98cfcd224ac6020f16b2a8093804000",
+  "repository": "StuHelper/stuhelper-services",
+  "revision": "27fef1d9e7cd80e44b5441b0ed9d0129e2ae7c1c",
   "version": "0.5.0",
   "files": {
-    "contracts/favorites.openapi.json": "contracts/favorites.openapi.json",
-    "sdk/favorites.gen.ts": "src/api/favorites.gen.ts"
+    "favorites/contracts/favorites.openapi.json": "contracts/favorites.openapi.json",
+    "favorites/sdk/favorites.gen.ts": "src/api/favorites.gen.ts"
   },
   "sha256": {
     "contracts/favorites.openapi.json": "ef63b20e067efbd234180b247018d694f9acc4c3ae87c461b69f3af59cac93ed",

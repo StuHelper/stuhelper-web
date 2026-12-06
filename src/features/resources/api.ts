@@ -1,13 +1,10 @@
-import { sha256 as sha256Hash } from '@noble/hashes/sha2.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
-import mediaContract from '../../../contracts/media.openapi.json'
 import resourcesContract from '../../../contracts/resources.openapi.json'
-import type { components as Media } from '../../api/media.gen'
 import type { components as Resources } from '../../api/resources.gen'
 import { httpsUrl } from '../../shared/urls'
 import { ApiError } from '../../shared/api/errors'
-import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
+import { saveBlob, segment, type Query } from '../../shared/api/http'
 import { schemaOf } from '../../shared/api/schema'
+import { MediaUploadApi } from '../../shared/api/media-upload'
 import { useHttp } from '../../shared/session'
 
 export type Schema = Resources['schemas']
@@ -25,11 +22,10 @@ export type Receipt = Schema['RequestReceipt']
 export type RequestInput = Schema['Request']
 export type Reference = Schema['Reference']
 export type ResourceFile = Schema['File']
-export type MediaVersion = Media['schemas']['Version']
+export { finishedStates, readyStates, Upload, type MediaVersion } from '../../shared/api/media-upload'
 export type PreviewKind = 'pdf' | 'image' | 'text'
 
 const resources = resourcesContract.components.schemas
-const media = mediaContract.components.schemas
 const attachmentHeaders = { 'X-StuHelper-Resource-Files': '1' }
 const parse = {
   capabilities: schemaOf<Capabilities>(resources, 'Capabilities'),
@@ -45,8 +41,6 @@ const parse = {
   receipt: schemaOf<Receipt>(resources, 'RequestReceipt'),
   deleted: schemaOf<Schema['DeleteReceipt']>(resources, 'DeleteReceipt'),
   receipts: schemaOf<Schema['RequestPage']>(resources, 'RequestPage'),
-  mediaVersion: schemaOf<MediaVersion>(media, 'Version'),
-  mediaView: schemaOf<MediaVersion>(media, 'VersionView'),
 }
 
 function demoLegalLink(url: string) {
@@ -150,8 +144,7 @@ export function attributeText(field: Field | undefined, value: Value | undefined
  * Resource and media requests. Writes go through a Mutation by the caller so an
  * unknown outcome is retried only with its original body and key.
  */
-export class ResourcesApi {
-  constructor(private readonly http: Http) {}
+export class ResourcesApi extends MediaUploadApi {
 
   async capabilities(signal?: AbortSignal) {
     const result = await this.http.json('/api/v1/resources/capabilities', parse.capabilities, { signal, headers: attachmentHeaders })
@@ -276,107 +269,8 @@ export class ResourcesApi {
   async downloadPart(pack: Package, part: number, limit: number, signal?: AbortSignal) {
     saveBlob(await this.http.blob(`/api/v1/resources/packages/${segment(pack.id)}/parts/${part}`, limit + (4 << 20), { signal, timeout: transferTimeout }), `resources-${part}.zip`)
   }
-
-  async checkIntake(purpose: string, size: number, signal?: AbortSignal) {
-    const parseIntake = schemaOf<Media['schemas']['UploadIntake']>(media, 'UploadIntake')
-    return this.http.json(`/api/v1/media/profiles/${segment(purpose)}/intake`, parseIntake, { query: { size }, signal })
-  }
-
-  createUpload(body: Media['schemas']['UploadRequest'], key: string) {
-    return this.http.json('/api/v1/media/uploads', parse.mediaVersion, { method: 'POST', body, key })
-  }
-
-  upload(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/media/uploads/${segment(id)}`, parse.mediaView, { signal })
-  }
-
-  sendContent(id: string, file: Blob, key: string, signal?: AbortSignal, onProgress?: (loaded: number, total: number) => void) {
-    return this.http.json(`/api/v1/media/uploads/${segment(id)}/content`, parse.mediaVersion, { method: 'PUT', bytes: file, headers: { 'Content-Type': 'application/octet-stream' }, key, signal, timeout: transferTimeout, onUploadProgress: onProgress })
-  }
-
-  cancelUpload(id: string, key: string) {
-    return this.http.json(`/api/v1/media/uploads/${segment(id)}`, parse.mediaVersion, { method: 'DELETE', key })
-  }
 }
 
 export function useResourcesApi() {
   return new ResourcesApi(useHttp())
-}
-
-async function sha256(file: File, signal: AbortSignal) {
-  const hash = sha256Hash.create()
-  // A fixed-size slice also bounds memory on browsers that buffer an entire Blob stream.
-  const chunkSize = 1 << 20
-  try {
-    for (let offset = 0; offset < file.size; offset += chunkSize) {
-      signal.throwIfAborted()
-      const chunk = await file.slice(offset, offset + chunkSize).arrayBuffer()
-      hash.update(new Uint8Array(chunk))
-    }
-    signal.throwIfAborted()
-    return bytesToHex(hash.digest())
-  } finally { hash.destroy() }
-}
-
-export const readyStates = ['awaiting_approval', 'approved', 'ready']
-export const finishedStates = ['cancelled', 'expired', 'rejected', 'deleting', 'deleted']
-
-/**
- * One file transfer. Each step keeps its own idempotency key so a retry after a
- * lost response resumes the same upload session instead of starting another.
- * When the server already holds identical content owned by the user, no bytes
- * are sent and the new resource still goes through its own review.
- */
-export class Upload {
-  version?: MediaVersion
-  private readonly createKey = crypto.randomUUID()
-  private readonly contentKey = crypto.randomUUID()
-  private readonly cancelKey = crypto.randomUUID()
-  private request?: Media['schemas']['UploadRequest']
-  private creating = false
-  private stop?: AbortController
-  cancelled = false
-
-  constructor(
-    private readonly api: ResourcesApi,
-    readonly file: File,
-    readonly purpose: string,
-  ) {}
-
-  async run(onProgress?: (loaded: number, total: number) => void): Promise<MediaVersion> {
-    this.stop = new AbortController()
-    this.request ??= { reuse_existing: true, purpose: this.purpose, filename: this.file.name, content_type: this.file.type || 'application/octet-stream', size: this.file.size, sha256: await sha256(this.file, this.stop.signal) }
-    // Keep a pending creation receipt so concurrent cancellation can name the session.
-    if (!this.creating && this.cancelled) throw new ApiError('cancelled')
-    this.creating = true
-    this.version ??= await this.api.createUpload(this.request, this.createKey)
-    if (this.cancelled) return this.cancel()
-    // Ask for the current state first: a previous attempt may already have stored the bytes.
-    this.version = await this.api.upload(this.version.upload_id, this.stop.signal)
-    if (readyStates.includes(this.version.state)) return this.version
-    if (finishedStates.includes(this.version.state)) return this.version
-    if (this.version.reused) throw new ApiError('reuse_pending')
-    if (this.version.state === 'verifying') return this.version
-    this.version = await this.api.sendContent(this.version.upload_id, this.file, this.contentKey, this.stop.signal, onProgress)
-    return this.version
-  }
-
-  /** Request cancellation. Only a confirmed server state counts as cancelled. */
-  async cancel(): Promise<MediaVersion> {
-    this.cancelled = true
-    this.stop?.abort(new ApiError('cancelled'))
-    if (!this.version) throw new ApiError(this.creating ? 'cancel_pending' : 'cancelled', this.creating)
-    try {
-      this.version = await this.api.cancelUpload(this.version.upload_id, this.cancelKey)
-    } catch (error) {
-      // The transfer finished before the cancellation arrived; keep the real result.
-      if (error instanceof ApiError && error.code === 'conflict') {
-        this.version = await this.api.upload(this.version.upload_id)
-        this.cancelled = false
-        return this.version
-      }
-      throw error
-    }
-    return this.version
-  }
 }
