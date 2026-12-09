@@ -2,6 +2,7 @@
 import { MoreHorizontal } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import type { Component } from 'vue'
+
 // `phoneOnly`: the directories show the same actions as separate icons on wide screens, so their
 // menu appears only on phones. Everywhere else the menu is the only way to an action and shows
 // at every width.

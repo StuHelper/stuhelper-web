@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import example from '../../../contracts/contribution.example.json';
+import example from '../../../tests/fixtures/contribution.example.json';
 import { ContributionError, parsePage, parsePolicy, parseStatistics } from '../../api/contribution';
 import { pollDelays } from './polling';
 import { useContributions } from './useContributions';

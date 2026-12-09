@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type Component, type SetupContext } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import example from '../../../contracts/contribution.example.json'
+import example from '../../../tests/fixtures/contribution.example.json'
 import { i18n } from '../../app/i18n'
 import type {} from '../../app/router'
 import { hostFetchKey } from '../../shared/api/transport'

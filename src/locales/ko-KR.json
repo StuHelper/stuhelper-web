@@ -71,7 +71,8 @@
     "scrollForward": "다음으로 스크롤",
     "searchOptions": "옵션 검색",
     "noOptionMatch": "일치하는 옵션이 없습니다",
-    "back": "뒤로"
+    "back": "뒤로",
+    "notificationsRegion": "알림"
   },
   "errors": {
     "publication_failed": "자료를 제공하지 못했습니다.",
@@ -183,7 +184,9 @@
     "review_faq_confirmation_required": "첫 강의 평가를 게시하기 전에 강의 평가 자주 묻는 질문을 읽어 주세요.",
     "automation_request_rejected": "이 클라이언트는 보호된 콘텐츠를 열람할 수 없습니다. 일반 브라우저에서 사이트를 열어 주세요.",
     "reading_suspended": "이 계정은 현재 보호된 콘텐츠를 열람할 수 없습니다.",
-    "readingSuspendedDetails": "자세히 보기 및 이의 신청"
+    "readingSuspendedDetails": "자세히 보기 및 이의 신청",
+    "challenge_cancelled": "보안 인증이 취소되었습니다.",
+    "challenge_timeout": "보안 인증 시간이 초과되었습니다. 다시 시도해 주세요."
   },
   "connection": {
     "label": "서비스 연결 상태",
@@ -470,10 +473,10 @@
       "inactiveNotice": "비활성 상태입니다. 기존 내용은 보존됩니다.",
       "sections": "섹션",
       "courseReviews": "강의 평가",
-      "teacherCourseReviews": "이 교수의 강의 평가",
-      "mentorReviews": "지도교수 후기",
-      "teachers": "담당 교원",
-      "courses": "담당한 강의",
+      "teacherCourseReviews": "강의 평가",
+      "mentorReviews": "지도교수 평가",
+      "teachers": "교수 비교",
+      "courses": "담당 과목",
       "noTeachers": "담당 교수 기록이 없습니다.",
       "noCourses": "담당 강의 기록이 없습니다.",
       "facts": "기본 정보",
@@ -493,7 +496,12 @@
       "teacherMissing": "교수를 찾을 수 없습니다",
       "missingHint": "주소가 잘못되었거나 내용이 삭제되었거나 현재 볼 수 없습니다.",
       "browseCourses": "강의 목록 보기",
-      "browseTeachers": "교수 목록 보기"
+      "browseTeachers": "교수 목록 보기",
+      "courseResources": "강의 자료",
+      "browseAllResources": "전체 강의 자료 보기",
+      "noResources": "이 과목의 자료가 아직 없습니다.",
+      "filterByTeacher": "이 교수 평가만 보기",
+      "teacherCompareScope": "아래 평점은 각 교원의 전체 강의 리뷰 종합 통계이며, 버튼으로 이 강의의 리뷰만 볼 수 있습니다."
     },
     "offerings": {
       "title": "개설 이력",
@@ -1826,13 +1834,6 @@
     "thisWeek": "이번 주로",
     "textOnly": "이번 학기의 수업 시간은 글로만 제공되어 주간 시간표로 표시할 수 없습니다. 아래에 과목별로 표시합니다."
   },
-  "demo": {
-    "interactions": "상호작용",
-    "points": "포인트",
-    "pageOf": "{p0} / {p1} 페이지",
-    "pageNo": "{p0} 페이지",
-    "notifications": "알림"
-  },
   "favorites": {
     "title": "저장함",
     "summary": "항목 {p0}개, 폴더 {p1}개",
@@ -3164,5 +3165,15 @@
     "closure": "회원 탈퇴로 이동",
     "documents": "법적 문서",
     "transferDocument": "개인정보 국외 이전 안내 및 동의서"
+  },
+  "guard": {
+    "challenge": {
+      "title": "보안 인증이 필요합니다",
+      "detail": "간단한 인증을 완료하면 대기 중인 요청이 자동으로 재개됩니다.",
+      "level": "인증 단계: {level}",
+      "verify": "인증하기",
+      "loadFailed": "보안 인증 모듈을 불러오지 못했습니다. 다시 시도해 주세요.",
+      "failed": "인증을 완료하지 못했습니다. 다시 시도해 주세요."
+    }
   }
 }

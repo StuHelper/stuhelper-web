@@ -5,7 +5,6 @@ import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from
 import HomeView from '../features/home/HomeView.vue'
 import NotFoundView from '../features/home/NotFoundView.vue'
 import { feature } from '../shared/capabilities'
-import { extras } from '../shared/extras'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -149,9 +148,9 @@ function installPageTransition(router: Router) {
 export function createAppRouter() {
   const router = createRouter({
     history: createWebHistory(),
-    routes: [...extras.routes, ...routes],
-    // Fragments name an element (#platform) or carry list filters (#department=06);
-    // only the former scrolls. Changing filters on the same page keeps the position.
+    routes,
+    // Fragments are reserved strictly for in-page anchors (#article-8, #review-id).
+    // Filter and tab query updates on the same path keep the current scroll position.
     scrollBehavior: (to, from, saved) => (saved ? restore(saved.top) : /^#[\w-]+$/.test(to.hash) ? { el: to.hash, behavior: 'smooth' } : to.path === from.path ? false : { top: 0 }),
   })
   installPageTransition(router)

@@ -5,7 +5,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../../shared/api/errors'
 import { useAsync } from '../../shared/composables/async'
 import AsyncState from '../../shared/ui/AsyncState.vue'
-import { readingPaused } from '../../shared/protection'
 import { subjectPath, useAcademic } from './api'
 
 // Reviews have no page of their own: a discussion is read and answered inside its review's
@@ -37,13 +36,6 @@ watch(() => props.id, () => void resolved.reload(), { immediate: true })
 
 <template>
   <div class="stack">
-    <p
-      v-if="readingPaused"
-      class="protect-hidden"
-      role="status"
-    >
-      {{ t('academic.protect.hidden') }}
-    </p>
     <AsyncState
       skeleton="detail"
       :status="resolved.status.value"

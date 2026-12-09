@@ -116,7 +116,7 @@ test('a missing custody request unlocks re-entry without resending a password', 
 });
 
 async function mockContributionOptions(page, getOptions) {
-  const example = JSON.parse(fs.readFileSync('contracts/contribution.example.json', 'utf8'));
+  const example = JSON.parse(fs.readFileSync('tests/fixtures/contribution.example.json', 'utf8'));
   await page.route('**/api/v1/storage-contributions**', (route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname.split('/').pop();

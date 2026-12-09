@@ -19,7 +19,6 @@ const props = withDefaults(defineProps<{ open: boolean; publish?: boolean }>(), 
 const emit = defineEmits<{ confirmed: []; close: [] }>()
 const { t, locale } = useI18n()
 const api = useLegalApi()
-const minimumMs = 20_000
 
 const attempt = shallowRef<ReadingAttempt>()
 const loading = ref(false)
@@ -29,7 +28,8 @@ const busy = ref(false)
 const reachedEnd = ref(false)
 // How far the text has been scrolled (0–1), drawn with the remaining time as one progress bar.
 const scrolled = ref(0)
-// Deadlines on the page's own monotonic clock, so a wrong system clock cannot shorten them.
+// Deadlines on the page's own monotonic clock driven by the server's `available_at` timestamp.
+const totalWaitMs = ref(0)
 const readyAt = ref(0)
 const now = ref(0)
 const scroller = ref<HTMLElement>()
@@ -48,7 +48,7 @@ const ready = computed(() => !!attempt.value && secondsLeft.value === 0 && reach
 // Both conditions must be met, so the bar shows the one that is further behind.
 const progress = computed(() => {
   if (!attempt.value) return 0
-  const time = readyAt.value > 0 ? 1 - Math.min(1, Math.max(0, (readyAt.value - now.value) / minimumMs)) : 0
+  const time = totalWaitMs.value > 0 ? 1 - Math.min(1, Math.max(0, (readyAt.value - now.value) / totalWaitMs.value)) : 1
   return Math.min(time, reachedEnd.value ? 1 : scrolled.value)
 })
 
@@ -79,9 +79,11 @@ async function start() {
     }
     const opened = await api.startReading(reviewFaqSlug, locale.value, signal)
     if (signal.aborted) return
-    // The server's earliest instant counts too, read as a distance from now.
+    // Respect the server's policy-controlled `available_at` timestamp without a hardcoded client floor.
     const serverWait = Date.parse(opened.available_at) - Date.now()
-    readyAt.value = performance.now() + Math.max(minimumMs, Number.isFinite(serverWait) ? serverWait : 0)
+    const waitMs = Number.isFinite(serverWait) ? Math.max(0, serverWait) : 0
+    totalWaitMs.value = waitMs
+    readyAt.value = performance.now() + waitMs
     now.value = performance.now()
     attempt.value = opened
     ticker = setInterval(() => { now.value = performance.now() }, 250)

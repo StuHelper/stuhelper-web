@@ -10,7 +10,8 @@ import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { useMutation } from '../../shared/composables/async'
 import { useOverflow } from '../../shared/composables/overflow'
-import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
+import { useCopyGuard } from '../../shared/protection'
+import ReviewWatermark from './ReviewWatermark.vue'
 import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -22,7 +23,7 @@ import RatingBands from './RatingBands.vue'
 // The thread renders cards for its replies, so it is loaded on use to avoid an import cycle.
 const ReviewThread = defineAsyncComponent(() => import('./ReviewThread.vue'))
 
-const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
+const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string; lowScoreThreshold?: number; watermarkEnabled?: boolean }>(), { names: () => new Map(), appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined, lowScoreThreshold: -10, watermarkEnabled: true })
 const emit = defineEmits<{ updated: [review: Review]; removed: [id: string]; reply: [review: Review] }>()
 const { t } = useI18n()
 const format = useFormat()
@@ -104,13 +105,11 @@ watch([() => props.review.id, () => props.review.can_edit, () => props.review.pu
 }, { immediate: true })
 // In a list a long body is folded to a few lines. The control appears only when text is actually cut off.
 const bodyElement = ref<HTMLElement>()
-// Review text cannot be copied out of the card, and is hidden while developer tools are open.
+// Review text cannot be copied out of the card; server Guard & subtle watermark protect against scraping.
 const cardElement = ref<HTMLElement>()
 useCopyGuard(cardElement)
-const shielded = useDevtoolsShield()
 const session = useSession()
-// The reader's short account code, repeated faintly over the review text.
-const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
+const readerCode = computed(() => session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')
 const expanded = ref(false)
 // The body is measured where the browser has just laid it out, and the measurement follows the
 // node: the reading protection removes the body and creates a new one when it lifts (see useOverflow).
@@ -145,10 +144,8 @@ async function acted(action: ReviewAction, result: { id: string; state?: string 
 
 // Votes show as one number: agreements minus disagreements, which can be negative.
 const score = computed(() => props.review.upvotes - props.review.downvotes)
-// A review that many readers voted down (net -10 or lower) stays readable but is dimmed
-// and carries a short warning, so it does not read with the same weight as the others.
-const lowScoreLimit = -10
-const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
+// Low-score dimming threshold comes from server policy (falling back to -10 when omitted).
+const disputed = computed(() => props.review.state === 'published' && score.value <= props.lowScoreThreshold)
 // In a list, replies are written in the card, opened only by its "reply" button.
 const composing = ref(false)
 function replied() {
@@ -205,10 +202,14 @@ async function retry() {
   <article
     :id="`review-${review.id}`"
     ref="cardElement"
-    :style="{ '--watermark': watermark }"
     class="card review"
     :class="{ reply: !isRoot && !nested, nested, focused, disputed }"
   >
+    <ReviewWatermark
+      v-if="!nested"
+      :code="readerCode"
+      :enabled="watermarkEnabled"
+    />
     <!-- The title leads; under it, author, time, term and teachers share one line and wrap
          only when they do not fit. The corner holds the author's own state or the report action. -->
     <header class="review-head">
@@ -234,7 +235,6 @@ async function retry() {
           dir="auto"
         >
           <RouterLink
-            v-if="!shielded"
             :to="reviewLink(review)"
           >
             {{ review.title }}
@@ -333,14 +333,6 @@ async function retry() {
       {{ gradeText }}
     </p>
     <p
-      v-if="shielded"
-      class="protect-hidden"
-      role="note"
-    >
-      {{ t('academic.protect.hidden') }}
-    </p>
-    <p
-      v-else
       ref="bodyElement"
       class="review-body prewrap ugc"
       dir="auto"
@@ -349,7 +341,7 @@ async function retry() {
       {{ review.body }}
     </p>
     <section
-      v-for="item in shielded ? [] : review.appends"
+      v-for="item in review.appends"
       :key="item.id"
       class="review-followup"
     >
@@ -643,8 +635,6 @@ async function retry() {
 
 <style scoped>
 .review { position: relative; display: grid; gap: .625rem; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-/* 读者账号短码水印覆盖在卡片上，不挡点击，打印时连同正文一起不输出。 */
-.review::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background-image: var(--watermark, none); background-repeat: repeat; pointer-events: none; }
 @media print { .review { visibility: hidden; } }
 /* 输入框和行内回复编辑器保持正常选择与粘贴。 */
 .review :is(input, textarea, select, .editor) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

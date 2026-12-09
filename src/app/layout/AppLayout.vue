@@ -4,7 +4,6 @@ import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenu
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
-import { extras } from '../../shared/extras'
 import ToastHost from '../../shared/ui/ToastHost.vue'
 import CompareTray from '../../features/search/CompareTray.vue'
 import SearchPalette from '../../features/search/SearchPalette.vue'
@@ -221,11 +220,6 @@ watch(() => route.path, async (_path, previous) => {
               v-if="!promotional && capabilities.has(feature.search)"
               :key="accountScope"
             />
-            <component
-              :is="tool"
-              v-for="(tool, index) in extras.navTools"
-              :key="index"
-            />
             <NotificationBell v-if="!promotional" />
             <ThemeToggle class="bar-setting" />
             <LocaleSelect class="bar-setting" />
@@ -348,11 +342,6 @@ watch(() => route.path, async (_path, previous) => {
     </nav>
     <ToastHost />
     <CompareTray />
-    <component
-      :is="item"
-      v-for="(item, index) in extras.floating"
-      :key="index"
-    />
   </div>
 </template>
 
@@ -417,7 +406,7 @@ watch(() => route.path, async (_path, previous) => {
 @media (max-width: 480px) {
   .brand-name { display: none; }
   .nav-bar { gap: .375rem; padding-inline: .75rem .375rem; }
-  .bar-setting { display: none; }
+  .nav-tools :deep(.bar-setting) { display: none; }
   .footer-settings { display: flex; gap: .25rem; margin-inline-start: auto; }
   .nav-links a { padding-inline: .625rem; font-size: .875rem; }
   .nav-links a.other-product { display: none; }

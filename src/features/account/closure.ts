@@ -1,12 +1,11 @@
-import sessionContract from '../../../contracts/session.openapi.json'
-import type { components } from '../../api/session.gen'
+import type { components } from '@stuhelper/sdk/generated/session'
 import { ApiError } from '../../shared/api/errors'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 export type Closure = components['schemas']['Closure']
-const parse = schemaOf<Closure>(sessionContract.components.schemas, 'Closure')
+const parse = objectValidator<Closure>(['id', 'state'])
 
 /**
  * Closing the StuHelper account. A request starts a seven-day cooling period; administrators

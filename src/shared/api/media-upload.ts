@@ -1,19 +1,17 @@
 import { sha256 as sha256Hash } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import contract from '../../../contracts/media.openapi.json'
-import type { components } from '../../api/media.gen'
+import type { components } from '@stuhelper/sdk/generated/media'
 import { ApiError } from './errors'
 import { segment, type Http } from './http'
-import { schemaOf } from './schema'
+import { objectValidator } from './schema'
 
 type Media = components['schemas']
 export type MediaVersion = Media['Version']
 
-const media = contract.components.schemas
 const parse = {
-  mediaVersion: schemaOf<MediaVersion>(media, 'Version'),
-  mediaView: schemaOf<MediaVersion>(media, 'VersionView'),
-  intake: schemaOf<Media['UploadIntake']>(media, 'UploadIntake'),
+  mediaVersion: objectValidator<MediaVersion>(['upload_id', 'state']),
+  mediaView: objectValidator<MediaVersion>(['upload_id', 'state']),
+  intake: objectValidator<Media['UploadIntake']>(['mode']),
 }
 
 // Nginx limits idle periods to 300 s. Allow a longer total time for large files.

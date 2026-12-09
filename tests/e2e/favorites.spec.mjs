@@ -198,7 +198,7 @@ test('saving a favorite offers quick move to folder, persists selected folder on
 
   await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
   await page.getByRole('button', { name: /Exam/ }).click();
-  expect(new URL(page.url()).searchParams.has('folder')).toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.get('folder')).toBe('exam');
   await page.getByRole('link', { name: 'Test Course', exact: true }).first().click();
   await expect(page).toHaveURL(/\/courses\/course/);
   await page.goBack();

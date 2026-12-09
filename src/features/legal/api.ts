@@ -1,7 +1,6 @@
-import contract from '../../../contracts/legal.openapi.json'
-import type { components } from '../../api/legal.gen'
+import type { components } from '@stuhelper/sdk/generated/legal'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { isValidCalendarDate, objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -14,13 +13,12 @@ export type ReadingConfirmation = Schemas['ReadingConfirmation']
 /** The help page a course review author must read through before the first publication. */
 export const reviewFaqSlug = 'review-faq'
 
-const schemas = contract.components.schemas
 const parse = {
-  document: schemaOf<LegalDocument>(schemas, 'PublicDocument'),
-  page: schemaOf<Schemas['PublicDocumentPage']>(schemas, 'PublicDocumentPage'),
-  readingStatus: schemaOf<ReadingStatus>(schemas, 'ReadingConfirmationStatus'),
-  readingAttempt: schemaOf<ReadingAttempt>(schemas, 'ReadingAttempt'),
-  readingConfirmation: schemaOf<ReadingConfirmation>(schemas, 'ReadingConfirmation'),
+  document: objectValidator<LegalDocument>(['slug', 'version', 'html'], (doc) => !doc.effective_date || isValidCalendarDate(doc.effective_date)),
+  page: objectValidator<Schemas['PublicDocumentPage']>(['items']),
+  readingStatus: objectValidator<ReadingStatus>(['required']),
+  readingAttempt: objectValidator<ReadingAttempt>(['available_at', 'document']),
+  readingConfirmation: objectValidator<ReadingConfirmation>(['confirmed_at']),
 }
 export const versionPageSize = 50
 /** Slugs and versions follow the contract patterns; anything else is not a document address. */

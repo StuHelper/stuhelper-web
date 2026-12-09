@@ -71,7 +71,8 @@
     "scrollForward": "Desplazar adelante",
     "searchOptions": "Buscar opciones",
     "noOptionMatch": "No hay opciones que coincidan",
-    "back": "Volver"
+    "back": "Volver",
+    "notificationsRegion": "Notificaciones"
   },
   "errors": {
     "publication_failed": "No se pudo entregar el recurso.",
@@ -183,7 +184,9 @@
     "review_faq_confirmation_required": "Antes de tu primera reseña de asignatura, lee las preguntas frecuentes sobre reseñas.",
     "automation_request_rejected": "Este cliente no puede consultar contenido protegido. Abre el sitio con un navegador habitual.",
     "reading_suspended": "Tu cuenta no puede consultar contenido protegido por ahora.",
-    "readingSuspendedDetails": "Detalles y apelación"
+    "readingSuspendedDetails": "Detalles y apelación",
+    "challenge_cancelled": "Se canceló la verificación de seguridad.",
+    "challenge_timeout": "La verificación de seguridad expiró. Inténtalo de nuevo."
   },
   "connection": {
     "label": "Estado de conexión del servicio",
@@ -470,9 +473,9 @@
       "inactiveNotice": "Inactivo. Se conserva el contenido histórico.",
       "sections": "Secciones",
       "courseReviews": "Reseñas del curso",
-      "teacherCourseReviews": "Reseñas de cursos de este docente",
-      "mentorReviews": "Comentarios sobre supervisión",
-      "teachers": "Docentes del curso",
+      "teacherCourseReviews": "Reseñas de docencia",
+      "mentorReviews": "Reseñas de tutoría",
+      "teachers": "Comparar docentes",
       "courses": "Cursos impartidos",
       "noTeachers": "Aún no hay profesores registrados.",
       "noCourses": "Aún no hay cursos registrados.",
@@ -493,7 +496,12 @@
       "teacherMissing": "No se encontró al profesor",
       "missingHint": "Puede que la dirección sea incorrecta o que el contenido se haya retirado o no esté visible ahora.",
       "browseCourses": "Ver asignaturas",
-      "browseTeachers": "Ver profesores"
+      "browseTeachers": "Ver profesores",
+      "courseResources": "Recursos del curso",
+      "browseAllResources": "Ver todos los recursos del curso",
+      "noResources": "Aún no hay recursos para este curso.",
+      "filterByTeacher": "Filtrar reseñas de este docente",
+      "teacherCompareScope": "Las puntuaciones muestran el promedio general de cada docente; usa el botón para filtrar reseñas de esta asignatura."
     },
     "offerings": {
       "title": "Ediciones del curso",
@@ -1826,13 +1834,6 @@
     "thisWeek": "Esta semana",
     "textOnly": "Los horarios de este semestre solo están disponibles como texto, por lo que no se pueden mostrar por semanas. Las asignaturas aparecen a continuación."
   },
-  "demo": {
-    "interactions": "Interacciones",
-    "points": "Puntos",
-    "pageOf": "Página {p0} / {p1}",
-    "pageNo": "Página {p0}",
-    "notifications": "Notificaciones"
-  },
   "favorites": {
     "title": "Guardados",
     "summary": "Elementos: {p0}, carpetas: {p1}",
@@ -3164,5 +3165,15 @@
     "closure": "Ir al cierre de la cuenta",
     "documents": "Documentos legales",
     "transferDocument": "Aviso sobre la transferencia de datos personales al extranjero"
+  },
+  "guard": {
+    "challenge": {
+      "title": "Se requiere verificación de seguridad",
+      "detail": "Completa una verificación breve para reanudar automáticamente tus solicitudes en pausa.",
+      "level": "Nivel de verificación: {level}",
+      "verify": "Verificar ahora",
+      "loadFailed": "No se pudo cargar el módulo de verificación. Inténtalo de nuevo.",
+      "failed": "La verificación no se completó. Inténtalo de nuevo."
+    }
   }
 }

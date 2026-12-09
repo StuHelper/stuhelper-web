@@ -1,6 +1,6 @@
 // Authenticated transport is supplied by the host application. This SDK never
 // fabricates identities, stores tokens, or makes client-side access decisions.
-import type { components } from './contribution.gen';
+import type { components } from '@stuhelper/sdk/generated/contribution';
 
 export type Contribution = components['schemas']['Contribution'];
 export type OwnerContribution = components['schemas']['OwnerContribution'];

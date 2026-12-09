@@ -13,7 +13,7 @@ async function pickDate(page, month, day) {
   await page.locator('.app-calendar-day').nth(day - 1).dispatchEvent('click');
   await page.locator('.app-calendar-time .btn-primary').dispatchEvent('click');
 }
-const example = JSON.parse(fs.readFileSync('contracts/contribution.example.json', 'utf8'));
+const example = JSON.parse(fs.readFileSync('tests/fixtures/contribution.example.json', 'utf8'));
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 async function setup(page, info, empty = false, initial = example.page.items[0]) {
   const all = catalogue(info), m = all.contribution, c = all.common, state = { item: structuredClone(initial), empty, reject: 0, failNext: false, listReads: 0, requests: [], seen: new Map() };

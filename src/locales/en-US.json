@@ -71,7 +71,8 @@
     "scrollForward": "Scroll forward",
     "searchOptions": "Search options",
     "noOptionMatch": "No matching options",
-    "back": "Back"
+    "back": "Back",
+    "notificationsRegion": "Notifications"
   },
   "errors": {
     "publication_failed": "The resource could not be delivered.",
@@ -183,7 +184,9 @@
     "review_faq_confirmation_required": "Before your first course review, please read the course review FAQ.",
     "automation_request_rejected": "This client cannot read protected content. Open the site in a regular browser.",
     "reading_suspended": "Your account cannot read protected content for now.",
-    "readingSuspendedDetails": "Details and appeal"
+    "readingSuspendedDetails": "Details and appeal",
+    "challenge_cancelled": "Security verification was cancelled.",
+    "challenge_timeout": "Security verification timed out. Please try again."
   },
   "connection": {
     "label": "Service connection status",
@@ -470,9 +473,9 @@
       "inactiveNotice": "Inactive. Historical content is preserved.",
       "sections": "Sections",
       "courseReviews": "Course reviews",
-      "teacherCourseReviews": "Course reviews for this teacher",
-      "mentorReviews": "Mentor comments",
-      "teachers": "Teaching staff",
+      "teacherCourseReviews": "Teaching reviews",
+      "mentorReviews": "Advisor reviews",
+      "teachers": "Compare teachers",
       "courses": "Courses taught",
       "noTeachers": "No teaching records yet.",
       "noCourses": "No courses recorded yet.",
@@ -493,7 +496,12 @@
       "teacherMissing": "Teacher not found",
       "missingHint": "The address may be wrong, or the page has been removed or is not visible right now.",
       "browseCourses": "Browse courses",
-      "browseTeachers": "Browse teachers"
+      "browseTeachers": "Browse teachers",
+      "courseResources": "Course resources",
+      "browseAllResources": "Browse all course resources",
+      "noResources": "No resources for this course yet.",
+      "filterByTeacher": "Filter reviews by this teacher",
+      "teacherCompareScope": "Ratings below reflect each teacher overall across courses; use the button to filter reviews for this course."
     },
     "offerings": {
       "title": "Course offerings",
@@ -1826,13 +1834,6 @@
     "thisWeek": "This week",
     "textOnly": "Class times for this term are plain text only, so they cannot be laid out as a week. The courses are listed below."
   },
-  "demo": {
-    "interactions": "Interactions",
-    "points": "Points",
-    "pageOf": "Page {p0} / {p1}",
-    "pageNo": "Page {p0}",
-    "notifications": "Notifications"
-  },
   "favorites": {
     "title": "Saved",
     "summary": "Items: {p0}, folders: {p1}",
@@ -3164,5 +3165,15 @@
     "closure": "Go to account closure",
     "documents": "Legal documents",
     "transferDocument": "Notice on transferring personal information abroad"
+  },
+  "guard": {
+    "challenge": {
+      "title": "Security verification required",
+      "detail": "Complete a quick check to resume your paused requests automatically.",
+      "level": "Verification level: {level}",
+      "verify": "Verify now",
+      "loadFailed": "Could not load the verification challenge. Please try again.",
+      "failed": "Verification did not succeed. Please try again."
+    }
   }
 }

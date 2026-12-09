@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { components } from '../../api/storage.gen'
-import contract from '../../../contracts/storage.openapi.json'
-import { schemaOf } from '../../shared/api/schema'
+import type { components } from '@stuhelper/sdk/generated/storage'
+import { objectValidator } from '../../shared/api/schema'
 import { errorCode, isUncertain } from '../../shared/api/errors'
 import { useHttp } from '../../shared/session'
 import { useErrorText } from '../../shared/ui/messages'
@@ -15,7 +14,7 @@ const http = useHttp()
 const errorText = useErrorText()
 type State = components['schemas']['TrustState']
 type Decision = components['schemas']['TrustConsentRequest']
-const parse = schemaOf<State>(contract.components.schemas, 'TrustState')
+const parse = objectValidator<State>(['available_scopes', 'maximum_until'])
 const url = () => `/api/v1/storage/instances/${encodeURIComponent(props.id)}/trust-consent`
 const options = ['quarantine', 'restricted'] as const
 const state = ref<State>()

@@ -1,9 +1,8 @@
 import { httpsUrl } from '../../shared/urls'
 import { ApiError } from '../../shared/api/errors'
-import qqContract from '../../../contracts/qq-binding.openapi.json'
-import type { components } from '../../api/qq-binding.gen'
+import type { components } from '@stuhelper/sdk/generated/qq-binding'
 import type { Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -13,12 +12,11 @@ export type QqProfileOffer = Schemas['ProfileOffer']
 export type QqPart = 'onebot' | 'connect'
 export type BotPart = Exclude<QqPart, 'connect'>
 
-const schemas = qqContract.components.schemas
 const parse = {
-  status: schemaOf<QqStatus>(schemas, 'Status'),
-  confirmation: schemaOf<Schemas['ConnectConfirmation']>(schemas, 'ConnectConfirmation'),
-  code: schemaOf<QqCode>(schemas, 'Code'),
-  authorization: schemaOf<Schemas['Authorization']>(schemas, 'Authorization'),
+  status: objectValidator<QqStatus>([]),
+  confirmation: objectValidator<Schemas['ConnectConfirmation']>([]),
+  code: objectValidator<QqCode>(['code', 'expires_at']),
+  authorization: objectValidator<Schemas['Authorization']>(['url']),
 }
 
 export class QqBindingApi {

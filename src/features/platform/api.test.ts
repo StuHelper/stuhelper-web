@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import cases from '../../../contracts/client-cases.json'
+import cases from '../../../tests/fixtures/client-cases.json'
 import { Http } from '../../shared/api/http'
 import { getCapabilities, getModules } from './api'
 

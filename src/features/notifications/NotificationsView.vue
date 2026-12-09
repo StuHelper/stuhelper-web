@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useNotificationReason, useNotificationTitle } from './title'
-import { BadgeCheck, Bell, CheckCheck, ClipboardCheck, MessageCircleHeart, Trash2, UsersRound } from 'lucide-vue-next'
+import { BadgeCheck, Bell, CheckCheck, ClipboardCheck, MessageCircleHeart, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -12,7 +12,6 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
 import { useLinkAvailable } from '../../shared/capabilities'
-import { extras } from '../../shared/extras'
 import { useSession } from '../../shared/session'
 import MeLayout from '../account/MeLayout.vue'
 import { boxes, targetRoute, useNotificationsApi, type Box, type Notification } from './api'
@@ -75,8 +74,6 @@ const unreadIn = (which: Box) => unreadSummary.value?.by_box[which] ?? 0
 const badge = (count: number) => format.value.number(count)
 const badgeLabel = (count: number) => t('notifications.unreadCount', { count: format.value.number(count) })
 const threads = computed(() => (open.value ? [] : threadBoxes.map((which) => ({ box: which, latest: list.items.value[0], unread: unreadIn(which) })).filter((thread) => thread.latest || thread.unread)))
-// Conversations with people and groups come after the notification threads, newest first.
-const chats = computed(() => [...extras.threads].sort((a, b) => b.at.localeCompare(a.at)))
 const shown = computed(() => (open.value ? list.items.value : []))
 const title = useNotificationTitle()
 const reason = useNotificationReason()
@@ -298,7 +295,7 @@ const description = computed(() => (unreadCount.value ? t('notifications.unread'
           @retry="list.reload"
         />
         <ul
-          v-else-if="threads.length || chats.length"
+          v-else-if="threads.length"
           class="group"
         >
           <li
@@ -333,43 +330,6 @@ const description = computed(() => (unreadCount.value ? t('notifications.unread'
                     v-if="thread.unread"
                     class="badge inline"
                   ><span aria-hidden="true">{{ badge(thread.unread) }}</span><span class="visually-hidden">{{ badgeLabel(thread.unread) }}</span></span>
-                </span>
-              </span>
-            </RouterLink>
-          </li>
-          <li
-            v-for="chat in chats"
-            :key="chat.id"
-          >
-            <RouterLink
-              class="group-row thread"
-              :class="{ unread: chat.unread > 0 }"
-              :to="chat.to"
-            >
-              <span
-                class="thread-avatar"
-                :class="chat.kind"
-              >
-                <UsersRound
-                  v-if="chat.kind === 'group'"
-                  aria-hidden="true"
-                />
-                <span
-                  v-else
-                  aria-hidden="true"
-                >{{ [...chat.name][0] }}</span>
-              </span>
-              <span class="thread-body">
-                <span class="thread-head">
-                  <span class="thread-name truncate">{{ chat.name }}</span>
-                  <span class="subtle thread-time">{{ stamp(chat.at) }}</span>
-                </span>
-                <span class="thread-foot">
-                  <span class="thread-preview truncate">{{ chat.preview }}</span>
-                  <span
-                    v-if="chat.unread"
-                    class="badge inline"
-                  ><span aria-hidden="true">{{ format.number(chat.unread) }}</span><span class="visually-hidden">{{ t('notifications.unreadCount', { count: format.number(chat.unread) }) }}</span></span>
                 </span>
               </span>
             </RouterLink>

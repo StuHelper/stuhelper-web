@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import example from '../../../contracts/contribution.example.json';
+import example from '../../../tests/fixtures/contribution.example.json';
 import { conditions, gbInput, parseGB } from './conditions';
 describe('contribution conditions', () => {
   it('converts fractional GB exactly and rejects unsafe or ambiguous input', () => {

@@ -71,7 +71,8 @@
     "scrollForward": "向后滚动",
     "searchOptions": "搜索选项",
     "noOptionMatch": "没有匹配的选项",
-    "back": "返回"
+    "back": "返回",
+    "notificationsRegion": "通知提示"
   },
   "errors": {
     "publication_failed": "资料交付失败。",
@@ -183,7 +184,9 @@
     "review_faq_confirmation_required": "第一次发布课程评价前，需要先阅读课程评价常见问题。",
     "automation_request_rejected": "当前客户端无法读取站内受保护内容。请用常见浏览器直接访问网站。",
     "reading_suspended": "你的账号暂时无法读取站内受保护内容。",
-    "readingSuspendedDetails": "查看详情与申诉"
+    "readingSuspendedDetails": "查看详情与申诉",
+    "challenge_cancelled": "已取消安全验证，原操作未继续执行。",
+    "challenge_timeout": "安全验证超时，请重试。"
   },
   "connection": {
     "label": "服务连接状态",
@@ -470,10 +473,10 @@
       "inactiveNotice": "已停用，历史内容仍保留。",
       "sections": "内容分区",
       "courseReviews": "课程评价",
-      "teacherCourseReviews": "该教师的课程评价",
-      "mentorReviews": "导师评论",
-      "teachers": "任课教师",
-      "courses": "教授过的课程",
+      "teacherCourseReviews": "授课评价",
+      "mentorReviews": "导师评价",
+      "teachers": "教师对比",
+      "courses": "主讲课程",
       "noTeachers": "暂无授课教师记录。",
       "noCourses": "暂无授课课程记录。",
       "facts": "基本信息",
@@ -493,7 +496,12 @@
       "teacherMissing": "找不到这位教师",
       "missingHint": "地址可能有误，或内容已移除、当前不可见。",
       "browseCourses": "浏览课程目录",
-      "browseTeachers": "浏览教师目录"
+      "browseTeachers": "浏览教师目录",
+      "courseResources": "课程资料",
+      "browseAllResources": "浏览全部课程资料",
+      "noResources": "本课程暂无资料。",
+      "filterByTeacher": "只看该教师评价",
+      "teacherCompareScope": "以下评分为各教师全部课程评价的综合统计，点击按钮可仅查看该教师在本课程下的评价。"
     },
     "offerings": {
       "title": "历次开课",
@@ -1826,13 +1834,6 @@
     "thisWeek": "回到本周",
     "textOnly": "这个学期的上课时间只有文字说明，无法排成周课表，下面按课程列出。"
   },
-  "demo": {
-    "interactions": "互动",
-    "points": "积分",
-    "pageOf": "第 {p0} / {p1} 页",
-    "pageNo": "第 {p0} 页",
-    "notifications": "通知"
-  },
   "favorites": {
     "title": "收藏",
     "summary": "{p0} 项内容，{p1} 个收藏夹",
@@ -3164,5 +3165,15 @@
     "closure": "前往注销账号",
     "documents": "法律文件",
     "transferDocument": "个人信息出境告知与同意书"
+  },
+  "guard": {
+    "challenge": {
+      "title": "需要完成安全验证",
+      "detail": "系统检测到当前访问频次较高，完成一次验证后即可自动继续刚才的请求。",
+      "level": "验证等级：{level}",
+      "verify": "开始验证",
+      "loadFailed": "安全验证组件加载失败，请重试。",
+      "failed": "验证未通过，请重试。"
+    }
   }
 }

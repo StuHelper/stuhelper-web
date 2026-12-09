@@ -1,4 +1,4 @@
-import type { components } from './storage.gen';
+import type { components } from '@stuhelper/sdk/generated/storage';
 
 export type CustodyBinding = components['schemas']['CustodyBinding'];
 export type CustodyPage = components['schemas']['CustodyPage'];

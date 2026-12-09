@@ -1,4 +1,4 @@
-import type { components } from '../../api/verification.gen'
+import type { components } from '@stuhelper/sdk/generated/verification'
 import { ApiError, isUncertain, normalizeCode } from '../../shared/api/errors'
 import { readLimited, segment, type Http } from '../../shared/api/http'
 import { useHttp } from '../../shared/session'
@@ -48,7 +48,7 @@ const recordKinds = [...kinds, 'teacher'] as const
 
 // The verification contract is YAML and private-provider owned, so its
 // response shapes are checked here field by field. The provider's shared cases
-// (contracts/verification-cases.json) run against these checks.
+// (tests/fixtures/verification-cases.json) run against these checks.
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const text = (v: unknown): v is string => typeof v === 'string'
 /** Lengths in Unicode code points, matching the provider's limits. */
