@@ -67,15 +67,18 @@ const reused = ref(false)
 const submitted = ref(false)
 let uploadAttempt = 0
 
-function queryId(name: string) {
-  const raw = route.query[name]
-  return typeof raw === 'string' && raw.length <= 128 ? raw : ''
+function queryId(...names: string[]) {
+  for (const name of names) {
+    const raw = route.query[name]
+    if (typeof raw === 'string' && raw.length > 0 && raw.length <= 128) return raw
+  }
+  return ''
 }
 
 function initialDirectory() {
   if (props.id) return undefined
   const stateDir: unknown = typeof window !== 'undefined' && typeof window.history.state === 'object' && window.history.state !== null ? (window.history.state as Record<string, unknown>).directory_id : undefined
-  const raw = typeof stateDir === 'string' && stateDir ? stateDir : typeof route.query.directory_id === 'string' ? route.query.directory_id : ''
+  const raw = typeof stateDir === 'string' && stateDir ? stateDir : queryId('directory_id', 'dir')
   return raw && raw.length <= 128 ? raw : undefined
 }
 
@@ -86,7 +89,7 @@ const metadata = ref<Metadata>({
   category_id: '',
   category_revision: 1,
   attributes: {},
-  associations: { school_id: campus.value, course_id: queryId('course_id'), term_id: queryId('term_id'), teacher_id: queryId('teacher_id') },
+  associations: { school_id: campus.value, course_id: queryId('course_id', 'course'), term_id: queryId('term_id', 'term'), teacher_id: queryId('teacher_id', 'teacher') },
   directory_id: initialDirectory(),
   access: 'public',
   origin: { kind: 'unknown' },

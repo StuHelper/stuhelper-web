@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import example from '../../contracts/contribution.example.json';
+import example from '../../tests/fixtures/contribution.example.json';
 import { contributionAPI, ContributionError, parseContribution, parsePolicy, parseStatistics, type Operation } from './contribution';
 
 describe('contribution browser boundary', () => {

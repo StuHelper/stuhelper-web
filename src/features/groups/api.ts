@@ -1,15 +1,14 @@
-import contract from '../../../contracts/groups.openapi.json'
-import type { components } from '../../api/groups.gen'
+import type { components } from '@stuhelper/sdk/generated/groups'
 import { feature } from '../../shared/capabilities'
 import type { Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
 export type MyGroup = Schemas['MyGroup']
 export type NextAction = MyGroup['next_actions'][number]
 
-const parsePage = schemaOf<Schemas['MyGroupPage']>(contract.components.schemas, 'MyGroupPage')
+const parsePage = objectValidator<Schemas['MyGroupPage']>(['items'])
 export const pageSize = 50
 
 /** Where each suggested next step is done on this site; other steps happen in QQ. */

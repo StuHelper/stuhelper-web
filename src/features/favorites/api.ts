@@ -1,7 +1,6 @@
-import favoritesContract from '../../../contracts/favorites.openapi.json'
-import type { components } from '../../api/favorites.gen'
+import type { components } from '@stuhelper/sdk/generated/favorites'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -10,13 +9,12 @@ export type Favorite = Schemas['Item']
 export type FavoriteKind = Favorite['kind']
 export type FavoriteSort = 'newest' | 'name'
 
-const schemas = favoritesContract.components.schemas
 const parse = {
-  folder: schemaOf<Folder>(schemas, 'Folder'),
-  folders: schemaOf<Schemas['Folders']>(schemas, 'Folders'),
-  item: schemaOf<Favorite>(schemas, 'Item'),
-  items: schemaOf<Schemas['Items']>(schemas, 'Items'),
-  removed: schemaOf<Schemas['Removed']>(schemas, 'Removed'),
+  folder: objectValidator<Folder>(['id', 'revision']),
+  folders: objectValidator<Schemas['Folders']>(['items']),
+  item: objectValidator<Favorite>(['id', 'kind', 'target_id']),
+  items: objectValidator<Schemas['Items']>(['items']),
+  removed: objectValidator<Schemas['Removed']>(['removed']),
 }
 
 /** Server limit for one page and for one target lookup. */

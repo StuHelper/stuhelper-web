@@ -1,14 +1,11 @@
-import catalogContract from '../../../contracts/catalog.openapi.json'
-import moderationContract from '../../../contracts/moderation.openapi.json'
-import reviewsContract from '../../../contracts/reviews.openapi.json'
-import type { components as Catalog } from '../../api/catalog.gen'
-import type { components as Moderation } from '../../api/moderation.gen'
-import type { components as Reviews } from '../../api/reviews.gen'
+import * as v from 'valibot'
+import type { components as Catalog } from '@stuhelper/sdk/generated/catalog'
+import type { components as Moderation } from '@stuhelper/sdk/generated/moderation'
+import type { components as Reviews } from '@stuhelper/sdk/generated/reviews'
 import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { arrayValidator, isPublicReviewId, objectValidator, publicReviewIdSchema, validatorOf } from '../../shared/api/schema'
 import { decodeReviewResponse, textEncodingHeader, textEncodingVersion } from './text-encoding'
-import { whenUnobserved } from '../../shared/protection'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
 import { subjectPath as catalogSubjectPath, type Addressable } from './paths'
@@ -60,10 +57,6 @@ export type OwnOverview = Reviews['schemas']['OwnOverview']
 /** The name fields a review card shows. Catalog objects and own-record references both provide them. */
 export type NamedObject = { id: string; kind: string; name: string }
 
-const catalog = catalogContract.components.schemas
-const reviews = reviewsContract.components.schemas
-const moderation = moderationContract.components.schemas
-
 // Community review reads carry title and body in text encoding v1; see text-encoding.ts.
 const reviewTextHeaders = { [textEncodingHeader]: textEncodingVersion }
 // Base64url expands UTF-8. A page can contain 20 roots with three replies each,
@@ -73,39 +66,212 @@ function encoded<T>(validate: (value: unknown) => T) {
   return (value: unknown) => validate(decodeReviewResponse(value))
 }
 
+const catalogKindSchema = v.picklist([
+  'school',
+  'department',
+  'category',
+  'nature',
+  'term',
+  'course',
+  'teacher',
+  'term_course',
+  'class',
+  'assignment',
+  'schedule',
+])
+
+const catalogObjectSchema = v.looseObject({
+  id: v.string(),
+  kind: catalogKindSchema,
+  school_id: v.string(),
+  name: v.string(),
+})
+
+const catalogRefSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+})
+
+const catalogSummarySchema = v.looseObject({
+  object: catalogObjectSchema,
+  school: catalogObjectSchema,
+  department: v.nullable(catalogObjectSchema),
+  categories: v.array(catalogObjectSchema),
+  natures: v.array(catalogObjectSchema),
+  courses: v.array(catalogRefSchema),
+  teachers: v.array(catalogRefSchema),
+  course_count: v.number(),
+  teacher_count: v.number(),
+})
+
+const directoryFacetSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  count: v.number(),
+})
+
+const directoryItemSchema = v.looseObject({
+  object: catalogObjectSchema,
+  departments: v.array(catalogObjectSchema),
+  categories: v.array(catalogObjectSchema),
+  review_count: v.number(),
+  recommendation: v.string(),
+  dimensions: v.array(v.unknown()),
+  heat: v.number(),
+})
+
+const directoryPageSchema = v.looseObject({
+  items: v.array(directoryItemSchema),
+  next: v.string(),
+  total: v.number(),
+  category_facets: v.array(directoryFacetSchema),
+  department_facets: v.array(directoryFacetSchema),
+  facet_total: v.number(),
+})
+
+const reviewAuthorSchema = v.looseObject({
+  anonymous: v.boolean(),
+  handle: v.string(),
+  disclosures: v.optional(v.array(v.looseObject({
+    key: v.string(),
+    value: v.string(),
+    required: v.optional(v.boolean()),
+  }))),
+  profile: v.optional(v.looseObject({
+    name: v.string(),
+    avatar: v.optional(v.nullable(v.string())),
+  })),
+})
+
+const reviewGradeSchema = v.looseObject({
+  scale: v.picklist(['percent', 'five_level', 'two_level', 'withdrawn']),
+})
+
+const reviewAppendSchema = v.looseObject({
+  id: v.string(),
+  body: v.string(),
+})
+
+const reviewBaseFields = {
+  id: publicReviewIdSchema,
+  root_id: publicReviewIdSchema,
+  parent_id: v.optional(publicReviewIdSchema),
+  parent_author_handle: v.optional(v.string()),
+  parent_visible: v.optional(v.boolean()),
+  can_edit: v.boolean(),
+  state: v.string(),
+  kind: v.string(),
+  school_id: v.string(),
+  target_id: v.string(),
+  term_id: v.optional(v.string()),
+  grade: v.optional(reviewGradeSchema),
+  teacher_ids: v.optional(v.array(v.string())),
+  attributed_teacher_ids: v.optional(v.array(v.string())),
+  title: v.string(),
+  body: v.string(),
+  ratings: v.array(v.number()),
+  author: reviewAuthorSchema,
+  revision: v.number(),
+  published_at: v.nullable(v.string()),
+  upvotes: v.number(),
+  downvotes: v.number(),
+  my_vote: v.number(),
+  mine: v.boolean(),
+  featured: v.optional(v.boolean()),
+  reply_count: v.optional(v.number()),
+  enrollment_status: v.optional(v.picklist(['enrolled', 'not_enrolled', 'unknown'])),
+  assessment_method: v.optional(v.string()),
+}
+
+const reviewReplySchema = v.looseObject({
+  ...reviewBaseFields,
+  appends: v.optional(v.array(reviewAppendSchema)),
+})
+
+const reviewSchema = v.looseObject({
+  ...reviewBaseFields,
+  reply_preview: v.optional(v.array(reviewReplySchema)),
+  appends: v.optional(v.array(reviewAppendSchema)),
+})
+
+const reviewPageSchema = v.looseObject({
+  items: v.array(reviewSchema),
+  next: v.string(),
+  low_score_fold_threshold: v.optional(v.number()),
+})
+
+const reviewSummaryItemSchema = v.looseObject({
+  target_id: v.string(),
+  kind: v.picklist(['course', 'teacher']),
+  review_count: v.number(),
+  recommendation: v.string(),
+  dimensions: v.array(v.unknown()),
+})
+
+const reviewSummariesSchema = v.looseObject({
+  items: v.array(reviewSummaryItemSchema),
+})
+
+const recentCoursesSchema = v.looseObject({
+  items: v.array(v.looseObject({
+    course: catalogObjectSchema,
+  })),
+})
+
+const parseReviewItem = validatorOf(reviewSchema) as (value: unknown) => Review
+const parseDraftItem = objectValidator<Draft>(['id', 'revision', 'input'])
+const parseResultItem = objectValidator<Result>(['id', 'state'], (item) => isPublicReviewId(item.id))
+
+const filterOptionSchema = v.strictObject({
+  id: v.string(),
+  name: v.string(),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1)),
+})
+const filterOptionsSchema = v.strictObject({
+  kind: v.picklist(['course', 'teacher']),
+  total: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  departments: v.array(filterOptionSchema),
+  categories: v.array(filterOptionSchema),
+  natures: v.array(filterOptionSchema),
+})
+const objectPageSchema = v.strictObject({
+  items: v.array(catalogObjectSchema),
+  next: v.optional(v.string()),
+})
+
 const parse = {
-  object: schemaOf<CatalogObject>(catalog, 'Object'),
-  objectPage: schemaOf<ObjectPage>(catalog, 'Page'),
-  filterOptions: schemaOf<Catalog['schemas']['FilterOptions']>(catalog, 'FilterOptions'),
-  summary: schemaOf<ObjectSummary>(catalog, 'PublicSummary'),
-  resolution: schemaOf<Catalog['schemas']['Resolution']>(catalog, 'Resolution'),
-  enrollmentReferences: schemaOf<Catalog['schemas']['References']>(catalog, 'References'),
-  lookup: schemaOf<Catalog['schemas']['Lookup']>(catalog, 'Lookup'),
-  enrollments: schemaOf<Enrollment[]>(catalog, 'Enrollment', true),
-  schedule: schemaOf<Catalog['schemas']['OwnSchedulePage']>(catalog, 'OwnSchedulePage'),
-  directory: schemaOf<DirectoryPage>(catalog, 'DirectoryPage'),
-  recent: schemaOf<RecentCourses>(catalog, 'RecentCourses'),
-  recentRecorded: schemaOf<Catalog['schemas']['RecentRecorded']>(catalog, 'RecentRecorded'),
-  recentCleared: schemaOf<Catalog['schemas']['RecentCleared']>(catalog, 'RecentCleared'),
-  nextClassDay: schemaOf<NextClassDay>(catalog, 'NextClassDay'),
-  review: schemaOf<Review>(reviews, 'View'),
-  ownVotes: schemaOf<OwnVote[]>(reviews, 'OwnVote', true),
-  reviewPage: schemaOf<ReviewPage>(reviews, 'Page'),
-  statistics: schemaOf<Statistics>(reviews, 'Statistics'),
-  draft: schemaOf<Draft>(reviews, 'DraftView'),
-  drafts: schemaOf<Draft[]>(reviews, 'DraftView', true),
-  result: schemaOf<Result>(reviews, 'Result'),
-  voteCancellation: schemaOf<Reviews['schemas']['VoteCancellationReceipt']>(reviews, 'VoteCancellationReceipt'),
-  teacherNote: schemaOf<TeacherNote>(reviews, 'TeacherNote'),
-  teacherNotes: schemaOf<TeacherNotes>(reviews, 'TeacherNotes'),
-  draftResult: schemaOf<DraftResult>(reviews, 'DraftResult'),
-  composer: schemaOf<Composer>(reviews, 'Composer'),
-  references: schemaOf<Reviews['schemas']['References']>(reviews, 'References'),
-  presentation: schemaOf<PresentationView>(reviews, 'PresentationView'),
-  summaries: schemaOf<ReviewSummaries>(reviews, 'ReviewSummaries'),
-  overview: schemaOf<OwnOverview>(reviews, 'OwnOverview'),
-  task: schemaOf<Task>(moderation, 'TaskView'),
-  taskPage: schemaOf<Moderation['schemas']['TaskPage']>(moderation, 'TaskPage'),
+  object: validatorOf(catalogObjectSchema) as (value: unknown) => CatalogObject,
+  objectPage: validatorOf(objectPageSchema) as (value: unknown) => ObjectPage,
+  filterOptions: validatorOf(filterOptionsSchema) as (value: unknown) => Catalog['schemas']['FilterOptions'],
+  summary: validatorOf(catalogSummarySchema) as (value: unknown) => ObjectSummary,
+  resolution: validatorOf(v.looseObject({ object: catalogObjectSchema, ids: v.array(v.string()) })) as (value: unknown) => Catalog['schemas']['Resolution'],
+  enrollmentReferences: objectValidator<Catalog['schemas']['References']>(['items']),
+  lookup: validatorOf(v.looseObject({ items: v.array(catalogObjectSchema) })) as (value: unknown) => Catalog['schemas']['Lookup'],
+  enrollments: arrayValidator(objectValidator<Enrollment>(['course_id', 'term_id'])),
+  schedule: objectValidator<Catalog['schemas']['OwnSchedulePage']>(['items']),
+  directory: validatorOf(directoryPageSchema) as (value: unknown) => DirectoryPage,
+  recent: validatorOf(recentCoursesSchema) as (value: unknown) => RecentCourses,
+  recentRecorded: objectValidator<Catalog['schemas']['RecentRecorded']>(['recorded']),
+  recentCleared: objectValidator<Catalog['schemas']['RecentCleared']>(['cleared']),
+  nextClassDay: objectValidator<NextClassDay>([]),
+  review: parseReviewItem,
+  ownVotes: arrayValidator(objectValidator<OwnVote>(['id', 'target_id'])),
+  reviewPage: validatorOf(reviewPageSchema) as (value: unknown) => ReviewPage,
+  statistics: validatorOf(v.looseObject({ dimensions: v.array(v.unknown()) })) as (value: unknown) => Statistics,
+  draft: parseDraftItem,
+  drafts: arrayValidator(parseDraftItem),
+  result: parseResultItem,
+  voteCancellation: objectValidator<Reviews['schemas']['VoteCancellationReceipt']>([]),
+  teacherNote: objectValidator<TeacherNote>(['teacher_id', 'revision']),
+  teacherNotes: objectValidator<TeacherNotes>(['items']),
+  draftResult: objectValidator<DraftResult>(['id']),
+  composer: objectValidator<Composer>([]),
+  references: objectValidator<Reviews['schemas']['References']>(['items']),
+  presentation: objectValidator<PresentationView>([]),
+  summaries: validatorOf(reviewSummariesSchema) as (value: unknown) => ReviewSummaries,
+  overview: objectValidator<OwnOverview>([]),
+  task: objectValidator<Task>(['id', 'state']),
+  taskPage: objectValidator<Moderation['schemas']['TaskPage']>(['items']),
 }
 
 /** The five course dimensions, in contract order. */
@@ -266,13 +432,12 @@ export class AcademicApi {
     saveBlob(await this.http.blob('/api/v1/catalog/me/schedule/calendar', 1 << 20, { query: { term_id: termId }, signal }), 'stuhelper-schedule.ics')
   }
 
-  // Wait while the client-side detector reports that developer tools are open.
   reviews(query: Query, signal?: AbortSignal) {
-    return whenUnobserved(signal, () => this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes }))
+    return this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes })
   }
 
   review(id: string, signal?: AbortSignal) {
-    return whenUnobserved(signal, () => this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders }))
+    return this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders })
   }
 
   statistics(query: Query, signal?: AbortSignal) {

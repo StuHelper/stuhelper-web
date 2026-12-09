@@ -663,7 +663,7 @@ test('publish conditions only appear when the author does not meet them', async 
   expect(errors).toEqual([]);
 });
 
-test('directory filters stay out of the address, survive reload and come back from a detail page without reloading', async ({ page }, info) => {
+test('directory filters sync with URL query, survive reload and come back from a detail page without reloading', async ({ page }, info) => {
   await academicFixture(page);
   const listCalls = [];
   page.on('request', (request) => {
@@ -671,23 +671,20 @@ test('directory filters stay out of the address, survive reload and come back fr
     if (url.pathname === '/api/v1/catalog/directory' && url.searchParams.get('kind') === 'course' && url.searchParams.get('limit') !== '1') listCalls.push(url.searchParams.get('department_id'));
   });
   const locale = info.project.metadata.locale;
-  // An older shared link with the filter in the fragment still applies it.
-  await page.goto(`http://127.0.0.1:18787/courses?lang=${locale}#department=dept`);
+  await page.goto(`http://127.0.0.1:18787/courses?dept=dept&lang=${locale}`);
   await expect(page.getByRole('link', { name: /Test Course/ }).first()).toBeVisible();
   await expect.poll(() => listCalls.at(-1)).toBe('dept');
-  // The address keeps only the page; the filter lives in history state.
-  await expect.poll(() => new URL(page.url()).hash).toBe('');
-  expect(new URL(page.url()).searchParams.has('department')).toBe(false);
+  // The filter stays in URL ?query and is never hidden inside history.state.
+  expect(new URL(page.url()).searchParams.get('dept')).toBe('dept');
+  expect(await page.evaluate(() => history.state?.filters)).toBeUndefined();
   await page.reload();
   await expect.poll(() => listCalls.at(-1)).toBe('dept');
   await expect(page.getByRole('link', { name: /Test Course/ }).first()).toBeVisible();
   // The list stays alive behind the detail page: back shows the same rows at the same place.
-  // The one-row fixture is short, so the document is made tall enough to have a position to restore.
   await page.evaluate(() => { document.body.style.minHeight = '3000px'; document.querySelector('.list-page').dataset.kept = 'yes'; window.scrollTo(0, 120); });
   const before = await page.evaluate(() => scrollY);
   expect(before).toBeGreaterThan(0);
   listCalls.length = 0;
-  // A script click keeps the scroll position; Playwright would scroll the link into view first.
   await page.getByRole('link', { name: /Test Course/ }).first().evaluate((link) => link.click());
   await expect(page).toHaveURL(/\/courses\/course/);
   await page.goBack();
@@ -695,7 +692,7 @@ test('directory filters stay out of the address, survive reload and come back fr
   await expect(page.locator('.list-page')).toHaveAttribute('data-kept', 'yes');
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(before);
   expect(listCalls).toEqual([]);
-  expect(new URL(page.url()).searchParams.has('department')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('dept')).toBe('dept');
   // The back link on the detail page returns to the same kept list, like the browser button.
   await page.getByRole('link', { name: /Test Course/ }).first().evaluate((link) => link.click());
   await expect(page).toHaveURL(/\/courses\/course/);
@@ -798,7 +795,7 @@ test('course and teacher directories keep filters independent across navigation'
   });
   const search = page.getByRole('searchbox');
   const navigate = (route) => page.locator(`a[href="${route}"]:visible`).first().click();
-  await page.goto(`http://127.0.0.1:18787/courses?lang=${info.project.metadata.locale}#q=Course&department=dept`);
+  await page.goto(`http://127.0.0.1:18787/courses?q=Course&dept=dept&lang=${info.project.metadata.locale}`);
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'course', q: 'Course', department: 'dept' });
   await navigate('/teachers');
   await expect(search).toHaveValue('');
@@ -827,7 +824,7 @@ test('course and teacher directories keep filters independent across navigation'
   await expect(search).toHaveValue('Course');
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'course', q: 'Course', department: 'dept' });
   expect(new URL(page.url()).hash).toBe('');
-  expect(new URL(page.url()).searchParams.has('q')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('Course');
 });
 
 test('the course directory shows category tabs, grouping and a quick view with rating charts', async ({ page }, info) => {
@@ -1434,21 +1431,17 @@ test('verified not-found links back to campus and fresh review edit window count
   await expect(page.getByRole('button', { name: r.requestDelete, exact: true })).toBeVisible();
 });
 
-test('a nature filter in navigation state reaches the directory without changing the URL', async ({ page }, info) => {
+test('a nature filter in URL query reaches the directory and keeps history state clean', async ({ page }, info) => {
   const seen = [];
   await academicFixture(page);
   page.on('request', req => {
     const url = new URL(req.url());
     if (url.pathname === '/api/v1/catalog/directory') seen.push(url.searchParams.get('nature_id'));
   });
-  await page.goto(`http://127.0.0.1:18787/courses?lang=${info.project.metadata.locale}`);
-  await page.evaluate(() => {
-    history.replaceState({ ...history.state, filters: { nature: 'optional' } }, '');
-  });
-  seen.length = 0;
-  await page.reload();
+  await page.goto(`http://127.0.0.1:18787/courses?nature=optional&lang=${info.project.metadata.locale}`);
   await expect.poll(() => seen).toContain('optional');
-  expect(new URL(page.url()).searchParams.has('nature')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('nature')).toBe('optional');
+  expect(await page.evaluate(() => history.state?.filters)).toBeUndefined();
   expect(new URL(page.url()).hash).toBe('');
 });
 

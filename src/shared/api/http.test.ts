@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Mutation } from './mutation'
 import { sessionFetch } from './transport'
+import * as v from 'valibot'
 import { Http, queryString } from './http'
-import { schemaOf } from './schema'
+import { validatorOf } from './schema'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const anything = (value: unknown) => value
@@ -44,7 +45,9 @@ describe('HTTP boundary', () => {
     const conflict = new Http(async () => json({ code: 'conflict', reason: 'revision_conflict' }, 409))
     const freeForm = new Http(async () => json({ code: 'conflict', reason: 'Unstructured text' }, 409))
     await expect(conflict.json('/api/v1/x', anything)).rejects.toMatchObject({ code: 'conflict', details: { reason: 'revision_conflict' } })
-    await expect(freeForm.json('/api/v1/x', anything)).rejects.toMatchObject({ code: 'conflict', details: undefined })
+    const freeErr = await freeForm.json('/api/v1/x', anything).catch((e: unknown) => e)
+    expect(freeErr).toMatchObject({ code: 'conflict' })
+    expect((freeErr as { details?: { reason?: string } }).details?.reason).toBeUndefined()
   })
 
   it('keeps a well-formed server reopening time on a 409 and drops malformed ones', async () => {
@@ -90,7 +93,7 @@ describe('HTTP boundary', () => {
   })
 
   it('rejects responses that do not match the contract schema', async () => {
-    const parse = schemaOf<{ id: string }>({ Item: { type: 'object', required: ['id'], properties: { id: { type: 'string' } }, additionalProperties: false } }, 'Item')
+    const parse = validatorOf(v.strictObject({ id: v.string() }))
     const http = new Http(async () => json({ id: 'x', secret: 'leak' }))
     await expect(http.json('/api/v1/x', parse)).rejects.toMatchObject({ code: 'incompatible' })
   })

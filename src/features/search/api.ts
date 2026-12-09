@@ -1,8 +1,7 @@
 import { coursePath, teacherPath } from '../academic/paths'
-import contract from '../../../contracts/search.openapi.json'
-import type { components, operations } from '../../api/search.gen'
+import type { components, operations } from '@stuhelper/sdk/generated/search'
 import type { Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -22,10 +21,9 @@ export function searchText(text: string) {
   return query
 }
 
-const schemas = contract.components.schemas
 const parse = {
-  page: schemaOf<Schemas['Page']>(schemas, 'Page'),
-  votes: schemaOf<Schemas['Votes']>(schemas, 'Votes'),
+  page: objectValidator<Schemas['Page']>(['items']),
+  votes: objectValidator<Schemas['Votes']>(['items']),
 }
 export const pageSize = 20
 

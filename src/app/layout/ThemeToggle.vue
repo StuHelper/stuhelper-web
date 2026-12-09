@@ -3,6 +3,9 @@ import { Monitor, Moon, Sun } from 'lucide-vue-next'
 import { computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { setThemeChoice, systemTheme, theme, themeChoice, type ThemeChoice } from '../../shared/theme'
+import AppTooltip from '../../shared/ui/AppTooltip.vue'
+
+defineOptions({ inheritAttrs: false })
 
 const { t } = useI18n()
 
@@ -43,31 +46,33 @@ function toggle(event: MouseEvent) {
 </script>
 
 <template>
-  <button
-    class="btn btn-icon theme"
-    type="button"
-    :aria-label="nextLabel"
-    :title="nextLabel"
-    @click="toggle"
-  >
-    <Transition
-      name="theme-icon"
-      mode="out-in"
+  <AppTooltip :text="nextLabel">
+    <button
+      v-bind="$attrs"
+      class="btn btn-icon theme"
+      type="button"
+      :aria-label="nextLabel"
+      @click="toggle"
     >
-      <Monitor
-        v-if="nextChoice === 'system'"
-        aria-hidden="true"
-      />
-      <Sun
-        v-else-if="theme === 'dark'"
-        aria-hidden="true"
-      />
-      <Moon
-        v-else
-        aria-hidden="true"
-      />
-    </Transition>
-  </button>
+      <Transition
+        name="theme-icon"
+        mode="out-in"
+      >
+        <Monitor
+          v-if="nextChoice === 'system'"
+          aria-hidden="true"
+        />
+        <Sun
+          v-else-if="theme === 'dark'"
+          aria-hidden="true"
+        />
+        <Moon
+          v-else
+          aria-hidden="true"
+        />
+      </Transition>
+    </button>
+  </AppTooltip>
 </template>
 
 <style scoped>

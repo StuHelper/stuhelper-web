@@ -5,10 +5,11 @@ import { Eye, Scale } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
+import { useDetailPrefetch } from '../../shared/query'
 import RowMore from '../../shared/ui/RowMore.vue'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import { compareList } from '../search/compare'
-import { knownCredits, type DirectoryItem } from './api'
+import { knownCredits, useAcademic, type DirectoryItem } from './api'
 import { recommendationLevel } from './ratings/levels'
 import RatingLevel from './ratings/RatingLevel.vue'
 
@@ -19,6 +20,28 @@ defineProps<{ rows: readonly DirectoryItem[]; compact?: boolean }>()
 const emit = defineEmits<{ open: [row: DirectoryItem]; compare: [id: string] }>()
 const { t } = useI18n()
 const format = useFormat()
+const api = useAcademic()
+const prefetch = useDetailPrefetch()
+function seedCourse(row: DirectoryItem) {
+  return {
+    object: row.object,
+    school: { ...row.object, id: row.object.school_id, kind: 'school' as const },
+    department: row.departments[0] ?? null,
+    categories: row.categories,
+    natures: [],
+    courses: [],
+    teachers: [],
+    course_count: 0,
+    teacher_count: 0,
+  }
+}
+function hoverCourse(row: DirectoryItem) {
+  prefetch.schedulePrefetch(row.object.id, seedCourse(row), (signal) => api.summary(row.object.id, signal), 120)
+}
+function clickCourse(row: DirectoryItem) {
+  prefetch.cancelPrefetch(row.object.id)
+  prefetch.seedSummary(row.object.id, seedCourse(row))
+}
 const level = (row: DirectoryItem) => recommendationLevel[row.recommendation]
 const reviewText = (n: number) => (n ? t('browse.reviewCount', { p0: format.value.number(n) }) : t('browse.noReviews'))
 const sub = (row: DirectoryItem) => {
@@ -56,6 +79,9 @@ const dash = '\u2014'
         <RouterLink
           class="name truncate"
           :to="coursePath(r.object)"
+          @mouseenter="hoverCourse(r)"
+          @mouseleave="prefetch.cancelPrefetch(r.object.id)"
+          @click="clickCourse(r)"
         >{{ r.object.name }}</RouterLink>
         <span class="subtle truncate">{{ sub(r) }}</span>
         <span class="subtle phone"><span class="truncate">{{ phoneLead(r, compact) }}</span><span class="count">{{ reviewText(r.review_count) }}</span><RatingLevel

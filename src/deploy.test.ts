@@ -46,7 +46,9 @@ describe('production container and nginx configuration', () => {
       expect(block).toContain('Referrer-Policy "strict-origin-when-cross-origin" always;')
       expect(block).toContain('Permissions-Policy "camera=(self), microphone=(), geolocation=()" always;')
       expect(block).toContain('X-Frame-Options "SAMEORIGIN" always;')
-      expect(block).toContain("connect-src 'self' https://media.stuhelper.com;")
+      expect(block).toContain("script-src 'self' https://turing.captcha.qcloud.com https://ssl.captcha.qq.com;")
+      expect(block).toContain("frame-src 'self' blob: https://turing.captcha.qcloud.com https://ssl.captcha.qq.com;")
+      expect(block).toContain("connect-src 'self' https://media.stuhelper.com https://turing.captcha.qcloud.com https://ssl.captcha.qq.com;")
       expect(block).toMatch(/img-src [^;]*\bblob:/)
     }
   })

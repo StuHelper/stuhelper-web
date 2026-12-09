@@ -1,4 +1,4 @@
-import type { components } from '../../api/moderation.gen'
+import type { components } from '@stuhelper/sdk/generated/moderation'
 
 export type ViolationCategory = components['schemas']['ViolationCategory']
 

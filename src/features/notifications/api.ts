@@ -1,7 +1,6 @@
-import contract from '../../../contracts/notifications.openapi.json'
-import type { components } from '../../api/notifications.gen'
+import type { components } from '@stuhelper/sdk/generated/notifications'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -12,11 +11,10 @@ export type PreferencesUpdate = Schemas['PreferencesUpdate']
 export type Unread = Schemas['Unread']
 export type ReasonCode = Schemas['ReasonCode']
 
-const schemas = contract.components.schemas
 const parse = {
-  page: schemaOf<Schemas['Page']>(schemas, 'Page'),
-  unread: schemaOf<Schemas['Unread']>(schemas, 'Unread'),
-  preferences: schemaOf<Preferences>(schemas, 'Preferences'),
+  page: objectValidator<Schemas['Page']>(['items']),
+  unread: objectValidator<Schemas['Unread']>(['count', 'by_box', 'by_type']),
+  preferences: objectValidator<Preferences>([]),
 }
 export const pageSize = 30
 

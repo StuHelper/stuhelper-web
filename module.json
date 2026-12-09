@@ -64,15 +64,13 @@
       "src/features/academic/text-encoding.test.ts#decodes and encodes the shared vector %#",
       "src/features/academic/text-encoding.test.ts#decodes a page with reply previews and appends, and drops the root marker",
       "src/features/academic/text-encoding.test.ts#decodes a detail and passes an unmarked response through unchanged",
-      "src/features/academic/text-encoding.test.ts#rejects an unknown marker, a bad nonce and undecodable text",
-      "src/demo/server.test.ts#negotiates demo review encoding from Request headers on all four read endpoints"
+      "src/features/academic/text-encoding.test.ts#rejects an unknown marker, a bad nonce and undecodable text"
     ],
     "REVIEWFAQ-04": [
       "src/shared/protection.test.ts#blocks copying review text and preserves copy and paste in the inline editor"
     ],
     "I18N-04": [
-      "tests/e2e/legal.spec.mjs#footer links open the current public terms and privacy policy with their calendar date",
-      "tests/demo/legal.spec.mjs#the demo opens published legal text and fetches the next history page"
+      "tests/e2e/legal.spec.mjs#footer links open the current public terms and privacy policy with their calendar date"
     ],
     "I18N-06": [
       "tests/e2e/legal.spec.mjs#legal body and table keep their reading direction and fit the viewport",
@@ -91,7 +89,7 @@
       "tests/e2e/personal-center.spec.mjs#a required nickname has a visible prompt and accepts at most twenty code points"
     ],
     "DIRECTORY-NAVIGATION-01": [
-      "tests/e2e/academic.spec.mjs#a nature filter in navigation state reaches the directory without changing the URL",
+      "tests/e2e/academic.spec.mjs#a nature filter in URL query reaches the directory and keeps history state clean",
       "tests/e2e/academic.spec.mjs#course and teacher directories keep filters independent across navigation"
     ],
     "RES-CLIENT-01": [
@@ -150,19 +148,17 @@
       "tests/e2e/access.spec.mjs#a verified user enters content; the home page becomes a workspace"
     ],
     "MC-01": [
-      "tests/demo/my-courses.spec.mjs#the week grid opens on the current teaching week, marks today and moves between weeks",
-      "tests/demo/my-courses.spec.mjs#a phone shows the five weekdays without sideways scrolling",
-      "tests/demo/my-courses.spec.mjs#the home page shows the next class day and courses waiting for a review"
+      "src/features/academic/schedule.test.ts#counts teaching weeks in the school time zone and clamps to the term",
+      "src/features/academic/schedule.test.ts#locates today in the term and lists the dates of a teaching week"
     ],
     "MC-02": [
-      "tests/e2e/access.spec.mjs#my courses stays off and reads no enrollment records without consent",
-      "tests/demo/my-courses.spec.mjs#a term with only original time text opens as a list and cannot be exported"
+      "tests/e2e/access.spec.mjs#my courses stays off and reads no enrollment records without consent"
     ],
     "MC-04": [
       "tests/e2e/access.spec.mjs#my courses stays off and reads no enrollment records without consent"
     ],
     "MC-05": [
-      "tests/demo/my-courses.spec.mjs#a term with only original time text opens as a list and cannot be exported"
+      "src/features/academic/schedule.test.ts#places structured meetings and keeps unreadable ones with their original text"
     ],
     "QQ-01": [
       "tests/e2e/groups.spec.mjs#an application missing QQ Connect links to the binding and shows the deadline",
@@ -317,7 +313,7 @@
     "BROWSE-DIRECTORY-03": [
       "tests/e2e/academic.spec.mjs#a new search keeps the previous rows until the result arrives and clears them when it fails",
       "src/shared/composables/async.test.ts#keeps the previous rows while a reload is in flight and clears them when it fails",
-      "tests/e2e/academic.spec.mjs#directory filters stay out of the address, survive reload and come back from a detail page without reloading"
+      "tests/e2e/academic.spec.mjs#directory filters sync with URL query, survive reload and come back from a detail page without reloading"
     ],
     "BROWSE-QUICKVIEW-01": [
       "tests/e2e/academic.spec.mjs#the quick view names the course at once, gives a verdict in words and retries a failed overview"
@@ -422,8 +418,7 @@
       "tests/e2e/review-public-ids.spec.mjs#review cards link to the exact public ID, and following a copied link returns to the same review",
       "tests/e2e/review-public-ids.spec.mjs#a withdrawn draft republishes under the public ID of its review",
       "src/features/academic/api.test.ts#accepts private draft IDs from draft writes and requires a public ID from publishing",
-      "src/features/academic/api.test.ts#passes review IDs and continuation tokens through unchanged",
-      "src/demo/server.test.ts#serves reviews and replies by case-sensitive public IDs and rejects legacy IDs"
+      "src/features/academic/api.test.ts#passes review IDs and continuation tokens through unchanged"
     ],
     "REVIEW-REPLY-PREVIEW-01": [
       "tests/e2e/academic.spec.mjs#review cards show replies from the list without asking for replies one by one"
@@ -650,6 +645,35 @@
       "tests/e2e/search.spec.mjs#full search sends supplementary code points and clearing restores readable votes",
       "tests/e2e/search.spec.mjs#full search combines school, course, teacher and newest filters",
       "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization"
+    ],
+    "CACHE-SCOPE-01": [
+      "src/shared/query.test.ts#clears Account A query cache atomically on sign-out, account switch, and school switch",
+      "src/shared/query.test.ts#rejects malformed summary and review responses missing required fields via Valibot instead of crashing render"
+    ],
+    "CACHE-ETAG-01": [
+      "tests/e2e/batch4-architecture.spec.mjs#conditional ETag 200 -> 304 -> 403 and hover preview always revalidate full summary on detail entry"
+    ],
+    "BATCH-LOOKUP-01": [
+      "src/shared/query.test.ts#coalesces 20 concurrent course summary and catalog lookups into a single batch HTTP request each",
+      "src/shared/query.test.ts#isolates batch pools per (principalId, schoolId) scope and aborts prior scope batches on reset"
+    ],
+    "GUARD-REPLAY-01": [
+      "src/shared/guard.test.ts#maps Guard categories strictly to provider contract categories and leaves unguarded routes direct",
+      "src/shared/guard.test.ts#opens only one challenge for 4 concurrent 403 challenge_required requests and replays all 4 to 200 after verify",
+      "src/shared/guard.test.ts#keeps the challenge dialog open with an error when verify rejects a ticket and replays after retry",
+      "src/shared/guard.test.ts#releases all 4 suspended requests cleanly with challenge_cancelled when the user closes the verification dialog",
+      "src/shared/guard.test.ts#never blocks auth/logout or unguarded notification requests behind an active reading challenge",
+      "src/shared/guard.test.ts#aborts in-flight verify and prevents pass installation or replay when cancelled mid-verification",
+      "tests/e2e/batch4-architecture.spec.mjs#guard 403 challenge_required suspends concurrent requests, opens one verification dialog, and replays on verify"
+    ],
+    "URL-STATE-01": [
+      "src/shared/pageFilters.test.ts#reads canonical ?dept= and legacy ?department= from URL query without touching history.state",
+      "src/shared/pageFilters.test.ts#writes normalized sorted ?query parameters, omits defaults, and preserves unrelated params and #hash",
+      "src/shared/pageFilters.test.ts#debounces high-frequency search input via replaceDebounced without polluting history stack",
+      "tests/e2e/academic.spec.mjs#directory filters sync with URL query, survive reload and come back from a detail page without reloading"
+    ],
+    "SUBJECT-TABS-01": [
+      "tests/e2e/batch4-architecture.spec.mjs#course and teacher homepages render three localized tabs with URL query sync and batched teacher comparison"
     ]
   }
 }

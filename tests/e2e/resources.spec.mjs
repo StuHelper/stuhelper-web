@@ -753,7 +753,7 @@ test('inline preview, directory picker, file-type filter, group order and expire
   await page.getByRole('dialog').getByRole('combobox', { name: m.browse.fileType, exact: true }).click();
   await page.getByRole('option', { name: 'TXT', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: m.browse.find, exact: true }).click();
-  expect(new URL(page.url()).searchParams.has('file_type')).toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.get('file_type')).toBe('txt');
 
   await page.getByRole('button', { name: fixtureName(locale, '资料目录', 'Resource folder'), exact: true }).click();
   await page.getByRole('button', { name: m.browse.downloadFolder, exact: true }).click();

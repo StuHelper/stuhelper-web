@@ -1,10 +1,8 @@
-import catalogContract from '../../../contracts/catalog.openapi.json'
-import moderationContract from '../../../contracts/moderation.openapi.json'
-import type { components as Catalog } from '../../api/catalog.gen'
-import type { components as Moderation } from '../../api/moderation.gen'
+import type { components as Catalog } from '@stuhelper/sdk/generated/catalog'
+import type { components as Moderation } from '@stuhelper/sdk/generated/moderation'
 import { ApiError } from '../../shared/api/errors'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type C = Catalog['schemas']
@@ -19,14 +17,12 @@ export type Complaint = Moderation['schemas']['TeacherHomepageComplaint']
 export type HomepageMedium = C['TeacherHomepageMedium']
 export type CopiedImage = C['TeacherHomepageCopiedImage']
 
-const catalog = catalogContract.components.schemas
-const moderation = moderationContract.components.schemas
 const parse = {
-  view: schemaOf<HomepageView>(catalog, 'TeacherHomepagePublicView'),
-  request: schemaOf<HomepageRequest>(catalog, 'TeacherHomepageRequest'),
-  requests: schemaOf<C['TeacherHomepageRequestPage']>(catalog, 'TeacherHomepageRequestPage'),
-  task: schemaOf<Moderation['schemas']['TaskView']>(moderation, 'TaskView'),
-  media: schemaOf<C['TeacherHomepageMediaView']>(catalog, 'TeacherHomepageMediaView'),
+  view: objectValidator<HomepageView>([]),
+  request: objectValidator<HomepageRequest>(['id', 'status']),
+  requests: objectValidator<C['TeacherHomepageRequestPage']>(['items']),
+  task: objectValidator<Moderation['schemas']['TaskView']>(['id', 'state']),
+  media: objectValidator<C['TeacherHomepageMediaView']>([]),
 }
 
 /** Photos are JPEG or PNG of at most 2 MiB, read with the reader's session. */

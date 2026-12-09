@@ -3,7 +3,7 @@ import { coursePath } from './paths'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
+import { useCopyGuard } from '../../shared/protection'
 import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode } from '../../shared/api/errors'
@@ -19,6 +19,7 @@ import StatusTag from '../../shared/ui/StatusTag.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { useAccess, useCampusId } from '../account/access'
 import { useSession } from '../../shared/session'
+import { useQueryScope } from '../../shared/query'
 import MeLayout from '../account/MeLayout.vue'
 import { arrayCursor, listSize, useAcademic, type Draft, type OwnOverview, type Reference, type Result, type Review, type Task } from './api'
 import RowMore from '../../shared/ui/RowMore.vue'
@@ -56,11 +57,10 @@ const editing = shallowRef<Draft>()
 const composingPending = shallowRef<{ courseId: string; termId: string; schoolId: string }>()
 const errorText = useErrorText()
 // The own-review list shows titles only, never review text: the full text stays behind the
-// entry page's ReviewCard with its watermark and copy guard. Titles follow the same rules here:
-// no copying, and hidden while developer tools are open.
+// entry page's ReviewCard with its watermark and copy guard.
 const listElement = ref<HTMLElement>()
 useCopyGuard(listElement)
-const shielded = useDevtoolsShield()
+const queryScope = useQueryScope()
 const editError = ref('')
 const removing = shallowRef<{ kind: 'draft'; draft: Draft }>()
 const appealing = shallowRef<Task>()
@@ -99,6 +99,15 @@ const rows = usePaged<Row>(async (after, signal) => {
 })
 
 const requestedTask = computed(() => tab.value === 'requests' && typeof route.query.task === 'string' ? route.query.task : '')
+watch(() => `${queryScope.value.principalId ?? ''}|${queryScope.value.schoolId ?? ''}`, (next, prev) => {
+  if (!prev || next === prev) return
+  rows.clear()
+  names.value = new Map()
+  editing.value = undefined
+  composingPending.value = undefined
+  void rows.reload()
+  void overview.reload()
+})
 const selectedTask = useAsync((signal) => api.myTask(requestedTask.value, signal))
 watch(requestedTask, (id) => {
   if (id) void selectedTask.reload()
@@ -468,7 +477,7 @@ function taskState(state: string) {
                       dir="auto"
                       :to="`/me/reviews/entries/${encodeURIComponent(row.review.id)}`"
                     >
-                      {{ shielded ? t('academic.protect.hidden') : row.review.title || t('academic.editor.untitled') }}
+                      {{ row.review.title || t('academic.editor.untitled') }}
                     </RouterLink>
                     <p class="row-meta">
                       <bdi class="wrap">{{ names.get(row.review.target_id)?.name ?? t('common.unknown') }}</bdi>

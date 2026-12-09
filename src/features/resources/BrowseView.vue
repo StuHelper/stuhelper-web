@@ -139,8 +139,12 @@ const chips = computed(() => {
 // so late results from work started here are kept but never move the reader.
 const active = ref(true)
 onActivated(() => { active.value = true })
-// Each change adds a history entry, so back leaves a folder or undoes a filter.
+// Same-level search/filter updates use `replace` so typing/filtering does not pollute history;
+// directory drilldown uses `push` so Back steps out of folders cleanly.
 function navigate(changes: Record<string, string | undefined>) {
+  if (active.value) page.replace(changes)
+}
+function pushNavigation(changes: Record<string, string | undefined>) {
   if (active.value) page.push(changes)
 }
 function search() {
@@ -161,14 +165,18 @@ function applyFilters() {
 }
 function enter(next: Directory) {
   rememberTrail(next.id, [...trail.value, next])
-  navigate({ dir: next.id })
+  pushNavigation({ dir: next.id })
 }
 function leaveTo(depth: number) {
-  navigate({ dir: trail.value[depth - 1]?.id })
+  pushNavigation({ dir: trail.value[depth - 1]?.id })
 }
 
 async function createPackage(request: Schema['PackageRequest']) {
   const signal = packageRequests.start()
+  if (!setup.data.value) {
+    await setup.reload()
+  }
+  if (signal.aborted || !setup.data.value) return
   await packing.run('package:' + JSON.stringify(request), request, async (body, key) => {
     try {
       const result = await api.createPackage(body, key)

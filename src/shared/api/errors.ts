@@ -1,12 +1,17 @@
 export {
   ApiError,
+  buildApiError,
   clientCodes,
   errorCode,
   errorRetryAt,
+  isChallengeRequiredError,
   isUncertain,
   normalizeCode,
+  parseGuardChallenge,
+  parseRetryAfter,
   problemDetails,
   retryAtOf,
   serverCode,
+  type GuardChallenge,
   type ProblemDetails,
 } from '@stuhelper/sdk/errors'

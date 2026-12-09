@@ -1,4 +1,5 @@
-import { ApiError, problemDetails, retryAtOf, serverCode } from './errors'
+import { guardPassHeader, type GuardChallengeCoordinator } from '@stuhelper/sdk/guard'
+import { ApiError, buildApiError, isChallengeRequiredError } from './errors'
 import type { Validator } from './schema'
 import { sessionFetch } from './transport'
 
@@ -30,14 +31,138 @@ export interface RequestOptions {
 
 export interface HttpOptions {
   /** Share a single account check after a service outage. Writes are never replayed. */
-  onUnavailable?: () => void;
-  /** Called when the server rejects the current account (401/403). */
+  onUnavailable?: () => void
+  /** Called when the server rejects the current account (401/403, excluding interactive 403 challenge_required). */
   onDenied?: (status: number) => void
+  /** Optional Guard coordinator for transparent 403 challenge_required suspension and replay. */
+  guard?: GuardChallengeCoordinator
 }
 
 const jsonLimit = 4 * 1024 * 1024
 const errorLimit = 64 * 1024
 const readMethods = new Set(['GET', 'HEAD'])
+
+function queryKind(path: string, query?: Query): string {
+  if (query && typeof query.kind === 'string') return query.kind
+  const qIndex = path.indexOf('?')
+  if (qIndex >= 0) {
+    const raw = path.slice(qIndex + 1).split('#')[0] ?? ''
+    return new URLSearchParams(raw).get('kind') ?? ''
+  }
+  return ''
+}
+
+/**
+ * Resolve the exact backend Guard reading category from route, method, and query/path variants
+ * (strictly aligned with backend contractroutes/providers.json).
+ * Returns `undefined` for endpoints not subject to Guard reading challenges (auth, notifications,
+ * verification, favorites, profiles, system, legal, guard verify, and business writes), so those
+ * requests never suspend behind or get cancelled by an unrelated reading challenge.
+ */
+export function guardCategoryForRequest(path: string, method = 'GET', query?: Query): string | undefined {
+  const pathname = path.split('?')[0]?.split('#')[0] ?? path
+  const upper = method.toUpperCase()
+  const isRead = upper === 'GET' || upper === 'HEAD'
+
+  if (upper === 'POST') {
+    if (pathname === '/api/v1/media/archives/manifest') return 'resource.meta'
+    if (pathname === '/api/v1/media/archives/content') return 'resource.download'
+    return undefined
+  }
+  if (!isRead) return undefined
+
+  // Catalog & Teacher routes
+  if (pathname === '/api/v1/catalog/directory' || pathname === '/api/v1/catalog/filter-options' || pathname === '/api/v1/catalog/objects') {
+    if (upper === 'GET') {
+      return queryKind(path, query) === 'teacher' ? 'teacher.list' : 'catalog.list'
+    }
+    return undefined
+  }
+  if (pathname.startsWith('/api/v1/catalog/addresses/')) {
+    if (upper !== 'GET') return undefined
+    const segments = pathname.slice('/api/v1/catalog/addresses/'.length).split('/').filter(Boolean)
+    if (segments.length === 2) {
+      return segments[0] === 'teacher' ? 'teacher.detail' : 'catalog.detail'
+    }
+    return undefined
+  }
+  if (pathname.startsWith('/api/v1/catalog/objects/')) {
+    const rest = pathname.slice('/api/v1/catalog/objects/'.length)
+    if (rest === 'lookup') return upper === 'GET' ? 'catalog.detail' : undefined
+    const parts = rest.split('/').filter(Boolean)
+    if (parts[1] === 'teacher-homepage') {
+      if (upper === 'HEAD') {
+        return parts.length === 4 && parts[2] === 'images' ? 'teacher.detail' : undefined
+      }
+      if (
+        parts.length === 2
+        || (parts.length === 3 && parts[2] === 'media')
+        || (parts.length === 4 && (parts[2] === 'images' || parts[2] === 'photos'))
+        || (parts.length === 5 && parts[2] === 'photos' && parts[4] === 'thumbnail')
+      ) {
+        return 'teacher.detail'
+      }
+      return undefined
+    }
+    if (upper === 'GET' && (parts.length === 1 || (parts.length === 2 && (parts[1] === 'summary' || parts[1] === 'resolution')))) {
+      return 'catalog.detail'
+    }
+    return undefined
+  }
+
+  // Reviews routes
+  if (pathname === '/api/v1/reviews' || pathname === '/api/v1/reviews/statistics' || pathname === '/api/v1/reviews/summaries') {
+    return 'review.read'
+  }
+  if (pathname.startsWith('/api/v1/reviews/')) {
+    const rest = pathname.slice('/api/v1/reviews/'.length)
+    if (rest === 'compose' || rest === 'presentation') return upper === 'GET' ? 'review.read' : undefined
+    if (/^courses\/[^/]+\/teacher-notes$/.test(rest)) return upper === 'GET' ? 'review.read' : undefined
+    if (!rest.includes('/')) return 'review.read'
+    return undefined
+  }
+
+  // Resources routes
+  if (pathname === '/api/v1/resources' || pathname === '/api/v1/resources/counts' || pathname === '/api/v1/resources/directories' || pathname === '/api/v1/resources/duplicates') {
+    return upper === 'GET' ? 'resource.meta' : undefined
+  }
+  if (pathname.startsWith('/api/v1/resources/')) {
+    if (upper !== 'GET') return undefined
+    const rest = pathname.slice('/api/v1/resources/'.length)
+    if (/^items\/[^/]+$/.test(rest) || /^packages\/[^/]+$/.test(rest)) return 'resource.meta'
+    if (/^items\/[^/]+\/(download|preview)$/.test(rest) || /^packages\/[^/]+\/parts\/[^/]+$/.test(rest) || /^review\/[^/]+\/file$/.test(rest)) {
+      return 'resource.download'
+    }
+    return undefined
+  }
+
+  // Storage & Media routes
+  if (upper === 'GET' && (/^\/api\/v1\/storage\/objects\/[^/]+\/(content|review-content)$/.test(pathname))) {
+    return 'resource.download'
+  }
+  if (/^\/api\/v1\/media\/references\/[^/]+$/.test(pathname)) {
+    return upper === 'GET' ? 'resource.meta' : undefined
+  }
+  if (/^\/api\/v1\/media\/references\/[^/]+\/content$/.test(pathname)) {
+    return 'resource.download'
+  }
+  if (upper === 'GET' && /^\/api\/v1\/media\/versions\/[^/]+\/review-content$/.test(pathname)) {
+    return 'resource.download'
+  }
+
+  // Search routes
+  if (upper === 'GET' && (pathname === '/api/v1/search' || pathname === '/api/v1/search/popular')) {
+    return 'search'
+  }
+
+  // Open Platform data scopes
+  if (upper === 'GET') {
+    if (pathname === '/api/v1/open-platform/data/catalog') return 'catalog.list'
+    if (pathname === '/api/v1/open-platform/data/public_reviews') return 'review.read'
+  }
+
+  return undefined
+}
 
 export function queryString(values: Query = {}) {
   const parts = Object.entries(values).flatMap(([key, value]) => {
@@ -103,9 +228,29 @@ export class Http {
 
   /** Send a request and return the successful response. Failures become ApiError. */
   async send(path: string, options: RequestOptions = {}): Promise<Response> {
-    const opened = await this.open(path, options)
+    const opened = await this.openWithGuard(path, options)
     opened.finish()
     return opened.response
+  }
+
+  private async openWithGuard(path: string, options: RequestOptions) {
+    const coordinator = this.options.guard
+    const category = guardCategoryForRequest(path, options.method, options.query)
+    if (!coordinator || !category) {
+      return this.open(path, options)
+    }
+    return coordinator.execute(
+      (passToken) => {
+        if (!passToken) return this.open(path, options)
+        const headers: Record<string, string> = {}
+        for (const [k, val] of Object.entries(options.headers ?? {})) {
+          if (k.toLowerCase() !== guardPassHeader.toLowerCase()) headers[k] = val
+        }
+        headers[guardPassHeader] = passToken
+        return this.open(path, { ...options, headers })
+      },
+      { signal: options.signal, category },
+    )
   }
 
   /** Open a request whose deadline keeps running until the caller finishes reading the body. */
@@ -146,21 +291,25 @@ export class Http {
       // Non-JSON error pages never reach the user; the status decides the code.
     }
     finish()
-    const operation = typeof problem === 'object' && problem !== null && 'operation_id' in problem && typeof problem.operation_id === 'string' && /^[a-f0-9]{64}$/.test(problem.operation_id) ? problem.operation_id : undefined
-    if (response.status === 503) this.options.onUnavailable?.();
-    if (response.status === 401 || response.status === 403) this.options.onDenied?.(response.status)
-    // A gateway or server failure without a recorded operation leaves a write's outcome unknown.
-    throw new ApiError(serverCode(problem, response.status), write && response.status >= 500 && !operation, response.status, operation, response.status === 429 ? retryAfter(problem, response.headers.get('Retry-After')) : undefined, [409, 429, 503].includes(response.status) ? retryAtOf(problem) : undefined, problemDetails(problem))
+    const err = buildApiError(response.status, problem, {
+      write,
+      retryAfterHeader: response.headers.get('Retry-After') ?? undefined,
+    })
+    if (response.status === 503) this.options.onUnavailable?.()
+    if ((response.status === 401 || response.status === 403) && !isChallengeRequiredError(err)) {
+      this.options.onDenied?.(response.status)
+    }
+    throw err
   }
 
   /** Send a request and validate the JSON response against the contract. */
   async json<T>(path: string, validate: Validator<T>, options: RequestOptions = {}): Promise<T> {
-    if (options.bytes && options.onUploadProgress && this.fetcher === sessionFetch && import.meta.env.VITE_DEMO !== '1' && typeof XMLHttpRequest !== 'undefined') {
+    if (options.bytes && options.onUploadProgress && this.fetcher === sessionFetch && typeof XMLHttpRequest !== 'undefined') {
       return this.xhrJson(path, validate, options)
     }
     const write = !readMethods.has((options.method ?? 'GET').toUpperCase())
     if (options.bytes && options.onUploadProgress) options.onUploadProgress(0, options.bytes.size)
-    const opened = await this.open(path, options)
+    const opened = await this.openWithGuard(path, options)
     const { response } = opened
     let bytes: Uint8Array<ArrayBuffer>
     try {
@@ -268,10 +417,15 @@ export class Http {
             // Non-JSON error bodies fall back to HTTP status mapping.
           }
         }
-        const operation = typeof problem === 'object' && problem !== null && 'operation_id' in problem && typeof problem.operation_id === 'string' && /^[a-f0-9]{64}$/.test(problem.operation_id) ? problem.operation_id : undefined
+        const err = buildApiError(xhr.status, problem, {
+          write,
+          retryAfterHeader: xhr.getResponseHeader('Retry-After') ?? undefined,
+        })
         if (xhr.status === 503) this.options.onUnavailable?.()
-        if (xhr.status === 401 || xhr.status === 403) this.options.onDenied?.(xhr.status)
-        reject(new ApiError(serverCode(problem, xhr.status), write && xhr.status >= 500 && !operation, xhr.status, operation, undefined, undefined, problemDetails(problem)))
+        if ((xhr.status === 401 || xhr.status === 403) && !isChallengeRequiredError(err)) {
+          this.options.onDenied?.(xhr.status)
+        }
+        reject(err)
       }
       xhr.send(body)
     })
@@ -282,7 +436,7 @@ export class Http {
     const timeout = options.timeout ?? 120_000
     const idle = new AbortController()
     const signal = options.signal ? AbortSignal.any([options.signal, idle.signal]) : idle.signal
-    const opened = await this.open(path, { redirect: 'follow', ...options, timeout, signal, headers: { Accept: '*/*', ...options.headers } })
+    const opened = await this.openWithGuard(path, { redirect: 'follow', ...options, timeout, signal, headers: { Accept: '*/*', ...options.headers } })
     // After headers the budget applies to inactivity between chunks, not the size of the download.
     opened.finish()
     let timer: ReturnType<typeof setTimeout>
@@ -323,12 +477,4 @@ export function saveBlob(blob: Blob, filename: string) {
   link.rel = 'noopener'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
-
-/** The wait a 429 asks for: the body's retry_after_seconds, else a whole-second Retry-After header. */
-function retryAfter(problem: unknown, header: string | null) {
-  const body = typeof problem === 'object' && problem !== null && 'retry_after_seconds' in problem ? problem.retry_after_seconds : undefined
-  if (typeof body === 'number' && Number.isInteger(body) && body > 0 && body <= 86400) return body
-  const seconds = header && /^\d{1,5}$/.test(header) ? Number(header) : NaN
-  return seconds > 0 && seconds <= 86400 ? seconds : undefined
 }

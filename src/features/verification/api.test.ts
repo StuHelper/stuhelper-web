@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import sharedCases from '../../../contracts/verification-cases.json'
+import sharedCases from '../../../tests/fixtures/verification-cases.json'
 import { Http } from '../../shared/api/http'
 import { parseEntity, VerificationApi, maskedIdentity } from './api'
 

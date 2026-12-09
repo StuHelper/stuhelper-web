@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import sessionContract from '../../contracts/session.openapi.json'
-import { schemaOf } from './api/schema'
+import * as v from 'valibot'
+import { validatorOf } from './api/schema'
 import { refreshUnread, unreadCount } from '../features/notifications/unread'
 import { toggleCompare, compareList } from '../features/search/compare'
 import { favoriteOf, rememberFavorite } from '../features/favorites/state'
@@ -13,8 +13,7 @@ import { createSessionStore, sessionKey, takeSignOutNotice } from './session'
 import { createAccessStore } from '../features/account/access'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
-const logoutSchema = sessionContract.paths['/api/v1/auth/logout'].post.responses['200'].content['application/json'].schema
-const parseLogout = schemaOf<{ signed_out: boolean; upstream_ended?: boolean }>({ Logout: logoutSchema }, 'Logout')
+const parseLogout = validatorOf(v.object({ signed_out: v.boolean(), upstream_ended: v.optional(v.boolean()) }))
 const previousUnread = {
   count: 3,
   by_box: { interaction: 3, review: 0, verification: 0, system: 0 },

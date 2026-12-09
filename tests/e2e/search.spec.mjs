@@ -68,7 +68,7 @@ memberTest('the palette drops old hits while loading and links the recovered res
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
 });
 
-memberTest('the results page filters by type and keeps the query out of the address', async ({ page }, info) => {
+memberTest('the results page filters by type and syncs the filter to URL query', async ({ page }, info) => {
   const s = catalogue(info).search;
   await academicFixture(page);
   const seen = await searchServer(page, { '/api/v1/search': (q) => (q.get('cursor') ? { items: [item('teacher', 'teacher-b', 'Teacher B')], next_cursor: '' } : { items: [item('teacher', 'teacher-a', 'Teacher A')], next_cursor: 'c2' }) });
@@ -78,7 +78,7 @@ memberTest('the results page filters by type and keeps the query out of the addr
   await expect(page.getByRole('link', { name: /Teacher B/ })).toBeVisible();
   await page.getByRole('tab', { name: s.kinds.teacher, exact: true }).click();
   await expect.poll(() => seen.at(-1)).toBe('/api/v1/search?q=Teacher&kind=teacher&limit=20');
-  expect(new URL(page.url()).searchParams.has('kind')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('kind')).toBe('teacher');
 });
 
 memberTest('full search sends supplementary code points and clearing restores readable votes', async ({ page }, info) => {

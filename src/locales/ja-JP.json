@@ -71,7 +71,8 @@
     "scrollForward": "次へスクロール",
     "searchOptions": "選択肢を検索",
     "noOptionMatch": "一致する選択肢がありません",
-    "back": "戻る"
+    "back": "戻る",
+    "notificationsRegion": "通知"
   },
   "errors": {
     "publication_failed": "資料を配布できませんでした。",
@@ -183,7 +184,9 @@
     "review_faq_confirmation_required": "初めて授業レビューを投稿する前に、授業レビューのよくある質問をお読みください。",
     "automation_request_rejected": "このクライアントでは保護されたコンテンツを閲覧できません。一般的なブラウザでサイトを開いてください。",
     "reading_suspended": "このアカウントは現在、保護されたコンテンツを閲覧できません。",
-    "readingSuspendedDetails": "詳細と申し立て"
+    "readingSuspendedDetails": "詳細と申し立て",
+    "challenge_cancelled": "セキュリティ認証がキャンセルされました。",
+    "challenge_timeout": "セキュリティ認証がタイムアウトしました。もう一度お試しください。"
   },
   "connection": {
     "label": "サービス接続状況",
@@ -470,10 +473,10 @@
       "inactiveNotice": "無効です。過去の内容は保持されています。",
       "sections": "セクション",
       "courseReviews": "授業レビュー",
-      "teacherCourseReviews": "この教員の授業レビュー",
-      "mentorReviews": "指導教員へのコメント",
-      "teachers": "担当教員",
-      "courses": "担当した授業",
+      "teacherCourseReviews": "講義レビュー",
+      "mentorReviews": "指導教員レビュー",
+      "teachers": "教員比較",
+      "courses": "担当科目",
       "noTeachers": "担当教員の記録はまだありません。",
       "noCourses": "担当授業の記録はまだありません。",
       "facts": "基本情報",
@@ -493,7 +496,12 @@
       "teacherMissing": "この教員は見つかりません",
       "missingHint": "アドレスが誤っているか、内容が削除されたか、現在表示できません。",
       "browseCourses": "科目一覧を見る",
-      "browseTeachers": "教員一覧を見る"
+      "browseTeachers": "教員一覧を見る",
+      "courseResources": "授業資料",
+      "browseAllResources": "すべての授業資料を見る",
+      "noResources": "この科目の資料はまだありません。",
+      "filterByTeacher": "この教員のレビューを見る",
+      "teacherCompareScope": "以下の評価は各教員の全授業レビューの総合統計です。ボタンからこの授業のレビューのみ絞り込めます。"
     },
     "offerings": {
       "title": "開講履歴",
@@ -1826,13 +1834,6 @@
     "thisWeek": "今週に戻る",
     "textOnly": "この学期の授業時間は文字による説明のみのため、週間時間割にできません。以下に科目ごとに表示します。"
   },
-  "demo": {
-    "interactions": "交流",
-    "points": "ポイント",
-    "pageOf": "{p0} / {p1} ページ",
-    "pageNo": "{p0} ページ",
-    "notifications": "通知"
-  },
   "favorites": {
     "title": "保存済み",
     "summary": "{p0} 件、フォルダ {p1} 個",
@@ -3164,5 +3165,15 @@
     "closure": "アカウントの削除手続きへ",
     "documents": "法的文書",
     "transferDocument": "個人情報の国外移転に関する通知と同意書"
+  },
+  "guard": {
+    "challenge": {
+      "title": "セキュリティ認証が必要です",
+      "detail": "認証を完了すると、保留中のリクエストが自動的に再開されます。",
+      "level": "認証レベル：{level}",
+      "verify": "認証する",
+      "loadFailed": "セキュリティ認証コンポーネントを読み込めませんでした。再試行してください。",
+      "failed": "認証を完了できませんでした。もう一度お試しください。"
+    }
   }
 }

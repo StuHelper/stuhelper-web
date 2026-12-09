@@ -71,7 +71,8 @@
     "scrollForward": "Défiler en avant",
     "searchOptions": "Rechercher une option",
     "noOptionMatch": "Aucune option correspondante",
-    "back": "Retour"
+    "back": "Retour",
+    "notificationsRegion": "Alertes et notifications"
   },
   "errors": {
     "publication_failed": "La ressource n’a pas pu être livrée.",
@@ -183,7 +184,9 @@
     "review_faq_confirmation_required": "Avant votre premier avis de cours, lisez la FAQ des avis de cours.",
     "automation_request_rejected": "Ce client ne peut pas consulter les contenus protégés. Ouvrez le site dans un navigateur courant.",
     "reading_suspended": "Votre compte ne peut pas consulter les contenus protégés pour le moment.",
-    "readingSuspendedDetails": "Détails et recours"
+    "readingSuspendedDetails": "Détails et recours",
+    "challenge_cancelled": "La vérification de sécurité a été annulée.",
+    "challenge_timeout": "La vérification de sécurité a expiré. Veuillez réessayer."
   },
   "connection": {
     "label": "État de la connexion au service",
@@ -470,9 +473,9 @@
       "inactiveNotice": "Désactivé. L’historique est conservé.",
       "sections": "Sections",
       "courseReviews": "Avis sur le cours",
-      "teacherCourseReviews": "Avis sur les cours de cet enseignant",
-      "mentorReviews": "Commentaires sur l’encadrement",
-      "teachers": "Équipe enseignante",
+      "teacherCourseReviews": "Avis d’enseignement",
+      "mentorReviews": "Avis de direction",
+      "teachers": "Comparer les enseignants",
       "courses": "Cours enseignés",
       "noTeachers": "Aucun enseignant enregistré.",
       "noCourses": "Aucun cours enregistré.",
@@ -493,7 +496,12 @@
       "teacherMissing": "Enseignant introuvable",
       "missingHint": "L’adresse est peut-être erronée, ou le contenu a été retiré ou n’est pas visible pour le moment.",
       "browseCourses": "Parcourir les cours",
-      "browseTeachers": "Parcourir les enseignants"
+      "browseTeachers": "Parcourir les enseignants",
+      "courseResources": "Ressources du cours",
+      "browseAllResources": "Voir toutes les ressources du cours",
+      "noResources": "Aucune ressource pour ce cours pour le moment.",
+      "filterByTeacher": "Filtrer les avis pour cet enseignant",
+      "teacherCompareScope": "Les notes ci-dessous reflètent l’ensemble des cours de chaque enseignant ; utilisez le bouton pour filtrer les avis de ce cours."
     },
     "offerings": {
       "title": "Sessions du cours",
@@ -1826,13 +1834,6 @@
     "thisWeek": "Cette semaine",
     "textOnly": "Les horaires de ce semestre ne sont disponibles qu'en texte et ne peuvent pas être présentés par semaine. Les cours sont listés ci-dessous."
   },
-  "demo": {
-    "interactions": "Interactions",
-    "points": "Points",
-    "pageOf": "Page {p0} / {p1}",
-    "pageNo": "Page {p0}",
-    "notifications": "Notifications"
-  },
   "favorites": {
     "title": "Favoris",
     "summary": "Éléments : {p0}, dossiers : {p1}",
@@ -3164,5 +3165,15 @@
     "closure": "Demander la fermeture du compte",
     "documents": "Documents juridiques",
     "transferDocument": "Notice sur le transfert de données personnelles à l’étranger"
+  },
+  "guard": {
+    "challenge": {
+      "title": "Vérification de sécurité requise",
+      "detail": "Effectuez une vérification rapide pour reprendre automatiquement vos requêtes en attente.",
+      "level": "Niveau de vérification : {level}",
+      "verify": "Vérifier maintenant",
+      "loadFailed": "Impossible de charger le module de vérification. Veuillez réessayer.",
+      "failed": "La vérification a échoué. Veuillez réessayer."
+    }
   }
 }

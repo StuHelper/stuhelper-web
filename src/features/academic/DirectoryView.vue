@@ -3,12 +3,13 @@ import { teacherPath } from './paths'
 import { ChevronsDownUp, ChevronsUpDown, Eye, Scale } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useAsync, usePaged } from '../../shared/composables/async'
 import { hue } from '../../shared/hue'
 import { createLimiter } from '../../shared/limit'
 import { usePageFilters } from '../../shared/pageFilters'
+import { useDetailPrefetch } from '../../shared/query'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import ChipScroller from '../../shared/ui/ChipScroller.vue'
 import FilterBar from '../../shared/ui/FilterBar.vue'
@@ -17,6 +18,7 @@ import PageHeader from '../../shared/ui/PageHeader.vue'
 import SearchField from '../../shared/ui/SearchField.vue'
 import { toast } from '../../shared/ui/toast'
 import { useCampusId } from '../account/access'
+import { useSession } from '../../shared/session'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import { compareList, maxCompare, toggleCompare } from '../search/compare'
 import { knownCredits, useAcademic, type DirectoryFacet, type DirectoryItem, type DirectorySort } from './api'
@@ -36,32 +38,75 @@ const props = defineProps<{ kind: 'course' | 'teacher'; schoolId?: string }>()
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
+const route = useRoute()
+const session = useSession()
 const campus = useCampusId()
+const principalId = computed(() => session.session.value?.profile.id ?? '')
 const school = computed(() => props.schoolId ?? campus.value)
 const schoolName = useAsync(async signal => props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name : undefined)
 if (props.schoolId) void schoolName.reload()
-const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort'] as const)
+const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort', 'view'] as const, {
+  defaults: { sort: 'hot', view: 'list' },
+})
+const prefetch = useDetailPrefetch()
 const sorts = computed<DirectorySort[]>(() => (props.kind === 'course' ? ['hot', 'reviews', 'name'] : ['hot', 'recommend', 'name']))
 const applied = computed(() => {
   const f = page.values.value
   const course = props.kind === 'course'
+  const rawSort = f.sort === 'popular' ? 'hot' : f.sort
   return {
     q: f.q.trim().slice(0, 200),
     category: course ? f.category : '',
     nature: course ? f.nature : '',
     department: f.department,
     teacher: course ? f.teacher : '',
-    sort: (sorts.value as string[]).includes(f.sort) ? (f.sort as DirectorySort) : 'hot',
+    sort: (sorts.value as string[]).includes(rawSort) ? (rawSort as DirectorySort) : 'hot',
   }
 })
 const text = ref(applied.value.q)
 // The row already knows the name, so the quick view shows its heading before anything loads.
 const quick = ref<{ id: string; name: string; note: string }>()
 
-// The grouped view is a per-browser display choice, not a filter.
+// URL ?view= is authoritative (explicit ?view=list overrides saved browser preference);
+// saved preference is used only when ?view= is absent from the URL.
 const groupedKey = 'stuhelper.directory.grouped'
-const grouped = ref((() => { try { return localStorage.getItem(groupedKey) === '1' } catch { return false } })())
-watch(grouped, (value) => { try { localStorage.setItem(groupedKey, value ? '1' : '0') } catch { /* private windows keep the default */ } })
+const savedGrouped = ref((() => { try { return localStorage.getItem(groupedKey) === '1' } catch { return false } })())
+const grouped = computed({
+  get: () => {
+    if (props.kind !== 'course') return false
+    const rawView = typeof route.query.view === 'string' ? route.query.view : ''
+    if (rawView === 'dept') return true
+    if (rawView === 'list') return false
+    return savedGrouped.value
+  },
+  set: (value: boolean) => {
+    savedGrouped.value = value
+    try { localStorage.setItem(groupedKey, value ? '1' : '0') } catch { /* private windows keep the default */ }
+    page.replace({ view: value ? 'dept' : undefined })
+  },
+})
+
+function seedRow(row: DirectoryItem) {
+  return {
+    object: row.object,
+    school: { ...row.object, id: row.object.school_id, kind: 'school' as const },
+    department: row.departments[0] ?? null,
+    categories: row.categories,
+    natures: [],
+    courses: [],
+    teachers: [],
+    course_count: 0,
+    teacher_count: 0,
+  }
+}
+
+function prefetchTeacher(row: DirectoryItem) {
+  prefetch.schedulePrefetch(row.object.id, seedRow(row), (signal) => api.summary(row.object.id, signal), 120)
+}
+function seedTeacherNow(row: DirectoryItem) {
+  prefetch.cancelPrefetch(row.object.id)
+  prefetch.seedSummary(row.object.id, seedRow(row))
+}
 
 // Empty IDs serialize as no filter and would load the entire directory in one card.
 const namedDepartments = (items: DirectoryFacet[]) => items.filter((facet) => facet.id.trim() && facet.name.trim())
@@ -95,7 +140,12 @@ const departments = computed(() => (otherDepartments.data.value ?? facets.value.
 const departmentName = (id: string) => departments.value.find((f) => f.id === id)?.name ?? facets.value.departments.find((f) => f.id === id)?.name ?? ''
 const count = computed(() => facets.value.total)
 
-watch(() => `${props.kind} ${school.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
+watch([principalId, school], () => {
+  results.clear()
+  facets.value = { total: 0, facetTotal: 0, categories: [], departments: [] }
+})
+
+watch(() => `${principalId.value} ${props.kind} ${school.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
   text.value = applied.value.q
   void results.reload()
   void otherDepartments.reload()
@@ -116,11 +166,9 @@ onDeactivated(() => {
 watch(text, (value) => {
   clearTimeout(typing)
   if (value.trim() === applied.value.q) return
-  // The search belongs to the history entry it was typed in, not to a newer one of the same page.
-  const entry: unknown = (window.history.state as { position?: unknown } | null)?.position
   typing = setTimeout(() => {
-    if ((window.history.state as { position?: unknown } | null)?.position === entry) page.replace({ q: value.trim() || undefined })
-  }, 300)
+    page.replace({ q: value.trim() || undefined })
+  }, 250)
 })
 const set = (changes: Partial<Record<'q' | 'category' | 'nature' | 'department' | 'teacher' | 'sort', string | undefined>>) => page.replace(changes)
 const clear = () => { text.value = ''; set({ q: undefined, category: undefined, nature: undefined, department: undefined, teacher: undefined }) }
@@ -371,6 +419,9 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
               <RouterLink
                 class="row-title"
                 :to="teacherPath(row.object)"
+                @mouseenter="prefetchTeacher(row)"
+                @mouseleave="prefetch.cancelPrefetch(row.object.id)"
+                @click="seedTeacherNow(row)"
               >
                 {{ row.object.name }}
               </RouterLink>

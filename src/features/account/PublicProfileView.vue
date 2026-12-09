@@ -2,17 +2,16 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import sessionContract from '../../../contracts/session.openapi.json'
-import type { components } from '../../api/session.gen'
+import type { components } from '@stuhelper/sdk/generated/session'
 import { segment } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useAsync } from '../../shared/composables/async'
 import { useHttp } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ProfileAvatar from './ProfileAvatar.vue'
 
 type PublicProfile = components['schemas']['PublicProfile']
-const parsePublic = schemaOf<PublicProfile>(sessionContract.components.schemas, 'PublicProfile')
+const parsePublic = objectValidator<PublicProfile>(['id', 'nickname', 'affiliations'])
 
 const props = defineProps<{ id: string; preview?: boolean }>()
 const { t } = useI18n()

@@ -2,7 +2,7 @@
 // the provider contracts; no real account, school or storage is contacted.
 import { fixture as academic } from './academic-fixture.mjs';
 import { fixture as resourceState, routes as resourceRoutes } from './resource-fixture.mjs';
-import example from '../../contracts/contribution.example.json' with { type: 'json' };
+import example from '../fixtures/contribution.example.json' with { type: 'json' };
 
 export const member = { authenticated: true, content_school_id: 'school', profile: { id: '00000000-0000-4000-8000-000000000001', nickname: 'Fixture student', nickname_required: false, bio: '', visibility: { school: true, badge: true, department: true, grade: false, reviews: true, resources: true }, group_card_consent: { school: false, grade: false, department: false, name: false, student_id: false, gender: false, nickname: false }, revision: 1 }, csrf_token: 'a'.repeat(43), phone_bound: true, administrator: false, expires_at: '2030-01-01T00:00:00Z', consent_required: false };
 const verification = {

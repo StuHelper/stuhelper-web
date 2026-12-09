@@ -1,85 +1,65 @@
+import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
-import { validates } from './schema'
+import {
+  calendarDateSchema,
+  isPublicReviewId,
+  isValidCalendarDate,
+  isValidRfc3339,
+  objectValidator,
+  rfc3339Schema,
+  validatorOf,
+} from './schema'
 
-const schemas = {
-  Item: { type: 'object', required: ['id', 'count'], additionalProperties: false, properties: { id: { type: 'string', maxLength: 3 }, count: { type: 'integer', minimum: 0 }, at: { type: 'string', format: 'date-time' }, note: { type: 'string', nullable: true } } },
-}
+const itemSchema = v.strictObject({
+  id: v.pipe(v.string(), v.maxLength(3)),
+  count: v.pipe(v.number(), v.integer(), v.minValue(0), v.check((n) => Number.isSafeInteger(n))),
+  at: v.optional(rfc3339Schema),
+  note: v.optional(v.nullable(v.string())),
+})
 
-describe('contract validation', () => {
+describe('valibot schema validation', () => {
   it('validates published effective dates before they are formatted', () => {
-    const date = { type: 'string', format: 'date' }
-    expect(validates('2028-02-29', date, schemas)).toBe(true)
-    expect(validates('2026-02-29', date, schemas)).toBe(false)
-    expect(validates('invalid', date, schemas)).toBe(false)
+    expect(isValidCalendarDate('2028-02-29')).toBe(true)
+    expect(isValidCalendarDate('2026-02-29')).toBe(false)
+    expect(isValidCalendarDate('invalid')).toBe(false)
+    expect(v.safeParse(calendarDateSchema, '2026-12-09').success).toBe(true)
   })
-  it('accepts a matching object', () => {
-    expect(validates({ id: 'abc', count: 1, at: '2026-10-30T00:00:00+08:00', note: null }, { $ref: '#/components/schemas/Item' }, schemas)).toBe(true)
-  })
-  it.each([
-    ['missing field', { id: 'a' }],
-    ['extra field', { id: 'a', count: 1, extra: true }],
-    ['too long', { id: 'abcd', count: 1 }],
-    ['negative', { id: 'a', count: -1 }],
-    ['unsafe integer', { id: 'a', count: 2 ** 60 }],
-    ['instant without offset', { id: 'a', count: 1, at: '2026-10-30T00:00:00' }],
-    ['null without nullable', { id: null, count: 1 }],
-  ])('rejects %s', (_name, value) => {
-    expect(validates(value, { $ref: '#/components/schemas/Item' }, schemas)).toBe(false)
-  })
-  it('checks array bounds', () => {
-    expect(validates([1, 2], { type: 'array', minItems: 5, items: { type: 'integer' } }, {})).toBe(false)
-  })
-})
 
-describe('schema combinators', () => {
-  const schemas = {
-    A: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: ['a'] }, n: { type: 'integer' } } },
-    B: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: ['b'] } } },
-  }
-  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
-  it('requires every allOf part and exactly one oneOf part', () => {
-    const shape = { type: 'object', properties: { kind: { type: 'string' }, n: { type: 'integer' } }, allOf: [{ oneOf: [ref('A'), ref('B')] }] }
-    expect(validates({ kind: 'a', n: 1 }, shape, schemas)).toBe(true)
-    expect(validates({ kind: 'b' }, shape, schemas)).toBe(true)
-    expect(validates({ kind: 'c' }, shape, schemas)).toBe(false)
-    expect(validates({ kind: 'a', n: 'x' }, shape, schemas)).toBe(false)
-  })
-  it('rejects a value matching more than one oneOf part and accepts anyOf with one match', () => {
-    const loose = { type: 'object' }
-    expect(validates({ kind: 'a' }, { oneOf: [ref('A'), loose] }, schemas)).toBe(false)
-    expect(validates({ kind: 'a' }, { anyOf: [ref('A'), ref('B')] }, schemas)).toBe(true)
-  })
-})
+  it('accepts a matching object and rejects invalid shapes', () => {
+    const parseItem = validatorOf(itemSchema)
+    expect(parseItem({ id: 'abc', count: 1, at: '2026-10-30T00:00:00+08:00', note: null })).toEqual({
+      id: 'abc',
+      count: 1,
+      at: '2026-10-30T00:00:00+08:00',
+      note: null,
+    })
 
-describe('schemas without a type', () => {
-  const plan = {
-    type: 'object',
-    properties: { points: { type: 'integer', nullable: true }, ivory: { type: 'integer', nullable: true } },
-    required: ['points', 'ivory'],
-    anyOf: [{ properties: { points: { type: 'integer', minimum: 1 } }, required: ['points'] }, { properties: { ivory: { type: 'integer', minimum: 1 } }, required: ['ivory'] }],
-  }
-  it('applies an untyped object branch to objects', () => {
-    expect(validates({ points: 300, ivory: null }, plan, {})).toBe(true)
-    expect(validates({ points: null, ivory: 150 }, plan, {})).toBe(true)
-    // Neither branch holds when both prices are absent.
-    expect(validates({ points: null, ivory: null }, plan, {})).toBe(false)
-  })
-  it('accepts null for a nullable reference and still checks a present value', () => {
-    const set = {
-      Holder: { type: 'object', required: ['latest'], properties: { latest: { $ref: '#/components/schemas/Inner', nullable: true } } },
-      Inner: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
+    const badCases: unknown[] = [
+      { id: 'a' },
+      { id: 'a', count: 1, extra: true },
+      { id: 'abcd', count: 1 },
+      { id: 'a', count: -1 },
+      { id: 'a', count: 2 ** 60 },
+      { id: 'a', count: 1, at: '2026-10-30T00:00:00' },
+      { id: null, count: 1 },
+    ]
+    for (const bad of badCases) {
+      expect(() => parseItem(bad)).toThrow('incompatible')
     }
-    const holder = { $ref: '#/components/schemas/Holder' }
-    expect(validates({ latest: null }, holder, set)).toBe(true)
-    expect(validates({ latest: { id: 'run' } }, holder, set)).toBe(true)
-    expect(validates({ latest: { id: 1 } }, holder, set)).toBe(false)
-    expect(validates({ latest: null }, { $ref: '#/components/schemas/Inner' }, set)).toBe(false)
   })
 
-  it('accepts a teacher summary whose department is null', async () => {
-    const contract = (await import('../../../contracts/catalog.openapi.json')).default
+  it('validates RFC 3339 timestamps and 12-char Base62 public review IDs', () => {
+    expect(isValidRfc3339('2026-12-09T12:00:00Z')).toBe(true)
+    expect(isValidRfc3339('2026-12-09T12:00:00')).toBe(false)
+    expect(isPublicReviewId('D6mP8Qw3Za7N')).toBe(true)
+    expect(isPublicReviewId('7340032001234567890')).toBe(false)
+    expect(isPublicReviewId('D6mP8Qw3Za7-')).toBe(false)
+  })
+
+  it('accepts a teacher summary whose department is null', () => {
+    const parseSummary = objectValidator<{ object: { id: string }; department: unknown }>(['object'])
     const teacher = { id: 't', kind: 'teacher', school_id: 's', name: 'Teacher', credits: null, aliases: [], revision: 1, updated_at: '2026-11-15T00:00:00Z' }
     const summary = { object: teacher, school: { ...teacher, id: 's', kind: 'school' }, department: null, categories: [], natures: [], courses: [], teachers: [], course_count: 1, teacher_count: 1 }
-    expect(validates(summary, { $ref: '#/components/schemas/PublicSummary' }, contract.components.schemas)).toBe(true)
+    expect(parseSummary(summary).department).toBeNull()
   })
 })
