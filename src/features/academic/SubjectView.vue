@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
 import { TabsContent } from 'reka-ui'
 import { hue } from '../../shared/hue'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
@@ -11,11 +11,12 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useUrlParam, withFilters } from '../../shared/pageFilters'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
+import { useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
 import { peekSummaryPreview, queryKeys, staleTimes, useBatchers, useQueryScope } from '../../shared/query'
 import { rememberPage } from '../../shared/recent'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
+import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { knownCredits, listSize, useAcademic, type ObjectSummary, type Result, type ReviewSummary } from './api'
@@ -204,30 +205,88 @@ const coursePacking = useMutation()
 const coursePackageRequests = useRequestScope()
 const trailRequests = useRequestScope()
 const branchRequests = useRequestScope()
-const resourceCapabilities = useAsync((signal) => resourcesApi.capabilities(signal))
+const courseResourceSchoolId = computed(() => subject.value?.school_id || queryScope.value.schoolId || '')
+const resourcesTabActive = computed(() => props.kind === 'course' && tab.value === 'resources' && canReadResources.value)
+const effectiveResourceScope = computed(() => ({
+  ...queryScope.value,
+  schoolId: courseResourceSchoolId.value || queryScope.value.schoolId,
+}))
 
-const courseDirectories = usePaged<Directory>(async (after, signal) => {
-  if (props.kind !== 'course' || !canReadResources.value) return { items: [], next: '' }
-  const schoolId = subject.value?.school_id || queryScope.value.schoolId || ''
-  if (!schoolId) return { items: [], next: '' }
-  const page = await resourcesApi.directories({
-    school_id: schoolId,
-    course_id: props.id,
-    parent_id: resourceDir.value || undefined,
-    after: after || undefined,
-  }, signal)
-  return { items: page.items, next: page.next_cursor ?? '' }
+const resourceCapabilitiesQuery = useQuery({
+  queryKey: computed(() => [effectiveResourceScope.value, 'resources', 'capabilities'] as const),
+  enabled: resourcesTabActive,
+  staleTime: staleTimes.dictionaries,
+  refetchOnMount: 'always',
+  queryFn: ({ signal }) => resourcesApi.capabilities(signal),
 })
 
-const courseResources = usePaged<Resource>(async (after, signal) => {
-  if (props.kind !== 'course' || !canReadResources.value) return { items: [], next: '' }
-  const page = await resourcesApi.list({
-    course_id: props.id,
-    directory_id: resourceDir.value || undefined,
-    after: after || undefined,
-  }, signal)
-  return { items: page.items, next: page.next_cursor ?? '' }
+const courseDirectoriesQuery = useInfiniteQuery({
+  queryKey: computed(() =>
+    queryKeys.resources.directories(effectiveResourceScope.value, {
+      schoolId: courseResourceSchoolId.value,
+      courseId: props.id,
+      parentId: resourceDir.value || undefined,
+    }),
+  ),
+  enabled: computed(() => resourcesTabActive.value && Boolean(courseResourceSchoolId.value)),
+  initialPageParam: '',
+  staleTime: staleTimes.directory,
+  refetchOnMount: 'always',
+  queryFn: async ({ pageParam, signal }) => {
+    const page = await resourcesApi.directories({
+      school_id: courseResourceSchoolId.value,
+      course_id: props.id,
+      parent_id: resourceDir.value || undefined,
+      after: pageParam || undefined,
+    }, signal)
+    return { items: page.items, next: page.next_cursor ?? '' }
+  },
+  getNextPageParam: (lastPage) => lastPage.next || undefined,
 })
+
+const courseResourcesQuery = useInfiniteQuery({
+  queryKey: computed(() =>
+    queryKeys.resources.list(effectiveResourceScope.value, {
+      courseId: props.id,
+      directoryId: resourceDir.value || undefined,
+    }),
+  ),
+  enabled: resourcesTabActive,
+  initialPageParam: '',
+  staleTime: staleTimes.directory,
+  refetchOnMount: 'always',
+  queryFn: async ({ pageParam, signal }) => {
+    const page = await resourcesApi.list({
+      course_id: props.id,
+      directory_id: resourceDir.value || undefined,
+      after: pageParam || undefined,
+    }, signal)
+    return { items: page.items, next: page.next_cursor ?? '' }
+  },
+  getNextPageParam: (lastPage) => lastPage.next || undefined,
+})
+
+const courseDirectoryItems = computed<Directory[]>(() =>
+  courseDirectoriesQuery.data.value?.pages.flatMap((page) => page.items) ?? [],
+)
+const courseResourceItems = computed<Resource[]>(() =>
+  courseResourcesQuery.data.value?.pages.flatMap((page) => page.items) ?? [],
+)
+const courseResourcesStatus = computed<'idle' | 'loading' | 'ready' | 'error'>(() => {
+  if (!resourcesTabActive.value) return 'idle'
+  if (courseResourcesQuery.isError.value && !courseResourceItems.value.length) return 'error'
+  if (courseResourcesQuery.isPending.value) return 'loading'
+  return 'ready'
+})
+const courseResourcesError = computed(() =>
+  courseResourcesQuery.error.value ? errorCode(courseResourcesQuery.error.value) : '',
+)
+const courseDirectoriesError = computed(() =>
+  courseDirectoriesQuery.error.value ? errorCode(courseDirectoriesQuery.error.value) : '',
+)
+const resourceCapabilitiesError = computed(() =>
+  resourceCapabilitiesQuery.error.value ? errorCode(resourceCapabilitiesQuery.error.value) : '',
+)
 
 function recordSharedPathLinks(chain: Directory[]) {
   if (chain.length < 2) return
@@ -248,7 +307,7 @@ function recordSharedPathLinks(chain: Directory[]) {
 }
 
 const visibleCourseDirectories = computed(() => {
-  const base = courseDirectories.items.value
+  const base = courseDirectoryItems.value
   const extras = resourceDir.value
     ? (sharedPathChildren.value.get(resourceDir.value) ?? [])
     : sharedBranchRoots.value
@@ -263,6 +322,7 @@ function isCompleteTrail(trail: Directory[]): boolean {
 }
 
 function enterResourceDir(dir: Directory) {
+  if (coursePacking.busy.value || coursePacking.uncertain.value) return
   const next = [...resourceTrail.value, dir]
   recordSharedPathLinks(next)
   if (isCompleteTrail(next)) {
@@ -272,11 +332,13 @@ function enterResourceDir(dir: Directory) {
 }
 
 function leaveResourceDir(depth: number) {
+  if (coursePacking.busy.value || coursePacking.uncertain.value) return
   recordSharedPathLinks(resourceTrail.value)
   resourceDir.value = resourceTrail.value[depth - 1]?.id ?? ''
 }
 
 function toggleResourceSelection(id: string) {
+  if (coursePacking.busy.value || coursePacking.uncertain.value) return
   selectedResourceIds.value = selectedResourceIds.value.includes(id)
     ? selectedResourceIds.value.filter((item) => item !== id)
     : [...selectedResourceIds.value, id]
@@ -408,11 +470,14 @@ async function hydrateResourceTrail(dirId: string, schoolId: string) {
 }
 
 async function createCoursePackage(request: { resource_ids: string[] }) {
+  if (coursePacking.busy.value || coursePacking.uncertain.value) return
   const signal = coursePackageRequests.start()
-  if (!resourceCapabilities.data.value) {
-    await resourceCapabilities.reload()
+  let caps = resourceCapabilitiesQuery.data.value
+  if (!caps) {
+    const result = await resourceCapabilitiesQuery.refetch()
+    caps = result.data
   }
-  if (signal.aborted || !resourceCapabilities.data.value) return
+  if (signal.aborted || !caps) return
   await coursePacking.run(`course-package:${JSON.stringify(request)}`, request, async (body: { resource_ids: string[] }, key: string) => {
     const result = await resourcesApi.createPackage(body, key)
     if (!signal.aborted) coursePackage.value = { result, request: body }
@@ -437,20 +502,17 @@ watch(() => [tab.value, props.id, resourceDir.value, canReadResources.value, sub
   recordSharedPathLinks(resourceTrail.value)
   sharedBranchRoots.value = []
   sharedBranchError.value = ''
-  selectedResourceIds.value = []
-  coursePackage.value = undefined
-  coursePackageRequests.cancel()
+  if (!coursePacking.uncertain.value) {
+    selectedResourceIds.value = []
+    coursePackage.value = undefined
+    coursePackageRequests.cancel()
+  }
   if (props.kind === 'course' && activeTab === 'resources' && enabled) {
-    if (resourceCapabilities.status.value === 'idle' || resourceCapabilities.status.value === 'error') {
-      void resourceCapabilities.reload()
-    }
     if (dirId && schoolId) {
       void hydrateResourceTrail(dirId, schoolId)
     } else if (!dirId && schoolId) {
       void loadSharedBranchRoots(schoolId)
     }
-    void courseDirectories.reload()
-    void courseResources.reload()
   }
 }, { immediate: true })
 
@@ -496,8 +558,17 @@ watch(() => [props.kind, props.id], () => {
   sharedPathHydrated.value = false
   selectedResourceIds.value = []
   coursePackage.value = undefined
+  coursePackageRequests.cancel()
+  coursePacking.dismiss()
   void related.reload()
 }, { immediate: true })
+
+watch(() => [queryScope.value.principalId, queryScope.value.schoolId] as const, () => {
+  selectedResourceIds.value = []
+  coursePackage.value = undefined
+  coursePackageRequests.cancel()
+  coursePacking.dismiss()
+})
 
 watch(subject, (value) => {
   if (value) rememberPage({ path: subjectPath(props.kind, value), title: value.name, kind: props.kind })
@@ -700,7 +771,7 @@ function submitted(result: Result) {
                       v-if="selectedResourceIds.length"
                       class="btn btn-sm"
                       type="button"
-                      :disabled="coursePacking.busy.value"
+                      :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
                       @click="createCoursePackage({ resource_ids: selectedResourceIds })"
                     >
                       <PackageIcon aria-hidden="true" />{{ `${t('resources.browse.downloadSelected')} (${format.number(selectedResourceIds.length)})` }}
@@ -714,6 +785,7 @@ function submitted(result: Result) {
                     <button
                       class="btn btn-sm btn-quiet"
                       type="button"
+                      :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
                       @click="leaveResourceDir(0)"
                     >
                       {{ t('resources.browse.root') }}
@@ -726,6 +798,7 @@ function submitted(result: Result) {
                       <button
                         class="btn btn-sm btn-quiet"
                         type="button"
+                        :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
                         @click="leaveResourceDir(idx + 1)"
                       >
                         {{ localName(crumb.names, locale) || t('resources.browse.currentFolder') }}
@@ -733,26 +806,27 @@ function submitted(result: Result) {
                     </template>
                   </nav>
                   <ErrorNotice
-                    v-if="resourceCapabilities.status.value === 'error'"
-                    :code="resourceCapabilities.error.value"
-                    @retry="resourceCapabilities.reload"
+                    v-if="resourceCapabilitiesQuery.isError.value"
+                    :code="resourceCapabilitiesError"
+                    @retry="() => resourceCapabilitiesQuery.refetch()"
                   />
-                  <ErrorNotice
-                    v-if="coursePacking.error.value"
-                    :code="coursePacking.error.value"
-                    @retry="createCoursePackage({ resource_ids: selectedResourceIds })"
+                  <MutationNotice
+                    :busy="coursePacking.busy.value"
+                    :error="coursePacking.error.value"
+                    :uncertain="coursePacking.uncertain.value"
+                    @retry="coursePacking.retry()"
                   />
                   <PackagePanel
-                    v-if="coursePackage && resourceCapabilities.data.value"
+                    v-if="coursePackage && resourceCapabilitiesQuery.data.value"
                     :pack="coursePackage.result"
-                    :limit="resourceCapabilities.data.value.max_package_bytes"
-                    :busy="coursePacking.busy.value"
+                    :limit="resourceCapabilitiesQuery.data.value.max_package_bytes"
+                    :busy="coursePacking.busy.value || coursePacking.uncertain.value"
                     @recreate="createCoursePackage(coursePackage.request)"
                   />
                   <ErrorNotice
-                    v-if="courseDirectories.status.value === 'error'"
-                    :code="courseDirectories.error.value"
-                    @retry="courseDirectories.reload"
+                    v-if="courseDirectoriesQuery.isError.value"
+                    :code="courseDirectoriesError"
+                    @retry="() => courseDirectoriesQuery.refetch()"
                   />
                   <ErrorNotice
                     v-else-if="sharedBranchError && !resourceDir"
@@ -771,6 +845,7 @@ function submitted(result: Result) {
                         <button
                           class="card card-link row"
                           type="button"
+                          :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
                           @click="enterResourceDir(dir)"
                         >
                           <Folder aria-hidden="true" />
@@ -779,34 +854,35 @@ function submitted(result: Result) {
                       </li>
                     </ul>
                     <button
-                      v-if="courseDirectories.next.value"
+                      v-if="courseDirectoriesQuery.hasNextPage.value"
                       class="btn btn-sm"
                       type="button"
-                      :disabled="courseDirectories.appending.value"
-                      @click="courseDirectories.loadMore"
+                      :disabled="courseDirectoriesQuery.isFetchingNextPage.value"
+                      @click="() => courseDirectoriesQuery.fetchNextPage()"
                     >
                       {{ t('common.loadMore') }}
                     </button>
                   </div>
                   <PagedState
-                    :status="courseResources.status.value"
-                    :error="courseResources.error.value"
-                    :count="courseResources.items.value.length + visibleCourseDirectories.length"
-                    :next="courseResources.next.value"
-                    :appending="courseResources.appending.value"
+                    :status="courseResourcesStatus"
+                    :error="courseResourcesError"
+                    :count="courseResourceItems.length + visibleCourseDirectories.length"
+                    :next="courseResourcesQuery.hasNextPage.value ? 'next' : ''"
+                    :appending="courseResourcesQuery.isFetchingNextPage.value"
                     :empty-text="t('academic.subject.noResources')"
-                    @retry="courseResources.reload"
-                    @more="courseResources.loadMore"
+                    @retry="() => courseResourcesQuery.refetch()"
+                    @more="() => courseResourcesQuery.fetchNextPage()"
                   >
                     <ul class="list">
                       <li
-                        v-for="item in courseResources.items.value"
+                        v-for="item in courseResourceItems"
                         :key="item.id"
                         class="card row course-resource-row"
                       >
                         <input
                           type="checkbox"
                           :checked="selectedResourceIds.includes(item.id)"
+                          :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
                           :aria-label="item.current?.metadata.title || item.id"
                           @change="toggleResourceSelection(item.id)"
                         >
