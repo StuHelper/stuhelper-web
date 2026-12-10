@@ -62,6 +62,7 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
   const disposed = ref(false);
   const foregroundLoading = ref(false);
   const pollStep = ref(0);
+  const lastPublic = shallowRef<{ policy: Policy; statistics: Statistics } | null>(null);
   let listHasData = false;
   let writeController: AbortController | undefined;
 
@@ -139,6 +140,7 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
       }
     },
     {
+      enabled: () => !denied.value,
       staleTime: staleTimes.sensitive,
       refetchIntervalInBackground: true,
       refetchInterval: pollInterval,
@@ -170,11 +172,16 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     async (signal) => {
       try {
         const [p, s] = await withTimeout(signal, 10_000, false, (sig) => Promise.all([api.policy(sig), api.statistics(sig)]));
-        if (!signal.aborted && !disposed.value) publicError.value = null;
-        return { policy: p, statistics: s };
+        const value = { policy: p, statistics: s };
+        if (!signal.aborted && !disposed.value) {
+          publicError.value = null;
+          lastPublic.value = value;
+        }
+        return value;
       } catch (failure) {
         if (!signal.aborted && !disposed.value) {
           publicError.value = failure instanceof ContributionError ? failure.code : 'network';
+          lastPublic.value = null;
         }
         throw failure;
       }
@@ -206,18 +213,23 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
 
   const policy = computed<Policy | null>(() => {
     if (admin || disposed.value || foregroundLoading.value) return null;
-    return publicQuery.data.value?.policy ?? null;
+    return publicQuery.data.value?.policy ?? lastPublic.value?.policy ?? null;
   });
 
   const statistics = computed<Statistics | null>(() => {
     if (admin || disposed.value || foregroundLoading.value) return null;
-    return publicQuery.data.value?.statistics ?? null;
+    return publicQuery.data.value?.statistics ?? lastPublic.value?.statistics ?? null;
   });
 
   const loading = computed(() => {
     if (disposed.value) return false;
     if (foregroundLoading.value) return true;
-    return listQuery.status.value === 'loading' || (!admin && (optionsQuery.status.value === 'loading' || publicQuery.status.value === 'loading'));
+    return (
+      (listQuery.status.value === 'loading' && listQuery.isFetching.value)
+      || (!admin
+        && ((optionsQuery.status.value === 'loading' && optionsQuery.isFetching.value)
+          || (publicQuery.status.value === 'loading' && publicQuery.isFetching.value)))
+    );
   });
 
   const sending = computed(() => executeMutation.isPending.value);
@@ -319,6 +331,7 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     disposed.value = true;
     writeController?.abort();
     pending.value = null;
+    lastPublic.value = null;
     void queryClient.cancelQueries({ queryKey: listKey.value, exact: true });
     void queryClient.cancelQueries({ queryKey: optionsKey.value, exact: true });
     void queryClient.cancelQueries({ queryKey: publicKey.value, exact: true });

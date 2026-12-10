@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useQueryClient } from '@tanstack/vue-query'
 import { queryKeys, staleTimes } from '@stuhelper/sdk/query-keys'
 import { useFormat } from '../../app/i18n'
 import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
-import { useQueryScope } from '../../shared/query'
 import { toast } from '../../shared/ui/toast'
 import { useAcademic, type Result, type Review } from './api'
 import { useAuthorName } from './presentation'
@@ -23,8 +21,6 @@ const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const authorName = useAuthorName()
-const queryClient = useQueryClient()
-const scope = useQueryScope()
 const shownCount = 2
 const pageSize = 20
 
@@ -212,6 +208,13 @@ function compose(row?: Review) {
 }
 watch(() => props.composing, (open) => { if (!open) target.value = undefined })
 
+watch(focusedReplyQuery.data, (reply) => {
+  if (!reply || reply.root_id !== props.root.id || reply.kind !== 'reply') return
+  if (!extraReplies.value.some((item) => item.id === reply.id)) {
+    extraReplies.value = [...extraReplies.value, reply]
+  }
+})
+
 async function submitted(result: Result) {
   toast(t(result.state === 'pending' ? 'academic.editor.pending' : 'academic.editor.published'))
   target.value = undefined
@@ -220,12 +223,6 @@ async function submitted(result: Result) {
     emit('replied')
     lastScrolledFocusId = ''
     focusTargetId.value = result.id
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.reviews.list(scope.value, { kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: pageSize, mode: 'thread' }),
-    })
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.reviews.list(scope.value, { kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1, mode: 'preview' }),
-    })
   }
 }
 function update(row: Review) {

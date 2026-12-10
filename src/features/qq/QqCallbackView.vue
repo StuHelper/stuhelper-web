@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CircleCheck, CircleX } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { queryKeys, scopedKey, staleTimes } from '@stuhelper/sdk/query-keys'
@@ -65,6 +65,8 @@ function qqOutcome(error: string): { phase: 'declined' | 'failed'; failure: stri
   return { phase: 'failed', failure: 'reauthorization_required' }
 }
 
+const outcome = shallowRef<CallbackOutcome>()
+
 const callbackQuery = useScopedQuery<CallbackOutcome>(
   (scope) => scopedKey(scope, 'qq-binding', 'callback', { key }),
   async (signal) => {
@@ -74,20 +76,26 @@ const callbackQuery = useScopedQuery<CallbackOutcome>(
         if (status.connect.bound && profile_offer && (profile_offer.nickname || profile_offer.avatar_available)) {
           profileOffer.value = profile_offer
         }
-        return { phase: 'bound', failure: '', retryable: false, result: status }
+        const next: CallbackOutcome = { phase: 'bound', failure: '', retryable: false, result: status }
+        outcome.value = next
+        return next
       }
       // Declining or failing at QQ still ends this attempt so the state cannot be used later.
       const status = await api.cancelConnect({ state }, key, signal)
-      const outcome = qqOutcome(providerError)
-      return { phase: outcome.phase, failure: outcome.failure, retryable: false, result: status }
+      const resolved = qqOutcome(providerError)
+      const next: CallbackOutcome = { phase: resolved.phase, failure: resolved.failure, retryable: false, result: status }
+      outcome.value = next
+      return next
     } catch (error) {
       const codeName = qqErrorCode(errorCode(error))
-      return {
+      const next: CallbackOutcome = {
         phase: 'failed',
         failure: codeName,
         retryable: !signal.aborted && ['network', 'timeout', 'processing', 'unavailable'].includes(codeName),
         conflictReference: codeName === 'ownership_conflict' && error instanceof ApiError ? error.details?.conflictRef : undefined,
       }
+      outcome.value = next
+      return next
     }
   },
   {
@@ -97,20 +105,22 @@ const callbackQuery = useScopedQuery<CallbackOutcome>(
   },
 )
 
+const settledOutcome = computed(() => outcome.value ?? callbackQuery.data.value)
 const phase = computed<'working' | 'bound' | 'declined' | 'failed'>(() => {
   if (malformed) return 'failed'
-  if (callbackQuery.status.value === 'loading') return 'working'
-  return callbackQuery.data.value?.phase ?? 'working'
+  if (!settledOutcome.value && callbackQuery.status.value === 'loading') return 'working'
+  return settledOutcome.value?.phase ?? 'working'
 })
-const failure = computed(() => (malformed ? 'invalid_state' : (callbackQuery.data.value?.failure ?? '')))
-const retryable = computed(() => !malformed && callbackQuery.status.value !== 'loading' && Boolean(callbackQuery.data.value?.retryable))
-const conflictReference = computed(() => callbackQuery.data.value?.conflictReference)
-const result = computed(() => callbackQuery.data.value?.result)
+const failure = computed(() => (malformed ? 'invalid_state' : (settledOutcome.value?.failure ?? '')))
+const retryable = computed(() => !malformed && callbackQuery.status.value !== 'loading' && Boolean(settledOutcome.value?.retryable))
+const conflictReference = computed(() => settledOutcome.value?.conflictReference)
+const result = computed(() => settledOutcome.value?.result)
 
 useLeaveGuard(() => phase.value === 'working' || retryable.value || preparingAdoption.value || adoption.busy.value || adoption.uncertain.value ? t('common.leaveUncertain') : '')
 
 function confirm() {
   if (malformed) return
+  outcome.value = undefined
   void callbackQuery.reload()
 }
 
