@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQueryClient } from '@tanstack/vue-query'
+import { queryKeys, staleTimes } from '@stuhelper/sdk/query-keys'
 import { useFormat } from '../../app/i18n'
-import { useRequestScope } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { useQueryScope } from '../../shared/query'
 import { toast } from '../../shared/ui/toast'
 import { useAcademic, type Result, type Review } from './api'
 import { useAuthorName } from './presentation'
@@ -20,105 +23,155 @@ const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const authorName = useAuthorName()
+const queryClient = useQueryClient()
+const scope = useQueryScope()
 const shownCount = 2
 const pageSize = 20
 
 const element = ref<HTMLElement>()
-const replies = shallowRef<Review[]>([])
-const extraReplies = shallowRef<Review[]>([])
+const inView = ref(Boolean(props.focusId))
+const expanded = ref(Boolean(props.focusId))
+const focusTargetId = ref(props.focusId ?? '')
 const focusedId = ref(props.focusId)
-const next = ref('')
-const expanded = ref(false)
-const loading = ref(false)
-const failed = ref(false)
-const more = ref(false)
+const extraReplies = shallowRef<Review[]>([])
+const updatedRows = shallowRef<Map<string, Review>>(new Map())
+const removedIds = shallowRef<Set<string>>(new Set())
 const target = shallowRef<Review>()
-const listRequests = useRequestScope()
-const focusRequests = useRequestScope()
 let observer: IntersectionObserver | undefined
+let lastScrolledFocusId = ''
+
+const previewQuery = useScopedQuery(
+  (s) => queryKeys.reviews.list(s, { kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1, mode: 'preview' }),
+  (signal) => api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1 }, signal),
+  {
+    enabled: () => !props.preview && !expanded.value && inView.value,
+    staleTime: staleTimes.feed,
+  },
+)
+
+const repliesQuery = useScopedInfiniteQuery<Review>(
+  (s) => queryKeys.reviews.list(s, { kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: pageSize, mode: 'thread' }),
+  async (cursor, signal) => {
+    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', after: cursor || undefined, limit: pageSize }, signal)
+    return { items: page.items, next: page.next ?? '' }
+  },
+  {
+    enabled: () => expanded.value,
+    staleTime: staleTimes.feed,
+  },
+)
+
+const baseReplies = computed<Review[]>(() => {
+  const source = expanded.value
+    ? repliesQuery.items.value
+    : props.preview
+      ? props.preview.slice(0, shownCount)
+      : (previewQuery.data.value?.items ?? []).slice(0, shownCount)
+  const seen = new Set<string>()
+  const result: Review[] = []
+  for (const row of source) {
+    if (seen.has(row.id) || removedIds.value.has(row.id)) continue
+    seen.add(row.id)
+    result.push(updatedRows.value.get(row.id) ?? row)
+  }
+  return result
+})
+
+const focusNeedsFetch = computed(() => {
+  const id = focusTargetId.value
+  if (!id) return false
+  if (baseReplies.value.some((row) => row.id === id)) return false
+  if (extraReplies.value.some((row) => row.id === id)) return false
+  if (expanded.value && repliesQuery.status.value === 'loading') return false
+  return true
+})
+
+const focusedReplyQuery = useScopedQuery<Review | null>(
+  (s) => queryKeys.reviews.detail(s, focusTargetId.value),
+  async (signal) => {
+    const reply = await api.review(focusTargetId.value, signal)
+    if (reply.root_id !== props.root.id || reply.kind !== 'reply') return null
+    return reply
+  },
+  {
+    enabled: focusNeedsFetch,
+    staleTime: staleTimes.feed,
+  },
+)
 
 const visible = computed(() => {
-  const loaded = new Set(replies.value.map((row) => row.id))
-  return [...replies.value, ...extraReplies.value.filter((row) => !loaded.has(row.id))]
-})
-const remaining = computed(() => Math.max(0, (props.count ?? 0) - visible.value.length))
-
-async function readFirst() {
-  const signal = listRequests.start()
-  try {
-    // One more than shown tells whether the discussion continues.
-    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1 }, signal)
-    if (signal.aborted) return
-    replies.value = page.items.slice(0, shownCount)
-    more.value = page.items.length > shownCount
-  } catch {
-    // The preview is an addition to the review; the card still offers "reply".
-  }
-}
-
-async function expand(after = '') {
-  if (loading.value) return
-  observer?.disconnect()
-  const signal = listRequests.start()
-  loading.value = true
-  failed.value = false
-  try {
-    const page = await api.reviews({ kind: 'reply', root_id: props.root.id, sort: 'oldest', after: after || undefined, limit: pageSize }, signal)
-    if (signal.aborted) return
-    const known = new Set(after ? replies.value.map((row) => row.id) : [])
-    replies.value = [...(after ? replies.value : []), ...page.items.filter((row) => !known.has(row.id))]
-    next.value = page.next ?? ''
-    expanded.value = true
-    more.value = false
-  } catch {
-    if (!signal.aborted) failed.value = true
-  } finally {
-    if (!signal.aborted) loading.value = false
-  }
-}
-
-async function focusReply(id: string, signal: AbortSignal) {
-  if (signal.aborted) return
-  if (!visible.value.some((row) => row.id === id)) {
-    try {
-      const reply = await api.review(id, signal)
-      if (signal.aborted || reply.root_id !== props.root.id || reply.kind !== 'reply') return
-      extraReplies.value = [...extraReplies.value, reply]
-    } catch {
-      return
+  const loaded = new Set(baseReplies.value.map((row) => row.id))
+  const extras: Review[] = []
+  for (const row of extraReplies.value) {
+    if (!loaded.has(row.id) && !removedIds.value.has(row.id)) {
+      loaded.add(row.id)
+      extras.push(updatedRows.value.get(row.id) ?? row)
     }
   }
+  const fetchedFocus = focusedReplyQuery.data.value
+  if (fetchedFocus && fetchedFocus.root_id === props.root.id && fetchedFocus.kind === 'reply' && !loaded.has(fetchedFocus.id) && !removedIds.value.has(fetchedFocus.id)) {
+    extras.push(updatedRows.value.get(fetchedFocus.id) ?? fetchedFocus)
+  }
+  return [...baseReplies.value, ...extras]
+})
+
+const remaining = computed(() => Math.max(0, (props.count ?? 0) - visible.value.length))
+const loading = computed(() => expanded.value && repliesQuery.status.value === 'loading')
+const failed = computed(() => expanded.value && repliesQuery.status.value === 'error')
+const next = computed(() => (expanded.value ? repliesQuery.next.value : ''))
+const more = computed(() => {
+  if (expanded.value) return false
+  if (props.preview) return (props.count ?? props.preview.length) > shownCount
+  return (previewQuery.data.value?.items.length ?? 0) > shownCount
+})
+
+async function scrollToFocusedReply(id: string) {
+  if (!id || lastScrolledFocusId === id) return
   focusedId.value = id
   await nextTick()
-  if (signal.aborted) return
   const card = element.value?.querySelector<HTMLElement>(`#review-${CSS.escape(id)}`)
   if (card) {
+    lastScrolledFocusId = id
     card.tabIndex = -1
     card.focus({ preventScroll: true })
     card.scrollIntoView({ block: 'center' })
   }
 }
 
+watch(
+  [focusTargetId, () => visible.value.some((row) => row.id === focusTargetId.value)],
+  ([id, present]) => {
+    if (id && present) {
+      void scrollToFocusedReply(id)
+    }
+  },
+  { immediate: true },
+)
+
+function expand(after = '') {
+  if (loading.value) return
+  observer?.disconnect()
+  if (!expanded.value) {
+    expanded.value = true
+    return
+  }
+  if (after) {
+    void repliesQuery.loadMore()
+  } else {
+    void repliesQuery.reload()
+  }
+}
+
 onMounted(() => {
-  if (props.focusId) {
-    const id = props.focusId
-    const signal = focusRequests.start()
-    void expand().then(() => focusReply(id, signal))
-    return
-  }
-  if (props.preview) {
-    replies.value = props.preview.slice(0, shownCount)
-    more.value = (props.count ?? props.preview.length) > shownCount
-    return
-  }
+  if (props.focusId || props.preview) return
   if (typeof IntersectionObserver === 'undefined' || !element.value) {
-    void readFirst()
+    inView.value = true
     return
   }
   observer = new IntersectionObserver((entries) => {
     if (!entries.some((entry) => entry.isIntersecting)) return
     observer?.disconnect()
-    void readFirst()
+    inView.value = true
   }, { rootMargin: '200px 0px' })
   observer.observe(element.value)
 })
@@ -165,16 +218,33 @@ async function submitted(result: Result) {
   emit('close')
   if (result.state === 'published') {
     emit('replied')
-    await focusReply(result.id, focusRequests.start())
+    lastScrolledFocusId = ''
+    focusTargetId.value = result.id
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.reviews.list(scope.value, { kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: pageSize, mode: 'thread' }),
+    })
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.reviews.list(scope.value, { kind: 'reply', root_id: props.root.id, sort: 'oldest', limit: shownCount + 1, mode: 'preview' }),
+    })
   }
 }
 function update(row: Review) {
+  const nextMap = new Map(updatedRows.value)
+  nextMap.set(row.id, row)
+  updatedRows.value = nextMap
   extraReplies.value = extraReplies.value.map((item) => (item.id === row.id ? row : item))
-  replies.value = replies.value.map((item) => (item.id === row.id ? row : item))
+  if (expanded.value) {
+    repliesQuery.items.value = repliesQuery.items.value.map((item) => (item.id === row.id ? row : item))
+  }
 }
 function remove(id: string) {
+  const nextRemoved = new Set(removedIds.value)
+  nextRemoved.add(id)
+  removedIds.value = nextRemoved
   extraReplies.value = extraReplies.value.filter((item) => item.id !== id)
-  replies.value = replies.value.filter((item) => item.id !== id)
+  if (expanded.value) {
+    repliesQuery.items.value = repliesQuery.items.value.filter((item) => item.id !== id)
+  }
 }
 </script>
 

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ShieldCheck } from 'lucide-vue-next'
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { scopedKey, staleTimes } from '@stuhelper/sdk/query-keys'
 import { useFormat } from '../../app/i18n'
-import { useMutation } from '../../shared/composables/async'
+import { ApiError } from '../../shared/api/errors'
+import { useScopedMutation, useScopedQuery } from '../../shared/composables/async'
 import { useErrorText } from '../../shared/ui/messages'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import { readAuthorization, validConsentTarget, scopes, usePlatformApi, type Consent, type Scope } from './api'
@@ -20,22 +22,44 @@ const route = useRoute()
 const api = usePlatformApi()
 const request = readAuthorization(route.query)
 
-const starting = useMutation()
-const consent = shallowRef<Consent>()
-async function start() {
+const attempt = ref(0)
+const attemptKey = ref(crypto.randomUUID())
+
+const consentQuery = useScopedQuery<Consent>(
+  (scope) => scopedKey(scope, 'open-platform', 'consent', {
+    client_id: request?.client_id,
+    redirect_uri: request?.redirect_uri,
+    state: request?.state,
+    attempt: attempt.value,
+  }),
+  () => api.startConsent(request!, attemptKey.value),
+  {
+    enabled: () => Boolean(request),
+    staleTime: staleTimes.sensitive,
+    gcTime: 0,
+  },
+)
+
+const consent = computed(() => consentQuery.data.value)
+const startBusy = computed(() => consentQuery.status.value === 'loading')
+const startError = computed(() => consentQuery.error.value)
+const startUncertain = computed(() => {
+  const err = consentQuery.query.error.value
+  return consentQuery.status.value === 'error' && err instanceof ApiError && err.uncertain
+})
+
+function start() {
   if (!request) return
-  consent.value = undefined
   chosen.value = []
   deciding.dismiss()
-  const result = await starting.run('consent:start', request, (body, key) => api.startConsent(body, key))
-  if (result) consent.value = result
+  attemptKey.value = crypto.randomUUID()
+  attempt.value += 1
 }
-async function retryStart() {
-  const result = await starting.retry()
-  // The retried request is the original authorization request and returns the same Consent.
-  if (result) consent.value = result as Consent
+
+function retryStart() {
+  if (!request) return
+  void consentQuery.reload()
 }
-onMounted(() => void start())
 
 const requested = computed(() => scopes.filter((scope) => consent.value?.requested_scopes.includes(scope)))
 const chosen = ref<Scope[]>([])
@@ -58,7 +82,7 @@ const host = computed(() => {
     return ''
   }
 })
-const deciding = useMutation()
+const deciding = useScopedMutation()
 const needsRefresh = computed(() => deciding.error.value === 'conflict' && !deciding.uncertain.value)
 const leaving = ref(false)
 async function decide(decision: 'approve' | 'deny') {
@@ -103,21 +127,21 @@ const locked = computed(() => deciding.busy.value || deciding.uncertain.value ||
     >
       <h1>{{ t('platform.consent.title') }}</h1>
       <p
-        v-if="starting.busy.value"
+        v-if="startBusy"
         class="muted"
         role="status"
       >
         {{ t('platform.consent.loading') }}
       </p>
       <p
-        v-else-if="starting.error.value && !starting.uncertain.value"
+        v-else-if="startError && !startUncertain"
         class="notice notice-warning"
         role="alert"
       >
-        {{ errorText(starting.error.value) }}
+        {{ errorText(startError) }}
       </p>
       <button
-        v-if="starting.error.value && !starting.uncertain.value"
+        v-if="startError && !startUncertain"
         class="btn btn-sm"
         type="button"
         @click="start"
@@ -125,10 +149,10 @@ const locked = computed(() => deciding.busy.value || deciding.uncertain.value ||
         {{ t('common.retry') }}
       </button>
       <MutationNotice
-        v-if="starting.uncertain.value"
-        :busy="starting.busy.value"
-        :error="starting.error.value"
-        :uncertain="starting.uncertain.value"
+        v-if="startUncertain"
+        :busy="startBusy"
+        :error="startError"
+        :uncertain="startUncertain"
         @retry="retryStart"
       />
     </section>
