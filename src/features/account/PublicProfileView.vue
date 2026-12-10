@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { components } from '@stuhelper/sdk/generated/session'
 import { segment } from '../../shared/api/http'
 import { objectValidator } from '../../shared/api/schema'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useHttp } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ProfileAvatar from './ProfileAvatar.vue'
@@ -16,9 +16,11 @@ const parsePublic = objectValidator<PublicProfile>(['id', 'nickname', 'affiliati
 const props = defineProps<{ id: string; preview?: boolean }>()
 const { t } = useI18n()
 const http = useHttp()
-const path = computed(() => `/api/v1/profiles/${segment(props.id)}`)
-const profile = useAsync((signal) => http.json(path.value, parsePublic, { signal }))
-watch(path, () => { void profile.reload() }, { immediate: true })
+const profile = useScopedQuery(
+  (scope) => queryKeys.profiles.public(scope, props.id),
+  (signal) => http.json(`/api/v1/profiles/${segment(props.id)}`, parsePublic, { signal }),
+  { staleTime: staleTimes.detail },
+)
 const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, row.department, row.grade].filter(Boolean).join(' · ')
 </script>
 

@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync, usePaged, useRequestScope } from '../../shared/composables/async'
+import { useRequestScope, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { toast } from '../../shared/ui/toast'
@@ -38,28 +39,31 @@ const api = useNotificationsApi()
 const open = computed<Box | undefined>(() => boxes.find((box) => box === route.query.box))
 // The center previews the system thread; an open box lists its own notifications.
 const listed = computed<Box>(() => open.value ?? 'system')
-const list = usePaged<Notification>((cursor, signal) => api.list(listed.value, cursor, signal))
 const session = useSession()
 const owner = computed(() => session.session.value?.profile.id)
+const list = useScopedInfiniteQuery<Notification>(
+  (scope) => queryKeys.notifications.list(scope, { box: listed.value }),
+  (cursor, signal) => api.list(listed.value, cursor, signal),
+  { enabled: computed(() => Boolean(owner.value)), staleTime: staleTimes.realtime },
+)
 const navigation = useRequestScope()
-const preferences = useAsync((signal) => api.preferences(signal))
+const preferences = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'notifications', 'preferences'],
+  (signal) => api.preferences(signal),
+  { enabled: computed(() => Boolean(owner.value)), staleTime: staleTimes.detail },
+)
 const preferenceWrite = useRequestScope()
 const pendingReply = ref<boolean>()
 const readAllButton = ref<HTMLButtonElement>()
 const reloadUnread = (force = false) => refreshUnread((signal) => api.summary(signal), force)
 
-watch([listed, owner], ([, id]) => {
+watch([listed, owner], () => {
   navigation.cancel()
-  if (id) void list.reload()
-  else list.clear()
-}, { immediate: true })
+})
 watch(owner, (id) => {
   preferenceWrite.cancel()
   pendingReply.value = undefined
-  if (id) {
-    void reloadUnread()
-    void preferences.reload()
-  } else preferences.clear()
+  if (id) void reloadUnread()
 }, { immediate: true })
 
 const looks: Record<Box, { icon: Component; tile: string }> = {

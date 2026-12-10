@@ -9,7 +9,8 @@ import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { errorCode } from '../../shared/api/errors'
 import { usePageFilters } from '../../shared/pageFilters'
-import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
+import { useMutation, useRequestScope, useScopedInfiniteQuery, useScopedQuery, type PageResult } from '../../shared/composables/async'
+import { queryKeys, staleTimes, useBatchers } from '../../shared/query'
 import FilterBar from '../../shared/ui/FilterBar.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
@@ -41,6 +42,7 @@ const api = useResourcesApi()
 const capabilities = useCapabilities()
 const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const catalog = useAcademic()
+const batchers = useBatchers()
 const campus = useCampusId()
 const packing = useMutation()
 const packageRequests = useRequestScope()
@@ -64,12 +66,15 @@ const draftFields = ref<Record<string, Value | undefined>>({})
 const trail = shallowRef<Directory[]>([])
 const selected = ref<string[]>([])
 const pack = shallowRef<{ result: Package; request: Schema['PackageRequest'] }>()
-const lookedUpCourses = shallowRef(new Map<string, string>())
 
-const setup = useAsync(async (signal) => {
-  const [capabilities, categories] = await Promise.all([api.capabilities(signal), api.categories(signal)])
-  return { capabilities, categories }
-})
+const setup = useScopedQuery(
+  (scope) => [...queryKeys.resources.categories(scope), 'setup'],
+  async (signal) => {
+    const [capabilities, categories] = await Promise.all([api.capabilities(signal), api.categories(signal)])
+    return { capabilities, categories }
+  },
+  { staleTime: staleTimes.dictionaries },
+)
 // Category colours follow the current category list (see categoryTone).
 const categoryOrder = computed(() => setup.data.value?.categories.map((item) => item.id) ?? [])
 const defaultTypes = ['pdf', 'zip', 'docx', 'pptx', 'txt', 'png', 'jpg']
@@ -77,34 +82,55 @@ const fileTypes = computed(() => {
   const configured = (setup.data.value?.capabilities.allowed_types ?? []).map(typeExtension).filter((ext): ext is string => !!ext)
   return [...new Set(configured.length ? configured : defaultTypes)]
 })
-const courseName = useAsync(async (signal) => (applied.value.course ? (await catalog.lookup([applied.value.course], signal)).get(applied.value.course)?.name ?? '' : ''))
+const courseName = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'course-name', applied.value.course],
+  async () => (applied.value.course ? (await batchers.catalogObject(applied.value.course))?.name ?? '' : ''),
+  { enabled: computed(() => Boolean(applied.value.course)), staleTime: staleTimes.dictionaries },
+)
 const appliedCategory = computed(() => setup.data.value?.categories.find((item) => item.id === applied.value.category))
 const draftCategory = computed(() => setup.data.value?.categories.find((item) => item.id === draft.category))
 const directory = computed(() => trail.value.at(-1))
 
-const total = ref(0)
-const results = usePaged(async (after, signal) => {
-  const f = applied.value
-  const attributes = Object.keys(f.fields).length ? JSON.stringify(f.fields) : undefined
-  const page = await api.list({ school_id: campus.value, course_id: f.course, category_id: f.category, query: f.q, attributes, directory_id: f.dir || undefined, file_type: f.fileType || undefined, sort: f.sort, after }, signal)
-  if (!after) total.value = page.total
-  const missing = page.items.map((item) => item.current?.metadata.associations.course_id).filter((id): id is string => !!id && !lookedUpCourses.value.has(id))
-  if (missing.length) {
-    try {
-      const resolved = await catalog.lookup(missing, signal)
-      const next = new Map(lookedUpCourses.value)
-      for (const [id, obj] of resolved) next.set(id, obj.name)
-      lookedUpCourses.value = next
-    } catch {
-      // Supplementary course names do not block displaying resource rows.
+interface ResourceListPage extends PageResult<Resource> {
+  total: number
+  courseNames: Record<string, string>
+}
+const results = useScopedInfiniteQuery<Resource, ResourceListPage>(
+  (scope) => queryKeys.resources.list(scope, { campus: campus.value, signature: page.signature.value }),
+  async (after, signal) => {
+    const f = applied.value
+    const attributes = Object.keys(f.fields).length ? JSON.stringify(f.fields) : undefined
+    const page = await api.list({ school_id: campus.value, course_id: f.course, category_id: f.category, query: f.q, attributes, directory_id: f.dir || undefined, file_type: f.fileType || undefined, sort: f.sort, after }, signal)
+    const courseNames: Record<string, string> = {}
+    const missing = [...new Set(page.items.map((item) => item.current?.metadata.associations.course_id).filter((id): id is string => !!id))]
+    if (missing.length) {
+      try {
+        const resolved = await Promise.all(missing.map(async (id) => [id, await batchers.catalogObject(id)] as const))
+        for (const [id, obj] of resolved) if (obj?.name) courseNames[id] = obj.name
+      } catch {
+        // Supplementary course names do not block displaying resource rows.
+      }
     }
+    return { items: page.items, next: page.next_cursor, total: page.total, courseNames }
+  },
+  { keepRows: true, staleTime: staleTimes.feed },
+)
+const total = computed(() => results.pages.value[0]?.total ?? 0)
+const lookedUpCourses = computed(() => {
+  const merged = new Map<string, string>()
+  for (const p of results.pages.value) {
+    for (const [id, name] of Object.entries(p.courseNames)) merged.set(id, name)
   }
-  return { items: page.items, next: page.next_cursor }
+  return merged
 })
-const directories = usePaged(async (after, signal) => {
-  const page = await api.directories({ school_id: campus.value, course_id: applied.value.course, parent_id: applied.value.dir || undefined, after }, signal)
-  return { items: page.items, next: page.next_cursor }
-})
+const directories = useScopedInfiniteQuery(
+  (scope) => queryKeys.resources.directories(scope, { campus: campus.value, course: applied.value.course, dir: applied.value.dir }),
+  async (after, signal) => {
+    const page = await api.directories({ school_id: campus.value, course_id: applied.value.course, parent_id: applied.value.dir || undefined, after }, signal)
+    return { items: page.items, next: page.next_cursor }
+  },
+  { staleTime: staleTimes.feed },
+)
 
 // Grouping applies to the rows loaded so far, sorted deterministically in descending order with unknown values last.
 const groups = computed(() => {
@@ -208,16 +234,15 @@ watch([page.signature, campus], () => {
   trail.value = readTrail(applied.value.dir)
   selected.value = []
   pack.value = undefined
-  void results.reload()
-  void directories.reload()
-  void courseName.reload()
 }, { immediate: true })
-void setup.reload()
 
 // Recently visited courses (only the viewer's own; at most 20, kept 90 days). The server
 // records a visit when a course page is read.
-const recent = useAsync((signal) => catalog.recentCourses(signal))
-void recent.reload()
+const recent = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'catalog', 'recent-courses'],
+  (signal) => catalog.recentCourses(signal),
+  { staleTime: staleTimes.feed },
+)
 const clearingRecent = ref(false)
 async function clearRecent() {
   clearingRecent.value = true
@@ -250,10 +275,9 @@ onDeactivated(() => {
 watch(text, (value) => {
   clearTimeout(typing)
   if (value.trim() === applied.value.q) return
-  // The search belongs to the history entry it was typed in, not to a newer one of the same page.
-  const entry: unknown = (window.history.state as { position?: unknown } | null)?.position
+  const expectedSignature = page.signature.value
   typing = setTimeout(() => {
-    if ((window.history.state as { position?: unknown } | null)?.position === entry) page.replace({ q: value.trim() || undefined })
+    if (active.value && page.signature.value === expectedSignature) page.replace({ q: value.trim() || undefined })
   }, 300)
 })
 
@@ -332,7 +356,7 @@ async function download(item: Resource) {
         <RouterLink
           v-if="canWrite"
           class="btn btn-sm btn-primary"
-          :to="{ path: '/resources/new', query: { course_id: applied.course || undefined }, state: { directory_id: applied.dir || undefined } }"
+          :to="{ path: '/resources/new', query: { course: applied.course || undefined, dir: applied.dir || undefined } }"
         >
           <Upload aria-hidden="true" />{{ t('resources.upload') }}
         </RouterLink>

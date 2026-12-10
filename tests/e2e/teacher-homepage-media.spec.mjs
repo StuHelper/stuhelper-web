@@ -322,3 +322,44 @@ test('an expired media link is signed again and the browser displays the animate
     expect(headers.has('authorization') || headers.has('cookie')).toBe(false);
   }
 });
+
+test('refreshing after a gone image keeps revealed contacts out of the default hidden cache', async ({ page }, info) => {
+  const hiddenEmail = '\uE000';
+  const revealedEmail = 'lin@example.invalid';
+  const stale = copiedImage('a', { field: 'research', title: 'Stale lab photo' });
+  const longBiography = 'Biographical notes from the school homepage.\n'.repeat(96).trimEnd();
+  const profileRequests = [];
+  await fixture(page, { items: [stale] });
+  await page.route(`**${profilePath}**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== profilePath) return route.fallback();
+    const reveal = url.searchParams.get('reveal_contacts') === 'true';
+    profileRequests.push(reveal);
+    return route.fulfill({
+      json: {
+        contacts_available: true,
+        profile: { ...profile, biography: longBiography, email: reveal ? revealedEmail : hiddenEmail },
+      },
+    });
+  });
+  await page.route(`**${stale.url}`, (route) => gone(route, 404));
+
+  const { homepage } = await openTeacher(page, info);
+  await expect(homepage.getByText(revealedEmail, { exact: true })).toHaveCount(0);
+  await homepage.locator('button.contact-reveal').click();
+  await expect(homepage.getByText(revealedEmail, { exact: true })).toBeVisible();
+
+  // Trigger mediaGone() by scrolling the 404 image into view: default query reloads hidden while local state re-reveals.
+  await figure(homepage, stale.title).scrollIntoViewIfNeeded();
+  await expect.poll(() => profileRequests.length).toBeGreaterThanOrEqual(4);
+  expect(profileRequests.slice(0, 4)).toEqual([false, true, false, true]);
+  await expect(homepage.getByText(revealedEmail, { exact: true })).toBeVisible();
+
+  // Leave and revisit the teacher page within staleTime: default cache must still hide contacts.
+  await page.locator('a[href="/teachers"]:visible').first().click();
+  await expect(page).toHaveURL(/\/teachers(?:\?|$)/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/teachers\/teacher-a/);
+  await expect(homepage.getByText(revealedEmail, { exact: true })).toHaveCount(0);
+  await expect(homepage.locator('button.contact-reveal')).toBeVisible();
+});

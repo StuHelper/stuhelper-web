@@ -1,4 +1,4 @@
-import { computed, inject, onBeforeUnmount, onDeactivated, watch, type InjectionKey } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onDeactivated, watch, type InjectionKey } from 'vue'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
 import { QueryClient, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
@@ -17,9 +17,12 @@ import {
   type PublicProfileBatchSummary,
   type ReviewBatchSummary,
 } from '@stuhelper/sdk/batch'
+import type { SdkClient } from '@stuhelper/sdk/domains/client'
+import { ApiError } from './api/errors'
 import { validatorOf } from './api/schema'
-import { useHttp, useSession } from './session'
-import { useCampusId } from '../features/account/access'
+import { UNDEFINED_DATA } from './composables/async'
+import { sessionKey, useSdk } from './session'
+import { accessKey } from '../features/account/access'
 
 export { clearScopeQueries, keepPreviousData, queryKeys, resetAccountCache, staleTimes, type QueryScope }
 
@@ -49,11 +52,12 @@ export function createWebQueryClient() {
 
 /** Reactive (principalId, schoolId) scope used as the top-level tuple of every QueryKey. */
 export function useQueryScope() {
-  const session = useSession()
-  const campus = useCampusId()
+  const hasInstance = Boolean(getCurrentInstance())
+  const session = hasInstance ? inject(sessionKey, undefined) : undefined
+  const access = hasInstance ? inject(accessKey, undefined) : undefined
   return computed<QueryScope>(() => ({
-    principalId: session.session.value?.profile.id ?? null,
-    schoolId: campus.value || session.session.value?.content_school_id || null,
+    principalId: session?.session.value?.profile.id ?? null,
+    schoolId: access?.campus.value?.id || session?.session.value?.content_school_id || null,
   }))
 }
 
@@ -132,7 +136,7 @@ function combineSignals(a: AbortSignal, b?: AbortSignal): AbortSignal {
  * account or school switches can never coalesce IDs from two scopes into a single HTTP request (BATCH-LOOKUP-01).
  */
 export function createWebBatchers(
-  getHttp: () => ReturnType<typeof useHttp>,
+  getSdk: () => SdkClient,
   getScope: () => QueryScope = () => ({ principalId: null, schoolId: null }),
 ): WebBatchers {
   const pools = new Map<string, ScopedBatchPool>()
@@ -142,34 +146,38 @@ export function createWebBatchers(
     const existing = pools.get(scopeKey)
     if (existing && !existing.controller.signal.aborted) return existing
 
-    // Capture the HTTP transport at scope-pool creation time so switching scopes never mixes transports.
-    const http = getHttp()
+    // Capture the SDK client at scope-pool creation time so switching scopes never mixes transports.
+    const sdk = getSdk()
     const controller = new AbortController()
     const pool: ScopedBatchPool = {
       controller,
       catalog: createCatalogObjectBatcher(async (ids, signal) => {
-        return http.json('/api/v1/catalog/objects/lookup', parseCatalogLookup, {
-          query: { ids: [...ids] },
+        const data = await sdk.call(sdk.catalog.client.GET('/api/v1/catalog/objects/lookup', {
+          params: { query: { ids: ids.join(',') } },
           signal: combineSignals(controller.signal, signal),
-        })
+        }))
+        return parseCatalogLookup(data)
       }),
       courseSummary: createReviewSummaryBatcher(async (ids, signal) => {
-        return http.json('/api/v1/reviews/summaries', parseReviewSummaries, {
-          query: { kind: 'course', ids: [...ids] },
+        const data = await sdk.call(sdk.reviews.client.GET('/api/v1/reviews/summaries', {
+          params: { query: { kind: 'course', ids: ids.join(',') } },
           signal: combineSignals(controller.signal, signal),
-        })
+        }))
+        return parseReviewSummaries(data)
       }),
       teacherSummary: createReviewSummaryBatcher(async (ids, signal) => {
-        return http.json('/api/v1/reviews/summaries', parseReviewSummaries, {
-          query: { kind: 'teacher', ids: [...ids] },
+        const data = await sdk.call(sdk.reviews.client.GET('/api/v1/reviews/summaries', {
+          params: { query: { kind: 'teacher', ids: ids.join(',') } },
           signal: combineSignals(controller.signal, signal),
-        })
+        }))
+        return parseReviewSummaries(data)
       }),
       publicProfile: createPublicProfileBatcher(async (ids, signal) => {
-        return http.json('/api/v1/profiles/lookup', parseProfileLookup, {
-          query: { ids: [...ids] },
+        const data = await sdk.call(sdk.profiles.client.GET('/api/v1/profiles/lookup', {
+          params: { query: { ids: ids.join(',') } },
           signal: combineSignals(controller.signal, signal),
-        })
+        }))
+        return parseProfileLookup(data)
       }),
     }
     pools.set(scopeKey, pool)
@@ -195,9 +203,9 @@ export function createWebBatchers(
 export function useBatchers(): WebBatchers {
   const injected = inject(batchersKey, undefined)
   if (injected) return injected
-  const http = useHttp()
+  const sdk = useSdk()
   const scope = useQueryScope()
-  return createWebBatchers(() => http, () => scope.value)
+  return createWebBatchers(() => sdk, () => scope.value)
 }
 
 /**
@@ -276,7 +284,16 @@ export function useDetailPrefetch() {
       const key = queryKeys.catalog.summary(capturedScope, id)
       void queryClient.prefetchQuery({
         queryKey: key,
-        queryFn: ({ signal }) => fetchFull(signal),
+        queryFn: async ({ signal }) => {
+          try {
+            return await fetchFull(signal)
+          } catch (failure) {
+            if (!signal.aborted && failure instanceof ApiError && failure.denied && queryClient.getQueryCache().find({ queryKey: key, exact: true })) {
+              queryClient.setQueryData(key, UNDEFINED_DATA)
+            }
+            throw failure
+          }
+        },
         staleTime: staleTimes.detail,
       })
     }, delayMs)

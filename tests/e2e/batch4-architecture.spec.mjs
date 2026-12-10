@@ -496,3 +496,60 @@ test('conditional ETag 200 -> 304 -> 403 and hover preview always revalidate ful
     await fixture.close();
   }
 });
+
+test('full app navigation reuses cached views, syncs compare range URL, and batch-refreshes recent home titles', async ({ page }, info) => {
+  const all = catalogue(info);
+  const locale = info.project.metadata.locale;
+  await academicFixture(page);
+
+  let directoryCalls = 0;
+  const lookupCalls = [];
+  await page.route('**/api/v1/catalog/directory**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('limit') !== '1') directoryCalls += 1;
+    return route.fallback();
+  });
+  await page.route('**/api/v1/catalog/objects/lookup**', (route) => {
+    const ids = (new URL(route.request().url()).searchParams.get('ids') ?? '').split(',').filter(Boolean);
+    lookupCalls.push(ids);
+    return route.fulfill({
+      json: {
+        items: ids.map((id) => ({
+          id,
+          kind: id === 'teacher' ? 'teacher' : 'course',
+          school_id: 'school',
+          name: id === 'course' ? 'Renamed Test Course' : `Object ${id}`,
+          address_id: id,
+        })),
+        missing_ids: [],
+      },
+    });
+  });
+
+  // 1. Visit course directory -> course detail (records recent page with stable ID) -> back to directory (cached, 0 extra requests).
+  await page.goto(`${origin}/courses?lang=${locale}`);
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true })).toBeVisible();
+  const callsAfterDirectory = directoryCalls;
+  await page.getByRole('link', { name: 'Test Course', exact: true }).click();
+  await expect(page).toHaveURL(/\/courses\/(?:id\/)?course/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Test Course' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true })).toBeVisible();
+  expect(directoryCalls).toBe(callsAfterDirectory);
+
+  // 2. Navigate to campus HomeView: recent course entry triggers micro-batched catalog lookup with stable object ID `course` and refreshes title.
+  lookupCalls.length = 0;
+  await page.goto(`${origin}/campus?lang=${locale}`);
+  await expect.poll(() => lookupCalls.some((ids) => ids.includes('course'))).toBe(true);
+  await expect(page.getByText('Renamed Test Course', { exact: true })).toBeVisible();
+
+  // 3. CompareView syncs ?range=30 to the URL and preserves it across full reload.
+  await page.goto(`${origin}/compare?lang=${locale}`);
+  const rangeSelect = page.locator('main').getByRole('combobox').first();
+  await expect(rangeSelect).toBeVisible();
+  await rangeSelect.click();
+  await page.getByRole('option', { name: all.academic.stats.rangeMonth, exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('range')).toBe('30');
+  await page.reload();
+  await expect(page.locator('main').getByRole('combobox').first()).toContainText(all.academic.stats.rangeMonth);
+});

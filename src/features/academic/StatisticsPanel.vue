@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import CollapseSection from '../../shared/ui/CollapseSection.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
@@ -20,9 +21,8 @@ const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const range = ref<'all' | '730'>('all')
-const courses = shallowRef<Statistics['courses']>([])
-const names = shallowRef(new Map<string, CatalogObject>())
-const next = ref('')
+const statsKey = computed(() => `${props.kind}|${props.targetId}|${range.value}`)
+const extraPages = shallowRef<{ key: string; courses: Statistics['courses']; names: Map<string, CatalogObject>; next: string }>()
 const moreError = ref('')
 const loadingMore = ref(false)
 
@@ -34,23 +34,57 @@ function period() {
 
 let continuation: AbortController | undefined
 onBeforeUnmount(() => continuation?.abort())
-const summary = useAsync(async (signal) => {
+const summary = useScopedQuery(
+  (scope) => queryKeys.reviews.statistics(scope, { targetId: props.targetId, kind: props.kind, range: range.value }),
+  async (signal) => {
+    continuation?.abort()
+    loadingMore.value = false
+    const reqRange = range.value
+    const reqPeriod = period()
+    const stats = await api.statistics({ kind: props.kind, target_id: props.targetId, ...reqPeriod }, signal)
+    const found = await api.lookup(stats.courses.map((row) => row.course_id), signal)
+    signal.throwIfAborted()
+    return { stats, names: Object.fromEntries(found) as Record<string, CatalogObject>, range: reqRange, period: reqPeriod }
+  },
+  { keepData: true, staleTime: staleTimes.detail },
+)
+const activeExtra = computed(() => (extraPages.value?.key === statsKey.value ? extraPages.value : undefined))
+const currentRangeReady = computed(() => !summary.query.isPlaceholderData.value && summary.data.value?.range === range.value && summary.status.value === 'ready')
+const courses = computed<Statistics['courses']>(() => {
+  const base = summary.data.value?.stats.courses ?? []
+  const extra = activeExtra.value?.courses ?? []
+  return extra.length ? [...base, ...extra] : base
+})
+const names = computed(() => {
+  const merged = new Map<string, CatalogObject>()
+  const baseNames = summary.data.value?.names
+  if (baseNames) {
+    for (const [id, obj] of Object.entries(baseNames)) merged.set(id, obj)
+  }
+  const extraNames = activeExtra.value?.names
+  if (extraNames) {
+    for (const [id, obj] of extraNames) merged.set(id, obj)
+  }
+  return merged
+})
+// Expose pagination cursor only after the current range's first page has settled (never from a previous range's placeholder).
+const next = computed(() => {
+  if (!currentRangeReady.value) return ''
+  return activeExtra.value ? activeExtra.value.next : summary.data.value?.stats.next ?? ''
+})
+watch(statsKey, () => {
   continuation?.abort()
   loadingMore.value = false
-  const stats = await api.statistics({ kind: props.kind, target_id: props.targetId, ...period() }, signal)
-  const found = await api.lookup(stats.courses.map((row) => row.course_id), signal)
-  signal.throwIfAborted()
-  names.value = found
-  courses.value = stats.courses
-  next.value = stats.next
-  return stats
-}, { keepData: true })
+  moreError.value = ''
+})
 
 // The term grid and distribution come from the summary, which always covers every term;
 // "last two years" keeps the terms of the last two school years by the catalogue's order key.
-const charts = useAsync(async (signal) => {
-  return (await api.summaries(props.kind, [props.targetId], true, signal)).items[0]
-})
+const charts = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'stats-charts', props.kind, props.targetId],
+  async (signal) => (await api.summaries(props.kind, [props.targetId], true, signal)).items[0],
+  { staleTime: staleTimes.detail },
+)
 
 function termCutoff() {
   const now = new Date()
@@ -68,43 +102,46 @@ const terms = computed(() => {
   const recent = range.value === 'all' ? list : list.filter((term) => (term.term_order_key ?? 0) >= termCutoff())
   return recent.map((term) => ({ id: term.term_id, name: term.term_name, rated: recommendationLevel[term.recommendation] > 0, dimensions: term.dimensions, samples: term.review_count }))
 })
-const reviewCount = computed(() => summary.data.value?.dimensions[0]?.samples ?? 0)
+const reviewCount = computed(() => summary.data.value?.stats.dimensions[0]?.samples ?? 0)
 const ranges = [['730', 'academic.stats.rangeTwoYears'], ['all', 'academic.stats.rangeAll']] as const
 
 function refreshAll() {
+  extraPages.value = undefined
   void summary.reload()
   void charts.reload()
 }
 const reviewCountLabel = computed(() => t('academic.stats.reviews', { count: format.value.number(reviewCount.value) }))
 
 async function more() {
-  if (!next.value || loadingMore.value) return
+  const cursor = next.value
+  const reqPeriod = summary.data.value?.period
+  if (!cursor || !currentRangeReady.value || !reqPeriod || loadingMore.value) return
+  const originKey = statsKey.value
   const controller = new AbortController()
   continuation = controller
   loadingMore.value = true
   moreError.value = ''
   try {
-    const stats = await api.statistics({ kind: props.kind, target_id: props.targetId, after: next.value, ...period() }, controller.signal)
+    const stats = await api.statistics({ kind: props.kind, target_id: props.targetId, after: cursor, ...reqPeriod }, controller.signal)
     const found = await api.lookup(stats.courses.map((row) => row.course_id), controller.signal)
-    if (controller.signal.aborted) return
-    names.value = new Map([...names.value, ...found])
-    courses.value = [...courses.value, ...stats.courses]
-    next.value = stats.next !== next.value ? stats.next : ''
+    if (controller.signal.aborted || statsKey.value !== originKey) return
+    const prev = extraPages.value?.key === originKey ? extraPages.value : undefined
+    extraPages.value = {
+      key: originKey,
+      courses: [...(prev?.courses ?? []), ...stats.courses],
+      names: new Map([...(prev?.names ?? []), ...found]),
+      next: stats.next !== cursor ? stats.next : '',
+    }
   } catch (failure) {
-    if (!controller.signal.aborted) moreError.value = errorCode(failure)
+    if (!controller.signal.aborted && statsKey.value === originKey) moreError.value = errorCode(failure)
   } finally {
     if (continuation === controller) loadingMore.value = false
   }
 }
 
-watch(range, () => void summary.reload())
 watch(() => [props.kind, props.targetId], () => {
-  summary.clear()
-  charts.clear()
   range.value = 'all'
-  refreshAll()
 })
-onMounted(refreshAll)
 defineExpose({ refresh: refreshAll })
 </script>
 
@@ -139,8 +176,8 @@ defineExpose({ refresh: refreshAll })
     </header>
     <p class="subtle scope">
       {{ t(kind === 'teacher' ? 'academic.stats.teacherScope' : 'academic.stats.courseScope') }}
-      <template v-if="summary.data.value?.from && summary.data.value?.until">
-        {{ t('academic.stats.period', { from: format.date(summary.data.value.from), until: format.date(summary.data.value.until) }) }}
+      <template v-if="summary.data.value?.stats.from && summary.data.value?.stats.until">
+        {{ t('academic.stats.period', { from: format.date(summary.data.value.stats.from), until: format.date(summary.data.value.stats.until) }) }}
       </template>
     </p>
     <AsyncState
@@ -153,7 +190,7 @@ defineExpose({ refresh: refreshAll })
       <template v-if="summary.data.value">
         <RatingBands
           bars
-          :bands="summary.data.value.dimensions"
+          :bands="summary.data.value.stats.dimensions"
           :school-id="schoolId"
           :samples="kind === 'teacher'"
           :show-courses="kind === 'teacher'"

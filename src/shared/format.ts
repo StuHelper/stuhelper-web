@@ -1,4 +1,4 @@
-import { formatBytes } from '../api/capacity'
+import { formatBytes } from '@stuhelper/sdk/domains/capacity'
 
 /** Presentation helpers. API values keep their canonical currency and UTC instant. */
 const pluralOrder: Intl.LDMLPluralRule[] = ['zero', 'one', 'two', 'few', 'many', 'other'];

@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId,
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { useNow } from '../../shared/composables/clock'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useScopedMutation, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useSession } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
@@ -39,7 +40,12 @@ const { t, locale } = useI18n()
 const format = useFormat()
 const api = useAcademic()
 const session = useSession()
-const write = useMutation()
+const write = useScopedMutation({
+  invalidateKeys: (scope) => [
+    queryKeys.reviews.mine(scope),
+    [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'own-overview'],
+  ],
+})
 const now = useNow()
 
 const textOnly = computed(() => !!props.draft && !props.schoolId)
@@ -71,8 +77,11 @@ let restoring = false
 // Whether this author's course reviews will carry a checked enrollment status. Only a course
 // review needs it; a failed read just leaves the explanation out.
 const verification = useVerification()
-const schoolData = useAsync((signal) => (props.kind === 'course' && !textOnly.value && session.state.value === 'member' ? verification.schoolData(signal) : Promise.resolve(undefined)))
-void schoolData.reload()
+const schoolData = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'verification', 'school-data-editor', props.kind, textOnly.value],
+  (signal) => (props.kind === 'course' && !textOnly.value && session.state.value === 'member' ? verification.schoolData(signal) : Promise.resolve(undefined)),
+  { staleTime: staleTimes.detail },
+)
 // Enrollment is checked only for terms up to the authorized term; later terms are labeled unknown.
 const enrollmentNote = computed(() => {
   const value = schoolData.data.value
@@ -82,14 +91,27 @@ const enrollmentNote = computed(() => {
   return term ? t('academic.editor.enrollmentActiveThrough', { term }) : t('academic.editor.enrollmentActive')
 })
 // The composer is checked again whenever the page becomes visible, because the author may
-// have completed a verification elsewhere. The previous answer stays on screen during that
-// check so the term and teacher choices do not disappear and reload.
-const context = useAsync(async (signal) => {
-  const loadedTerm = props.kind === 'course' ? term.value : ''
-  const composer = await api.composer({ kind: props.kind, target_id: props.targetId, term_id: props.kind === 'course' ? loadedTerm : undefined, parent_id: props.kind === 'reply' ? props.parentId : undefined }, signal)
-  const names = await api.lookup([...composer.teachers.map((item) => item.id), ...teachers.value], signal)
-  return { composer, names, term: loadedTerm }
-}, { keepData: true })
+// have completed a verification elsewhere. Term and parentId are part of the query key so
+// switching terms cancels/isolates superseded responses while keeping offeredTerms visible.
+const context = useScopedQuery(
+  (scope) => [
+    scope.principalId ?? 'anon',
+    scope.schoolId ?? 'global',
+    'reviews',
+    'composer',
+    props.kind,
+    props.targetId,
+    props.kind === 'course' ? term.value : '',
+    props.kind === 'reply' ? (props.parentId ?? '') : '',
+  ],
+  async (signal) => {
+    const loadedTerm = props.kind === 'course' ? term.value : ''
+    const composer = await api.composer({ kind: props.kind, target_id: props.targetId, term_id: props.kind === 'course' ? loadedTerm : undefined, parent_id: props.kind === 'reply' ? props.parentId : undefined }, signal)
+    const names = await api.lookup([...composer.teachers.map((item) => item.id), ...teachers.value], signal)
+    return { composer, names, term: loadedTerm }
+  },
+  { keepData: true, enabled: computed(() => !textOnly.value), staleTime: 0, gcTime: 0 },
+)
 const composer = computed(() => context.data.value?.composer)
 const identity = computed(() => (withdrawn ? (signed.value ? 'signed' : 'anonymous') : (composer.value?.identity ?? 'choice')))
 // The term list is the same for every term of the course. Keep the last one while the
@@ -149,7 +171,7 @@ const ratingsMissing = computed(() => props.kind === 'course' && ratings.value.s
 // Enrollment is no longer a disclosure: every course review carries its status automatically.
 const disclosureOptions = computed(() => composer.value?.disclosures ?? [])
 const missingConsent = computed(() => disclosureOptions.value.some(option => option.required && !disclosures.value.includes(option.key)))
-const canPublish = computed(() => context.status.value === 'ready' && !missingConsent.value && !locked.value && composer.value?.allowed === true && !ratingsMissing.value && !gradeIncomplete.value && (props.kind !== 'course' || !!term.value) && bodyWritten.value && (props.kind === 'reply' || !!title.value.trim()))
+const canPublish = computed(() => context.status.value === 'ready' && (props.kind !== 'course' || teachersReady.value) && !missingConsent.value && !locked.value && composer.value?.allowed === true && !ratingsMissing.value && !gradeIncomplete.value && (props.kind !== 'course' || !!term.value) && bodyWritten.value && (props.kind === 'reply' || !!title.value.trim()))
 // What the author still has to fill in before publishing, named next to the disabled button.
 // Eligibility is decided by the server and explained in its own section above.
 const missing = computed(() => {
@@ -185,7 +207,6 @@ function applyDefaults(update: () => void) {
 
 watch(term, () => {
   if (!withdrawn && !restoring) teachers.value = []
-  if (!textOnly.value && props.kind === 'course') void context.reload()
 })
 // Without a chosen term, start from the latest term of the author's own enrollment. The
 // teachers of that term then follow from the watcher below.
@@ -202,7 +223,6 @@ watch(composer, (value) => {
   if (own.length) applyDefaults(() => { teachers.value = own })
 })
 watch(() => props.parentId, () => {
-  if (!textOnly.value && props.kind === 'reply') void context.reload()
   // Switching the reply target in a card keeps the text and returns to the field.
   if (props.inline) bodyField.value?.focus({ preventScroll: true })
 })
@@ -250,8 +270,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', recheck))
 useLeaveGuard(() => (write.uncertain.value ? t('common.leaveUncertain') : dirty.value || write.busy.value ? t('common.leaveUnsaved') : ''), { query: props.leaveQuery })
 watch(textOnly, only => {
   if (only) context.clear()
-  else void context.reload()
-}, { immediate: true })
+})
 
 async function submit(saveDraft: boolean) {
   if (locked.value || (!saveDraft && missingConsent.value)) return

@@ -5,11 +5,10 @@ import App from './App.vue'
 import { i18n, prepareLocale } from './app/i18n'
 import { createAppRouter } from './app/router'
 import { hostFetchKey, sessionFetch } from './shared/api/transport'
-import { Http } from './shared/api/http'
 import { accessKey, createAccessStore } from './features/account/access'
 import { createGuardController, guardKey } from './shared/guard'
 import { batchersKey, clearSummaryPreviews, createWebBatchers, createWebQueryClient } from './shared/query'
-import { createSessionStore, deniedKey, sessionKey } from './shared/session'
+import { createSessionStore, createWebSdk, deniedKey, sdkKey, sessionKey } from './shared/session'
 import { installTheme } from './shared/theme'
 import './styles/base.css'
 import './styles/components.css'
@@ -37,8 +36,9 @@ export function createApplication(fetcher: typeof fetch = sessionFetch) {
   void prepareLocale()
   void session.reload()
   const access = createAccessStore(fetcher, session, guard.coordinator)
-  const batchHttp = new Http(fetcher, {
+  const sdk = createWebSdk(fetcher, {
     guard: guard.coordinator,
+    getScopeKey: () => String(session.epoch()),
     onUnavailable: () => session.revalidate(true),
     onDenied: (status) => {
       if (status === 401) session.invalidate()
@@ -47,7 +47,7 @@ export function createApplication(fetcher: typeof fetch = sessionFetch) {
     },
   })
   const batchers = createWebBatchers(
-    () => batchHttp,
+    () => sdk,
     () => ({
       principalId: session.session.value?.profile.id ?? null,
       schoolId: access.campus.value?.id || session.session.value?.content_school_id || null,
@@ -61,6 +61,7 @@ export function createApplication(fetcher: typeof fetch = sessionFetch) {
     .provide(hostFetchKey, fetcher)
     .provide(guardKey, guard)
     .provide(sessionKey, session)
+    .provide(sdkKey, sdk)
     .provide(accessKey, access)
     .provide(deniedKey, () => void access.refresh())
     .provide(batchersKey, batchers)

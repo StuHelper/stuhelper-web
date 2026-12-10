@@ -57,7 +57,7 @@ export function createAccessStore(fetcher: typeof fetch, session: SessionStore, 
         ])
         next = deriveAccess(latest, applications.items, credentials.items)
       }
-      if (next === 'verified' && !campus.value && await hasCatalog(http)) {
+      if (next === 'verified' && campus.value?.id !== session.session.value?.content_school_id && await hasCatalog(http)) {
         if (current !== generation) return
         const schools = await academic.options({ kind: 'school' })
         if (current !== generation) return

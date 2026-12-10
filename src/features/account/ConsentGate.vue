@@ -6,7 +6,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
 import { isolate } from '../../shared/format'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useSession, type LegalConsentDocument, type LegalConsentStatus, type LegalDocumentId } from '../../shared/session'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import { useErrorText } from '../../shared/ui/messages'
@@ -29,8 +30,11 @@ const router = useRouter()
 const session = useSession()
 const order: LegalDocumentId[] = ['terms', 'privacy']
 
-const status = useAsync((signal) => session.consentStatus(signal))
-void status.reload()
+const status = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'account', 'consent-status'],
+  (signal) => session.consentStatus(signal),
+  { staleTime: staleTimes.feed },
+)
 
 // The ticked boxes, kept per document version so an update clears only what changed.
 const ticked = reactive<Record<LegalDocumentId, string>>({ terms: '', privacy: '' })

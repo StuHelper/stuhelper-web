@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { localeOptions, useFormat } from '../../app/i18n'
 import { ApiError } from '../../shared/api/errors'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { isolate } from '../../shared/format'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
@@ -22,17 +23,21 @@ const format = useFormat()
 const api = useLegalApi()
 
 const validAddress = computed(() => validSlug(props.slug) && (props.version === undefined || validVersion(props.version)))
-const document = useAsync((signal) => {
-  if (!validAddress.value) return Promise.reject(new ApiError('not_found'))
-  // The current version follows the reader's language. A fixed version is what a consent
-  // record points at, so it opens in the Chinese text whose digest the record holds.
-  return props.version ? api.version(props.slug, props.version, 'zh-CN', signal) : api.current(props.slug, locale.value, signal)
-})
-const versions = usePaged<LegalVersion>((offset, signal) => (validSlug(props.slug) ? api.versions(props.slug, offset, signal) : Promise.reject(new ApiError('not_found'))))
-watch(() => [props.slug, props.version, props.history, props.version ? '' : locale.value] as const, () => {
-  if (props.history) void versions.reload()
-  else void document.reload()
-}, { immediate: true })
+const document = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'legal', 'document', props.slug, props.version ?? 'current', props.version ? 'zh-CN' : locale.value],
+  (signal) => {
+    if (!validAddress.value) return Promise.reject(new ApiError('not_found'))
+    // The current version follows the reader's language. A fixed version is what a consent
+    // record points at, so it opens in the Chinese text whose digest the record holds.
+    return props.version ? api.version(props.slug, props.version, 'zh-CN', signal) : api.current(props.slug, locale.value, signal)
+  },
+  { enabled: computed(() => !props.history), staleTime: staleTimes.dictionaries },
+)
+const versions = useScopedInfiniteQuery<LegalVersion>(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'legal', 'versions', props.slug],
+  (offset, signal) => (validSlug(props.slug) ? api.versions(props.slug, offset, signal) : Promise.reject(new ApiError('not_found'))),
+  { enabled: computed(() => Boolean(props.history)), staleTime: staleTimes.directory },
+)
 
 const base = computed(() => `/legal/${encodeURIComponent(props.slug)}`)
 // The effective date is a calendar date in China; it is shown without a time-zone shift.

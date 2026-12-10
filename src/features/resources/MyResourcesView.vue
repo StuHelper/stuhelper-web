@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Archive, Pencil, Trash2, Undo2 } from 'lucide-vue-next'
 import { RouterLink, useRouter } from 'vue-router'
 import RowMore from '../../shared/ui/RowMore.vue'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { usePageFilters } from '../../shared/pageFilters'
 import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
@@ -38,8 +39,11 @@ const page = usePageFilters(['file_type', 'sort'] as const)
 const fileType = computed(() => (/^[a-z0-9]{1,12}$/.test(page.values.value.file_type) ? page.values.value.file_type : ''))
 const sort = computed<'newest' | 'id'>(() => (page.values.value.sort === 'id' ? 'id' : 'newest'))
 
-const capabilities = useAsync((signal) => api.capabilities(signal))
-void capabilities.reload()
+const capabilities = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'capabilities'],
+  (signal) => api.capabilities(signal),
+  { staleTime: staleTimes.dictionaries },
+)
 const defaultTypes = ['pdf', 'zip', 'docx', 'pptx', 'txt', 'png', 'jpg']
 const fileTypes = computed(() => {
   const configured = (capabilities.data.value?.allowed_types ?? []).map(typeExtension).filter((ext): ext is string => !!ext)
@@ -47,20 +51,23 @@ const fileTypes = computed(() => {
 })
 
 const courses = shallowRef(new Map<string, Reference>())
-const mine = usePaged(async (after, signal) => {
-  const result = await api.mine({ after, sort: sort.value, file_type: fileType.value || undefined }, signal)
-  const ids = result.items.map((item) => (item.proposal ?? item.current)?.metadata.associations.course_id).filter((id): id is string => !!id && !courses.value.has(id))
-  if (ids.length) {
-    try {
-      const found = await api.myReferences(ids, signal)
-      courses.value = new Map([...courses.value, ...found])
-    } catch {
-      // Course labels are supplementary; the list still renders without them.
+const mine = useScopedInfiniteQuery(
+  (scope) => queryKeys.resources.mine(scope, { signature: page.signature.value }),
+  async (after, signal) => {
+    const result = await api.mine({ after, sort: sort.value, file_type: fileType.value || undefined }, signal)
+    const ids = result.items.map((item) => (item.proposal ?? item.current)?.metadata.associations.course_id).filter((id): id is string => !!id && !courses.value.has(id))
+    if (ids.length) {
+      try {
+        const found = await api.myReferences(ids, signal)
+        courses.value = new Map([...courses.value, ...found])
+      } catch {
+        // Course labels are supplementary; the list still renders without them.
+      }
     }
-  }
-  return { items: result.items, next: result.next_cursor }
-})
-watch(page.signature, () => void mine.reload(), { immediate: true })
+    return { items: result.items, next: result.next_cursor }
+  },
+  { keepRows: true, staleTime: staleTimes.feed },
+)
 
 // A linked course whose name could not be resolved says so; a resource without a course omits the piece.
 function courseLabel(item: { proposal?: Version; current?: Version }) {

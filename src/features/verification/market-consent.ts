@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { errorCode } from '../../shared/api/errors'
 import { useVerification, type Schemas } from './api'
 
@@ -8,7 +9,11 @@ export function useMarketConsent(locale: Ref<string>, visible: Ref<boolean>) {
   const accepted = ref(false)
   const withdrawing = ref(false)
   const withdrawalError = ref('')
-  const notice = useAsync((signal) => api.get('MarketConsentNotice', `/api/v1/verification/identity/market-consent?locale=${encodeURIComponent(locale.value)}`, signal))
+  const notice = useScopedQuery(
+    (scope) => [...queryKeys.scopePrefix(scope), 'verification', 'market-consent', locale.value],
+    (signal) => api.get('MarketConsentNotice', `/api/v1/verification/identity/market-consent?locale=${encodeURIComponent(locale.value)}`, signal),
+    { immediate: false, staleTime: staleTimes.sensitive },
+  )
   watch([locale, visible], () => {
     accepted.value = false
     withdrawalError.value = ''

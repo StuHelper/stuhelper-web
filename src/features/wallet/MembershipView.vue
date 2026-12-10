@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useNow } from '../../shared/composables/clock'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
@@ -25,10 +26,16 @@ const wallet = useWalletApi()
 const resources = useResourcesApi()
 const academic = useAcademic()
 
-const mine = useAsync((signal) => wallet.memberships(signal))
-const plans = useAsync((signal) => wallet.plans(signal))
-void mine.reload()
-void plans.reload()
+const mine = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'memberships'],
+  (signal) => wallet.memberships(signal),
+  { staleTime: staleTimes.sensitive },
+)
+const plans = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'plans'],
+  (signal) => wallet.plans(signal),
+  { staleTime: staleTimes.feed },
+)
 const now = useNow()
 const active = (until: string) => Date.parse(until) > now.value
 
@@ -101,7 +108,11 @@ const chosen = computed(() => plans.data.value?.find(plan => plan.id === selecti
 const account = ref<PayAccount>('points')
 const offer = computed(() => quotedAmount(chosen.value, account.value))
 const write = useMutation()
-const balance = useAsync((signal) => wallet.wallet(signal))
+const balance = useScopedQuery(
+  (scope) => queryKeys.billing.wallet(scope),
+  (signal) => wallet.wallet(signal),
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 const locked = computed(() => write.busy.value || write.uncertain.value)
 const orderState = ref<Order['state']>()
 useLeaveGuard(() => locked.value ? t('common.leaveUncertain') : '')

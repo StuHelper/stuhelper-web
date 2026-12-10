@@ -807,7 +807,8 @@ test('course and teacher directories keep filters independent across navigation'
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'teacher', q: 'Teacher', department: 'dept' });
   await page.getByRole('button', { name: b.clearAll, exact: true }).click();
   await expect(search).toHaveValue('');
-  await expect.poll(() => calls.at(-1)).toEqual({ kind: 'teacher', q: null, department: null });
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.get('dept')).toBeNull();
   await search.fill('Teacher retained');
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'teacher', q: 'Teacher retained', department: null });
   await navigate('/courses');
@@ -822,7 +823,14 @@ test('course and teacher directories keep filters independent across navigation'
   expect(calls.length).toBe(sent);
   await page.goBack();
   await expect(search).toHaveValue('Course');
-  await expect.poll(() => calls.at(-1)).toEqual({ kind: 'course', q: 'Course', department: 'dept' });
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Course');
+  await expect.poll(() => new URL(page.url()).searchParams.get('dept')).toBe('dept');
+  // TanStack Query restores cached rows AND cached facets/total for the filtered course view without an extra network read.
+  await expect(page.getByRole('combobox', { name: b.offeringDepartment })).toContainText('Test College');
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true })).toBeVisible();
+  const formattedOne = new Intl.NumberFormat(info.project.metadata.locale).format(1);
+  await expect(page.locator('.toolbar')).toContainText(formattedOne);
+  expect(calls.length).toBe(sent);
   expect(new URL(page.url()).hash).toBe('');
   expect(new URL(page.url()).searchParams.get('q')).toBe('Course');
 });

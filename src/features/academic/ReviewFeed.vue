@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../shared/api/errors'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
+import { queryKeys, staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { listSize, useAcademic, type CatalogObject, type Review } from './api'
@@ -44,8 +45,6 @@ const localTerm = ref('')
 const localTeacher = ref('')
 const localCourse = ref('')
 const localSort = ref<'upvotes' | 'newest' | 'oldest'>('upvotes')
-const serverLowScoreThreshold = ref<number | undefined>(undefined)
-const effectiveLowScoreThreshold = computed(() => serverLowScoreThreshold.value ?? props.lowScoreThreshold)
 
 const term = computed({
   get: () => (props.syncUrl ? urlFilters.values.value.term : localTerm.value),
@@ -82,58 +81,85 @@ const sort = computed<'upvotes' | 'newest' | 'oldest'>({
   },
 })
 
-const names = shallowRef(new Map<string, CatalogObject>())
-
-const feed = usePaged(async (after, signal) => {
-  // The list carries each review's reply count and first replies, so cards need no request of their own.
-  const page = await api.reviews({
+const feed = useScopedInfiniteQuery(
+  (scope) => queryKeys.reviews.list(scope, {
+    target: props.targetId || props.teacherId || '',
     kind: props.kind,
-    target_id: props.targetId || (props.teacherId ? course.value : undefined),
-    teacher_id: props.teacherId || teacher.value,
-    term_id: term.value,
+    targetId: props.targetId || (props.teacherId ? course.value : ''),
+    teacherId: props.teacherId || teacher.value,
+    termId: term.value,
     sort: sort.value,
-    after,
-    limit: listSize,
-    include_reply_preview: 'true',
-  }, signal)
-  if (typeof page.low_score_fold_threshold === 'number') {
-    serverLowScoreThreshold.value = page.low_score_fold_threshold
-  }
-  const found = await api.lookup(page.items.flatMap((row) => [row.target_id, row.term_id, ...(row.teacher_ids ?? [])]), signal)
-  signal.throwIfAborted()
-  names.value = new Map([...(after ? names.value : []), ...found])
-  return page
-}, { keepRows: true })
+  }),
+  async (after, signal) => {
+    // The list carries each review's reply count and first replies, so cards need no request of their own.
+    const page = await api.reviews({
+      kind: props.kind,
+      target_id: props.targetId || (props.teacherId ? course.value : undefined),
+      teacher_id: props.teacherId || teacher.value,
+      term_id: term.value,
+      sort: sort.value,
+      after,
+      limit: listSize,
+      include_reply_preview: 'true',
+    }, signal)
+    const found = await api.lookup(page.items.flatMap((row) => [row.target_id, row.term_id, ...(row.teacher_ids ?? [])]), signal)
+    signal.throwIfAborted()
+    return { ...page, names: [...found.entries()] }
+  },
+  { keepRows: true, staleTime: staleTimes.feed },
+)
 
-const filters = useAsync(async (signal) => {
-  if (!props.filterable || props.kind !== 'course' || !props.schoolId) return { terms: [], teachers: [], courses: [] }
-  const [terms, teachers, courses] = await Promise.all([
-    // Only the terms this course was offered in, the same range the review editor offers.
-    api.options({ kind: 'term', course_id: props.targetId, school_id: props.schoolId }, signal),
-    props.teacherId || !props.targetId ? Promise.resolve([]) : api.options({ kind: 'teacher', course_id: props.targetId, school_id: props.schoolId }, signal),
-    !props.targetId && props.teacherId ? api.options({ kind: 'course', teacher_id: props.teacherId, school_id: props.schoolId }, signal) : Promise.resolve([]),
-  ])
-  return { terms, teachers, courses }
+const names = computed(() => {
+  const merged = new Map<string, CatalogObject>()
+  for (const page of feed.pages.value) {
+    for (const [key, value] of page.names) merged.set(key, value as CatalogObject)
+  }
+  return merged
 })
+
+const effectiveLowScoreThreshold = computed(() => {
+  for (const page of feed.pages.value) {
+    if (typeof page.low_score_fold_threshold === 'number') return page.low_score_fold_threshold
+  }
+  return props.lowScoreThreshold
+})
+
+const filters = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'filters', props.kind, props.targetId ?? '', props.teacherId ?? '', props.schoolId ?? ''],
+  async (signal) => {
+    if (!props.filterable || props.kind !== 'course' || !props.schoolId) return { terms: [], teachers: [], courses: [] }
+    const [terms, teachers, courses] = await Promise.all([
+      // Only the terms this course was offered in, the same range the review editor offers.
+      api.options({ kind: 'term', course_id: props.targetId, school_id: props.schoolId }, signal),
+      props.teacherId || !props.targetId ? Promise.resolve([]) : api.options({ kind: 'teacher', course_id: props.targetId, school_id: props.schoolId }, signal),
+      !props.targetId && props.teacherId ? api.options({ kind: 'course', teacher_id: props.teacherId, school_id: props.schoolId }, signal) : Promise.resolve([]),
+    ])
+    return { terms, teachers, courses }
+  },
+  { staleTime: staleTimes.dictionaries },
+)
 
 // A link to one review (from a notification, search or "my reviews") lands here with that
 // review pinned above the list and its discussion open at the linked reply.
-const pinned = useAsync(async (signal) => {
-  if (!props.pinnedId) return undefined
-  const review = await api.review(props.pinnedId, signal)
-  if (review.id !== review.root_id || review.kind !== props.kind) {
-    throw new ApiError('not_found')
-  }
-  const found = await api.lookup([review.target_id, review.term_id, ...(review.teacher_ids ?? [])], signal)
-  if (review.target_id !== props.targetId) {
-    const kind = review.kind === 'mentor' ? 'teacher' : 'course'
-    const target = (await api.resolution(review.target_id, signal)).object
-    if (target.kind !== kind || (target.canonical_id || target.id) !== props.targetId) throw new ApiError('not_found')
-    found.set(review.target_id, target)
-  }
-  return { review, names: found }
-})
-watch(() => [props.pinnedId, props.kind, props.targetId], () => void pinned.reload(), { immediate: true })
+const pinned = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'pinned', props.kind, props.targetId ?? '', props.pinnedId ?? ''],
+  async (signal) => {
+    if (!props.pinnedId) return undefined
+    const review = await api.review(props.pinnedId, signal)
+    if (review.id !== review.root_id || review.kind !== props.kind) {
+      throw new ApiError('not_found')
+    }
+    const found = await api.lookup([review.target_id, review.term_id, ...(review.teacher_ids ?? [])], signal)
+    if (review.target_id !== props.targetId) {
+      const kind = review.kind === 'mentor' ? 'teacher' : 'course'
+      const target = (await api.resolution(review.target_id, signal)).object
+      if (target.kind !== kind || (target.canonical_id || target.id) !== props.targetId) throw new ApiError('not_found')
+      found.set(review.target_id, target)
+    }
+    return { review, names: found }
+  },
+  { enabled: computed(() => Boolean(props.pinnedId)), staleTime: staleTimes.detail },
+)
 // The pinned review comes into view once; a linked reply then takes over from the thread.
 watch(() => pinned.data.value?.review.id, async (id) => {
   if (!id || props.focusReply) return
@@ -152,20 +178,11 @@ function remove(id: string) {
 }
 
 watch(() => [props.kind, props.targetId, props.teacherId, props.schoolId], () => {
-  feed.clear()
-  serverLowScoreThreshold.value = undefined
   if (!props.syncUrl) {
     localTerm.value = ''
     localTeacher.value = ''
     localCourse.value = ''
   }
-  void feed.reload()
-  void filters.reload()
-})
-watch([term, teacher, course, sort], () => void feed.reload())
-onMounted(() => {
-  void feed.reload()
-  void filters.reload()
 })
 defineExpose({ refresh: feed.reload })
 const termChoices = computed(() => [{ value: '', label: t('common.all') }, ...(filters.data.value?.terms ?? []).map((item) => ({ value: item.id, label: item.name }))])

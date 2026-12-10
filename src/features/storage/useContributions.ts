@@ -1,14 +1,14 @@
 import { onMounted, onScopeDispose, readonly, shallowRef } from 'vue';
-import { contributionAPI, ContributionError, type Candidates, type Contribution, type Operation, type Page, type Policy, type Statistics } from '../../api/contribution';
+import { ContributionError, type Candidates, type Contribution, type ContributionClient, type Operation, type Page, type Policy, type Statistics } from '@stuhelper/sdk/domains/storage';
+import { useSdk } from '../../shared/session';
 import { useChangePolling } from './polling';
-import { useStorageFetch } from './transport';
 
 // Accepted commands are applied by a background job. A contribution is still changing while it has not
 // reached its desired state or applied the latest storage control. Blocked and exited items wait for the owner.
 const changing = (item: Contribution) =>
   item.state !== 'blocked' && item.state !== 'exited' && (item.state !== item.desired_state || item.applied_revision < item.control_revision);
 
-export function useContributions(admin = false, api = contributionAPI(useStorageFetch())) {
+export function useContributions(admin = false, api: ContributionClient = useSdk().storage.contributions) {
   const data = shallowRef<Page | null>(null);
   const options = shallowRef<Candidates | null>(null);
   const policy = shallowRef<Policy | null>(null);

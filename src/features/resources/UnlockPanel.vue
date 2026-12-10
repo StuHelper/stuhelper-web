@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { useAsync, useMutation, useRequestScope } from '../../shared/composables/async'
+import { useMutation, useRequestScope, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import { toast } from '../../shared/ui/toast'
@@ -22,10 +23,16 @@ const format = useFormat()
 const errorText = useErrorText()
 const wallet = useWalletApi()
 
-const price = useAsync((signal) => wallet.resourcePrice(props.resourceId, signal))
-const balance = useAsync((signal) => wallet.wallet(signal))
-void price.reload()
-void balance.reload()
+const price = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'resource-price', props.resourceId],
+  (signal) => wallet.resourcePrice(props.resourceId, signal),
+  { staleTime: staleTimes.sensitive },
+)
+const balance = useScopedQuery(
+  (scope) => queryKeys.billing.wallet(scope),
+  (signal) => wallet.wallet(signal),
+  { staleTime: staleTimes.sensitive },
+)
 const accounts = computed<PayAccount[]>(() => {
   const value = price.data.value
   if (!value) return []

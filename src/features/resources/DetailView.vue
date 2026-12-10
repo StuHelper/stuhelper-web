@@ -5,7 +5,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync, useTask } from '../../shared/composables/async'
+import { useScopedQuery, useTask } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
@@ -31,7 +32,11 @@ const capabilities = useCapabilities()
 const canWrite = computed(() => capabilities.has(feature.resourcesWrite))
 const download = useTask()
 const requesting = ref(false)
-const entry = useAsync((signal) => api.item(props.id, signal))
+const entry = useScopedQuery(
+  (scope) => queryKeys.resources.detail(scope, props.id),
+  (signal) => api.item(props.id, signal),
+  { staleTime: staleTimes.detail },
+)
 // Users see the published version; a pending new version does not replace it until approved.
 const version = computed(() => entry.data.value?.current ?? entry.data.value?.proposal)
 const entryValue = computed(() => entry.data.value)
@@ -54,15 +59,19 @@ const currentFile = computed(() => currentFiles.value.find((file) => file.versio
 const inlineKind = computed(() => (entryValue.value?.download_allowed ? previewKind(currentFile.value) : undefined))
 const canPreview = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size <= maxPreviewBytes)
 const previewOversized = computed(() => !!inlineKind.value && !!currentFile.value && currentFile.value.size > maxPreviewBytes)
-const preview = useAsync(async (signal) => {
-  const file = currentFile.value
-  const kind = inlineKind.value
-  if (!file || !kind) return
-  const blob = await api.preview(props.id, file.size, signal, currentFiles.value.length > 1 ? file.version_id : undefined)
-  if (kind === 'text') return { text: await blob.text() }
-  const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
-  return { blob: blob.slice(0, blob.size, mime) }
-})
+const preview = useScopedQuery(
+  (scope) => [...queryKeys.resources.detail(scope, props.id), 'preview', currentFile.value?.version_id ?? ''],
+  async (signal) => {
+    const file = currentFile.value
+    const kind = inlineKind.value
+    if (!file || !kind) return
+    const blob = await api.preview(props.id, file.size, signal, currentFiles.value.length > 1 ? file.version_id : undefined)
+    if (kind === 'text') return { text: await blob.text() }
+    const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
+    return { blob: blob.slice(0, blob.size, mime) }
+  },
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 watch(preview.data, (contents, _, cleanup) => {
   const url = contents?.blob ? URL.createObjectURL(contents.blob) : ''
   previewUrl.value = url
@@ -89,7 +98,6 @@ watch(() => props.id, () => {
   selectedPreview.value = ''
   clearPreview()
   requesting.value = route.query.action === 'withdraw'
-  void entry.reload()
 }, { immediate: true })
 watch(() => route.query.action, (action) => {
   if (action === 'withdraw') requesting.value = true

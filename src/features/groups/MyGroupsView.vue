@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
-import { usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { isolate } from '../../shared/format'
 import MeLayout from '../account/MeLayout.vue'
@@ -22,15 +23,18 @@ const verification = useVerification()
 const capabilities = useCapabilities()
 const available = useLinkAvailable()
 const schoolNames = shallowRef(new Map<string, string>())
-const list = usePaged<MyGroup>(async (cursor, signal) => {
-  const page = await api.mine(cursor, signal)
-  if (!schoolNames.value.size && page.items.length) {
-    const schools = await verification.list('School', '/api/v1/verification/schools', { limit: 100, signal }).catch(() => ({ items: [] }))
-    if (schools.items.length) schoolNames.value = new Map(schools.items.map((item) => [item.id, item.name]))
-  }
-  return page
-})
-void list.reload()
+const list = useScopedInfiniteQuery<MyGroup>(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'groups', 'mine'],
+  async (cursor, signal) => {
+    const page = await api.mine(cursor, signal)
+    if (!schoolNames.value.size && page.items.length) {
+      const schools = await verification.list('School', '/api/v1/verification/schools', { limit: 100, signal }).catch(() => ({ items: [] }))
+      if (schools.items.length) schoolNames.value = new Map(schools.items.map((item) => [item.id, item.name]))
+    }
+    return page
+  },
+  { staleTime: staleTimes.feed },
+)
 
 // Unknown facts are joined with the language's own list punctuation.
 const facts = (group: MyGroup) => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(group.unknown_conditions.map((fact) => t(`groups.fact.${fact}`)))

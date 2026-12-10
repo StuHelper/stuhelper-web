@@ -1,24 +1,10 @@
 import { onMounted, onScopeDispose, readonly, shallowRef } from 'vue';
+import { CustodyError, parseCustodyBinding, type CustodyBinding, type CustodyClient, type CustodyPage, type CustodyPolicy, type CustodyRequest } from '@stuhelper/sdk/domains/storage';
 import { ApiError } from '../../shared/api/errors';
-import { segment } from '../../shared/api/http';
-import { useHttp } from '../../shared/session';
-import { custodyAPI, CustodyError, parseCustodyBinding, type CustodyBinding, type CustodyPage, type CustodyPolicy, type CustodyRequest } from '../../api/custody';
+import { useCustodyClient } from '../../shared/session';
 import { useChangePolling } from './polling';
-import { useStorageFetch } from './transport';
 
-// The provider SDK maps a missing operation and a temporary outage to the same error.
-// For recovery the caller needs the HTTP status to decide whether fresh input is possible.
-function useCustodyApi() {
-  const api = custodyAPI(useStorageFetch());
-  const http = useHttp();
-  return {
-    ...api,
-    requestStatus: (key: string, signal: AbortSignal) =>
-      http.json(`/api/v1/storage/custody/requests/${segment(key)}`, parseCustodyBinding, { signal }),
-  };
-}
-
-export function useCustody(admin = false, api = useCustodyApi()) {
+export function useCustody(admin = false, api: CustodyClient = useCustodyClient()) {
   const data = shallowRef<CustodyPage | null>(null), policy = shallowRef<CustodyPolicy | null>(null);
   const loading = shallowRef(false), sending = shallowRef(false), error = shallowRef<CustodyError['code'] | 'not_found' | null>(null);
   const recovery = shallowRef<{ key: string; item?: CustodyBinding; withdrawID?: string } | null>(null);
@@ -88,7 +74,7 @@ export function useCustody(admin = false, api = useCustodyApi()) {
     try { await api.requestStatus(pending.key, controller.signal); if (!disposed && read === controller) recovery.value = null; }
     catch (e) {
       if (disposed || read !== controller) return;
-      if (e instanceof ApiError && e.status === 404) {
+      if ((e instanceof CustodyError && e.code === 'not_found') || (e instanceof ApiError && e.status === 404)) {
         recovery.value = null;
         error.value = 'not_found';
       } else if (e instanceof ApiError && e.denied) {

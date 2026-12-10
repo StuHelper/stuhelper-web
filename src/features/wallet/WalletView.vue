@@ -8,7 +8,8 @@ import { httpsUrl } from '../../shared/urls'
 import { isolate } from '../../shared/format'
 import { errorCode } from '../../shared/api/errors'
 import { useCapabilities } from '../../shared/capabilities'
-import { useAsync, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
+import { useRequestScope, useScopedInfiniteQuery, useScopedMutation, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -35,12 +36,19 @@ const api = useWalletApi()
 const capabilities = useCapabilities()
 const commerce = computed(() => capabilities.status.value === 'ready' && capabilities.has('billing.commerce'))
 
-const summary = useAsync(signal => api.wallet(signal))
-const options = useAsync(async (signal) => {
-  const [channels, offers] = await Promise.all([api.channels(signal), api.offers(signal)])
-  return { channels: channels.items.filter(item => item.enabled), offers: offers.items.filter(item => item.enabled) }
-})
-void summary.reload()
+const summary = useScopedQuery(
+  (scope) => queryKeys.billing.wallet(scope),
+  (signal) => api.wallet(signal),
+  { staleTime: staleTimes.sensitive },
+)
+const options = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'commerce-options'],
+  async (signal) => {
+    const [channels, offers] = await Promise.all([api.channels(signal), api.offers(signal)])
+    return { channels: channels.items.filter(item => item.enabled), offers: offers.items.filter(item => item.enabled) }
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
 watch(commerce, enabled => { if (enabled) void options.reload(); else options.clear() }, { immediate: true })
 
 const ivory = (minor: number) => format.value.number(minorText(minor), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -53,8 +61,16 @@ const channelName = (id: string) => id
 type Tab = 'ledger' | 'orders' | 'rewards'
 const tab = ref<Tab>('ledger')
 const tabs = computed(() => (['ledger', 'orders', 'rewards'] as const).map(value => ({ value, label: t(`wallet.tabs.${value}`) })))
-const ledger = usePaged<Entry>((after, signal) => api.ledger(after, signal))
-const orders = usePaged<Order>((after, signal) => api.orders(after, signal))
+const ledger = useScopedInfiniteQuery<Entry>(
+  (scope) => queryKeys.billing.ledger(scope),
+  (after, signal) => api.ledger(after, signal),
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
+const orders = useScopedInfiniteQuery<Order>(
+  (scope) => queryKeys.billing.orders(scope),
+  (after, signal) => api.orders(after, signal),
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 const lists = { ledger, orders }
 watch(tab, (value) => { if (value !== 'rewards') void lists[value].reload() }, { immediate: true })
 function refreshAll() {
@@ -86,7 +102,7 @@ function orderTitle(order: Order) {
 const topupOpen = ref(false)
 const channel = ref('')
 const amount = ref(0)
-const topupWrite = useMutation()
+const topupWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.wallet(scope), queryKeys.billing.orders(scope)] })
 const paying = shallowRef<Order>()
 const qr = ref('')
 const channels = computed(() => options.data.value?.channels ?? [])
@@ -170,7 +186,7 @@ const timer = setInterval(() => {
   if (topupOpen.value && paying.value?.state === 'awaiting_payment') void check(false)
 }, 4000)
 onBeforeUnmount(() => clearInterval(timer))
-const cancelWrite = useMutation()
+const cancelWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.wallet(scope), queryKeys.billing.orders(scope)] })
 async function cancelPayment() {
   const order = paying.value
   if (!order) return
@@ -196,7 +212,7 @@ function closeTopup() {
 // Points: spend Ivory on a configured offer after confirming price, points and validity.
 const buyOpen = ref(false)
 const offer = shallowRef<Offer>()
-const buyWrite = useMutation()
+const buyWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.wallet(scope), queryKeys.billing.orders(scope), queryKeys.billing.ledger(scope)] })
 const enough = (item: Offer) => (summary.data.value?.ivory_minor ?? 0) >= item.amount_minor
 const validity = (item: Offer) => (item.valid_seconds ? t('wallet.buy.validUntil', { date: format.value.date(Date.now() + item.valid_seconds * 1000) }) : t('wallet.buy.noExpiry'))
 function openBuy() {
@@ -232,17 +248,21 @@ const payee = ref(emptyPayee())
 const includePayee = ref(false)
 const payeeComplete = computed(() => Object.values(payee.value).every(value => !!value.trim()))
 const payeeFor = shallowRef<Order>()
-const payeeWrite = useMutation()
-const savedPayee = useAsync(async signal => {
-  if (!payeeFor.value) return false
-  try {
-    await api.payee(payeeFor.value.id, signal)
-    return true
-  } catch (failure) {
-    if (['billing_not_found', 'not_found'].includes(errorCode(failure))) return false
-    throw failure
-  }
-})
+const payeeWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.orders(scope)] })
+const savedPayee = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'payee', payeeFor.value?.id ?? ''],
+  async (signal) => {
+    if (!payeeFor.value) return false
+    try {
+      await api.payee(payeeFor.value.id, signal)
+      return true
+    } catch (failure) {
+      if (['billing_not_found', 'not_found'].includes(errorCode(failure))) return false
+      throw failure
+    }
+  },
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 function openPayee(order: Order) {
   payeeWrite.dismiss()
   payeeFor.value = order
@@ -268,7 +288,7 @@ async function savePayee(retry = false) {
 const refunding = shallowRef<Order>()
 const refundAmount = ref('')
 const refundReason = ref('')
-const refundWrite = useMutation()
+const refundWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.wallet(scope), queryKeys.billing.orders(scope)] })
 const refundMinor = computed(() => parseIvory(refundAmount.value))
 const refundError = computed(() => {
   if (!refundAmount.value.trim()) return ''
@@ -304,7 +324,7 @@ function refunded() {
 }
 
 const withdrawing = shallowRef<Order>()
-const withdrawWrite = useMutation()
+const withdrawWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.wallet(scope), queryKeys.billing.orders(scope)] })
 const canWithdraw = (order: Order) => order.kind === 'refund' && (order.state === 'submitted' || order.state === 'awaiting_details')
 async function withdrawRefund(retry = false) {
   const order = withdrawing.value
@@ -320,7 +340,7 @@ async function withdrawRefund(retry = false) {
 // Manual refunds ask the user for a receiving account reference after review.
 const receiptFor = shallowRef<Order>()
 const receipt = ref('')
-const receiptWrite = useMutation()
+const receiptWrite = useScopedMutation({ invalidateKeys: (scope) => [queryKeys.billing.orders(scope)] })
 useLeaveGuard(() => [topupWrite, buyWrite, cancelWrite, refundWrite, withdrawWrite, payeeWrite, receiptWrite].some(action => action.uncertain.value) ? t('common.leaveUncertain') : '')
 async function submitReceipt() {
   const order = receiptFor.value

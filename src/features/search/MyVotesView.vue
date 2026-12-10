@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
-import { useMutation, usePaged } from '../../shared/composables/async'
+import { useMutation, useScopedInfiniteQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import PagedState from '../../shared/ui/PagedState.vue'
 import MeLayout from '../account/MeLayout.vue'
 import { arrayCursor, listSize, useAcademic, type OwnVote, type Reference } from '../academic/api'
@@ -15,11 +16,14 @@ const { t } = useI18n()
 const academic = useAcademic()
 const capabilities = useCapabilities()
 const names = shallowRef(new Map<string, Reference>())
-const list = usePaged<OwnVote>(async (after, signal) => {
-  const items = await academic.myVotes({ after, limit: listSize }, signal)
-  return { items, next: arrayCursor(items, row => row.id) }
-})
-void list.reload()
+const list = useScopedInfiniteQuery<OwnVote>(
+  (scope) => [...queryKeys.scopePrefix(scope), 'reviews', 'my-votes'],
+  async (after, signal) => {
+    const items = await academic.myVotes({ after, limit: listSize }, signal)
+    return { items, next: arrayCursor(items, row => row.id) }
+  },
+  { staleTime: staleTimes.feed },
+)
 const write = useMutation()
 async function withdraw(id: string) {
   const action = { action: 'vote' as const, vote: 0 }
