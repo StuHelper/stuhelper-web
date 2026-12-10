@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { scopedKey, staleTimes } from '@stuhelper/sdk/query-keys'
+import { useScopedQuery } from '../../shared/composables/async'
 import { useNow } from '../../shared/composables/clock'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { useQqBindingApi, type QqProfileOffer } from './api'
@@ -22,10 +24,21 @@ const nickname = ref(false)
 const avatar = ref(false)
 const preview = ref('')
 const ready = ref(false)
-const previewError = ref(false)
-const previewLoading = ref(false)
-const stop = new AbortController()
+const previewImgError = ref(false)
 const locked = computed(() => props.busy || props.retryable)
+
+const avatarQuery = useScopedQuery<Blob>(
+  (scope) => scopedKey(scope, 'qq-binding', 'profile-offer-avatar', { token: props.offer.token }),
+  (signal) => api.previewProfileAvatar(props.offer.token, signal),
+  {
+    enabled: () => props.open && props.offer.avatar_available && !expired.value,
+    staleTime: staleTimes.sensitive,
+    gcTime: 0,
+  },
+)
+
+const previewLoading = computed(() => avatarQuery.status.value === 'loading')
+const previewError = computed(() => avatarQuery.status.value === 'error' || previewImgError.value)
 
 function discardPreview() {
   if (preview.value) URL.revokeObjectURL(preview.value)
@@ -33,24 +46,30 @@ function discardPreview() {
   ready.value = false
   avatar.value = false
 }
+
 function failPreview() {
   discardPreview()
-  previewError.value = true
-}
-async function loadAvatar() {
-  if (expired.value || previewLoading.value || !props.offer.avatar_available) return
-  previewLoading.value = true
-  previewError.value = false
-  try {
-    const image = await api.previewProfileAvatar(props.offer.token, stop.signal)
-    if (!stop.signal.aborted && props.open) preview.value = URL.createObjectURL(image)
-  } catch {
-    if (!stop.signal.aborted) failPreview()
-  } finally { previewLoading.value = false }
+  previewImgError.value = true
 }
 
-onMounted(() => { void loadAvatar() })
-onScopeDispose(() => { stop.abort(); discardPreview() })
+watch(
+  [avatarQuery.data, () => props.open, expired],
+  ([image, open, isExpired]) => {
+    discardPreview()
+    if (!image || !open || isExpired) return
+    previewImgError.value = false
+    preview.value = URL.createObjectURL(image)
+  },
+  { immediate: true },
+)
+
+function loadAvatar() {
+  if (expired.value || previewLoading.value || !props.offer.avatar_available) return
+  previewImgError.value = false
+  void avatarQuery.reload()
+}
+
+onScopeDispose(discardPreview)
 
 function close() {
   if (!locked.value) emit('close')

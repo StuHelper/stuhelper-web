@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CustodyError, type CustodyBinding, type CustodyRequest } from '@stuhelper/sdk/domains/storage';
+import { createWebQueryClient } from '../../shared/query';
 import { createWebCustodyClient } from '../../shared/session';
 import { pollDelays } from './polling';
 import { useCustody } from './useCustody';
@@ -13,7 +15,8 @@ async function settle() { for (let n = 0; n < 10; n++) await Promise.resolve(); 
 function fixture() { return { remove: vi.fn(), list: vi.fn().mockResolvedValue({ items: [item], next_cursor: '' }), policy: vi.fn().mockResolvedValue({ version: 'v1', digest: 'a'.repeat(64), url: 'https://example.invalid', max_term_seconds: 86400 }), submit: vi.fn().mockResolvedValue(item), resume: vi.fn().mockResolvedValue(item), requestStatus: vi.fn().mockResolvedValue(item) }; }
 function mount(api: Parameters<typeof useCustody>[1], admin = false) {
   let model: ReturnType<typeof useCustody> | undefined;
-  const app = createApp({ setup() { model = useCustody(admin, api); return () => h('div'); } });
+  const app = createApp({ setup() { model = useCustody(admin, api); return () => h('div'); } })
+    .use(VueQueryPlugin, { queryClient: createWebQueryClient() });
   app.mount(document.createElement('div')); disposals.push(() => app.unmount());
   if (!model) throw new Error('fixture failed'); return model;
 }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { CircleCheck, CircleX } from 'lucide-vue-next'
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { queryKeys, scopedKey, staleTimes } from '@stuhelper/sdk/query-keys'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { useMutation } from '../../shared/composables/async'
+import { useScopedMutation, useScopedQuery } from '../../shared/composables/async'
 import { ApiError, errorCode } from '../../shared/api/errors'
 import { useSession, type Profile } from '../../shared/session'
 import { useErrorText } from '../../shared/ui/messages'
@@ -23,12 +24,10 @@ const router = useRouter()
 const api = useQqBindingApi()
 const session = useSession()
 const errorText = useErrorText()
-const phase = ref<'working' | 'bound' | 'declined' | 'failed'>('working')
-const failure = ref('')
-const conflictReference = ref<string>()
-const result = ref<QqStatus>()
 const profileOffer = ref<QqProfileOffer>()
-const adoption = useMutation()
+const adoption = useScopedMutation({
+  invalidateKeys: (scope) => [queryKeys.profiles.me(scope), scopedKey(scope, 'qq-binding', 'me')],
+})
 const preparingAdoption = ref(false)
 const adoptionError = ref('')
 const offerUnavailable = ref(false)
@@ -43,14 +42,20 @@ const repeated = (value: unknown) => Array.isArray(value)
 const query = route.query
 const malformed = repeated(query.state) || repeated(query.code) || repeated(query.error) || !one(query.state) || (!one(query.code) === !one(query.error))
 
-const lifetime = new AbortController()
-onBeforeUnmount(() => lifetime.abort())
+const adoptionLifetime = new AbortController()
+onBeforeUnmount(() => adoptionLifetime.abort())
 const key = crypto.randomUUID()
 const state = one(query.state)
 const code = one(query.code)
 const providerError = one(query.error)
-const retryable = ref(false)
-useLeaveGuard(() => phase.value === 'working' || retryable.value || preparingAdoption.value || adoption.busy.value || adoption.uncertain.value ? t('common.leaveUncertain') : '')
+
+interface CallbackOutcome {
+  phase: 'bound' | 'declined' | 'failed'
+  failure: string
+  retryable: boolean
+  conflictReference?: string
+  result?: QqStatus
+}
 
 // What QQ's own error means once the attempt has been closed on the server.
 function qqOutcome(error: string): { phase: 'declined' | 'failed'; failure: string } {
@@ -59,43 +64,73 @@ function qqOutcome(error: string): { phase: 'declined' | 'failed'; failure: stri
   if (error === '100048') return { phase: 'failed', failure: 'unionid_permission_required' }
   return { phase: 'failed', failure: 'reauthorization_required' }
 }
-async function confirm() {
-  retryable.value = false
-  phase.value = 'working'
-  if (malformed) {
-    phase.value = 'failed'
-    failure.value = 'invalid_state'
-    return
-  }
-  try {
-    if (code) {
-      const { profile_offer, ...status } = await api.confirmConnect({ state, code }, key, undefined, lifetime.signal)
-      result.value = status
-      phase.value = 'bound'
-      if (status.connect.bound && profile_offer && (profile_offer.nickname || profile_offer.avatar_available)) profileOffer.value = profile_offer
-    } else {
+
+const outcome = shallowRef<CallbackOutcome>()
+
+const callbackQuery = useScopedQuery<CallbackOutcome>(
+  (scope) => scopedKey(scope, 'qq-binding', 'callback', { key }),
+  async (signal) => {
+    try {
+      if (code) {
+        const { profile_offer, ...status } = await api.confirmConnect({ state, code }, key, undefined, signal)
+        if (status.connect.bound && profile_offer && (profile_offer.nickname || profile_offer.avatar_available)) {
+          profileOffer.value = profile_offer
+        }
+        const next: CallbackOutcome = { phase: 'bound', failure: '', retryable: false, result: status }
+        outcome.value = next
+        return next
+      }
       // Declining or failing at QQ still ends this attempt so the state cannot be used later.
-      result.value = await api.cancelConnect({ state }, key, lifetime.signal)
-      const outcome = qqOutcome(providerError)
-      phase.value = outcome.phase
-      failure.value = outcome.failure
+      const status = await api.cancelConnect({ state }, key, signal)
+      const resolved = qqOutcome(providerError)
+      const next: CallbackOutcome = { phase: resolved.phase, failure: resolved.failure, retryable: false, result: status }
+      outcome.value = next
+      return next
+    } catch (error) {
+      const codeName = qqErrorCode(errorCode(error))
+      const next: CallbackOutcome = {
+        phase: 'failed',
+        failure: codeName,
+        retryable: !signal.aborted && ['network', 'timeout', 'processing', 'unavailable'].includes(codeName),
+        conflictReference: codeName === 'ownership_conflict' && error instanceof ApiError ? error.details?.conflictRef : undefined,
+      }
+      outcome.value = next
+      return next
     }
-  } catch (error) {
-    phase.value = 'failed'
-    const code = qqErrorCode(errorCode(error))
-    retryable.value = !lifetime.signal.aborted && ['network', 'timeout', 'processing', 'unavailable'].includes(code)
-    failure.value = code
-    conflictReference.value = code === 'ownership_conflict' && error instanceof ApiError ? error.details?.conflictRef : undefined
-  }
+  },
+  {
+    enabled: () => !malformed,
+    staleTime: staleTimes.sensitive,
+    gcTime: 0,
+  },
+)
+
+const settledOutcome = computed(() => outcome.value ?? callbackQuery.data.value)
+const phase = computed<'working' | 'bound' | 'declined' | 'failed'>(() => {
+  if (malformed) return 'failed'
+  if (!settledOutcome.value && callbackQuery.status.value === 'loading') return 'working'
+  return settledOutcome.value?.phase ?? 'working'
+})
+const failure = computed(() => (malformed ? 'invalid_state' : (settledOutcome.value?.failure ?? '')))
+const retryable = computed(() => !malformed && callbackQuery.status.value !== 'loading' && Boolean(settledOutcome.value?.retryable))
+const conflictReference = computed(() => settledOutcome.value?.conflictReference)
+const result = computed(() => settledOutcome.value?.result)
+
+useLeaveGuard(() => phase.value === 'working' || retryable.value || preparingAdoption.value || adoption.busy.value || adoption.uncertain.value ? t('common.leaveUncertain') : '')
+
+function confirm() {
+  if (malformed) return
+  outcome.value = undefined
+  void callbackQuery.reload()
 }
 
 function settleAdoption(saved: Profile | undefined) {
   if (!saved) {
-    const failure = adoption.error.value
-    offerUnavailable.value = ['not_found', 'qq_profile_offer_not_found'].includes(failure)
-    adoptionError.value = failure === 'conflict' ? t('profile.conflict')
+    const failureCode = adoption.error.value
+    offerUnavailable.value = ['not_found', 'qq_profile_offer_not_found'].includes(failureCode)
+    adoptionError.value = failureCode === 'conflict' ? t('profile.conflict')
       : offerUnavailable.value ? t('qq.profileAdoption.expired')
-        : errorText(failure)
+        : errorText(failureCode)
     return
   }
   if (requested.nickname) appliedNickname.value = saved.nickname_submission_state ?? 'applied'
@@ -109,12 +144,12 @@ async function applyProfileOffer(nickname: boolean, avatar: boolean) {
   adoptionError.value = ''
   try {
     if (session.state.value !== 'member') await session.reload()
-    const current = await session.currentProfile(lifetime.signal)
+    const current = await session.currentProfile(adoptionLifetime.signal)
     requested = { nickname, avatar }
     const selection = { offer_token: offer.token, use_nickname: nickname, use_avatar: avatar, revision: current.revision }
     settleAdoption(await adoption.run('qq-profile-adoption', selection, session.adoptQqProfile))
-  } catch (failure) {
-    adoptionError.value = errorText(errorCode(failure))
+  } catch (failureError) {
+    adoptionError.value = errorText(errorCode(failureError))
   } finally { preparingAdoption.value = false }
 }
 async function retryAdoption() {
@@ -123,7 +158,6 @@ async function retryAdoption() {
 onMounted(() => {
   // The code and state leave the address at once, so reloading or sharing cannot reuse them.
   void router.replace({ path: route.path, query: {} })
-  void confirm()
 })
 
 const known = ['invalid_state', 'invalid_input', 'reauthorization_required', 'processing', 'unionid_missing', 'unionid_permission_required', 'redirect_uri_mismatch', 'already_bound', 'ownership_conflict', 'casdoor_conflict', 'revision_conflict', 'rate_limited', 'account_closed', 'forbidden', 'unauthenticated', 'connect_disabled', 'connect_unconfigured', 'unavailable']

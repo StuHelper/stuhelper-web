@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import example from '../../../tests/fixtures/contribution.example.json';
 import { ContributionError, parsePage, parsePolicy, parseStatistics } from '@stuhelper/sdk/domains/storage';
+import { createWebQueryClient } from '../../shared/query';
 import { pollDelays } from './polling';
 import { useContributions } from './useContributions';
 
@@ -14,7 +16,8 @@ function fixture() {
 }
 function mount(api: ReturnType<typeof fixture>, admin = false) {
   let model: ReturnType<typeof useContributions> | undefined;
-  const app = createApp({ setup() { model = useContributions(admin, api); return () => h('div'); } });
+  const app = createApp({ setup() { model = useContributions(admin, api); return () => h('div'); } })
+    .use(VueQueryPlugin, { queryClient: createWebQueryClient() });
   app.mount(document.createElement('div')); disposals.push(() => app.unmount());
   if (!model) throw new Error('fixture failed'); return model;
 }

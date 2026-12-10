@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, readonly, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, isRef, onScopeDispose, readonly, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
 import {
   useInfiniteQuery,
   useMutation as useTanstackMutation,
@@ -153,6 +153,14 @@ export interface ScopedQueryOptions<T = unknown> {
   enabled?: MaybeRefOrGetter<boolean>
   /** Refetch policy on component mount (default true). */
   refetchOnMount?: boolean | 'always'
+  /** Optional polling interval (or callback, or reactive Ref of one) managed natively by TanStack Vue Query. */
+  refetchInterval?:
+    | number
+    | false
+    | ((query: { state: { data: T | undefined; status: string } }) => number | false | undefined)
+    | Readonly<Ref<number | false | ((query: { state: { data: T | undefined; status: string } }) => number | false | undefined)>>
+  /** Whether refetchInterval continues when the tab is hidden (default false). */
+  refetchIntervalInBackground?: boolean
   /** Optional QueryClient override (primarily for isolated unit tests). */
   queryClient?: QueryClient
 }
@@ -250,6 +258,10 @@ export function useScopedQuery<T>(
       ...(options.gcTime !== undefined ? { gcTime: options.gcTime } : {}),
       enabled: enabled.value,
       refetchOnMount: options.refetchOnMount ?? true,
+      ...(options.refetchInterval !== undefined
+        ? { refetchInterval: (isRef(options.refetchInterval) ? options.refetchInterval.value : options.refetchInterval) as never }
+        : {}),
+      ...(options.refetchIntervalInBackground !== undefined ? { refetchIntervalInBackground: options.refetchIntervalInBackground } : {}),
       placeholderData: placeholderDataFn.value as never,
       retry: false,
     })),
