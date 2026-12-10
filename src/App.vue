@@ -47,7 +47,8 @@ const cacheScopeTuple = computed(() => ({
   schoolId: campus.value || session.session.value?.content_school_id || null,
   accessState: access.state.value,
 }))
-const pageKey = computed(() => [accountScope.value, cacheScopeTuple.value.schoolId ?? '', pathKey.value].join('|'))
+const scopeResetVersion = ref(0)
+const pageKey = computed(() => [accountScope.value, cacheScopeTuple.value.schoolId ?? '', scopeResetVersion.value, pathKey.value].join('|'))
 // List pages stay alive behind their detail pages: going back shows the same rows, filters,
 // expanded sections and scroll position without reading them again. Only these components are
 // cached, so forms holding passwords or unsent input are never kept in memory.
@@ -55,14 +56,16 @@ const keptPages = ['DirectoryView', 'BrowseView', 'SearchView', 'PopularView']
 const kept = ref(keptPages)
 watch(cacheScopeTuple, async (next, prev) => {
   if (!prev) return
-  const principalChanged = next.principalId !== prev.principalId || next.accessState !== prev.accessState
+  const principalChanged = next.principalId !== prev.principalId
+  const accessRevoked = prev.accessState === 'verified' && next.accessState !== 'verified' && next.accessState !== 'loading'
   const schoolChanged = next.schoolId !== prev.schoolId
-  if (!principalChanged && !schoolChanged) return
-  if (principalChanged) {
+  if (!principalChanged && !accessRevoked && !schoolChanged) return
+  if (principalChanged || accessRevoked) {
     guard?.clearPass()
     batchers.reset()
     clearSummaryPreviews()
     void resetAccountCache(queryClient)
+    if (accessRevoked && !principalChanged) scopeResetVersion.value++
   } else if (schoolChanged) {
     guard?.clearPass()
     batchers.reset()

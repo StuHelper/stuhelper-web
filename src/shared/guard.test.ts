@@ -32,9 +32,9 @@ describe('Guard 403 challenge_required suspension and replay (GUARD-REPLAY-01)',
     expect(guardCategoryForRequest('/api/v1/resources/items/r1', 'GET')).toBe('resource.meta')
     expect(guardCategoryForRequest('/api/v1/resources/items/r1/download', 'GET')).toBe('resource.download')
     expect(guardCategoryForRequest('/api/v1/search', 'GET')).toBe('search')
-    expect(guardCategoryForRequest('/api/v1/open-platform/data/catalog', 'GET')).toBe('catalog.list')
-    expect(guardCategoryForRequest('/api/v1/open-platform/data/public_reviews', 'GET')).toBe('review.read')
-    // Unguarded endpoints bypass the reading coordinator.
+    // Delegated open-platform data reads and unguarded endpoints bypass the user-session reading coordinator.
+    expect(guardCategoryForRequest('/api/v1/open-platform/data/catalog', 'GET')).toBeUndefined()
+    expect(guardCategoryForRequest('/api/v1/open-platform/data/public_reviews', 'GET')).toBeUndefined()
     expect(guardCategoryForRequest('/api/v1/catalog/objects/t1/teacher-homepage/requests', 'GET')).toBeUndefined()
     expect(guardCategoryForRequest('/api/v1/auth/logout', 'POST')).toBeUndefined()
     expect(guardCategoryForRequest('/api/v1/notifications/unread-count', 'GET')).toBeUndefined()

@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { i18n } from '../../app/i18n'
 import { hostFetchKey } from '../../shared/api/transport'
+import { createWebQueryClient } from '../../shared/query'
 import EmailTransferWithdraw from './EmailTransferWithdraw.vue'
 
 const path = '/api/v1/verification/email-transfer-consent'
@@ -10,7 +12,7 @@ let app: App | undefined
 
 function mountWithdrawal(fetcher: typeof fetch, always = false) {
   const root = document.createElement('div')
-  app = createApp(EmailTransferWithdraw, { always }).use(i18n).provide(hostFetchKey, fetcher)
+  app = createApp(EmailTransferWithdraw, { always }).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() }).provide(hostFetchKey, fetcher)
   app.mount(root)
   return root
 }

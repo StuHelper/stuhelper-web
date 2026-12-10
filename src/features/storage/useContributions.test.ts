@@ -2,7 +2,7 @@
 import { createApp, h, nextTick } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import example from '../../../tests/fixtures/contribution.example.json';
-import { ContributionError, parsePage, parsePolicy, parseStatistics } from '../../api/contribution';
+import { ContributionError, parsePage, parsePolicy, parseStatistics } from '@stuhelper/sdk/domains/storage';
 import { pollDelays } from './polling';
 import { useContributions } from './useContributions';
 

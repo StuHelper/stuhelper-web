@@ -11,7 +11,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useUrlParam, withFilters } from '../../shared/pageFilters'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import { useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
+import { useMutation, useRequestScope, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { peekSummaryPreview, queryKeys, staleTimes, useBatchers, useQueryScope } from '../../shared/query'
 import { rememberPage } from '../../shared/recent'
 import AsyncState from '../../shared/ui/AsyncState.vue'
@@ -113,47 +113,53 @@ const statistics = ref<InstanceType<typeof StatisticsPanel>>()
 const courseFeed = ref<InstanceType<typeof ReviewFeed>>()
 const mentorFeed = ref<InstanceType<typeof ReviewFeed>>()
 
-// Fetch full course/teacher summary through TanStack Query.
-// List-row previews are supplied solely as `placeholderData` and `refetchOnMount: 'always'`
+// Fetch full course/teacher summary through the shared useScopedQuery wrapper so SubjectView,
+// QuickView, and hover prefetch share the exact same queryKey, sentinel handling, and 401/403 denial policy.
+// List-row previews are supplied solely as `fallbackPlaceholder` and `refetchOnMount: 'always'`
 // ensures every detail entry performs conditional authorization revalidation (304 if unchanged,
 // or immediate preview clearance on 403/404) while rendering frame 0 without skeleton flash.
-const entryQuery = useQuery<ObjectSummary>({
-  queryKey: computed(() => queryKeys.catalog.summary(queryScope.value, props.id)),
-  queryFn: async ({ signal }) => {
+const entryQuery = useScopedQuery<ObjectSummary>(
+  (scope) => queryKeys.catalog.summary(scope, props.id),
+  async (signal) => {
     const data = await api.summary(props.id, signal)
     if (data.object.kind !== props.kind) throw new ApiError('not_found')
     return data
   },
-  staleTime: staleTimes.detail,
-  refetchOnMount: 'always',
-  placeholderData: (previous) => {
-    if (previous && previous.object.id === props.id) return previous
-    return peekSummaryPreview<ObjectSummary>(queryScope.value, props.id)
+  {
+    staleTime: staleTimes.detail,
+    refetchOnMount: 'always',
+    fallbackPlaceholder: () => peekSummaryPreview<ObjectSummary>(queryScope.value, props.id),
   },
-})
+)
 
-const entryStatus = computed<'idle' | 'loading' | 'ready' | 'error'>(() => {
-  if (entryQuery.isError.value) return 'error'
-  if (entryQuery.data.value && entryQuery.data.value.object.id === props.id) return 'ready'
-  if (entryQuery.isPending.value) return 'loading'
-  return 'ready'
+const entryData = computed(() => {
+  const value = entryQuery.data.value
+  return value && value.object?.id === props.id ? value : undefined
 })
-const entryError = computed(() => (entryQuery.error.value ? errorCode(entryQuery.error.value) : ''))
-const entryData = computed(() => (!entryQuery.isError.value && entryQuery.data.value?.object.id === props.id ? entryQuery.data.value : undefined))
+const entryStatus = computed<'idle' | 'loading' | 'ready' | 'error'>(() => {
+  if (entryQuery.status.value === 'error') return 'error'
+  if (entryData.value) return 'ready'
+  return entryQuery.status.value
+})
+const entryError = computed(() => entryQuery.error.value)
 const subject = computed(() => entryData.value?.object)
 const credits = computed(() => (subject.value ? knownCredits(subject.value) : undefined))
 const factsSummary = computed(() => [subject.value?.code, entryData.value?.department?.name].filter((piece): piece is string => !!piece))
 
 // Related teachers (on course page) or related courses (on teacher page).
-const related = usePaged(async (after, signal) => {
-  const page = await api.objects(
-    props.kind === 'course'
-      ? { kind: 'teacher', course_id: props.id, after, limit: listSize }
-      : { kind: 'course', teacher_id: props.id, after, limit: listSize },
-    signal,
-  )
-  return { items: page.items, next: page.next }
-})
+const related = useScopedInfiniteQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'catalog', 'related', props.kind, props.id],
+  async (after, signal) => {
+    const page = await api.objects(
+      props.kind === 'course'
+        ? { kind: 'teacher', course_id: props.id, after, limit: listSize }
+        : { kind: 'course', teacher_id: props.id, after, limit: listSize },
+      signal,
+    )
+    return { items: page.items, next: page.next }
+  },
+  { staleTime: staleTimes.directory },
+)
 
 // Batched 5-dimension summaries for teacher comparison matrix or teacher's course list (BATCH-LOOKUP-01).
 const relatedSummaries = shallowRef<Record<string, ReviewSummary>>({})
@@ -571,7 +577,7 @@ watch(() => [queryScope.value.principalId, queryScope.value.schoolId] as const, 
 })
 
 watch(subject, (value) => {
-  if (value) rememberPage({ path: subjectPath(props.kind, value), title: value.name, kind: props.kind })
+  if (value) rememberPage({ path: subjectPath(props.kind, value), title: value.name, kind: props.kind, id: value.id })
 })
 
 function submitted(result: Result) {
@@ -593,7 +599,7 @@ function submitted(result: Result) {
     skeleton="detail"
     :status="entryStatus"
     :error="entryError"
-    @retry="entryQuery.refetch()"
+    @retry="entryQuery.reload()"
   >
     <div
       v-if="entryData && subject"

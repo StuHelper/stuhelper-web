@@ -10,7 +10,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useNow } from '../../shared/composables/clock'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { isolate } from '../../shared/format'
 import { useSession } from '../../shared/session'
@@ -59,7 +60,11 @@ const applicationLink = computed(() => {
   const id = route.query.application
   return props.scope === 'student' && typeof id === 'string' && id.length <= 128 ? id : ''
 })
-const linked = useAsync(signal => api.get('Application', `/api/v1/verification/applications/${encodeURIComponent(applicationLink.value)}`, signal))
+const linked = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'verification', 'application', applicationLink.value],
+  (signal) => api.get('Application', `/api/v1/verification/applications/${encodeURIComponent(applicationLink.value)}`, signal),
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 watch([applicationLink, () => session.state.value, () => session.session.value?.profile.id], ([id, state]) => {
   if (id && state === 'member') void linked.reload()
   else linked.clear()

@@ -1,10 +1,12 @@
 import { inject, readonly, ref, shallowRef, type InjectionKey } from 'vue'
 import type { QueryClient } from '@tanstack/vue-query'
+import { createSdkClient, type SdkClient } from '@stuhelper/sdk/domains/client'
+import { createStorageDomain, type CustodyClient } from '@stuhelper/sdk/domains/storage'
 import { resetAccountCache } from '@stuhelper/sdk/query-keys'
 import type { components as ProfileComponents } from '@stuhelper/sdk/generated/profiles'
 import type { components, operations } from '@stuhelper/sdk/generated/session'
 import { ApiError } from './api/errors'
-import { Http } from './api/http'
+import { createScopedBrowserTransport, Http } from './api/http'
 import { clearToasts } from './ui/toast'
 import { forgetReturnFilters } from './pageFilters'
 import { resetUnread } from '../features/notifications/unread'
@@ -87,10 +89,12 @@ export function createSessionStore(fetcher: typeof fetch, options: SessionStoreO
       if (value.consent_required) {
         // The minimal session carries no account data; nothing from a previous account may stay.
         if (session.value) clearAccountData()
+        else if (state.value !== 'consent') generation++
         session.value = null
         state.value = 'consent'
       } else {
         if (session.value && session.value.profile.id !== value.profile.id) clearAccountData()
+        else if (!session.value || session.value.content_school_id !== value.content_school_id) generation++
         session.value = value as Session
         state.value = 'member'
       }
@@ -246,13 +250,14 @@ export function createSessionStore(fetcher: typeof fetch, options: SessionStoreO
     return writeProfile('/api/v1/profiles/me/avatar', 'PATCH', selection, key)
   }
 
-  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
+  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), epoch: () => generation, reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>
 export const sessionKey: InjectionKey<SessionStore> = Symbol('session')
 /** Runs after a business API refuses the account, so a lost qualification closes content pages. */
 export const deniedKey: InjectionKey<() => void> = Symbol('denied')
+export const sdkKey: InjectionKey<SdkClient> = Symbol('sdk')
 
 export function useSession(): SessionStore {
   const store = inject(sessionKey)
@@ -260,16 +265,38 @@ export function useSession(): SessionStore {
   return store
 }
 
-/** An HTTP client on the host transport that re-checks the session after a denial and coordinates Guard challenges. */
-export function useHttp(media = false) {
+export function createWebSdk(
+  fetcher: typeof fetch,
+  options: {
+    guard?: GuardController['coordinator']
+    onUnavailable?: () => void
+    onDenied?: (status: number) => void
+    getScopeKey?: () => string
+  } = {},
+): SdkClient {
+  return createSdkClient({
+    transport: createScopedBrowserTransport(fetcher, options.getScopeKey),
+    client: 'web',
+    guard: options.guard,
+    onUnavailable: options.onUnavailable,
+    onDenied: options.onDenied,
+  })
+}
+
+/** Typed @stuhelper/sdk runtime client bound to the host transport, session hooks, and Guard coordinator. */
+export function useSdk(media = false): SdkClient {
+  if (!media) {
+    const provided = inject(sdkKey, undefined)
+    if (provided) return provided
+  }
   const host = useHostFetch()
-  // Image reads may follow the signed redirect to the media host; a native host transport handles that itself.
   const fetcher = media && host === sessionFetch ? mediaFetch : host
   const session = inject(sessionKey, undefined)
   const recheck = inject(deniedKey, undefined)
   const guard = inject(guardKey, undefined)
-  return new Http(fetcher, {
+  return createWebSdk(fetcher, {
     guard: guard?.coordinator,
+    getScopeKey: session ? () => String(session.epoch()) : undefined,
     onUnavailable: () => session?.revalidate(true),
     onDenied: (status) => {
       if (status === 401) session?.invalidate()
@@ -277,6 +304,66 @@ export function useHttp(media = false) {
       recheck?.()
     },
   })
+}
+
+/** Dedicated storage custody client allowing 105s synchronous provider verification writes while reads keep their own 10s deadline. */
+export const custodyWriteTimeoutCeilingMs = 110_000
+
+export function createWebCustodyClient(
+  fetcher: typeof fetch,
+  options: {
+    guard?: GuardController['coordinator']
+    onUnavailable?: () => void
+    onDenied?: (status: number) => void
+    getScopeKey?: () => string
+  } = {},
+): CustodyClient {
+  return createStorageDomain({
+    transport: createScopedBrowserTransport(fetcher, options.getScopeKey),
+    client: 'web',
+    timeoutMs: custodyWriteTimeoutCeilingMs,
+    guard: options.guard,
+    onUnavailable: options.onUnavailable,
+    onDenied: options.onDenied,
+  }).custody
+}
+
+export function useCustodyClient(): CustodyClient {
+  const host = useHostFetch()
+  const session = inject(sessionKey, undefined)
+  const recheck = inject(deniedKey, undefined)
+  const guard = inject(guardKey, undefined)
+  return createWebCustodyClient(host, {
+    guard: guard?.coordinator,
+    getScopeKey: session ? () => String(session.epoch()) : undefined,
+    onUnavailable: () => session?.revalidate(true),
+    onDenied: (status) => {
+      if (status === 401) session?.invalidate()
+      else session?.revalidate()
+      recheck?.()
+    },
+  })
+}
+
+/** An HTTP client on the host transport backed by @stuhelper/sdk HttpClient for JSON calls and streaming/progress helpers for binaries. */
+export function useHttp(media = false) {
+  const host = useHostFetch()
+  // Image reads may follow the signed redirect to the media host; a native host transport handles that itself.
+  const fetcher = media && host === sessionFetch ? mediaFetch : host
+  const session = inject(sessionKey, undefined)
+  const recheck = inject(deniedKey, undefined)
+  const guard = inject(guardKey, undefined)
+  const sharedSdkHttp = !media ? inject(sdkKey, undefined)?.http : undefined
+  return new Http(fetcher, {
+    guard: guard?.coordinator,
+    getScopeKey: session ? () => String(session.epoch()) : undefined,
+    onUnavailable: () => session?.revalidate(true),
+    onDenied: (status) => {
+      if (status === 401) session?.invalidate()
+      else session?.revalidate()
+      recheck?.()
+    },
+  }, sharedSdkHttp)
 }
 
 /** The result shown once on the portal after clearing the current session. */

@@ -1,12 +1,11 @@
-import { guardPassHeader, type GuardChallengeCoordinator } from '@stuhelper/sdk/guard'
+import { guardCategoryForRequest, guardPassHeader, type GuardChallengeCoordinator } from '@stuhelper/sdk/guard'
+import { HttpClient, queryString, segment, type Query, type QueryValue, type Transport } from '@stuhelper/sdk/transport'
+import { createBrowserTransport } from '@stuhelper/sdk/transport/browser'
 import { ApiError, buildApiError, isChallengeRequiredError } from './errors'
 import type { Validator } from './schema'
 import { sessionFetch } from './transport'
 
-export type QueryValue = string | number | boolean | undefined | null
-// A list is sent as one parameter whose items are each percent-encoded and joined with a
-// literal comma, so a comma inside an item stays distinguishable from the separator.
-export type Query = Record<string, QueryValue | readonly string[]>
+export { guardCategoryForRequest, queryString, segment, type Query, type QueryValue }
 
 export interface RequestOptions {
   method?: string
@@ -36,144 +35,20 @@ export interface HttpOptions {
   onDenied?: (status: number) => void
   /** Optional Guard coordinator for transparent 403 challenge_required suspension and replay. */
   guard?: GuardChallengeCoordinator
+  /** Session epoch/scope key evaluated before and after requests so stale 401/403 from a prior account never logs out the active session. */
+  getScopeKey?: () => string
+}
+
+export function createScopedBrowserTransport(fetcher: typeof fetch, getScopeKey?: () => string): Transport {
+  const base = createBrowserTransport(fetcher)
+  const transport: Transport = (req) => base(req)
+  if (getScopeKey) transport.getScopeKey = getScopeKey
+  return transport
 }
 
 const jsonLimit = 4 * 1024 * 1024
 const errorLimit = 64 * 1024
 const readMethods = new Set(['GET', 'HEAD'])
-
-function queryKind(path: string, query?: Query): string {
-  if (query && typeof query.kind === 'string') return query.kind
-  const qIndex = path.indexOf('?')
-  if (qIndex >= 0) {
-    const raw = path.slice(qIndex + 1).split('#')[0] ?? ''
-    return new URLSearchParams(raw).get('kind') ?? ''
-  }
-  return ''
-}
-
-/**
- * Resolve the exact backend Guard reading category from route, method, and query/path variants
- * (strictly aligned with backend contractroutes/providers.json).
- * Returns `undefined` for endpoints not subject to Guard reading challenges (auth, notifications,
- * verification, favorites, profiles, system, legal, guard verify, and business writes), so those
- * requests never suspend behind or get cancelled by an unrelated reading challenge.
- */
-export function guardCategoryForRequest(path: string, method = 'GET', query?: Query): string | undefined {
-  const pathname = path.split('?')[0]?.split('#')[0] ?? path
-  const upper = method.toUpperCase()
-  const isRead = upper === 'GET' || upper === 'HEAD'
-
-  if (upper === 'POST') {
-    if (pathname === '/api/v1/media/archives/manifest') return 'resource.meta'
-    if (pathname === '/api/v1/media/archives/content') return 'resource.download'
-    return undefined
-  }
-  if (!isRead) return undefined
-
-  // Catalog & Teacher routes
-  if (pathname === '/api/v1/catalog/directory' || pathname === '/api/v1/catalog/filter-options' || pathname === '/api/v1/catalog/objects') {
-    if (upper === 'GET') {
-      return queryKind(path, query) === 'teacher' ? 'teacher.list' : 'catalog.list'
-    }
-    return undefined
-  }
-  if (pathname.startsWith('/api/v1/catalog/addresses/')) {
-    if (upper !== 'GET') return undefined
-    const segments = pathname.slice('/api/v1/catalog/addresses/'.length).split('/').filter(Boolean)
-    if (segments.length === 2) {
-      return segments[0] === 'teacher' ? 'teacher.detail' : 'catalog.detail'
-    }
-    return undefined
-  }
-  if (pathname.startsWith('/api/v1/catalog/objects/')) {
-    const rest = pathname.slice('/api/v1/catalog/objects/'.length)
-    if (rest === 'lookup') return upper === 'GET' ? 'catalog.detail' : undefined
-    const parts = rest.split('/').filter(Boolean)
-    if (parts[1] === 'teacher-homepage') {
-      if (upper === 'HEAD') {
-        return parts.length === 4 && parts[2] === 'images' ? 'teacher.detail' : undefined
-      }
-      if (
-        parts.length === 2
-        || (parts.length === 3 && parts[2] === 'media')
-        || (parts.length === 4 && (parts[2] === 'images' || parts[2] === 'photos'))
-        || (parts.length === 5 && parts[2] === 'photos' && parts[4] === 'thumbnail')
-      ) {
-        return 'teacher.detail'
-      }
-      return undefined
-    }
-    if (upper === 'GET' && (parts.length === 1 || (parts.length === 2 && (parts[1] === 'summary' || parts[1] === 'resolution')))) {
-      return 'catalog.detail'
-    }
-    return undefined
-  }
-
-  // Reviews routes
-  if (pathname === '/api/v1/reviews' || pathname === '/api/v1/reviews/statistics' || pathname === '/api/v1/reviews/summaries') {
-    return 'review.read'
-  }
-  if (pathname.startsWith('/api/v1/reviews/')) {
-    const rest = pathname.slice('/api/v1/reviews/'.length)
-    if (rest === 'compose' || rest === 'presentation') return upper === 'GET' ? 'review.read' : undefined
-    if (/^courses\/[^/]+\/teacher-notes$/.test(rest)) return upper === 'GET' ? 'review.read' : undefined
-    if (!rest.includes('/')) return 'review.read'
-    return undefined
-  }
-
-  // Resources routes
-  if (pathname === '/api/v1/resources' || pathname === '/api/v1/resources/counts' || pathname === '/api/v1/resources/directories' || pathname === '/api/v1/resources/duplicates') {
-    return upper === 'GET' ? 'resource.meta' : undefined
-  }
-  if (pathname.startsWith('/api/v1/resources/')) {
-    if (upper !== 'GET') return undefined
-    const rest = pathname.slice('/api/v1/resources/'.length)
-    if (/^items\/[^/]+$/.test(rest) || /^packages\/[^/]+$/.test(rest)) return 'resource.meta'
-    if (/^items\/[^/]+\/(download|preview)$/.test(rest) || /^packages\/[^/]+\/parts\/[^/]+$/.test(rest) || /^review\/[^/]+\/file$/.test(rest)) {
-      return 'resource.download'
-    }
-    return undefined
-  }
-
-  // Storage & Media routes
-  if (upper === 'GET' && (/^\/api\/v1\/storage\/objects\/[^/]+\/(content|review-content)$/.test(pathname))) {
-    return 'resource.download'
-  }
-  if (/^\/api\/v1\/media\/references\/[^/]+$/.test(pathname)) {
-    return upper === 'GET' ? 'resource.meta' : undefined
-  }
-  if (/^\/api\/v1\/media\/references\/[^/]+\/content$/.test(pathname)) {
-    return 'resource.download'
-  }
-  if (upper === 'GET' && /^\/api\/v1\/media\/versions\/[^/]+\/review-content$/.test(pathname)) {
-    return 'resource.download'
-  }
-
-  // Search routes
-  if (upper === 'GET' && (pathname === '/api/v1/search' || pathname === '/api/v1/search/popular')) {
-    return 'search'
-  }
-
-  // Open Platform data scopes
-  if (upper === 'GET') {
-    if (pathname === '/api/v1/open-platform/data/catalog') return 'catalog.list'
-    if (pathname === '/api/v1/open-platform/data/public_reviews') return 'review.read'
-  }
-
-  return undefined
-}
-
-export function queryString(values: Query = {}) {
-  const parts = Object.entries(values).flatMap(([key, value]) => {
-    if (value === undefined || value === null || value === '') return []
-    if (Array.isArray(value)) return value.length ? [`${encodeURIComponent(key)}=${value.map((item: string) => encodeURIComponent(item)).join(',')}`] : []
-    return [new URLSearchParams([[key, String(value)]]).toString()]
-  })
-  return parts.length ? `?${parts.join('&')}` : ''
-}
-
-export const segment = (value: string) => encodeURIComponent(value)
 
 /** Read at most `limit` bytes so a broken or hostile response cannot exhaust memory. */
 export async function readLimited(response: Response, limit: number, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
@@ -221,10 +96,20 @@ function parseJson(bytes: Uint8Array): unknown {
 }
 
 export class Http {
+  private readonly sdkClient: HttpClient
+
   constructor(
     private readonly fetcher: typeof fetch,
     private readonly options: HttpOptions = {},
-  ) {}
+    sdkClient?: HttpClient,
+  ) {
+    this.sdkClient = sdkClient ?? new HttpClient(createScopedBrowserTransport(fetcher, options.getScopeKey), {
+      client: 'web',
+      guard: options.guard,
+      onUnavailable: options.onUnavailable,
+      onDenied: options.onDenied,
+    })
+  }
 
   /** Send a request and return the successful response. Failures become ApiError. */
   async send(path: string, options: RequestOptions = {}): Promise<Response> {
@@ -271,6 +156,7 @@ export class Http {
       body = JSON.stringify(options.body)
       headers['Content-Type'] = 'application/json'
     }
+    const scopeBefore = this.options.getScopeKey?.() ?? ''
     let response: Response
     try {
       // Call the transport as a plain function: native fetch rejects a foreign `this`.
@@ -295,6 +181,11 @@ export class Http {
       write,
       retryAfterHeader: response.headers.get('Retry-After') ?? undefined,
     })
+    const scopeAfter = this.options.getScopeKey?.() ?? ''
+    if (scopeBefore !== scopeAfter) {
+      if (err.denied) throw new ApiError('cancelled', write)
+      throw err
+    }
     if (response.status === 503) this.options.onUnavailable?.()
     if ((response.status === 401 || response.status === 403) && !isChallengeRequiredError(err)) {
       this.options.onDenied?.(response.status)
@@ -302,37 +193,49 @@ export class Http {
     throw err
   }
 
-  /** Send a request and validate the JSON response against the contract. */
+  /** Send a request and validate the JSON response against the contract via @stuhelper/sdk HttpClient. */
   async json<T>(path: string, validate: Validator<T>, options: RequestOptions = {}): Promise<T> {
-    if (options.bytes && options.onUploadProgress && this.fetcher === sessionFetch && typeof XMLHttpRequest !== 'undefined') {
-      return this.xhrJson(path, validate, options)
+    if (options.bytes) {
+      if (options.onUploadProgress && this.fetcher === sessionFetch && typeof XMLHttpRequest !== 'undefined') {
+        return this.xhrJson(path, validate, options)
+      }
+      const write = !readMethods.has((options.method ?? 'GET').toUpperCase())
+      if (options.onUploadProgress) options.onUploadProgress(0, options.bytes.size)
+      const opened = await this.openWithGuard(path, options)
+      const { response } = opened
+      let bytes: Uint8Array<ArrayBuffer>
+      try {
+        bytes = await readLimited(response, options.jsonMaxBytes ?? jsonLimit, opened.signal)
+      } catch (failure) {
+        if (failure instanceof ApiError) throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
+        throw opened.failure()
+      } finally {
+        opened.finish()
+      }
+      if (options.onUploadProgress) options.onUploadProgress(options.bytes.size, options.bytes.size)
+      let value: unknown
+      try {
+        value = parseJson(bytes)
+      } catch {
+        throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
+      }
+      try {
+        return validate(value)
+      } catch {
+        throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
+      }
     }
-    const write = !readMethods.has((options.method ?? 'GET').toUpperCase())
-    if (options.bytes && options.onUploadProgress) options.onUploadProgress(0, options.bytes.size)
-    const opened = await this.openWithGuard(path, options)
-    const { response } = opened
-    let bytes: Uint8Array<ArrayBuffer>
-    try {
-      bytes = await readLimited(response, options.jsonMaxBytes ?? jsonLimit, opened.signal)
-    } catch (failure) {
-      if (failure instanceof ApiError) throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
-      // The body stopped arriving: a write may already have taken effect.
-      throw opened.failure()
-    } finally {
-      opened.finish()
-    }
-    if (options.bytes && options.onUploadProgress) options.onUploadProgress(options.bytes.size, options.bytes.size)
-    let value: unknown
-    try {
-      value = parseJson(bytes)
-    } catch {
-      throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
-    }
-    try {
-      return validate(value)
-    } catch {
-      throw new ApiError(write ? 'write_response_unrecognized' : 'incompatible', write, response.status)
-    }
+    return this.sdkClient.json(path, validate, {
+      method: options.method,
+      query: options.query,
+      body: options.body,
+      headers: options.headers,
+      key: options.key,
+      signal: options.signal,
+      timeout: options.timeout,
+      jsonMaxBytes: options.jsonMaxBytes,
+      redirect: options.redirect === 'follow' ? 'follow' : 'error',
+    })
   }
 
   /** Binary upload with byte progress on the default same-origin browser transport. */
@@ -347,6 +250,7 @@ export class Http {
         return
       }
       const xhr = new XMLHttpRequest()
+      const scopeBefore = this.options.getScopeKey?.() ?? ''
       const url = path + queryString(options.query)
       if (typeof window !== 'undefined' && new URL(url, window.location.href).origin !== window.location.origin) {
         reject(new ApiError('network', write))
@@ -421,6 +325,11 @@ export class Http {
           write,
           retryAfterHeader: xhr.getResponseHeader('Retry-After') ?? undefined,
         })
+        const scopeAfter = this.options.getScopeKey?.() ?? ''
+        if (scopeBefore !== scopeAfter) {
+          reject(err.denied ? new ApiError('cancelled', write) : err)
+          return
+        }
         if (xhr.status === 503) this.options.onUnavailable?.()
         if ((xhr.status === 401 || xhr.status === 403) && !isChallengeRequiredError(err)) {
           this.options.onDenied?.(xhr.status)

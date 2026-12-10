@@ -1,6 +1,6 @@
-import type { Conditions, Policy } from '../../api/contribution';
+import type { Conditions, Policy } from '@stuhelper/sdk/domains/storage';
 
-import { formatQuotaInput, parseQuotaBytes } from '../../api/capacity';
+import { formatQuotaInput, parseQuotaBytes } from '@stuhelper/sdk/domains/capacity';
 
 export function parseGB(raw: string): number | null {
   return raw === raw.trim() ? parseQuotaBytes(raw, 'GB') ?? null : null;

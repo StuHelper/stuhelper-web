@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import EmailTransferFacts from './EmailTransferFacts.vue'
@@ -15,10 +16,13 @@ const { t } = useI18n()
 const format = useFormat()
 const path = '/api/v1/verification/email-transfer-consent'
 const api = useVerification()
-const status = useAsync((signal) => api.get('EmailTransferConsentStatus', path, signal))
+const status = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'verification', 'email-transfer-consent'],
+  (signal) => api.get('EmailTransferConsentStatus', path, signal),
+  { staleTime: staleTimes.sensitive },
+)
 // A deployment without this endpoint returns 404. An unpublished document returns 503.
 const loadFailed = computed(() => status.status.value === 'error' && status.error.value !== 'not_found')
-void status.reload()
 const dialog = ref<'enable' | 'withdraw'>()
 const busy = ref(false)
 const writeError = ref('')

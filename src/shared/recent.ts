@@ -3,13 +3,13 @@
 const storageKey = 'stuhelper.recent'
 const limit = 6
 
-export interface RecentPage { path: string; title: string; kind: 'course' | 'teacher' | 'resource' }
+export interface RecentPage { path: string; title: string; kind: 'course' | 'teacher' | 'resource'; id?: string }
 
 export function recentPages(): RecentPage[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
     if (!Array.isArray(value)) return []
-    return value.filter((row): row is RecentPage => typeof row?.path === 'string' && typeof row?.title === 'string' && ['course', 'teacher', 'resource'].includes(row?.kind))
+    return value.filter((row): row is RecentPage => typeof row?.path === 'string' && typeof row?.title === 'string' && ['course', 'teacher', 'resource'].includes(row?.kind) && (row?.id === undefined || typeof row?.id === 'string'))
   } catch {
     return []
   }

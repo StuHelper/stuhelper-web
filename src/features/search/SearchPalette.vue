@@ -5,7 +5,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from
 import { useI18n } from 'vue-i18n'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { withFilters } from '../../shared/pageFilters'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { recentPages } from '../../shared/recent'
 import { useErrorText } from '../../shared/ui/messages'
 import { useAccess } from '../account/access'
@@ -27,12 +28,20 @@ const open = ref(false)
 const q = ref('')
 const query = computed(() => searchText(q.value))
 const active = ref(0)
-const results = useAsync(async signal => (await api.search({ q: query.value, limit: 8 }, '', signal)).items)
+const results = useScopedQuery(
+  (scope) => [...queryKeys.search.query(scope, { q: query.value, limit: 8 }), 'palette'],
+  async (signal) => (await api.search({ q: query.value, limit: 8 }, '', signal)).items,
+  { immediate: false, staleTime: staleTimes.feed },
+)
 // Course hits gain the facts of a course list row once they are looked up; until then,
 // or if the lookup fails, the hit shows its title alone.
 const academic = useAcademic()
-const cards = useAsync((signal) => cardsByIds(academic, courseIds.value, signal))
 const courseIds = computed(() => (results.data.value ?? []).filter((item) => item.target.kind === 'course').map((item) => item.target.id))
+const cards = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'search', 'palette-cards', ...courseIds.value],
+  (signal) => cardsByIds(academic, courseIds.value, signal),
+  { immediate: false, staleTime: staleTimes.detail },
+)
 watch(courseIds, (ids) => {
   if (ids.length) void cards.reload()
   else cards.clear()

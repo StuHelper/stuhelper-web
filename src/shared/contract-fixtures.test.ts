@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseContribution } from '../api/contribution'
-import { parseCustodyBinding } from '../api/custody'
+import { parseContribution, parseCustodyBinding } from '@stuhelper/sdk/domains/storage'
 import { isPublicReviewId, objectValidator } from './api/schema'
 
 describe('contract-checked test fixtures', () => {

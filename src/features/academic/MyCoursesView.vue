@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { coursePath, teacherPath } from './paths'
 import { CalendarPlus, ChevronLeft, ChevronRight, Clock, MapPin } from 'lucide-vue-next'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { withFilters } from '../../shared/pageFilters'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { useErrorText } from '../../shared/ui/messages'
@@ -30,11 +31,15 @@ const week = ref(1)
 const exporting = ref(false)
 const exportError = ref('')
 
-const enrollments = useAsync(async (signal) => {
-  const rows = (await api.myEnrollments(signal)).filter((row) => row.active)
-  const names = await api.lookup(rows.flatMap((row) => [row.course_id, row.term_id, ...row.teacher_ids]), signal)
-  return { rows, names }
-})
+const enrollments = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'academic', 'my-enrollments'],
+  async (signal) => {
+    const rows = (await api.myEnrollments(signal)).filter((row) => row.active)
+    const names = await api.lookup(rows.flatMap((row) => [row.course_id, row.term_id, ...row.teacher_ids]), signal)
+    return { rows, names }
+  },
+  { staleTime: staleTimes.detail },
+)
 const terms = computed(() => {
   // Newest term first, by term_order_key (year × 10 + season; 0 for an unknown term,
   // which sorts last). Servers without the key keep the order they return, reversed,
@@ -47,7 +52,11 @@ const terms = computed(() => {
     : [...new Set(rows.map((row) => row.term_id))].reverse()
   return seen.map((value) => ({ value, label: enrollments.data.value?.names.get(value)?.name ?? t('academic.offerings.unknownTerm') }))
 })
-const schedule = useAsync<OwnSchedule[]>((signal) => api.mySchedule(term.value, signal))
+const schedule = useScopedQuery<OwnSchedule[]>(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'academic', 'my-schedule', term.value],
+  (signal) => api.mySchedule(term.value, signal),
+  { enabled: computed(() => Boolean(term.value)), staleTime: staleTimes.detail },
+)
 const rows = computed(() => schedule.data.value ?? [])
 const arranged = computed(() => arrange(rows.value))
 const timetable = computed(() => timetableOf(rows.value))
@@ -73,15 +82,13 @@ const range = computed(() => {
 
 watch(terms, (list) => {
   if (!list.some((item) => item.value === term.value)) term.value = list[0]?.value ?? ''
-})
-watch(term, (value) => {
+}, { immediate: true })
+watch(term, () => {
   exportError.value = ''
-  if (value) void schedule.reload()
 })
 watch(schedule.data, () => {
   week.value = currentWeek(timetable.value, lastWeek.value)
 })
-onMounted(enrollments.reload)
 
 const teacher = (id: string) => enrollments.data.value?.names.get(id)?.name
 // Links use the short address of the looked-up object, or the id until it is known.

@@ -6,7 +6,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode, isUncertain, normalizeCode } from '../../shared/api/errors'
 import { snapshot } from '../../shared/api/mutation'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -77,8 +78,7 @@ function queryId(...names: string[]) {
 
 function initialDirectory() {
   if (props.id) return undefined
-  const stateDir: unknown = typeof window !== 'undefined' && typeof window.history.state === 'object' && window.history.state !== null ? (window.history.state as Record<string, unknown>).directory_id : undefined
-  const raw = typeof stateDir === 'string' && stateDir ? stateDir : queryId('directory_id', 'dir')
+  const raw = queryId('dir', 'directory_id')
   return raw && raw.length <= 128 ? raw : undefined
 }
 
@@ -95,33 +95,38 @@ const metadata = ref<Metadata>({
   origin: { kind: 'unknown' },
 })
 
-const setup = useAsync(async (signal) => {
-  const [capabilities, listed, item] = await Promise.all([
-    api.capabilities(signal),
-    api.categories(signal).catch(failure => {
-      if (props.id && failure instanceof ApiError && failure.status === 403) return undefined
-      throw failure
-    }),
-    props.id ? api.item(props.id, signal) : undefined,
-  ])
-  const version = item?.proposal ?? item?.current
-  // An owner may read the category stored with their version after directory access expires.
-  const categories = listed ?? (item?.owned && version ? [version.category] : undefined)
-  if (!categories) throw new ApiError('forbidden', false, 403)
-  entry.value = item
-  if (version) {
-    metadata.value = snapshot(version.metadata)
-    tags.value = [...version.metadata.tags]
-    // A consent given to an older version of the terms does not carry over: the author
-    // has to read and accept the current terms again before this version is submitted.
-    const given = version.metadata.origin.consent
-    consent.value = !!given?.accepted && given.version === capabilities.terms.version && given.digest === capabilities.terms.digest
-  }
-  if (!metadata.value.category_id) metadata.value.category_id = categories[0]?.id ?? ''
-  await nextTick()
-  baseline.value = fingerprint()
-  return { capabilities, categories, canBrowse: listed !== undefined }
-})
+const initialSetupId = props.id ?? 'new'
+const setup = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'editor-setup', initialSetupId],
+  async (signal) => {
+    const [capabilities, listed, item] = await Promise.all([
+      api.capabilities(signal),
+      api.categories(signal).catch(failure => {
+        if (props.id && failure instanceof ApiError && failure.status === 403) return undefined
+        throw failure
+      }),
+      props.id ? api.item(props.id, signal) : undefined,
+    ])
+    const version = item?.proposal ?? item?.current
+    // An owner may read the category stored with their version after directory access expires.
+    const categories = listed ?? (item?.owned && version ? [version.category] : undefined)
+    if (!categories) throw new ApiError('forbidden', false, 403)
+    entry.value = item
+    if (version) {
+      metadata.value = snapshot(version.metadata)
+      tags.value = [...version.metadata.tags]
+      // A consent given to an older version of the terms does not carry over: the author
+      // has to read and accept the current terms again before this version is submitted.
+      const given = version.metadata.origin.consent
+      consent.value = !!given?.accepted && given.version === capabilities.terms.version && given.digest === capabilities.terms.digest
+    }
+    if (!metadata.value.category_id) metadata.value.category_id = categories[0]?.id ?? ''
+    await nextTick()
+    baseline.value = fingerprint()
+    return { capabilities, categories, canBrowse: listed !== undefined }
+  },
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 
 const capabilities = computed(() => setup.data.value?.capabilities)
 const category = computed(() => setup.data.value?.categories.find((item) => item.id === metadata.value.category_id))
@@ -174,7 +179,11 @@ const academic = useAcademic()
 const verification = useVerification()
 // Own courses fill in term and teacher. They need school data authorization; when they
 // cannot be read the form works as before, with the person choosing by hand.
-const own = useAsync(async (signal) => (await loadOwnCourses(academic, verification, t('academic.launcher.missingCourse'), signal)).groups)
+const own = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'academic', 'own-courses'],
+  async (signal) => (await loadOwnCourses(academic, verification, t('academic.launcher.missingCourse'), signal)).groups,
+  { immediate: false, staleTime: staleTimes.feed },
+)
 const ownGroups = computed(() => own.data.value ?? [])
 const enrollment = computed(() => latestEnrollment(ownGroups.value, metadata.value.associations.course_id ?? ''))
 // A course taught by several teachers in that term offers them as quick choices, since a
@@ -213,16 +222,20 @@ watch(ownGroups, () => {
 })
 
 // Names for the bound summary.
-const boundNames = useAsync(async (signal) => {
-  const { course_id, term_id, teacher_id } = metadata.value.associations
-  const names = await academic.lookup([course_id, term_id, teacher_id], signal)
-  const course = names.get(course_id ?? '')
-  return {
-    course: course?.name ?? t('common.unknown'),
-    code: typeof course?.code === 'string' ? course.code : '',
-    detail: [term_id && names.get(term_id)?.name, teacher_id && names.get(teacher_id)?.name].filter(Boolean).join(' · '),
-  }
-})
+const boundNames = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'bound-names', metadata.value.associations.course_id ?? '', metadata.value.associations.term_id ?? '', metadata.value.associations.teacher_id ?? ''],
+  async (signal) => {
+    const { course_id, term_id, teacher_id } = metadata.value.associations
+    const names = await academic.lookup([course_id, term_id, teacher_id], signal)
+    const course = names.get(course_id ?? '')
+    return {
+      course: course?.name ?? t('common.unknown'),
+      code: typeof course?.code === 'string' ? course.code : '',
+      detail: [term_id && names.get(term_id)?.name, teacher_id && names.get(teacher_id)?.name].filter(Boolean).join(' · '),
+    }
+  },
+  { immediate: false, staleTime: staleTimes.dictionaries },
+)
 watch(() => [bound.value, metadata.value.associations.course_id, metadata.value.associations.term_id, metadata.value.associations.teacher_id], () => {
   if (bound.value) void boundNames.reload()
 }, { immediate: true })

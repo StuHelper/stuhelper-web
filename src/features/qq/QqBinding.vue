@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useNow } from '../../shared/composables/clock'
 import { isolate } from '../../shared/format'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
@@ -21,8 +22,11 @@ const api = useQqBindingApi()
 const capabilities = useCapabilities()
 // The clock only ticks while a verification code is on screen.
 const now = useNow(1000, () => !!code.value)
-const status = useAsync((signal) => api.status(signal))
-if (props.available) void status.reload()
+const status = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'qq', 'binding-status'],
+  (signal) => api.status(signal),
+  { enabled: computed(() => props.available), staleTime: staleTimes.feed },
+)
 
 const parts = [
   { kind: 'onebot', icon: MessageSquare, tile: 'var(--c-cyan)' },

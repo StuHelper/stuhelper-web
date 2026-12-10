@@ -2,7 +2,8 @@
 import { Folder } from 'lucide-vue-next'
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { localName, useResourcesApi, type Directory } from './api'
 import { readTrail, rememberTrail } from './browseState'
 
@@ -26,11 +27,15 @@ const api = useResourcesApi()
 const trail = shallowRef<Directory[]>([])
 const currentId = computed(() => props.modelValue || '')
 
-const directories = usePaged(async (after, signal) => {
-  if (!props.course) return { items: [], next: '' }
-  const page = await api.directories({ school_id: props.school, course_id: props.course, parent_id: currentId.value || undefined, after }, signal)
-  return { items: page.items, next: page.next_cursor }
-})
+const directories = useScopedInfiniteQuery(
+  (scope) => queryKeys.resources.directories(scope, { picker: true, school: props.school ?? '', course: props.course ?? '', current: currentId.value }),
+  async (after, signal) => {
+    if (!props.course) return { items: [], next: '' }
+    const page = await api.directories({ school_id: props.school, course_id: props.course, parent_id: currentId.value || undefined, after }, signal)
+    return { items: page.items, next: page.next_cursor }
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
 
 watch(() => [props.course, props.school, currentId.value] as const, ([course, , id]) => {
   if (!course) {

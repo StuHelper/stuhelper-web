@@ -7,9 +7,10 @@ import { RouterLink, useRouter } from 'vue-router'
 import { myCoursesEnabled } from '../../app/features'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
 import { useEdgeFade } from '../../shared/composables/edgeFade'
 import { withFilters } from '../../shared/pageFilters'
+import { queryKeys, staleTimes, useBatchers } from '../../shared/query'
 import { recentPages } from '../../shared/recent'
 import { useSession } from '../../shared/session'
 import PageSkeleton from '../../shared/ui/PageSkeleton.vue'
@@ -40,6 +41,7 @@ const api = useAcademic()
 const resources = useResourcesApi()
 const notifications = useNotificationsApi()
 const available = useLinkAvailable()
+const batchers = useBatchers()
 const verified = computed(() => access.state.value === 'verified')
 const query = ref('')
 const recent = ref(recentPages().slice(0, 4))
@@ -67,34 +69,72 @@ const introductions = [
 
 // The next class day reads the viewer's enrollments, which stay off until the viewer
 // grants that read. The server also answers "unavailable" in that case.
-const classDay = useAsync((signal) => (myCoursesEnabled ? api.nextClassDay(signal) : Promise.resolve(undefined)))
-const overview = useAsync((signal) => api.overview(signal))
-const latestDraft = useAsync(async (signal) => (await api.myDrafts({ limit: 1 }, signal))[0])
-const hot = useAsync(async (signal) => (await api.directory({ kind: 'course', school_id: campus.value, sort: 'hot', limit: 5 }, signal)).items)
-const fresh = useAsync(async (signal) => (await resources.list({ school_id: campus.value, sort: 'newest', limit: 4 }, signal)).items.slice(0, 4))
-// The file icons use the same category colours as the resources page, from the same category
-// list. Without the list they fall back to the stable per-id colour.
-const categories = useAsync(async (signal) => (await resources.categories(signal)).map((item) => item.id))
-const categoryOrder = computed(() => categories.data.value ?? [])
-// Notifications are an optional module; the unread count is read only when it runs.
 const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
+const canLoad = computed(() => verified.value && known.value)
+
+const classDay = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'academic', 'next-class-day'],
+  (signal) => (myCoursesEnabled ? api.nextClassDay(signal) : Promise.resolve(undefined)),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.catalog) && myCoursesEnabled), staleTime: staleTimes.feed },
+)
+const overview = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'own-overview'],
+  (signal) => api.overview(signal),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.reviews)), staleTime: staleTimes.feed },
+)
+const latestDraft = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'latest-draft'],
+  async (signal) => (await api.myDrafts({ limit: 1 }, signal))[0],
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.reviews)), staleTime: staleTimes.feed },
+)
+const hot = useScopedQuery(
+  (scope) => queryKeys.catalog.directory(scope, { kind: 'course', school: campus.value, sort: 'hot', limit: 5 }),
+  async (signal) => (await api.directory({ kind: 'course', school_id: campus.value, sort: 'hot', limit: 5 }, signal)).items,
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.catalog)), staleTime: staleTimes.directory },
+)
+const fresh = useScopedQuery(
+  (scope) => queryKeys.resources.list(scope, { school: campus.value, sort: 'newest', limit: 4 }),
+  async (signal) => (await resources.list({ school_id: campus.value, sort: 'newest', limit: 4 }, signal)).items.slice(0, 4),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.resources)), staleTime: staleTimes.feed },
+)
+// The file icons use the same category colours as the resources page, from the same category
+// list. Without the list they fall back to the stable per-id colour.
+const categories = useScopedQuery(
+  (scope) => queryKeys.resources.categories(scope),
+  async (signal) => (await resources.categories(signal)).map((item) => item.id),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.resources)), staleTime: staleTimes.dictionaries },
+)
+const categoryOrder = computed(() => categories.data.value ?? [])
 watch(() => [verified.value, known.value] as const, ([value, ready]) => {
   if (!value || !ready) return
-  if (capabilities.has(feature.catalog)) {
-    if (myCoursesEnabled) void classDay.reload()
-    void hot.reload()
-  }
-  if (capabilities.has(feature.reviews)) {
-    void overview.reload()
-    void latestDraft.reload()
-  }
-  if (capabilities.has(feature.resources)) {
-    void fresh.reload()
-    void categories.reload()
-  }
   // The navigation bell reads the same count; the shared store sends one request for both.
   if (capabilities.has(feature.notifications)) void refreshUnread((signal) => notifications.summary(signal))
+  // Batch-refresh recently viewed course/teacher titles in one micro-batched lookup using stable object IDs.
+  if (capabilities.has(feature.catalog)) {
+    const courseMatches = recent.value
+      .filter((entry) => entry.kind === 'course' || entry.kind === 'teacher')
+      .map((entry) => {
+        const pathId = /^\/(?:courses|teachers)\/id\/([^/?#]+)$/.exec(entry.path)?.[1]
+        const id = entry.id || (pathId ? decodeURIComponent(pathId) : undefined)
+        return { entry, id }
+      })
+      .filter((row): row is { entry: (typeof recent.value)[number]; id: string } => Boolean(row.id))
+    if (courseMatches.length) {
+      void Promise.allSettled(courseMatches.map((row) => batchers.catalogObject(row.id))).then((settled) => {
+        const updates = new Map<string, string>()
+        for (let i = 0; i < courseMatches.length; i++) {
+          const outcome = settled[i]
+          if (outcome?.status === 'fulfilled' && outcome.value?.name) {
+            updates.set(courseMatches[i]!.entry.path, outcome.value.name)
+          }
+        }
+        if (updates.size) {
+          recent.value = recent.value.map((entry) => (updates.has(entry.path) ? { ...entry, title: updates.get(entry.path)! } : entry))
+        }
+      })
+    }
+  }
 }, { immediate: true })
 
 const showClassDay = computed(() => myCoursesEnabled && classDay.data.value?.state === 'available' && classDay.data.value.items.length > 0)

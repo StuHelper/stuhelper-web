@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CustodyError, type CustodyBinding, type CustodyRequest } from '../../api/custody';
+import { CustodyError, type CustodyBinding, type CustodyRequest } from '@stuhelper/sdk/domains/storage';
+import { createWebCustodyClient } from '../../shared/session';
 import { pollDelays } from './polling';
 import { useCustody } from './useCustody';
 const item: CustodyBinding = { id: 'fixture-id', adapter: 'bhpan', revision: 1, state: 'ready', authorization_expires_at: '2030-01-01T00:00:00Z', request_id: 'fixture-request', last_error: '' };
@@ -10,7 +11,7 @@ const disposals: (() => void)[] = [];
 afterEach(() => { for (const f of disposals.splice(0)) f(); });
 async function settle() { for (let n = 0; n < 10; n++) await Promise.resolve(); await nextTick(); }
 function fixture() { return { remove: vi.fn(), list: vi.fn().mockResolvedValue({ items: [item], next_cursor: '' }), policy: vi.fn().mockResolvedValue({ version: 'v1', digest: 'a'.repeat(64), url: 'https://example.invalid', max_term_seconds: 86400 }), submit: vi.fn().mockResolvedValue(item), resume: vi.fn().mockResolvedValue(item), requestStatus: vi.fn().mockResolvedValue(item) }; }
-function mount(api: ReturnType<typeof fixture>, admin = false) {
+function mount(api: Parameters<typeof useCustody>[1], admin = false) {
   let model: ReturnType<typeof useCustody> | undefined;
   const app = createApp({ setup() { model = useCustody(admin, api); return () => h('div'); } });
   app.mount(document.createElement('div')); disposals.push(() => app.unmount());
@@ -78,5 +79,50 @@ describe('custody status refresh', () => {
     await vi.advanceTimersByTimeAsync(pollDelays[0]); await settle();
     expect(model.data.value?.items[0]?.state).toBe('ready'); expect(api.policy).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000); expect(api.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a 25-second synchronous provider custody write without aborting at the 20s default SDK timeout', async () => {
+    vi.useFakeTimers();
+    let submitted = 0;
+    const fetcher: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.startsWith('/api/v1/storage/custody/policy')) {
+        return Promise.resolve(new Response(JSON.stringify({ version: 'v1', digest: 'a'.repeat(64), url: 'https://example.invalid', max_term_seconds: 86400 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (method === 'GET' && url.startsWith('/api/v1/storage/custody')) {
+        return Promise.resolve(new Response(JSON.stringify({ items: [item], next_cursor: '' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (method === 'POST' && url.startsWith('/api/v1/storage/custody')) {
+        submitted += 1;
+        const reqKey = new Headers(init?.headers).get('Idempotency-Key') ?? item.request_id;
+        return new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            resolve(new Response(JSON.stringify({ ...item, id: reqKey, request_id: reqKey, state: 'pending' }), { status: 202, headers: { 'Content-Type': 'application/json' } }));
+          }, 25_000);
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+          }, { once: true });
+        });
+      }
+      return Promise.resolve(new Response('not found', { status: 404 }));
+    };
+    const custodyClient = createWebCustodyClient(fetcher);
+    const model = mount(custodyClient);
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+    expect(model.error.value).toBeNull();
+    expect(model.data.value?.items).toHaveLength(1);
+
+    const submitTask = model.submit(body);
+    await vi.advanceTimersByTimeAsync(25_000);
+    await submitTask;
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+
+    expect(submitted).toBe(1);
+    expect(model.error.value).toBeNull();
+    expect(model.recovery.value).toBeNull();
   });
 });

@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { ApiError } from '../../shared/api/errors'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
+import { useMutation, useRequestScope, useScopedInfiniteQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -25,23 +26,28 @@ const confirming = ref(false)
 const draft = ref<TeacherNoteInput>()
 let initialDraft: TeacherNoteInput | undefined
 const canEditNote = ref(false)
-const notes = usePaged(async (after, signal) => {
-  if (!after) canEditNote.value = false
-  try {
-    const page = await api.teacherNotes(props.courseId, after, signal)
-    if (!signal.aborted) {
-      canEditNote.value = page.can_edit
-      if (!page.can_edit) resetEditor()
+let staleAfterWrite = false
+const notes = useScopedInfiniteQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'teacher-notes', props.courseId],
+  async (after, signal) => {
+    if (!after) canEditNote.value = false
+    try {
+      const page = await api.teacherNotes(props.courseId, after, signal)
+      if (!signal.aborted) {
+        canEditNote.value = page.can_edit
+        if (!page.can_edit) resetEditor()
+      }
+      return page
+    } catch (error) {
+      if (!signal.aborted && error instanceof ApiError && error.denied) {
+        canEditNote.value = false
+        resetEditor()
+      }
+      throw error
     }
-    return page
-  } catch (error) {
-    if (!signal.aborted && error instanceof ApiError && error.denied) {
-      canEditNote.value = false
-      resetEditor()
-    }
-    throw error
-  }
-})
+  },
+  { enabled: computed(() => props.visible), staleTime: staleTimes.detail },
+)
 const showNotes = computed(() => !!(notes.error.value || notes.items.value.length || notes.next.value))
 const mine = computed(() => notes.items.value.find((note) => note.mine))
 const canEdit = computed(() => canEditNote.value && capabilities.has(feature.reviewsWrite))
@@ -76,13 +82,15 @@ watch(() => props.courseId, () => {
   lifetime = lifecycle.start()
   resetEditor()
   canEditNote.value = false
-  if (props.visible) void notes.reload()
-  else notes.clear()
+  staleAfterWrite = false
 }, { immediate: true })
 
 watch(() => props.visible, (visible) => {
-  if (visible) void notes.reload()
-  else if (!locked.value) confirming.value = false
+  if (!visible && !locked.value) confirming.value = false
+  if (visible && staleAfterWrite) {
+    staleAfterWrite = false
+    void notes.reload()
+  }
 })
 
 function edit() {
@@ -102,6 +110,7 @@ async function save() {
     if (!signal.aborted) {
       draft.value = undefined
       if (props.visible) void notes.reload()
+      else staleAfterWrite = true
     }
     return result
   })
@@ -117,6 +126,7 @@ async function remove() {
     if (!signal.aborted) {
       confirming.value = false
       if (props.visible) void notes.reload()
+      else staleAfterWrite = true
     }
   })
 }

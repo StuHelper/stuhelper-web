@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { myCoursesEnabled } from '../../app/features'
 import { useVerification } from '../verification/api'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { useAcademic } from './api'
 import { coursePath, type Addressable } from './paths'
@@ -36,31 +37,39 @@ interface TermGroup extends Omit<OwnTerm, 'rows'> { rows: OwnRow[] }
 // loadOwnCourses). Without it the panel offers recently visited courses and the way to
 // turn it on.
 const verification = useVerification()
-const own = useAsync(async (signal) => {
-  const loaded = await loadOwnCourses(api, verification, t('academic.launcher.missingCourse'), signal, true)
-  if (loaded.state === 'off') return { state: 'off' as const, groups: [] as TermGroup[] }
-  // Every own course review, so a course is marked reviewed however many reviews precede it.
-  const reviewed = new Map<string, string>()
-  let after = ''
-  for (let page = 0; page < 20; page++) {
-    const entries = await api.myEntries({ kind: 'course', limit: 100, after: after || undefined }, signal)
-    for (const row of entries.items) reviewed.set(`${row.target_id}:${row.term_id}`, row.id)
-    if (!entries.next || entries.next === after) break
-    after = entries.next
-  }
-  const list: TermGroup[] = loaded.groups.map((group) => ({
-    ...group,
-    rows: group.rows.map((row) => ({ ...row, teachers: row.teacherNames.filter(Boolean).join('、'), reviewId: reviewed.get(`${row.courseId}:${row.termId}`) })),
-  }))
-  // Within a term the courses still to review come first.
-  for (const group of list) group.rows.sort((a, b) => Number(!!a.reviewId) - Number(!!b.reviewId) || a.name.localeCompare(b.name))
-  return { state: 'ready' as const, groups: list }
-})
-const recent = useAsync(async (signal) => {
-  const courses = (await api.recentCourses(signal)).items.slice(0, 6).map((row) => row.course)
-  const cards = await cardsByIds(api, courses.map((course) => course.id), signal)
-  return courses.map((course) => cards.get(course.id) ?? { object: course, code: typeof course.code === 'string' ? course.code : '', department: '', level: 0 })
-})
+const own = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'launcher-own'],
+  async (signal) => {
+    const loaded = await loadOwnCourses(api, verification, t('academic.launcher.missingCourse'), signal, true)
+    if (loaded.state === 'off') return { state: 'off' as const, groups: [] as TermGroup[] }
+    // Every own course review, so a course is marked reviewed however many reviews precede it.
+    const reviewed = new Map<string, string>()
+    let after = ''
+    for (let page = 0; page < 20; page++) {
+      const entries = await api.myEntries({ kind: 'course', limit: 100, after: after || undefined }, signal)
+      for (const row of entries.items) reviewed.set(`${row.target_id}:${row.term_id}`, row.id)
+      if (!entries.next || entries.next === after) break
+      after = entries.next
+    }
+    const list: TermGroup[] = loaded.groups.map((group) => ({
+      ...group,
+      rows: group.rows.map((row) => ({ ...row, teachers: row.teacherNames.filter(Boolean).join('、'), reviewId: reviewed.get(`${row.courseId}:${row.termId}`) })),
+    }))
+    // Within a term the courses still to review come first.
+    for (const group of list) group.rows.sort((a, b) => Number(!!a.reviewId) - Number(!!b.reviewId) || a.name.localeCompare(b.name))
+    return { state: 'ready' as const, groups: list }
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
+const recent = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'launcher-recent'],
+  async (signal) => {
+    const courses = (await api.recentCourses(signal)).items.slice(0, 6).map((row) => row.course)
+    const cards = await cardsByIds(api, courses.map((course) => course.id), signal)
+    return courses.map((course) => cards.get(course.id) ?? { object: course, code: typeof course.code === 'string' ? course.code : '', department: '', level: 0 })
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
 const ownGroups = computed(() => own.data.value?.groups ?? [])
 const ownUnavailable = computed(() => own.status.value === 'error' || own.data.value?.state === 'off' || (own.data.value?.state === 'ready' && !ownGroups.value.length))
 const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => row.address && !row.reviewId).length, 0))

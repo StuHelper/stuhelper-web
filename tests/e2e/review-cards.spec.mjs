@@ -187,5 +187,88 @@ test('rating range switches keep the current bars in place and use the server ra
   await stats.getByRole('radio', { name: academic.stats.rangeAll, exact: true }).click();
   await expect(fill(0)).toHaveAttribute('style', /inline-size: 6%/);
   await expect(stats.getByText('Older semester', { exact: true })).toBeVisible();
-  expect(queries[2]).not.toHaveProperty('from');
+  // Returning to the all-time range within staleTime serves the cached all-time statistics without a redundant read.
+  expect(queries).toHaveLength(2);
+  expect(queries[0]).not.toHaveProperty('from');
+});
+
+test('teacher statistics range switches restore cached per-course rows and pagination cursor', async ({ page }, info) => {
+  const { locale } = info.project.metadata;
+  const { academic, common } = catalogue(locale);
+  await page.clock.setFixedTime(new Date('2026-11-30T12:00:00Z'));
+  await academicFixture(page);
+  const band = (level, ratio) => ({ level, ratio, samples: 4, courses: 2 });
+  const allBands = [band(5, 0.9), band(4, 0.8), band(3, 0.5), band(3, 0.5), band(4, 0.8)];
+  const recentBands = [band(2, 0.3), band(3, 0.5), band(4, 0.7), band(4, 0.7), band(3, 0.5)];
+  const queries = [];
+  await page.route('**/api/v1/catalog/objects/lookup**', (route) => route.fulfill({
+    json: {
+      items: [
+        { id: 'c-all-1', kind: 'course', school_id: 'school', name: 'All-Time Course 1', address_id: 'c-all-1' },
+        { id: 'c-all-2', kind: 'course', school_id: 'school', name: 'All-Time Course 2', address_id: 'c-all-2' },
+        { id: 'c-recent-1', kind: 'course', school_id: 'school', name: 'Recent Course 1', address_id: 'c-recent-1' },
+      ],
+      missing_ids: [],
+    },
+  }));
+  await page.route('**/api/v1/reviews/statistics?**', (route) => {
+    const query = Object.fromEntries(new URL(route.request().url()).searchParams);
+    queries.push(query);
+    if (query.from) {
+      return route.fulfill({
+        json: {
+          dimensions: recentBands,
+          courses: [{ course_id: 'c-recent-1', dimensions: recentBands }],
+          next: '',
+          from: query.from,
+          until: query.until,
+        },
+      });
+    }
+    if (query.after === 'all-cursor-2') {
+      return route.fulfill({
+        json: {
+          dimensions: allBands,
+          courses: [{ course_id: 'c-all-2', dimensions: allBands }],
+          next: '',
+          from: null,
+          until: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        dimensions: allBands,
+        courses: [{ course_id: 'c-all-1', dimensions: allBands }],
+        next: 'all-cursor-2',
+        from: null,
+        until: null,
+      },
+    });
+  });
+
+  await page.goto(`/teachers/teacher-a?lang=${locale}`);
+  const stats = page.locator('.stats');
+  await stats.getByRole('button', { name: academic.stats.byCourse, exact: true }).click();
+  await expect(stats.getByRole('link', { name: 'All-Time Course 1', exact: true })).toBeVisible();
+  const moreBtn = stats.getByRole('button', { name: common.loadMore, exact: true });
+  await expect(moreBtn).toBeVisible();
+
+  // Switch to last 2 years: shows only recent course and hides pagination button.
+  await stats.getByRole('radio', { name: academic.stats.rangeTwoYears, exact: true }).click();
+  await expect(stats.getByRole('link', { name: 'Recent Course 1', exact: true })).toBeVisible();
+  await expect(stats.getByRole('link', { name: 'All-Time Course 1', exact: true })).toHaveCount(0);
+  await expect(moreBtn).toHaveCount(0);
+
+  // Switch back to all time: restores cached All-Time Course 1 AND its `all-cursor-2` Load More button without refetching page 1.
+  await stats.getByRole('radio', { name: academic.stats.rangeAll, exact: true }).click();
+  await expect(stats.getByRole('link', { name: 'All-Time Course 1', exact: true })).toBeVisible();
+  await expect(stats.getByRole('link', { name: 'Recent Course 1', exact: true })).toHaveCount(0);
+  await expect(moreBtn).toBeVisible();
+  expect(queries).toHaveLength(2);
+
+  // Clicking Load More uses the restored `all-cursor-2` cursor cleanly.
+  await moreBtn.click();
+  await expect(stats.getByRole('link', { name: 'All-Time Course 2', exact: true })).toBeVisible();
+  expect(queries[2]).toMatchObject({ after: 'all-cursor-2' });
 });

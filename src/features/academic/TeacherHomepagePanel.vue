@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useSession } from '../../shared/session'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
@@ -24,10 +25,14 @@ const api = useTeacherHomepage()
 const verification = useVerification()
 const session = useSession()
 
-// Contacts are hidden by default. Revealing them reads the page once more in the
-// background and swaps in the answer, so the page never returns to its loading state.
+// Contacts stay hidden in the shared default query cache. Revealing them reads the page
+// separately into component-local state and clears it on unmount or teacher switch.
 const revealContacts = ref(false)
-const homepage = useAsync((signal) => api.homepage(props.teacherId, signal, revealContacts.value))
+const homepage = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'teacher-homepage', 'view', props.teacherId],
+  (signal) => api.homepage(props.teacherId, signal, false),
+  { keepData: true, staleTime: staleTimes.detail },
+)
 const revealed = shallowRef<HomepageView>()
 const revealing = ref(false)
 const revealError = ref('')
@@ -57,32 +62,43 @@ async function showContacts() {
     if (revealRequest === controller) revealing.value = false
   }
 }
-onBeforeUnmount(forgetReveal)
-// Wait for the reader's own credentials before offering either action.
-const owner = useAsync(async (signal) => {
-  if (session.state.value !== 'member') return false
-  const credentials = await verificationPages((after) => verification.list('TeacherCredential', '/api/v1/verification/teacher-credentials', { limit: 100, after, signal }))
-  return credentials.items.some((item) => item.state === 'active' && item.teacher_ids.includes(props.teacherId))
+onBeforeUnmount(() => {
+  forgetReveal()
+  revealContacts.value = false
 })
+// Wait for the reader's own credentials before offering either action.
+const owner = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'teacher-homepage', 'owner', props.teacherId, session.state.value],
+  async (signal) => {
+    if (session.state.value !== 'member') return false
+    const credentials = await verificationPages((after) => verification.list('TeacherCredential', '/api/v1/verification/teacher-credentials', { limit: 100, after, signal }))
+    return credentials.items.some((item) => item.state === 'active' && item.teacher_ids.includes(props.teacherId))
+  },
+  { staleTime: staleTimes.detail },
+)
 // Body media load on their own: a failure leaves the text of the page in place.
-const media = useAsync((signal) => api.media(props.teacherId, signal))
+const media = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'teacher-homepage', 'media', props.teacherId],
+  (signal) => api.media(props.teacherId, signal),
+  { staleTime: staleTimes.detail },
+)
 let refreshedAfterImageDenial = false
 watch(() => props.teacherId, () => {
   refreshedAfterImageDenial = false
   forgetReveal()
   revealContacts.value = false
-  void homepage.reload()
-  void owner.reload()
-  void media.reload()
-}, { immediate: true })
+})
 // An image can disappear because its entire source section was withdrawn.
 function mediaGone() {
   if (refreshedAfterImageDenial) return
   refreshedAfterImageDenial = true
-  // A full reload keeps contacts visible when the reader had revealed them.
+  const wasRevealed = revealContacts.value
   forgetReveal()
+  revealContacts.value = false
   void homepage.reload()
   void media.reload()
+  // Re-reveal contacts only into local component state so the default cache stays hidden.
+  if (wasRevealed) void showContacts()
 }
 const view = computed(() => revealed.value ?? homepage.data.value)
 const profile = computed<HomepageProfile | undefined>(() => view.value?.profile)

@@ -3,7 +3,8 @@ import { Folder } from 'lucide-vue-next'
 import { onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { useErrorText } from '../../shared/ui/messages'
@@ -20,15 +21,18 @@ const moving = ref(false)
 let active = true
 onScopeDispose(() => { active = false })
 
-const choices = useAsync(async signal => {
-  const { kind, target_id: target } = props.item
-  const [folders, found] = await Promise.all([api.allFolders(signal), api.lookup(kind, [target], signal)])
-  const item = found.get(target)
-  if (!signal.aborted) rememberFavorite(kind, target, item ?? null)
-  if (!item || item.id !== props.item.id) throw new ApiError('not_found')
-  return { folders, item }
-})
-void choices.reload()
+const choices = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'favorites', 'move-choices', props.item.id],
+  async (signal) => {
+    const { kind, target_id: target } = props.item
+    const [folders, found] = await Promise.all([api.allFolders(signal), api.lookup(kind, [target], signal)])
+    const item = found.get(target)
+    if (!signal.aborted) rememberFavorite(kind, target, item ?? null)
+    if (!item || item.id !== props.item.id) throw new ApiError('not_found')
+    return { folders, item }
+  },
+  { staleTime: staleTimes.feed },
+)
 const folderName = (row: FolderRow) => row.is_default && !row.name ? t('favorites.defaultFolder') : row.name
 
 async function chooseFolder(folder: FolderRow) {

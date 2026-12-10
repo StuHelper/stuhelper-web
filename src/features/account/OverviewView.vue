@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
 import { RouterLink } from 'vue-router'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useSession, type Profile, type ProfileUpdate } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -60,22 +61,35 @@ const notifications = useNotificationsApi()
 
 // Personal numbers and recent activity. Each loads on its own; a missing number shows a
 // dash instead of hiding the card, so the layout does not jump.
-const overview = useAsync((signal) => academic.overview(signal))
-const ownResources = useAsync((signal) => resources.mySummary(signal))
-const favoriteCount = useAsync(async (signal) => (await favorites.allFolders(signal)).reduce((sum, folder) => sum + folder.item_count, 0))
-// Ivory is stored in hundredths; the card shows the balance in whole units with any cents.
-const balance = useAsync(async (signal) => (await wallet.wallet(signal)).ivory_minor / 100)
-const activity = useAsync(async (signal) => (await notifications.list(undefined, '', signal)).items.slice(0, 4))
 const capabilities = useCapabilities()
 const known = computed(() => capabilities.status.value === 'ready' || capabilities.status.value === 'error')
-watch(() => [verified.value, known.value] as const, ([value, ready]) => {
-  if (!value || !ready) return
-  if (capabilities.has(feature.reviews)) void overview.reload()
-  if (capabilities.has(feature.resources)) void ownResources.reload()
-  if (capabilities.has(feature.favorites)) void favoriteCount.reload()
-  if (capabilities.has(feature.wallet)) void balance.reload()
-  if (capabilities.has(feature.notifications)) void activity.reload()
-}, { immediate: true })
+const canLoad = computed(() => verified.value && known.value)
+const overview = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'own-overview'],
+  (signal) => academic.overview(signal),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.reviews)), staleTime: staleTimes.feed },
+)
+const ownResources = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'resources', 'my-summary'],
+  (signal) => resources.mySummary(signal),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.resources)), staleTime: staleTimes.feed },
+)
+const favoriteCount = useScopedQuery(
+  (scope) => [...queryKeys.favorites.folders(scope), 'count'],
+  async (signal) => (await favorites.allFolders(signal)).reduce((sum, folder) => sum + folder.item_count, 0),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.favorites)), staleTime: staleTimes.feed },
+)
+// Ivory is stored in hundredths; the card shows the balance in whole units with any cents.
+const balance = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'billing', 'wallet-balance'],
+  async (signal) => (await wallet.wallet(signal)).ivory_minor / 100,
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.wallet)), staleTime: staleTimes.feed },
+)
+const activity = useScopedQuery(
+  (scope) => [...queryKeys.notifications.list(scope, { limit: 4 }), 'recent-activity'],
+  async (signal) => (await notifications.list(undefined, '', signal)).items.slice(0, 4),
+  { enabled: computed(() => canLoad.value && capabilities.has(feature.notifications)), staleTime: staleTimes.realtime },
+)
 const dash = '\u2014'
 const stats = computed(() => [
   ...(available('/me/reviews') ? [{ to: '/me/reviews', label: 'browse.reviews', value: overview.data.value?.review_count }] : []),

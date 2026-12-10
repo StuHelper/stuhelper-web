@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App, type Slots } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { defaultLocale, i18n, timeZone } from '../../app/i18n'
 import { createFormatters } from '../../shared/format'
+import { createWebQueryClient } from '../../shared/query'
 import { ApiError } from '../../shared/api/errors'
 import ReadingAccessView from './ReadingAccessView.vue'
 
@@ -38,11 +40,11 @@ afterEach(() => {
 })
 
 async function flush() {
-  for (let index = 0; index < 5; index++) await nextTick()
+  for (let index = 0; index < 20; index++) await nextTick()
 }
 
 async function mount() {
-  app = createApp(ReadingAccessView).use(i18n)
+  app = createApp(ReadingAccessView).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
   app.mount(host)
   await flush()
 }

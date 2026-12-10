@@ -6,7 +6,8 @@ import { RouterLink } from 'vue-router'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import { usePageFilters } from '../../shared/pageFilters'
-import { usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
@@ -29,7 +30,11 @@ const icons: Record<SearchKind, Component> = { school: Building2, course: BookOp
 
 // Before a query is entered the page lists the reviews the caller voted on that
 // are still readable to them; the server applies current permissions per page.
-const readableVotes = usePaged((cursor, signal) => api.myVotes(cursor, signal))
+const readableVotes = useScopedInfiniteQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'search', 'my-votes'],
+  (cursor, signal) => api.myVotes(cursor, signal),
+  { immediate: false, staleTime: staleTimes.feed },
+)
 
 const q = computed(() => searchText(page.values.value.q))
 const kind = computed<SearchKind | ''>(() => (kinds as readonly string[]).includes(page.values.value.kind) ? page.values.value.kind as SearchKind : '')
@@ -57,10 +62,14 @@ const filter = computed({
 const tabs = computed(() => [{ value: 'all', label: t('search.all') }, ...kinds.map((value) => ({ value, label: t(`search.kinds.${value}`) }))])
 const searching = computed(() => Boolean(q.value || kind.value || school.value || course.value || teacher.value || sort.value === 'recent'))
 
-const list = usePaged<SearchItem>((cursor, signal) => api.search({
-  q: q.value || undefined, kind: kind.value || undefined, school_id: school.value,
-  course_id: course.value, teacher_id: teacher.value, sort: sort.value === 'recent' ? 'recent' : undefined,
-}, cursor, signal))
+const list = useScopedInfiniteQuery<SearchItem>(
+  (scope) => queryKeys.search.query(scope, { signature: page.signature.value }),
+  (cursor, signal) => api.search({
+    q: q.value || undefined, kind: kind.value || undefined, school_id: school.value,
+    course_id: course.value, teacher_id: teacher.value, sort: sort.value === 'recent' ? 'recent' : undefined,
+  }, cursor, signal),
+  { immediate: false, staleTime: staleTimes.feed },
+)
 watch(q, (value) => { draft.value = value })
 watch([q, kind, school, course, teacher, sort], () => {
   if (searching.value) {

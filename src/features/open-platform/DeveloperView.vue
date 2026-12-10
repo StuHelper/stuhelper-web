@@ -4,7 +4,8 @@ import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
 import { useFormat } from '../../app/i18n'
-import { createRequestScope, useMutation, usePaged, useRequestScope } from '../../shared/composables/async'
+import { createRequestScope, useMutation, useRequestScope, useScopedInfiniteQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -22,8 +23,11 @@ const { t } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
 const api = usePlatformApi()
-const apps = usePaged<Application>((after, signal) => api.apps(after, signal))
-void apps.reload()
+const apps = useScopedInfiniteQuery<Application>(
+  (scope) => queryKeys.openPlatform.apps(scope),
+  (after, signal) => api.apps(after, signal),
+  { staleTime: staleTimes.feed },
+)
 const stateTone = (state: Application['state']) => (state === 'active' ? 'success' : state === 'changes_requested' ? 'warning' : state === 'suspended' ? 'danger' : 'info')
 const canResubmit = (app: Application) => !app.archived_at && (app.state === 'pending' || app.state === 'changes_requested')
 function replace(app: Application) {
@@ -145,7 +149,11 @@ function rotated(app: Application, credential: Credential) {
 // Withdrawal notices tell the application to stop using data. The developer records
 // what the application did; that statement is kept separately from the read time.
 const noticesFor = shallowRef<Application>()
-const notices = usePaged<Notice>((after, signal) => api.notices(noticesFor.value!.id, after, signal))
+const notices = useScopedInfiniteQuery<Notice>(
+  (scope) => [...queryKeys.scopePrefix(scope), 'open-platform', 'notices', noticesFor.value?.id ?? ''],
+  (after, signal) => api.notices(noticesFor.value!.id, after, signal),
+  { immediate: false, staleTime: staleTimes.realtime },
+)
 const pendingNotices = ref<Record<string, boolean>>({})
 const pendingRequests = new Map<string, ReturnType<typeof createRequestScope>>()
 const pendingQueue = useRequestScope()

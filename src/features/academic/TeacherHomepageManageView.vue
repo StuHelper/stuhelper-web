@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
@@ -21,9 +22,16 @@ const format = useFormat()
 const academic = useAcademic()
 const api = useTeacherHomepage()
 
-const name = useAsync(async (signal) => (await academic.lookup([props.teacherId], signal)).get(props.teacherId)?.name ?? '')
-const requests = usePaged<HomepageRequest>((after, signal) => api.myRequests(props.teacherId, after, signal))
-watch(() => props.teacherId, () => { void name.reload(); void requests.reload() }, { immediate: true })
+const name = useScopedQuery(
+  (scope) => queryKeys.catalog.object(scope, props.teacherId),
+  async (signal) => (await academic.lookup([props.teacherId], signal)).get(props.teacherId)?.name ?? '',
+  { staleTime: staleTimes.dictionaries },
+)
+const requests = useScopedInfiniteQuery<HomepageRequest>(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'teacher-homepage', 'my-requests', props.teacherId],
+  (after, signal) => api.myRequests(props.teacherId, after, signal),
+  { staleTime: staleTimes.feed },
+)
 const formState = ref<'closed' | 'editing' | 'sent'>('closed')
 const formKey = ref(0)
 function saved() {

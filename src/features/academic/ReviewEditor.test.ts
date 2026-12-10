@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { i18n } from '../../app/i18n'
+import { createWebQueryClient } from '../../shared/query'
 import { ApiError } from '../../shared/api/errors'
 import type { Composer, Result, ReviewInput } from './api'
 import ReviewEditor from './ReviewEditor.vue'
@@ -23,7 +25,7 @@ vi.mock('./FaqReadingDialog.vue', () => ({
   },
 }))
 vi.mock('../verification/api', () => ({ useVerification: () => ({ schoolData: async () => ({ state: 'inactive' }) }) }))
-vi.mock('../../shared/session', () => ({ useSession: () => ({ state: { value: 'member' } }) }))
+vi.mock('../../shared/session', async (original) => ({ ...await original<typeof import('../../shared/session')>(), useSession: () => ({ state: { value: 'member' } }) }))
 vi.mock('../../shared/composables/leave', () => ({ useLeaveGuard: () => {} }))
 
 let app: App
@@ -50,7 +52,7 @@ function pauseComposer() {
 function mount() {
   composer.mockImplementation(async query => answer(query.term_id))
   const root = document.createElement('div')
-  app = createApp(ReviewEditor, { kind: 'course', targetId: 'course', schoolId: 'school' }).use(i18n)
+  app = createApp(ReviewEditor, { kind: 'course', targetId: 'course', schoolId: 'school' }).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
   app.mount(root)
   return (value: string) => root.querySelector<HTMLInputElement>(`input[value="${value}"]`)
 }
