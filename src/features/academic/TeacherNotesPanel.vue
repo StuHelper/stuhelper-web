@@ -25,22 +25,16 @@ const fields = ['assessment', 'references', 'office_hours'] as const
 const confirming = ref(false)
 const draft = ref<TeacherNoteInput>()
 let initialDraft: TeacherNoteInput | undefined
-const canEditNote = ref(false)
 let staleAfterWrite = false
 const notes = useScopedInfiniteQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'teacher-notes', props.courseId],
   async (after, signal) => {
-    if (!after) canEditNote.value = false
     try {
       const page = await api.teacherNotes(props.courseId, after, signal)
-      if (!signal.aborted) {
-        canEditNote.value = page.can_edit
-        if (!page.can_edit) resetEditor()
-      }
+      if (!signal.aborted && !page.can_edit) resetEditor()
       return page
     } catch (error) {
       if (!signal.aborted && error instanceof ApiError && error.denied) {
-        canEditNote.value = false
         resetEditor()
       }
       throw error
@@ -48,6 +42,14 @@ const notes = useScopedInfiniteQuery(
   },
   { enabled: computed(() => props.visible), staleTime: staleTimes.detail },
 )
+const canEditNote = computed(() => {
+  if (notes.error.value) return false
+  const pages = notes.pages.value
+  return pages.length > 0 && Boolean(pages[pages.length - 1]?.can_edit)
+})
+watch(canEditNote, (allowed) => {
+  if (!allowed) resetEditor()
+})
 const showNotes = computed(() => !!(notes.error.value || notes.items.value.length || notes.next.value))
 const mine = computed(() => notes.items.value.find((note) => note.mine))
 const canEdit = computed(() => canEditNote.value && capabilities.has(feature.reviewsWrite))
@@ -81,7 +83,6 @@ function resetEditor() {
 watch(() => props.courseId, () => {
   lifetime = lifecycle.start()
   resetEditor()
-  canEditNote.value = false
   staleAfterWrite = false
 }, { immediate: true })
 

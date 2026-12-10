@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../shared/api/errors'
 import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
@@ -45,8 +45,6 @@ const localTerm = ref('')
 const localTeacher = ref('')
 const localCourse = ref('')
 const localSort = ref<'upvotes' | 'newest' | 'oldest'>('upvotes')
-const serverLowScoreThreshold = ref<number | undefined>(undefined)
-const effectiveLowScoreThreshold = computed(() => serverLowScoreThreshold.value ?? props.lowScoreThreshold)
 
 const term = computed({
   get: () => (props.syncUrl ? urlFilters.values.value.term : localTerm.value),
@@ -83,8 +81,6 @@ const sort = computed<'upvotes' | 'newest' | 'oldest'>({
   },
 })
 
-const names = shallowRef(new Map<string, CatalogObject>())
-
 const feed = useScopedInfiniteQuery(
   (scope) => queryKeys.reviews.list(scope, {
     target: props.targetId || props.teacherId || '',
@@ -106,16 +102,27 @@ const feed = useScopedInfiniteQuery(
       limit: listSize,
       include_reply_preview: 'true',
     }, signal)
-    if (typeof page.low_score_fold_threshold === 'number') {
-      serverLowScoreThreshold.value = page.low_score_fold_threshold
-    }
     const found = await api.lookup(page.items.flatMap((row) => [row.target_id, row.term_id, ...(row.teacher_ids ?? [])]), signal)
     signal.throwIfAborted()
-    names.value = new Map([...(after ? names.value : []), ...found])
-    return page
+    return { ...page, names: [...found.entries()] }
   },
   { keepRows: true, staleTime: staleTimes.feed },
 )
+
+const names = computed(() => {
+  const merged = new Map<string, CatalogObject>()
+  for (const page of feed.pages.value) {
+    for (const [key, value] of page.names) merged.set(key, value as CatalogObject)
+  }
+  return merged
+})
+
+const effectiveLowScoreThreshold = computed(() => {
+  for (const page of feed.pages.value) {
+    if (typeof page.low_score_fold_threshold === 'number') return page.low_score_fold_threshold
+  }
+  return props.lowScoreThreshold
+})
 
 const filters = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'filters', props.kind, props.targetId ?? '', props.teacherId ?? '', props.schoolId ?? ''],
@@ -171,7 +178,6 @@ function remove(id: string) {
 }
 
 watch(() => [props.kind, props.targetId, props.teacherId, props.schoolId], () => {
-  serverLowScoreThreshold.value = undefined
   if (!props.syncUrl) {
     localTerm.value = ''
     localTeacher.value = ''
