@@ -60,7 +60,7 @@ onBeforeUnmount(() => controller?.abort())
           type="search"
           :maxlength="200"
           :placeholder="t('verification.schoolSearch')"
-          @keydown.enter.prevent="search()"
+          @keydown.enter.prevent="(e: KeyboardEvent) => { if (!e.isComposing && e.keyCode !== 229) search() }"
         >
       </label>
       <button

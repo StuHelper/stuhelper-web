@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Building2, BookOpen, FileText, FolderOpen, GraduationCap, History, Search } from 'lucide-vue-next'
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { withFilters } from '../../shared/pageFilters'
@@ -49,7 +49,8 @@ watch(courseIds, (ids) => {
 const icons: Record<SearchKind, Component> = { school: Building2, course: BookOpen, teacher: GraduationCap, review: FileText, resource: FolderOpen }
 const verified = computed(() => access.state.value === 'verified')
 // Key names are not translated; they match the keyboard.
-const hotkeyLabel = 'Ctrl K'
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+const hotkeyLabel = isMac ? '⌘ K' : 'Ctrl K'
 
 interface Hit { key: string; to: string; title: string; kind: string; icon: Component; card?: CourseCard }
 const hits = computed<Hit[]>(() => {
@@ -76,7 +77,8 @@ function go(to?: RouteLocationRaw) {
   open.value = false
   void router.push(to)
 }
-function submit() {
+function submit(event?: KeyboardEvent) {
+  if (event?.isComposing || event?.keyCode === 229) return
   const hit = hits.value[active.value]
   if (hit) return go(hit.to)
   if (query.value && verified.value) showAll()
@@ -84,7 +86,11 @@ function submit() {
 function showAll() { go(withFilters('/search', { q: query.value })) }
 function move(step: number) {
   const count = hits.value.length
-  if (count) active.value = (active.value + step + count) % count
+  if (!count) return
+  active.value = (active.value + step + count) % count
+  void nextTick(() => {
+    document.getElementById(`palette-${active.value}`)?.scrollIntoView({ block: 'nearest' })
+  })
 }
 function hotkey(event: KeyboardEvent) {
   if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)) {
@@ -111,7 +117,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', hotkey))
       <DialogOverlay class="palette-overlay" />
       <DialogContent
         class="palette"
-        aria-describedby=""
+        :aria-describedby="undefined"
       >
         <DialogTitle class="visually-hidden">
           {{ t('search.title') }}
@@ -129,7 +135,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', hotkey))
             :aria-activedescendant="hits.length ? `palette-${active}` : undefined"
             @keydown.down.prevent="move(1)"
             @keydown.up.prevent="move(-1)"
-            @keydown.enter.prevent="submit"
+            @keydown.enter.prevent="submit($event)"
           >
         </div>
         <p
@@ -138,13 +144,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', hotkey))
         >
           {{ t('search.needsVerification') }}
         </p>
-        <p
+        <div
           v-else-if="results.status.value === 'error'"
-          class="hint"
+          class="hint row"
           role="alert"
         >
-          {{ errorText(results.error.value) }}
-        </p>
+          <span>{{ errorText(results.error.value) }}</span>
+          <button
+            class="btn btn-sm"
+            type="button"
+            @click="void results.reload()"
+          >
+            {{ t('common.retry') }}
+          </button>
+        </div>
         <ul
           v-else-if="hits.length"
           id="palette-list"

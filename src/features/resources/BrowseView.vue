@@ -369,7 +369,7 @@ async function download(item: Resource) {
           v-model="text"
           :aria-label="t('browse.searchResourcesLabel')"
           :placeholder="t('browse.searchResourcesHint')"
-          @keydown.enter="search"
+          @keydown.enter="(e: KeyboardEvent) => { if (!e.isComposing && e.keyCode !== 229) search() }"
         />
         <AppSelect
           v-if="recentRows.length"

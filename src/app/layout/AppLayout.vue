@@ -103,7 +103,7 @@ async function measure() {
   place(linksRow.value, pill)
   place(subnavRow.value, line)
 }
-watch([() => route.path, locale, product], measure, { flush: 'post' })
+watch([() => route.path, locale, product, visibleSubnav], measure, { flush: 'post' })
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 4 }
 let resizes: ResizeObserver | undefined
@@ -112,10 +112,16 @@ onMounted(() => {
   void document.fonts?.ready.then(measure)
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
-  if (typeof ResizeObserver !== 'undefined' && linksRow.value) {
+  if (typeof ResizeObserver !== 'undefined') {
     resizes = new ResizeObserver(() => void measure())
-    resizes.observe(linksRow.value)
+    if (linksRow.value) resizes.observe(linksRow.value)
+    if (subnavRow.value) resizes.observe(subnavRow.value)
   }
+})
+watch(subnavRow, (el, prev) => {
+  if (!resizes) return
+  if (prev) resizes.unobserve(prev)
+  if (el) resizes.observe(el)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
