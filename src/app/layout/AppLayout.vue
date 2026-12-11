@@ -57,11 +57,10 @@ const subnav: { to: string; label: string; icon: Component; active: () => boolea
   { to: '/resources', label: 'nav.resources', icon: FolderOpen, active: () => section.value === 'resources' },
   { to: '/compare', label: 'search.compare.title', icon: Scale, active: () => route.path === '/compare' },
 ]
-// Phones get a tab bar. Five tabs stay readable in all eight languages; when Community
-// is enabled it takes the second slot and Teachers remains reachable from Discover.
+// Phones get a tab bar. Community and contributions stay reachable from Discover
+// and the personal center, since five tabs are the most that stay readable in all eight languages.
 const tabs: { to: string; label: string; section: string; icon: Component }[] = [
   { to: '/campus', label: 'nav.discover', section: 'home', icon: Compass },
-  { to: '/community', label: 'nav.community', section: 'community', icon: MessagesSquare },
   { to: '/courses', label: 'nav.courses', section: 'courses', icon: BookOpen },
   { to: '/teachers', label: 'nav.teachers', section: 'teachers', icon: GraduationCap },
   { to: '/resources', label: 'nav.resources', section: 'resources', icon: FolderOpen },
@@ -69,10 +68,7 @@ const tabs: { to: string; label: string; section: string; icon: Component }[] = 
 ]
 
 const visibleSubnav = computed(() => subnav.filter(link => linkAvailable(link.to)))
-const visibleTabs = computed(() => {
-  const communityReady = linkAvailable('/community')
-  return tabs.filter((tab) => !(tab.section === 'teachers' && communityReady) && linkAvailable(tab.to))
-})
+const visibleTabs = computed(() => tabs.filter(tab => linkAvailable(tab.to)))
 
 watch([() => route.meta.title, section, locale], () => {
   const title = route.meta.title ? t(route.meta.title) : ''

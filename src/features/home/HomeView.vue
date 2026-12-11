@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { coursePath } from '../academic/paths'
-import { ArrowRight, BookOpen, ChevronRight, Bookmark, CalendarClock, FileText, Flame, FolderOpen, GraduationCap, MapPin, PenLine, Scale, ShieldCheck, Sparkles } from 'lucide-vue-next'
+import { ArrowRight, BookOpen, ChevronRight, Bookmark, CalendarClock, FileText, Flame, FolderOpen, GraduationCap, MapPin, MessagesSquare, PenLine, Scale, ShieldCheck, Sparkles } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
@@ -54,6 +54,7 @@ const greeting = computed(() => {
 const shortcutRow = ref<HTMLElement>()
 const shortcutFade = useEdgeFade(shortcutRow)
 const shortcuts = [
+  { to: '/community', title: 'nav.community', icon: MessagesSquare, tile: 'var(--c-indigo)' },
   { to: '/courses', title: 'nav.courses', icon: BookOpen, tile: 'var(--c-blue)' },
   { to: '/teachers', title: 'nav.teachers', icon: GraduationCap, tile: 'var(--c-purple)' },
   { to: '/resources', title: 'nav.resources', icon: FolderOpen, tile: 'var(--c-orange)' },
