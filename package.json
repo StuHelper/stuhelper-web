@@ -24,10 +24,11 @@
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
-    "@stuhelper/sdk": "git+https://github.com/StuHelper/stuhelper-sdk-ts.git#0ae7d51c9e91e668ca284a4014076e8acee1be30",
+    "@stuhelper/sdk": "git+https://github.com/StuHelper/stuhelper-sdk-ts.git#cefd831d0b38505e159d2e3946fd69a12726442e",
     "@tanstack/vue-query": "5.108.7",
     "@vueuse/core": "15.1.0",
     "@vueuse/router": "15.1.0",
+    "jsqr": "1.4.0",
     "lucide-vue-next": "0.577.0",
     "pinia": "3.0.4",
     "qrcode": "1.5.4",

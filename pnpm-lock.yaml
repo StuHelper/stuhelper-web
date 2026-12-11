@@ -20,8 +20,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@stuhelper/sdk':
-        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#0ae7d51c9e91e668ca284a4014076e8acee1be30
-        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/0ae7d51c9e91e668ca284a4014076e8acee1be30(typescript@5.9.3)
+        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#cefd831d0b38505e159d2e3946fd69a12726442e
+        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/cefd831d0b38505e159d2e3946fd69a12726442e(typescript@5.9.3)
       '@tanstack/vue-query':
         specifier: 5.108.7
         version: 5.108.7(vue@3.5.44(typescript@5.9.3))
@@ -31,6 +31,9 @@ importers:
       '@vueuse/router':
         specifier: 15.1.0
         version: 15.1.0(vue-router@5.5.3(@vue/compiler-sfc@3.5.44)(pinia@3.0.4(typescript@5.9.3)(vue@3.5.44(typescript@5.9.3)))(rolldown@1.2.15)(vite@8.3.5(@types/node@24.19.4)(yaml@2.9.1))(vue@3.5.44(typescript@5.9.3)))(vue@3.5.44(typescript@5.9.3))
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
       lucide-vue-next:
         specifier: 0.577.0
         version: 0.577.0(vue@3.5.44(typescript@5.9.3))
@@ -486,8 +489,8 @@ packages:
     engines: {node: 24.22.1, pnpm: 10.33.4}
     hasBin: true
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/0ae7d51c9e91e668ca284a4014076e8acee1be30':
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/0ae7d51c9e91e668ca284a4014076e8acee1be30}
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/cefd831d0b38505e159d2e3946fd69a12726442e':
+    resolution: {gitHosted: true, integrity: sha512-WfgMKLjDkrrzxWR9YFUJNyyJoJubASEXfpMUQYBFLgGMsmbCxkKA447DUIEEOcs/8W537OFrG1movEl8qzW89w==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/cefd831d0b38505e159d2e3946fd69a12726442e}
     version: 0.2.0
     engines: {node: 24.22.1, pnpm: 10.33.4}
 
@@ -1303,6 +1306,9 @@ packages:
   jsonc-eslint-parser@3.3.0:
     resolution: {integrity: sha512-hYTGkHGNRZnXOFZ1urhINADoqDrGfpy53cjw+dxk84QE0pUDujQzeUeamNs6Mz44/TKD49z2x6/GVSu4ZrtA+Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  jsqr@1.4.0:
+    resolution: {integrity: sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==}
 
   katex@0.18.2:
     resolution: {integrity: sha512-3snve4y0SXTMequLim1FMiPvLGElySam0blN5xQZBqEY3lOJz1TnuaaiugnBZBqHzlSAGmFTYL7MCQkORuLKCA==}
@@ -2616,7 +2622,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/0ae7d51c9e91e668ca284a4014076e8acee1be30(typescript@5.9.3)':
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/cefd831d0b38505e159d2e3946fd69a12726442e(typescript@5.9.3)':
     dependencies:
       '@tanstack/query-core': 5.108.7
       '@yornaath/batshit': 0.14.0
@@ -3457,6 +3463,8 @@ snapshots:
       acorn: 8.19.0
       eslint-visitor-keys: 5.0.1
       verkit: 0.3.2
+
+  jsqr@1.4.0: {}
 
   katex@0.18.2:
     dependencies:

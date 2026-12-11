@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, Scale, UserRound } from 'lucide-vue-next'
+import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, MessagesSquare, Scale, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -25,7 +25,7 @@ const section = computed(() => route.meta.section)
 const capabilities = useCapabilities()
 const canWriteReview = computed(() => capabilities.has(feature.reviewsWrite) && !writingReview.value)
 const linkAvailable = useLinkAvailable()
-const campusSections = ['home', 'courses', 'teachers', 'resources']
+const campusSections = ['home', 'community', 'courses', 'teachers', 'resources']
 const product = computed(() => {
   if (section.value === 'portal') return 'portal'
   if (section.value === 'api' || section.value === 'store') return section.value
@@ -51,15 +51,17 @@ const inBar = (link: (typeof productLinks)[number]) =>
 // yields to it on the comparison page.
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
   { to: '/campus', label: 'nav.discover', icon: Compass, active: () => section.value === 'home' },
+  { to: '/community', label: 'nav.community', icon: MessagesSquare, active: () => section.value === 'community' },
   { to: '/courses', label: 'nav.courses', icon: BookOpen, active: () => section.value === 'courses' && route.path !== '/compare' },
   { to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' },
   { to: '/resources', label: 'nav.resources', icon: FolderOpen, active: () => section.value === 'resources' },
   { to: '/compare', label: 'search.compare.title', icon: Scale, active: () => route.path === '/compare' },
 ]
-// Phones get a tab bar. Contributions move into the personal center there, since
-// five tabs are the most that stay readable in all eight languages.
+// Phones get a tab bar. Five tabs stay readable in all eight languages; when Community
+// is enabled it takes the second slot and Teachers remains reachable from Discover.
 const tabs: { to: string; label: string; section: string; icon: Component }[] = [
   { to: '/campus', label: 'nav.discover', section: 'home', icon: Compass },
+  { to: '/community', label: 'nav.community', section: 'community', icon: MessagesSquare },
   { to: '/courses', label: 'nav.courses', section: 'courses', icon: BookOpen },
   { to: '/teachers', label: 'nav.teachers', section: 'teachers', icon: GraduationCap },
   { to: '/resources', label: 'nav.resources', section: 'resources', icon: FolderOpen },
@@ -67,7 +69,10 @@ const tabs: { to: string; label: string; section: string; icon: Component }[] = 
 ]
 
 const visibleSubnav = computed(() => subnav.filter(link => linkAvailable(link.to)))
-const visibleTabs = computed(() => tabs.filter(tab => linkAvailable(tab.to)))
+const visibleTabs = computed(() => {
+  const communityReady = linkAvailable('/community')
+  return tabs.filter((tab) => !(tab.section === 'teachers' && communityReady) && linkAvailable(tab.to))
+})
 
 watch([() => route.meta.title, section, locale], () => {
   const title = route.meta.title ? t(route.meta.title) : ''

@@ -11,7 +11,7 @@ declare module 'vue-router' {
     /** Message key of the document title. */
     title?: string
     /** Top-level navigation section highlighted for this page. */
-    section?: 'portal' | 'api' | 'store' | 'home' | 'courses' | 'teachers' | 'resources' | 'me'
+    section?: 'portal' | 'api' | 'store' | 'home' | 'community' | 'courses' | 'teachers' | 'resources' | 'me'
     /** Content pages need current content access; a person's own records need only a session. */
     access?: 'verified' | 'member'
     /** The path names different content, so the page never reuses another path's state. */
@@ -32,8 +32,8 @@ const academic = {
 }
 
 const routes: RouteRecordRaw[] = [
-  { path: '/community', redirect: '/campus' },
   { path: '/community/me', redirect: '/me' },
+  { path: '/wall', redirect: '/community' },
   { path: '/verification', redirect: '/me/verification' },
   { path: '/contributions', redirect: '/me/storage' },
   { path: '/storage-accounts', redirect: to => ({ path: '/me/storage', query: { ...to.query, tab: 'accounts' } }) },
@@ -46,6 +46,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/legal/:slug/versions', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug), history: true }), meta: { title: 'legal.history' } },
   { path: '/legal/:slug/versions/:version', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug), version: String(route.params.version) }), meta: { title: 'legal.title' } },
   { path: '/campus', component: HomeView, meta: { title: 'nav.campus', section: 'home' } },
+  { path: '/community', component: () => import('../features/community/CommunityView.vue'), meta: { capability: [feature.communityPosts], keepAlive: true, access: 'verified', title: 'nav.community', section: 'community' } },
+  { path: '/community/posts/:id', component: () => import('../features/community/CommunityPostView.vue'), props: true, meta: { capability: [feature.communityPosts], remountOnPath: true, access: 'verified', title: 'nav.community', section: 'community' } },
+  { path: '/community/boya/:id', component: () => import('../features/community/BoyaCourseDetailView.vue'), props: true, meta: { capability: [feature.communityPosts], remountOnPath: true, access: 'verified', title: 'community.channels.boya', section: 'community' } },
+  { path: '/community/boya/:id/attendance', component: () => import('../features/community/BoyaAttendanceSubmitView.vue'), props: true, meta: { capability: [feature.communityPosts, feature.communityPostsWrite], remountOnPath: true, access: 'verified', title: 'community.boya.addAttendanceBtn', section: 'community' } },
   { path: '/newapi', component: () => import('../features/portal/ProductView.vue'), props: { product: 'api' }, meta: { remountOnPath: true, section: 'api' } },
   { path: '/store', component: () => import('../features/portal/ProductView.vue'), props: { product: 'store' }, meta: { remountOnPath: true, section: 'store' } },
   { path: '/courses', component: academic.directory, props: { kind: 'course' }, meta: { capability: [feature.catalog], remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
