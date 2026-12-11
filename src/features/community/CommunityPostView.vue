@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
 import { Bookmark, CalendarClock, ChevronRight, Flag, Heart, MapPin, Trash2 } from 'lucide-vue-next'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -72,6 +72,8 @@ const commentAnon = ref(false)
 const reportTarget = ref<{ kind: 'post' | 'comment'; id: string }>()
 const reportForm = reactive({ category: 'other', reason: '' })
 const reactBusy = ref(false)
+const deletingPost = ref(false)
+const deletingComments = shallowRef(new Set<string>())
 
 function linkedTargetPath(target: LinkedTarget) {
   if (target.kind === 'course') return coursePath(target.id)
@@ -100,6 +102,13 @@ async function toggleReaction(kind: 'like' | 'collect') {
   }
 }
 
+async function handleAidStatusUpdated(receipt: unknown) {
+  if (!receipt) return
+  toast(t('community.detail.statusUpdated'))
+  void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
+  await post.reload()
+}
+
 async function updateAidStatus(nextStatus: string) {
   const row = post.data.value
   if (!row || !row.mutual_aid || !mutualAidStatuses.includes(nextStatus as MutualAidStatus)) return
@@ -107,24 +116,38 @@ async function updateAidStatus(nextStatus: string) {
   const receipt = await statusMutation.run('community-aid-status', nextStatus, (status, key) =>
     api.updatePost(campusId.value, row.id, { revision: row.revision, mutual_aid: { ...row.mutual_aid!, status: status as MutualAidStatus } }, key),
   )
-  if (!receipt) return
-  toast(t('community.detail.statusUpdated'))
-  void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
-  await post.reload()
+  await handleAidStatusUpdated(receipt)
+}
+
+async function retryAidStatus() {
+  await handleAidStatusUpdated(await statusMutation.retry())
 }
 
 async function deleteCurrentPost() {
   const row = post.data.value
-  if (!row) return
+  if (!row || deletingPost.value) return
   if (!await askConfirm(t('community.detail.deleteConfirm'))) return
+  deletingPost.value = true
   try {
     await api.deletePost(campusId.value, row.id, row.revision, crypto.randomUUID())
     toast(t('community.detail.deleted'))
+    queryClient.removeQueries({ queryKey: queryKeys.community.post(queryScope.value, row.id) })
     void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
     void router.push('/community')
   } catch (error) {
     toast(errorText(errorCode(error)))
+  } finally {
+    deletingPost.value = false
   }
+}
+
+async function handleCommentCreated(receipt: { state?: string } | undefined) {
+  if (!receipt) return
+  commentBody.value = ''
+  commentAnon.value = false
+  toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.detail.commentPosted'))
+  void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
+  await Promise.all([comments.reload(), post.reload()])
 }
 
 async function submitComment() {
@@ -133,28 +156,31 @@ async function submitComment() {
   const receipt = await commentMutation.run('community-comment', { body: text, anonymous: commentAnon.value }, (data, key) =>
     api.createComment(campusId.value, props.id, data, key),
   )
-  if (!receipt) return
-  commentBody.value = ''
-  commentAnon.value = false
-  toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.detail.commentPosted'))
-  await Promise.all([comments.reload(), post.reload()])
+  await handleCommentCreated(receipt)
 }
 
 async function retryComment() {
-  const receipt = await commentMutation.retry()
-  if (!receipt) return
-  commentBody.value = ''
-  await Promise.all([comments.reload(), post.reload()])
+  const receipt = await commentMutation.retry() as { state?: string } | undefined
+  await handleCommentCreated(receipt)
 }
 
 async function removeComment(comment: Comment) {
+  if (deletingComments.value.has(comment.id)) return
   if (!await askConfirm(t('community.detail.deleteCommentConfirm'))) return
+  const nextSet = new Set(deletingComments.value)
+  nextSet.add(comment.id)
+  deletingComments.value = nextSet
   try {
     await api.deleteComment(campusId.value, comment.id, comment.revision, crypto.randomUUID())
     toast(t('community.detail.commentDeleted'))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
     await Promise.all([comments.reload(), post.reload()])
   } catch (error) {
     toast(errorText(errorCode(error)))
+  } finally {
+    const cleaned = new Set(deletingComments.value)
+    cleaned.delete(comment.id)
+    deletingComments.value = cleaned
   }
 }
 
@@ -165,6 +191,12 @@ function openReport(kind: 'post' | 'comment', id: string) {
   reportTarget.value = { kind, id }
 }
 
+function handleReportSubmitted(receipt: unknown) {
+  if (!receipt) return
+  reportTarget.value = undefined
+  toast(t('community.detail.reportSubmitted'))
+}
+
 async function submitReport() {
   const target = reportTarget.value
   if (!target || !reportForm.reason.trim()) return
@@ -173,9 +205,11 @@ async function submitReport() {
       ? api.reportPost(campusId.value, target.id, data, key)
       : api.reportComment(campusId.value, target.id, data, key),
   )
-  if (!receipt) return
-  reportTarget.value = undefined
-  toast(t('community.detail.reportSubmitted'))
+  handleReportSubmitted(receipt)
+}
+
+async function retryReport() {
+  handleReportSubmitted(await reportMutation.retry())
 }
 
 const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
@@ -204,6 +238,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
           v-if="post.data.value.author?.is_viewer"
           type="button"
           class="btn btn-sm btn-danger"
+          :disabled="deletingPost"
           @click="deleteCurrentPost"
         >
           <Trash2 aria-hidden="true" />
@@ -223,7 +258,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
         <div class="row-between community-meta-row">
           <div class="row small">
             <span class="community-tag">{{ t(`community.channels.${post.data.value.channel}`) }}</span>
-            <span class="community-author">{{ post.data.value.author?.display_name || t('community.anonymousStudent') }}</span>
+            <span class="community-author">{{ post.data.value.author?.anonymous ? t('community.anonymousStudent') : (post.data.value.author?.display_name || t('community.anonymousStudent')) }}</span>
             <span class="subtle">{{ format.dateTime(post.data.value.created_at) }}</span>
           </div>
           <span
@@ -308,7 +343,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
               :busy="statusMutation.busy.value"
               :error="statusMutation.error.value"
               :uncertain="statusMutation.uncertain.value"
-              @retry="statusMutation.retry()"
+              @retry="retryAidStatus"
             />
           </div>
 
@@ -461,7 +496,11 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
               <div class="group-body">
                 <div class="row-between community-meta-row">
                   <span class="small community-author">
-                    {{ item.author.display_name }}
+                    {{ item.author.anonymous ? t('community.anonymousStudent') : (item.author.display_name || t('community.anonymousStudent')) }}
+                    <span
+                      v-if="item.is_post_author"
+                      class="community-tag community-op-badge"
+                    >{{ t('community.detail.opBadge') }}</span>
                     <span class="subtle"> · {{ format.ago(item.created_at) }}</span>
                   </span>
                   <div class="row">
@@ -481,6 +520,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
                       type="button"
                       class="btn btn-sm btn-ghost"
                       :aria-label="t('common.remove')"
+                      :disabled="deletingComments.has(item.id)"
                       @click="removeComment(item)"
                     >
                       <Trash2
@@ -525,7 +565,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
           :busy="reportMutation.busy.value"
           :error="reportMutation.error.value"
           :uncertain="reportMutation.uncertain.value"
-          @retry="reportMutation.retry()"
+          @retry="retryReport"
         />
         <div class="sheet-actions">
           <button
@@ -557,6 +597,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
 .community-tag.status-closed { background: var(--danger-soft); color: var(--danger); }
 .community-tag.status-pending { background: var(--warning-soft); color: var(--warning); }
 .community-author { color: var(--label-2); font-weight: 550; }
+.community-op-badge { margin-inline-start: .375rem; background: var(--accent-soft, var(--info-soft)); color: var(--accent); }
 .community-aid-panel { padding: .875rem; background: var(--fill); box-shadow: none; }
 .community-aid-grid { display: grid; gap: .625rem 1rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
 .community-status-select { min-inline-size: 8.5rem; }

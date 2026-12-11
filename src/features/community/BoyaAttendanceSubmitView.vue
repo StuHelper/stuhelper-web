@@ -100,12 +100,24 @@ const qrCodeType = ref<QrCodeType>('qr')
 const anonymous = ref(false)
 const checkInSlot = ref<SlotAttachment | null>(null)
 const checkOutSlot = ref<SlotAttachment | null>(null)
-const uploadingSlot = ref<'' | SlotName>('')
+const uploading = reactive<Record<SlotName, boolean>>({
+  check_in: false,
+  check_out: false,
+})
+const slotSeq: Record<SlotName, number> = {
+  check_in: 0,
+  check_out: 0,
+}
+let unmounted = false
+const anyUploading = computed(() => uploading.check_in || uploading.check_out)
 const uploadError = ref('')
 const codeGuideOpen = ref(false)
 const submitMutation = useMutation()
 
 onBeforeUnmount(() => {
+  unmounted = true
+  slotSeq.check_in += 1
+  slotSeq.check_out += 1
   if (checkInSlot.value?.kind === 'image') URL.revokeObjectURL(checkInSlot.value.preview)
   if (checkOutSlot.value?.kind === 'image') URL.revokeObjectURL(checkOutSlot.value.preview)
 })
@@ -160,6 +172,8 @@ function selectQrCodeType(next: QrCodeType) {
 }
 
 function clearSlot(slot: SlotName) {
+  slotSeq[slot] += 1
+  uploading[slot] = false
   const target = slot === 'check_in' ? checkInSlot : checkOutSlot
   if (target.value?.kind === 'image') {
     URL.revokeObjectURL(target.value.preview)
@@ -170,10 +184,14 @@ function clearSlot(slot: SlotName) {
 async function copyQrPayload(payload: string) {
   if (!payload) return
   try {
-    await navigator.clipboard?.writeText(payload)
+    if (!navigator.clipboard?.writeText) {
+      toast(t('community.boya.copyFailed'))
+      return
+    }
+    await navigator.clipboard.writeText(payload)
     toast(t('community.boya.copiedToast'))
   } catch {
-    toast(t('community.boya.copiedToast'))
+    toast(t('community.boya.copyFailed'))
   }
 }
 
@@ -216,7 +234,9 @@ async function onSelectSlotFile(slot: SlotName, event: Event) {
   if (slot === 'check_in' && !canUploadCheckIn.value) return
   if (slot === 'check_out' && !canUploadCheckOut.value) return
   uploadError.value = ''
-  uploadingSlot.value = slot
+  const seq = ++slotSeq[slot]
+  const isStale = () => unmounted || seq !== slotSeq[slot] || (slot === 'check_in' ? !canUploadCheckIn.value : !canUploadCheckOut.value)
+  uploading[slot] = true
   try {
     const startedAsMiniProgram = qrCodeType.value === 'miniprogram'
     const processed = startedAsMiniProgram
@@ -231,14 +251,17 @@ async function onSelectSlotFile(slot: SlotName, event: Event) {
           }
         },
       })
+    if (isStale()) {
+      if (processed.kind === 'image') URL.revokeObjectURL(processed.previewUrl)
+      return
+    }
     if (processed.kind === 'qr') {
       if (startedAsMiniProgram) {
         qrCodeType.value = 'qr'
       }
-      clearSlot(slot)
-      const val: SlotAttachment = { kind: 'qr', qrPayload: processed.qrPayload }
-      if (slot === 'check_in') checkInSlot.value = val
-      else checkOutSlot.value = val
+      const target = slot === 'check_in' ? checkInSlot : checkOutSlot
+      if (target.value?.kind === 'image') URL.revokeObjectURL(target.value.preview)
+      target.value = { kind: 'qr', qrPayload: processed.qrPayload }
       toast(t(startedAsMiniProgram ? 'community.boya.switchedToQrToast' : 'community.boya.qrAutoDecodedBadge'))
       return
     }
@@ -248,20 +271,28 @@ async function onSelectSlotFile(slot: SlotName, event: Event) {
       return
     }
     const versionId = await uploadCommunityImage(mediaApi, processed.file, boyaMaterialPurpose)
-    clearSlot(slot)
-    const val: SlotAttachment = {
+    if (isStale()) {
+      URL.revokeObjectURL(processed.previewUrl)
+      return
+    }
+    const target = slot === 'check_in' ? checkInSlot : checkOutSlot
+    if (target.value?.kind === 'image') URL.revokeObjectURL(target.value.preview)
+    target.value = {
       kind: 'image',
       id: versionId,
       preview: processed.previewUrl,
       name: processed.file.name,
       ...(startedAsMiniProgram ? { fromMiniProgram: true } : {}),
     }
-    if (slot === 'check_in') checkInSlot.value = val
-    else checkOutSlot.value = val
   } catch (error) {
-    uploadError.value = errorText(errorCode(error))
+    if (!isStale()) {
+      const code = errorCode(error)
+      uploadError.value = code === 'capacity_exceeded' ? t('community.imageTooLarge') : errorText(code)
+    }
   } finally {
-    uploadingSlot.value = ''
+    if (seq === slotSeq[slot]) {
+      uploading[slot] = false
+    }
   }
 }
 
@@ -270,8 +301,17 @@ function toRequestAttachment(slot: SlotAttachment | null): BoyaQrAttachment | un
   return slot.kind === 'qr' ? { qr_payload: slot.qrPayload } : { image: slot.id }
 }
 
+async function handleMaterialSaved(receipt: { state?: string } | undefined) {
+  if (!receipt) return
+  toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.boya.materialShared'))
+  void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaCourse(queryScope.value, props.id) })
+  void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaMaterials(queryScope.value, props.id) })
+  void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaCourses(queryScope.value) })
+  await router.replace(`/community/boya/${encodeURIComponent(props.id)}`)
+}
+
 async function submitMaterial() {
-  if (uploadingSlot.value || submitMutation.busy.value) return
+  if (anyUploading.value || submitMutation.busy.value) return
   if (!draftTags.value.length) {
     uploadError.value = t('community.boya.attendance.methodRequired')
     return
@@ -292,12 +332,12 @@ async function submitMaterial() {
   const receipt = await submitMutation.run('boya-material', payload, (data, key) =>
     api.createBoyaMaterial(campusId.value, props.id, data, key),
   )
-  if (!receipt) return
-  toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.boya.materialShared'))
-  void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaCourse(queryScope.value, props.id) })
-  void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaMaterials(queryScope.value, props.id) })
-  void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaCourses(queryScope.value) })
-  await router.replace(`/community/boya/${encodeURIComponent(props.id)}`)
+  await handleMaterialSaved(receipt)
+}
+
+async function retrySubmit() {
+  const receipt = await submitMutation.retry() as { state?: string } | undefined
+  await handleMaterialSaved(receipt)
 }
 </script>
 
@@ -432,12 +472,19 @@ async function submitMaterial() {
                   data-qr-code-type="miniprogram"
                   :aria-pressed="qrCodeType === 'miniprogram'"
                   :disabled="hasDecodedQr"
-                  :title="hasDecodedQr ? t('community.boya.clearQrBeforeSwitchToast') : undefined"
+                  :aria-describedby="hasDecodedQr ? 'boya-qr-switch-hint' : undefined"
                   @click="selectQrCodeType('miniprogram')"
                 >
                   {{ t('community.boya.codeGuideMiniLabel') }}
                 </button>
               </div>
+              <p
+                v-if="hasDecodedQr"
+                id="boya-qr-switch-hint"
+                class="subtle small"
+              >
+                {{ t('community.boya.clearQrBeforeSwitchToast') }}
+              </p>
             </div>
 
             <p
@@ -482,7 +529,7 @@ async function submitMaterial() {
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
-                  :disabled="uploadingSlot === 'check_in'"
+                  :disabled="uploading.check_in"
                   @click="triggerSlotInput('check_in')"
                 >
                   <Upload
@@ -567,7 +614,7 @@ async function submitMaterial() {
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
-                  :disabled="uploadingSlot === 'check_out'"
+                  :disabled="uploading.check_out"
                   @click="triggerSlotInput('check_out')"
                 >
                   <Upload
@@ -655,7 +702,7 @@ async function submitMaterial() {
         :busy="submitMutation.busy.value"
         :error="submitMutation.error.value"
         :uncertain="submitMutation.uncertain.value"
-        @retry="submitMutation.retry()"
+        @retry="retrySubmit"
       />
 
       <div class="boya-submit-actions">
@@ -668,7 +715,7 @@ async function submitMaterial() {
         <button
           type="submit"
           class="btn btn-primary"
-          :disabled="Boolean(uploadingSlot) || submitMutation.busy.value"
+          :disabled="anyUploading || submitMutation.busy.value"
         >
           {{ t('common.submit') }}
         </button>

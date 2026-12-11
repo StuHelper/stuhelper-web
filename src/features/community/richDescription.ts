@@ -24,13 +24,13 @@ export function normalizeSafeImageUrl(raw: string | null | undefined): string {
   if (val.startsWith('/sscv/')) {
     return `https://bykc.buaa.edu.cn${val}`
   }
-  if (val.startsWith('/') && !val.startsWith('//')) {
+  if (val.startsWith('/assets/')) {
     return val
   }
   if (lower.startsWith('http://bykc.buaa.edu.cn/')) {
     return `https://${val.slice('http://'.length)}`
   }
-  if (lower.startsWith('https://') || lower.startsWith('http://')) {
+  if (lower.startsWith('https://')) {
     return val
   }
   return ''

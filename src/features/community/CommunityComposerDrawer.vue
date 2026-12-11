@@ -66,13 +66,6 @@ const form = reactive({
   body: '',
   tags: [] as string[],
   anonymous: false,
-  campus: '',
-  location: '',
-  eventTime: '',
-  deadlineAt: '',
-  rewardText: '',
-  contactHint: '',
-  boyaCourseId: '',
   linkedKind: '' as '' | LinkedTargetKind,
   linkedId: '',
 })
@@ -82,6 +75,8 @@ const uploading = ref(false)
 const uploadError = ref('')
 const validationError = ref('')
 const fileInput = ref<HTMLInputElement>()
+let sessionSeq = 0
+let unmounted = false
 
 const channelChoices = computed(() => squareChannels)
 
@@ -89,9 +84,15 @@ function revokeAllPreviews() {
   images.value.forEach((item) => URL.revokeObjectURL(item.preview))
 }
 
-onBeforeUnmount(() => revokeAllPreviews())
+onBeforeUnmount(() => {
+  unmounted = true
+  sessionSeq += 1
+  revokeAllPreviews()
+})
 
 function resetForm() {
+  sessionSeq += 1
+  uploading.value = false
   form.zone = 'square'
   const validInitial = (squareChannels as readonly string[]).includes(props.initialChannel)
   form.channel = validInitial ? props.initialChannel : 'course'
@@ -99,13 +100,6 @@ function resetForm() {
   form.body = ''
   form.tags = []
   form.anonymous = false
-  form.campus = ''
-  form.location = ''
-  form.eventTime = ''
-  form.deadlineAt = ''
-  form.rewardText = ''
-  form.contactHint = ''
-  form.boyaCourseId = props.initialBoyaCourseId
   form.linkedKind = ''
   form.linkedId = ''
   revokeAllPreviews()
@@ -116,7 +110,14 @@ function resetForm() {
 }
 
 watch(() => props.open, (isOpen) => {
-  if (isOpen) resetForm()
+  if (isOpen) {
+    resetForm()
+  } else {
+    sessionSeq += 1
+    uploading.value = false
+    revokeAllPreviews()
+    images.value = []
+  }
 }, { immediate: true })
 
 async function onSelectImages(event: Event) {
@@ -131,33 +132,33 @@ async function onSelectImages(event: Event) {
     uploadError.value = t('community.composer.imageLimit')
     return
   }
+  const seq = sessionSeq
   uploading.value = true
   try {
     for (const file of batch) {
+      if (unmounted || seq !== sessionSeq) return
       if (!allowedCommunityImageTypes.includes(file.type as (typeof allowedCommunityImageTypes)[number])) {
         uploadError.value = t('community.composer.imageType')
         continue
       }
       const versionId = await uploadCommunityImage(mediaApi, file, communityPostPurpose)
+      if (unmounted || seq !== sessionSeq) return
       images.value.push({ id: versionId, preview: URL.createObjectURL(file), name: file.name })
     }
   } catch (error) {
-    uploadError.value = errorText(errorCode(error))
+    if (!unmounted && seq === sessionSeq) {
+      uploadError.value = errorText(errorCode(error))
+    }
   } finally {
-    uploading.value = false
+    if (seq === sessionSeq) {
+      uploading.value = false
+    }
   }
 }
 
 function removeImage(index: number) {
   const [removed] = images.value.splice(index, 1)
   if (removed) URL.revokeObjectURL(removed.preview)
-}
-
-function toIso(localValue: string) {
-  const trimmed = localValue.trim()
-  if (!trimmed) return undefined
-  const ms = Date.parse(trimmed)
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined
 }
 
 function buildPayload(): CreatePost | undefined {
@@ -169,7 +170,7 @@ function buildPayload(): CreatePost | undefined {
   }
   validationError.value = ''
   const payload: CreatePost = {
-    zone: form.zone,
+    zone: 'square',
     channel: form.channel,
     title,
     body,
@@ -177,20 +178,7 @@ function buildPayload(): CreatePost | undefined {
     anonymous: form.anonymous,
     ...(images.value.length ? { images: images.value.map((img) => img.id) } : {}),
   }
-  if (form.zone === 'mutual_aid') {
-    const boyaId = form.channel === 'boya' ? form.boyaCourseId.trim() : ''
-    payload.mutual_aid = {
-      status: 'open',
-      ...(form.campus.trim() ? { campus: form.campus.trim() } : {}),
-      ...(form.location.trim() ? { location: form.location.trim() } : {}),
-      ...(toIso(form.eventTime) ? { event_time: toIso(form.eventTime) } : {}),
-      ...(toIso(form.deadlineAt) ? { deadline_at: toIso(form.deadlineAt) } : {}),
-      ...(form.rewardText.trim() ? { reward_text: form.rewardText.trim() } : {}),
-      ...(form.contactHint.trim() ? { contact_hint: form.contactHint.trim() } : {}),
-      ...(boyaId ? { boya_course_id: boyaId } : {}),
-    }
-    if (boyaId) payload.linked_target = { kind: 'boya_course', id: boyaId }
-  } else if (form.linkedKind && form.linkedId.trim()) {
+  if (form.linkedKind && form.linkedId.trim()) {
     payload.linked_target = { kind: form.linkedKind, id: form.linkedId.trim() }
   }
   return payload
@@ -268,96 +256,7 @@ async function retry() {
         />
       </label>
 
-      <div
-        v-if="form.zone === 'mutual_aid'"
-        class="card stack-sm community-aid-box"
-      >
-        <h3 class="community-subhead">
-          {{ t('community.composer.aidDetails') }}
-        </h3>
-        <label
-          v-if="form.channel === 'boya'"
-          class="field"
-        >
-          <span>{{ t('community.composer.boyaCourse') }}</span>
-          <AppSelect v-model="form.boyaCourseId">
-            <option value="">{{ t('community.composer.boyaCourseNone') }}</option>
-            <option
-              v-for="course in boyaCourses"
-              :key="course.id"
-              :value="course.id"
-            >
-              {{ course.course_name }}
-            </option>
-          </AppSelect>
-        </label>
-        <div class="community-two-col">
-          <label class="field">
-            <span>{{ t('community.aid.campus') }}</span>
-            <input
-              v-model="form.campus"
-              class="input"
-              type="text"
-              maxlength="64"
-              :placeholder="t('community.composer.campusPlaceholder')"
-            >
-          </label>
-          <label class="field">
-            <span>{{ t('community.aid.location') }}</span>
-            <input
-              v-model="form.location"
-              class="input"
-              type="text"
-              maxlength="120"
-              :placeholder="t('community.composer.locationPlaceholder')"
-            >
-          </label>
-        </div>
-        <div class="community-two-col">
-          <label class="field">
-            <span>{{ t('community.aid.eventTime') }}</span>
-            <input
-              v-model="form.eventTime"
-              class="input"
-              type="datetime-local"
-            >
-          </label>
-          <label class="field">
-            <span>{{ t('community.aid.deadline') }}</span>
-            <input
-              v-model="form.deadlineAt"
-              class="input"
-              type="datetime-local"
-            >
-          </label>
-        </div>
-        <label class="field">
-          <span>{{ t('community.aid.reward') }}</span>
-          <input
-            v-model="form.rewardText"
-            class="input"
-            type="text"
-            maxlength="120"
-            :placeholder="t('community.composer.rewardPlaceholder')"
-          >
-        </label>
-        <label class="field">
-          <span>{{ t('community.aid.contactHint') }}</span>
-          <input
-            v-model="form.contactHint"
-            class="input"
-            type="text"
-            maxlength="200"
-            :placeholder="t('community.composer.contactHintPlaceholder')"
-          >
-          <span class="subtle small">{{ t('community.composer.contactHintNote') }}</span>
-        </label>
-      </div>
-
-      <div
-        v-else
-        class="community-two-col"
-      >
+      <div class="community-two-col">
         <label class="field">
           <span>{{ t('community.composer.linkKind') }}</span>
           <AppSelect v-model="form.linkedKind">

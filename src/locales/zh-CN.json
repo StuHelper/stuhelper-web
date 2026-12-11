@@ -3359,7 +3359,8 @@
       "scanQrFailedToast": "未识别到二维码，请重试或从相册上传",
       "switchedToQrToast": "已识别为二维码并自动切换类型",
       "uploadSlotAction": "点击上传",
-      "clearQrBeforeSwitchToast": "请先清除已识别的二维码后再切换"
+      "clearQrBeforeSwitchToast": "请先清除已识别的二维码后再切换",
+      "copyFailed": "复制失败，请手动选中复制"
     },
     "composer": {
       "title": "发布到校园墙",
@@ -3413,7 +3414,10 @@
       "reportTitle": "提交举报",
       "reportReason": "举报原因",
       "reportPlaceholder": "请说明违规或不实情况，审核员将尽快核查…",
-      "reportSubmitted": "举报已提交审核。"
-    }
+      "reportSubmitted": "举报已提交审核。",
+      "opBadge": "楼主"
+    },
+    "imageLoadFailed": "图片加载失败，点击重试",
+    "imageTooLarge": "图片过大，请选择不超过 25 MB 的图片"
   }
 }

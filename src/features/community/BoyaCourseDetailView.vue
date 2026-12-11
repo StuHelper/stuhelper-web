@@ -15,7 +15,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
@@ -80,9 +80,14 @@ const materials = useScopedInfiniteQuery<BoyaMaterial>(
 const reportMaterialId = ref('')
 const reportReason = ref('')
 const reportMutation = useMutation()
+const deletingMaterials = shallowRef(new Set<string>())
 
 async function removeMaterial(item: BoyaMaterial) {
+  if (deletingMaterials.value.has(item.id)) return
   if (!await askConfirm(t('community.boya.deleteMaterialConfirm'))) return
+  const nextSet = new Set(deletingMaterials.value)
+  nextSet.add(item.id)
+  deletingMaterials.value = nextSet
   try {
     await api.deleteBoyaMaterial(campusId.value, item.id, item.revision, crypto.randomUUID())
     toast(t('community.boya.materialDeleted'))
@@ -90,6 +95,10 @@ async function removeMaterial(item: BoyaMaterial) {
     await Promise.all([materials.reload(), course.reload()])
   } catch (error) {
     toast(errorText(errorCode(error)))
+  } finally {
+    const cleaned = new Set(deletingMaterials.value)
+    cleaned.delete(item.id)
+    deletingMaterials.value = cleaned
   }
 }
 
@@ -99,14 +108,22 @@ function openReport(id: string) {
   reportMaterialId.value = id
 }
 
+function handleReportSubmitted(receipt: unknown) {
+  if (!receipt) return
+  reportMaterialId.value = ''
+  toast(t('community.detail.reportSubmitted'))
+}
+
 async function submitReport() {
   if (!reportMaterialId.value || !reportReason.value.trim()) return
   const receipt = await reportMutation.run('boya-material-report', { reason: reportReason.value.trim(), category: 'other' }, (data, key) =>
     api.reportBoyaMaterial(campusId.value, reportMaterialId.value, data, key),
   )
-  if (!receipt) return
-  reportMaterialId.value = ''
-  toast(t('community.detail.reportSubmitted'))
+  handleReportSubmitted(receipt)
+}
+
+async function retryReport() {
+  handleReportSubmitted(await reportMutation.retry())
 }
 
 const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
@@ -422,7 +439,7 @@ const courseAttendance = computed(() => (
             >
               <div class="row-between community-meta-row">
                 <div class="row">
-                  <span class="community-author">{{ item.author.display_name }}</span>
+                  <span class="community-author">{{ item.author.anonymous ? t('community.anonymousStudent') : (item.author.display_name || t('community.anonymousStudent')) }}</span>
                   <span class="subtle small">{{ format.ago(item.created_at) }}</span>
                 </div>
                 <div class="row">
@@ -446,6 +463,7 @@ const courseAttendance = computed(() => (
                     type="button"
                     class="btn btn-sm btn-ghost"
                     :aria-label="t('common.remove')"
+                    :disabled="deletingMaterials.has(item.id)"
                     @click="removeMaterial(item)"
                   >
                     <Trash2
@@ -552,7 +570,7 @@ const courseAttendance = computed(() => (
           :busy="reportMutation.busy.value"
           :error="reportMutation.error.value"
           :uncertain="reportMutation.uncertain.value"
-          @retry="reportMutation.retry()"
+          @retry="retryReport"
         />
         <div class="sheet-actions">
           <button

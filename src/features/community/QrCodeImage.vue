@@ -84,9 +84,9 @@ watch(
   align-items: center;
   gap: .35rem;
   padding: .6rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--separator);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--fill);
   cursor: zoom-in;
   color: inherit;
 }
@@ -105,7 +105,7 @@ watch(
   align-items: center;
   gap: .25rem;
   font-size: .75rem;
-  color: var(--subtle);
+  color: var(--label-3);
 }
 .community-qr-lightbox {
   display: grid;

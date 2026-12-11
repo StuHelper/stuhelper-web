@@ -3359,7 +3359,8 @@
       "scanQrFailedToast": "No QR code detected. Try again or upload from album.",
       "switchedToQrToast": "QR code detected and switched automatically",
       "uploadSlotAction": "Upload",
-      "clearQrBeforeSwitchToast": "Clear the recognized QR code before switching"
+      "clearQrBeforeSwitchToast": "Clear the recognized QR code before switching",
+      "copyFailed": "Copy failed. Please copy manually."
     },
     "composer": {
       "title": "Post to Community",
@@ -3413,7 +3414,10 @@
       "reportTitle": "Submit report",
       "reportReason": "Reason",
       "reportPlaceholder": "Describe the issue for moderators to review…",
-      "reportSubmitted": "Report submitted."
-    }
+      "reportSubmitted": "Report submitted.",
+      "opBadge": "OP"
+    },
+    "imageLoadFailed": "Failed to load image. Tap to retry.",
+    "imageTooLarge": "Image is too large. Please choose a file up to 25 MB."
   }
 }

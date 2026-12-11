@@ -3359,7 +3359,8 @@
       "scanQrFailedToast": "لم يتم التعرف على رمز QR. أعد المحاولة أو ارفع من الألبوم.",
       "switchedToQrToast": "تم التعرف عليه كرمز QR وتبديل النوع تلقائيًا",
       "uploadSlotAction": "اضغط للرفع",
-      "clearQrBeforeSwitchToast": "امسح رمز QR المتعرف عليه أولًا قبل التبديل"
+      "clearQrBeforeSwitchToast": "امسح رمز QR المتعرف عليه أولًا قبل التبديل",
+      "copyFailed": "تعذر النسخ، يُرجى النسخ يدويًا."
     },
     "composer": {
       "title": "نشر في حائط الحرم",
@@ -3413,7 +3414,10 @@
       "reportTitle": "إرسال بلاغ",
       "reportReason": "السبب",
       "reportPlaceholder": "صف المشكلة ليراجعها المشرفون…",
-      "reportSubmitted": "تم إرسال البلاغ."
-    }
+      "reportSubmitted": "تم إرسال البلاغ.",
+      "opBadge": "كاتب المنشور"
+    },
+    "imageLoadFailed": "تعذر تحميل الصورة، اضغط لإعادة المحاولة.",
+    "imageTooLarge": "حجم الصورة كبير جدًا، يُرجى اختيار ملف لا يتجاوز 25 ميجابايت."
   }
 }

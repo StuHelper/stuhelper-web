@@ -3359,7 +3359,8 @@
       "scanQrFailedToast": "No se detectó ningún código QR. Inténtalo de nuevo o súbelo desde el álbum.",
       "switchedToQrToast": "Código QR reconocido y tipo cambiado automáticamente",
       "uploadSlotAction": "Tocar para subir",
-      "clearQrBeforeSwitchToast": "Borra primero el código QR reconocido antes de cambiar"
+      "clearQrBeforeSwitchToast": "Borra primero el código QR reconocido antes de cambiar",
+      "copyFailed": "No se pudo copiar. Cópialo manualmente."
     },
     "composer": {
       "title": "Publicar en el Muro",
@@ -3413,7 +3414,10 @@
       "reportTitle": "Enviar reporte",
       "reportReason": "Motivo",
       "reportPlaceholder": "Describe el problema para moderación…",
-      "reportSubmitted": "Reporte enviado."
-    }
+      "reportSubmitted": "Reporte enviado.",
+      "opBadge": "Autor"
+    },
+    "imageLoadFailed": "No se pudo cargar la imagen. Pulsa para reintentar.",
+    "imageTooLarge": "La imagen es demasiado grande. Elige un archivo de hasta 25 MB."
   }
 }

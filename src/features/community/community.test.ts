@@ -21,7 +21,7 @@ describe('Boya attendance aggregation & CommunityApi', () => {
     expect(mutualAidChannels).toEqual(['boya'])
     expect(communityPostPurpose).toBe('community_post_image')
     expect(boyaMaterialPurpose).toBe('boya_material_image')
-    expect(mediaReferenceUrl('ref/1')).toBe('/api/v1/media/references/ref%2F1/content')
+    expect(mediaReferenceUrl('ref/1')).toBe('/api/v1/community/media/ref%2F1')
   })
 
   it('aggregates progressive Boya attendance uploads into combined summary', () => {
@@ -71,7 +71,7 @@ describe('Boya attendance aggregation & CommunityApi', () => {
   })
 
   it('sanitizes rich Boya HTML descriptions safely without executable tags', () => {
-    const nodes = sanitizeRichHtmlToNodes('<p>Hello<script>alert(1)</script><img src="/sscv/a.png" alt="poster"><a href="javascript:alert(1)">bad</a></p>')
+    const nodes = sanitizeRichHtmlToNodes('<p>Hello<script>alert(1)</script><img src="/sscv/a.png" alt="poster"><img src="/api/v1/secret" alt="blocked"><img src="http://evil.example/a.png" alt="http"><img src="http://bykc.buaa.edu.cn/img/1.png" alt="buaa"><img src="/assets/ok.png" alt="asset"><a href="javascript:alert(1)">bad</a></p>')
     expect(nodes).toEqual([
       {
         type: 'element',
@@ -79,6 +79,8 @@ describe('Boya attendance aggregation & CommunityApi', () => {
         children: [
           { type: 'text', text: 'Hello' },
           { type: 'img', src: 'https://bykc.buaa.edu.cn/sscv/a.png', alt: 'poster' },
+          { type: 'img', src: 'https://bykc.buaa.edu.cn/img/1.png', alt: 'buaa' },
+          { type: 'img', src: '/assets/ok.png', alt: 'asset' },
           { type: 'text', text: 'bad' },
         ],
       },

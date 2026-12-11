@@ -52,7 +52,7 @@ const pageKey = computed(() => [accountScope.value, cacheScopeTuple.value.school
 // List pages stay alive behind their detail pages: going back shows the same rows, filters,
 // expanded sections and scroll position without reading them again. Only these components are
 // cached, so forms holding passwords or unsent input are never kept in memory.
-const keptPages = ['DirectoryView', 'BrowseView', 'SearchView', 'PopularView']
+const keptPages = ['DirectoryView', 'BrowseView', 'SearchView', 'PopularView', 'CommunityView']
 const kept = ref(keptPages)
 watch(cacheScopeTuple, async (next, prev) => {
   if (!prev) return
