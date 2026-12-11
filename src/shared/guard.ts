@@ -106,6 +106,9 @@ export function createGuardController(fetcher: typeof fetch): GuardController {
 
   async function postVerify(input: GuardVerifyInput, signal?: AbortSignal): Promise<GuardPassReceipt> {
     if (signal?.aborted) throw new ApiError('challenge_cancelled', false, 403)
+    const timer = new AbortController()
+    const timeoutId = setTimeout(() => timer.abort(), 15_000)
+    const requestSignal = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal
     let response: Response
     try {
       const fetchPromise = fetcher('/api/v1/guard/challenges/verify', {
@@ -113,31 +116,34 @@ export function createGuardController(fetcher: typeof fetch): GuardController {
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
+          'X-StuHelper-Client': 'web',
         },
         body: JSON.stringify(input),
         credentials: 'same-origin',
         redirect: 'error',
-        signal,
+        signal: requestSignal,
       })
-      if (signal) {
-        let onAbort: (() => void) | undefined
-        const abortPromise = new Promise<never>((_, reject) => {
-          onAbort = () => reject(new ApiError('challenge_cancelled', false, 403))
-          if (signal.aborted) onAbort()
-          else signal.addEventListener('abort', onAbort, { once: true })
-        })
-        try {
-          response = await Promise.race([fetchPromise, abortPromise])
-        } finally {
-          if (onAbort) signal.removeEventListener('abort', onAbort)
+      let onAbort: (() => void) | undefined
+      const abortPromise = new Promise<never>((_, reject) => {
+        onAbort = () => {
+          if (signal?.aborted) reject(new ApiError('challenge_cancelled', false, 403))
+          else reject(new ApiError('timeout', true))
         }
-      } else {
-        response = await fetchPromise
+        if (requestSignal.aborted) onAbort()
+        else requestSignal.addEventListener('abort', onAbort, { once: true })
+      })
+      try {
+        response = await Promise.race([fetchPromise, abortPromise])
+      } finally {
+        if (onAbort) requestSignal.removeEventListener('abort', onAbort)
       }
     } catch (failure) {
       if (failure instanceof ApiError) throw failure
       if (signal?.aborted) throw new ApiError('challenge_cancelled', false, 403)
+      if (timer.signal.aborted) throw new ApiError('timeout', true)
       throw new ApiError('network', true)
+    } finally {
+      clearTimeout(timeoutId)
     }
     let body: unknown = null
     try {
