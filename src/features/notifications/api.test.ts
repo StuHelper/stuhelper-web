@@ -28,4 +28,13 @@ describe('targetRoute', () => {
       title_params: { request_id: 'request:17' },
     })).toBe('/me/teacher-homepage/requests/request%3A17')
   })
+  it('routes community post, comment, and boya material notifications safely', () => {
+    expect(at('community_post')).toBe('/community/posts/x1')
+    expect(at('community_comment', { context_id: 'post-42' })).toBe('/community/posts/post-42')
+    expect(at('community_comment')).toBe('/community')
+    expect(at('community_comment', { context_id: '../admin' })).toBe('/community')
+    expect(at('boya_material', { context_id: 'boya-1' })).toBe('/community/boya/boya-1')
+    expect(at('boya_material')).toBe('/community')
+    expect(at('boya_material', { context_id: '../secret' })).toBe('/community')
+  })
 })

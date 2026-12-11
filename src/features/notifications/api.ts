@@ -27,6 +27,8 @@ export function targetRoute(item: Pick<Notification, 'target' | 'title_params'>)
   // The server adds the root review of a comment only while the reader may open it.
   const context = (item.title_params as Record<string, string | undefined>).context_id
   if (target.kind === 'comment' && context && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(context)) return `/reviews/${encodeURIComponent(context)}`
+  if (target.kind === 'community_comment' && context && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(context)) return `/community/posts/${encodeURIComponent(context)}`
+  if (target.kind === 'boya_material' && context && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(context)) return `/community/boya/${encodeURIComponent(context)}`
   switch (target.kind) {
     case 'review':
       return `/reviews/${id}`
@@ -57,6 +59,11 @@ export function targetRoute(item: Pick<Notification, 'target' | 'title_params'>)
       return '/me/storage'
     case 'billing_order':
       return '/me/wallet'
+    case 'community_post':
+      return `/community/posts/${id}`
+    case 'community_comment':
+    case 'boya_material':
+      return '/community'
     default:
       return ''
   }
