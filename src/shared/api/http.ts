@@ -146,7 +146,7 @@ export class Http {
     const timer = new AbortController()
     const timeout = setTimeout(() => timer.abort(), options.timeout ?? 20_000)
     const signal = options.signal ? AbortSignal.any([options.signal, timer.signal]) : timer.signal
-    const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-StuHelper-Client': 'web', ...options.headers }
     if (options.key) headers['Idempotency-Key'] = options.key
     let body: BodyInit | undefined
     if (options.bytes) {
@@ -260,7 +260,7 @@ export class Http {
       xhr.withCredentials = true
       xhr.responseType = 'arraybuffer'
       xhr.timeout = options.timeout ?? 20_000
-      const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': body.type || 'application/octet-stream', ...options.headers }
+      const headers: Record<string, string> = { Accept: 'application/json', 'X-StuHelper-Client': 'web', 'Content-Type': body.type || 'application/octet-stream', ...options.headers }
       if (options.key) headers['Idempotency-Key'] = options.key
       if (write && typeof document !== 'undefined') {
         const csrf = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('stuhelper_csrf='))?.slice('stuhelper_csrf='.length)

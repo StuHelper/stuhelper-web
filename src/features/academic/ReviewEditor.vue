@@ -171,7 +171,7 @@ const ratingsMissing = computed(() => props.kind === 'course' && ratings.value.s
 // Enrollment is no longer a disclosure: every course review carries its status automatically.
 const disclosureOptions = computed(() => composer.value?.disclosures ?? [])
 const missingConsent = computed(() => disclosureOptions.value.some(option => option.required && !disclosures.value.includes(option.key)))
-const canPublish = computed(() => context.status.value === 'ready' && (props.kind !== 'course' || teachersReady.value) && !missingConsent.value && !locked.value && composer.value?.allowed === true && !ratingsMissing.value && !gradeIncomplete.value && (props.kind !== 'course' || !!term.value) && bodyWritten.value && (props.kind === 'reply' || !!title.value.trim()))
+const canPublish = computed(() => (context.status.value === 'ready' || (context.status.value === 'loading' && composer.value?.allowed === true)) && (props.kind !== 'course' || teachersReady.value) && !missingConsent.value && !locked.value && composer.value?.allowed === true && !ratingsMissing.value && !gradeIncomplete.value && (props.kind !== 'course' || !!term.value) && bodyWritten.value && (props.kind === 'reply' || !!title.value.trim()))
 // What the author still has to fill in before publishing, named next to the disabled button.
 // Eligibility is decided by the server and explained in its own section above.
 const missing = computed(() => {
