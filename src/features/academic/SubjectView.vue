@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
+import { scopedKey } from '@stuhelper/sdk/query-keys'
 import { TabsContent } from 'reka-ui'
 import { hue } from '../../shared/hue'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
@@ -218,81 +218,72 @@ const effectiveResourceScope = computed(() => ({
   schoolId: courseResourceSchoolId.value || queryScope.value.schoolId,
 }))
 
-const resourceCapabilitiesQuery = useQuery({
-  queryKey: computed(() => [effectiveResourceScope.value, 'resources', 'capabilities'] as const),
-  enabled: resourcesTabActive,
-  staleTime: staleTimes.dictionaries,
-  refetchOnMount: 'always',
-  queryFn: ({ signal }) => resourcesApi.capabilities(signal),
-})
+const resourceCapabilitiesQuery = useScopedQuery(
+  () => scopedKey(effectiveResourceScope.value, 'resources', 'capabilities'),
+  (signal) => resourcesApi.capabilities(signal),
+  {
+    enabled: resourcesTabActive,
+    staleTime: staleTimes.dictionaries,
+    keepData: true,
+  },
+)
 
-const courseDirectoriesQuery = useInfiniteQuery({
-  queryKey: computed(() =>
+const courseDirectoriesQuery = useScopedInfiniteQuery<Directory>(
+  () =>
     queryKeys.resources.directories(effectiveResourceScope.value, {
       schoolId: courseResourceSchoolId.value,
       courseId: props.id,
       parentId: resourceDir.value || undefined,
     }),
-  ),
-  enabled: computed(() => resourcesTabActive.value && Boolean(courseResourceSchoolId.value)),
-  initialPageParam: '',
-  staleTime: staleTimes.directory,
-  refetchOnMount: 'always',
-  queryFn: async ({ pageParam, signal }) => {
+  async (after, signal) => {
     const page = await resourcesApi.directories({
       school_id: courseResourceSchoolId.value,
       course_id: props.id,
       parent_id: resourceDir.value || undefined,
-      after: pageParam || undefined,
+      after: after || undefined,
     }, signal)
     return { items: page.items, next: page.next_cursor ?? '' }
   },
-  getNextPageParam: (lastPage) => lastPage.next || undefined,
-})
+  {
+    enabled: computed(() => resourcesTabActive.value && Boolean(courseResourceSchoolId.value)),
+    staleTime: staleTimes.directory,
+    keepRows: true,
+  },
+)
 
-const courseResourcesQuery = useInfiniteQuery({
-  queryKey: computed(() =>
+const courseResourcesQuery = useScopedInfiniteQuery<Resource>(
+  () =>
     queryKeys.resources.list(effectiveResourceScope.value, {
       courseId: props.id,
       directoryId: resourceDir.value || undefined,
     }),
-  ),
-  enabled: resourcesTabActive,
-  initialPageParam: '',
-  staleTime: staleTimes.directory,
-  refetchOnMount: 'always',
-  queryFn: async ({ pageParam, signal }) => {
+  async (after, signal) => {
     const page = await resourcesApi.list({
       course_id: props.id,
       directory_id: resourceDir.value || undefined,
-      after: pageParam || undefined,
+      after: after || undefined,
     }, signal)
     return { items: page.items, next: page.next_cursor ?? '' }
   },
-  getNextPageParam: (lastPage) => lastPage.next || undefined,
-})
+  {
+    enabled: resourcesTabActive,
+    staleTime: staleTimes.directory,
+    keepRows: true,
+  },
+)
 
-const courseDirectoryItems = computed<Directory[]>(() =>
-  courseDirectoriesQuery.data.value?.pages.flatMap((page) => page.items) ?? [],
-)
-const courseResourceItems = computed<Resource[]>(() =>
-  courseResourcesQuery.data.value?.pages.flatMap((page) => page.items) ?? [],
-)
+const courseDirectoryItems = computed<Directory[]>(() => courseDirectoriesQuery.items.value)
+const courseResourceItems = computed<Resource[]>(() => courseResourcesQuery.items.value)
 const courseResourcesStatus = computed<'idle' | 'loading' | 'ready' | 'error'>(() => {
   if (!resourcesTabActive.value) return 'idle'
-  if (courseResourcesQuery.isError.value && !courseResourceItems.value.length) return 'error'
-  if (courseResourcesQuery.isPending.value) return 'loading'
+  if (courseResourcesQuery.status.value === 'error' && !courseResourceItems.value.length) return 'error'
+  if (courseResourcesQuery.status.value === 'loading' && !courseResourceItems.value.length) return 'loading'
+  if (courseResourcesQuery.status.value === 'idle') return 'loading'
   return 'ready'
 })
-const courseResourcesError = computed(() =>
-  courseResourcesQuery.error.value ? errorCode(courseResourcesQuery.error.value) : '',
-)
-const courseDirectoriesError = computed(() =>
-  courseDirectoriesQuery.error.value ? errorCode(courseDirectoriesQuery.error.value) : '',
-)
-const resourceCapabilitiesError = computed(() =>
-  resourceCapabilitiesQuery.error.value ? errorCode(resourceCapabilitiesQuery.error.value) : '',
-)
+const courseResourcesError = computed(() => courseResourcesQuery.error.value)
+const courseDirectoriesError = computed(() => courseDirectoriesQuery.error.value)
+const resourceCapabilitiesError = computed(() => resourceCapabilitiesQuery.error.value)
 
 function recordSharedPathLinks(chain: Directory[]) {
   if (chain.length < 2) return
@@ -480,8 +471,8 @@ async function createCoursePackage(request: { resource_ids: string[] }) {
   const signal = coursePackageRequests.start()
   let caps = resourceCapabilitiesQuery.data.value
   if (!caps) {
-    const result = await resourceCapabilitiesQuery.refetch()
-    caps = result.data
+    await resourceCapabilitiesQuery.reload()
+    caps = resourceCapabilitiesQuery.data.value
   }
   if (signal.aborted || !caps) return
   await coursePacking.run(`course-package:${JSON.stringify(request)}`, request, async (body: { resource_ids: string[] }, key: string) => {
@@ -812,9 +803,9 @@ function submitted(result: Result) {
                     </template>
                   </nav>
                   <ErrorNotice
-                    v-if="resourceCapabilitiesQuery.isError.value"
+                    v-if="resourceCapabilitiesQuery.status.value === 'error'"
                     :code="resourceCapabilitiesError"
-                    @retry="() => resourceCapabilitiesQuery.refetch()"
+                    @retry="() => resourceCapabilitiesQuery.reload()"
                   />
                   <MutationNotice
                     :busy="coursePacking.busy.value"
@@ -830,9 +821,9 @@ function submitted(result: Result) {
                     @recreate="createCoursePackage(coursePackage.request)"
                   />
                   <ErrorNotice
-                    v-if="courseDirectoriesQuery.isError.value"
+                    v-if="courseDirectoriesQuery.status.value === 'error'"
                     :code="courseDirectoriesError"
-                    @retry="() => courseDirectoriesQuery.refetch()"
+                    @retry="() => courseDirectoriesQuery.reload()"
                   />
                   <ErrorNotice
                     v-else-if="sharedBranchError && !resourceDir"
@@ -860,11 +851,11 @@ function submitted(result: Result) {
                       </li>
                     </ul>
                     <button
-                      v-if="courseDirectoriesQuery.hasNextPage.value"
+                      v-if="Boolean(courseDirectoriesQuery.next.value)"
                       class="btn btn-sm"
                       type="button"
-                      :disabled="courseDirectoriesQuery.isFetchingNextPage.value"
-                      @click="() => courseDirectoriesQuery.fetchNextPage()"
+                      :disabled="courseDirectoriesQuery.appending.value"
+                      @click="() => courseDirectoriesQuery.loadMore()"
                     >
                       {{ t('common.loadMore') }}
                     </button>
@@ -873,11 +864,11 @@ function submitted(result: Result) {
                     :status="courseResourcesStatus"
                     :error="courseResourcesError"
                     :count="courseResourceItems.length + visibleCourseDirectories.length"
-                    :next="courseResourcesQuery.hasNextPage.value ? 'next' : ''"
-                    :appending="courseResourcesQuery.isFetchingNextPage.value"
+                    :next="courseResourcesQuery.next.value"
+                    :appending="courseResourcesQuery.appending.value"
                     :empty-text="t('academic.subject.noResources')"
-                    @retry="() => courseResourcesQuery.refetch()"
-                    @more="() => courseResourcesQuery.fetchNextPage()"
+                    @retry="() => courseResourcesQuery.reload()"
+                    @more="() => courseResourcesQuery.loadMore()"
                   >
                     <ul class="list">
                       <li
