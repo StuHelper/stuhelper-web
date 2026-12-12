@@ -149,7 +149,7 @@ function toggleMethodStage(method: BoyaAttendanceMethod, stage: BoyaAttendanceSt
 }
 
 async function submitMaterial() {
-  if (uploadingSlot.value || submitMutation.busy.value) return
+  if (uploadingSlot.value || submitMutation.busy.value || submitMutation.uncertain.value) return
   if (!draftTags.value.length) {
     uploadError.value = t('community.boya.attendance.methodRequired')
     return
@@ -170,7 +170,15 @@ async function submitMaterial() {
   const receipt = await submitMutation.run('boya-material', payload, (data, key) =>
     api.createBoyaMaterial(campusId.value, props.id, data, key),
   )
-  if (!receipt) return
+  if (receipt) await completeSubmission(receipt)
+}
+
+async function retrySubmission() {
+  const receipt = await submitMutation.retry()
+  if (receipt && typeof receipt === 'object' && 'state' in receipt) await completeSubmission(receipt)
+}
+
+async function completeSubmission(receipt: { state: unknown }) {
   toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.boya.materialShared'))
   void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaCourse(queryScope.value, props.id) })
   void queryClient.invalidateQueries({ queryKey: queryKeys.community.boyaMaterials(queryScope.value, props.id) })
@@ -382,7 +390,7 @@ async function submitMaterial() {
         :busy="submitMutation.busy.value"
         :error="submitMutation.error.value"
         :uncertain="submitMutation.uncertain.value"
-        @retry="submitMutation.retry()"
+        @retry="retrySubmission"
       />
 
       <div class="boya-submit-actions">
@@ -395,7 +403,7 @@ async function submitMaterial() {
         <button
           type="submit"
           class="btn btn-primary"
-          :disabled="Boolean(uploadingSlot) || submitMutation.busy.value"
+          :disabled="Boolean(uploadingSlot) || submitMutation.busy.value || submitMutation.uncertain.value"
         >
           {{ t('common.submit') }}
         </button>
