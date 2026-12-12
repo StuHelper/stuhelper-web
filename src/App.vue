@@ -7,7 +7,7 @@ import { RouterView, useRoute } from 'vue-router'
 import { localeReady } from './app/i18n'
 import AppLayout from './app/layout/AppLayout.vue'
 import FavoriteMoveDialog from './features/favorites/FavoriteMoveDialog.vue'
-import { moveTarget } from './features/favorites/state'
+import { moveTarget, resetFavorites } from './features/favorites/state'
 import GuardChallengeDialog from './features/guard/GuardChallengeDialog.vue'
 import ConfirmHost from './shared/ui/ConfirmHost.vue'
 import AccessPanel from './features/account/AccessPanel.vue'
@@ -28,7 +28,6 @@ const guard = useGuard()
 const batchers = useBatchers()
 const queryClient = useQueryClient()
 
-watch(() => session.session.value?.profile.id, () => { moveTarget.value = undefined })
 // When the member a page shows is no longer the current account (another member, sign-out,
 // a consent session), the routed page and other holders of personal input remount: their
 // dialogs, drawers, forms, records and in-flight requests belong to the previous account.
@@ -60,6 +59,7 @@ watch(cacheScopeTuple, async (next, prev) => {
   const accessRevoked = prev.accessState === 'verified' && next.accessState !== 'verified' && next.accessState !== 'loading'
   const schoolChanged = next.schoolId !== prev.schoolId
   if (!principalChanged && !accessRevoked && !schoolChanged) return
+  if (schoolChanged || accessRevoked) resetFavorites()
   if (principalChanged || accessRevoked) {
     guard?.clearPass()
     batchers.reset()

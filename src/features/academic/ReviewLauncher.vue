@@ -72,7 +72,7 @@ const recent = useScopedQuery(
 )
 const ownGroups = computed(() => own.data.value?.groups ?? [])
 const ownUnavailable = computed(() => own.status.value === 'error' || own.data.value?.state === 'off' || (own.data.value?.state === 'ready' && !ownGroups.value.length))
-const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => row.address && !row.reviewId).length, 0))
+const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => row.target && !row.reviewId).length, 0))
 // The two latest terms start open; older terms fold away.
 const expanded = ref(new Set<string>())
 watch(ownGroups, (groups) => { expanded.value = new Set(groups.slice(0, 2).map((group) => group.termId)) })
@@ -134,7 +134,6 @@ function show() {
 }
 function close() { open.value = false }
 // An own course opens the editor with its term and every teacher of that enrollment chosen.
-// The page is addressed by the course's short address; term and teachers keep internal ids.
 function write(course: Addressable, termId?: string, teacherIds: string[] = []) {
   close()
   const query: Record<string, string> = { write: '1' }
@@ -146,7 +145,7 @@ function pick(row: OwnRow) {
   if (row.reviewId) {
     close()
     void router.push(`/reviews/${encodeURIComponent(row.reviewId)}`)
-  } else if (row.address) write({ id: row.courseId, address_id: row.address }, row.termId, row.teacherIds)
+  } else if (row.target) write(row.target, row.termId, row.teacherIds)
 }
 </script>
 
@@ -280,7 +279,7 @@ function pick(row: OwnRow) {
                 <button
                   class="launcher-row"
                   :class="{ done: row.reviewId }"
-                  :disabled="!row.reviewId && !row.address"
+                  :disabled="!row.reviewId && !row.target"
                   type="button"
                   @click="pick(row)"
                 >
@@ -295,7 +294,7 @@ function pick(row: OwnRow) {
                   <span
                     v-else
                     class="launcher-go"
-                  >{{ row.address ? t('academic.launcher.write') : t('academic.launcher.courseUnavailable') }}</span>
+                  >{{ row.target ? t('academic.launcher.write') : t('academic.launcher.courseUnavailable') }}</span>
                 </button>
               </li>
             </ul>

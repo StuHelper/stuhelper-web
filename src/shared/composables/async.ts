@@ -490,12 +490,8 @@ export function useScopedInfiniteQuery<T, P extends PageResult<T> = PageResult<T
           throw failure
         }
       },
-      getNextPageParam: (lastPage, allPages) => {
-        if (!lastPage.next) return undefined
-        const seen = new Set(allPages.slice(0, -1).map((p) => p.next))
-        if (seen.has(lastPage.next)) return undefined
-        return lastPage.next
-      },
+      getNextPageParam: (lastPage, _pages, _param, pageParams) =>
+        lastPage.next && !pageParams.includes(lastPage.next) ? lastPage.next : undefined,
       staleTime: options.staleTime ?? staleTimes.feed,
       enabled: enabled.value,
       refetchOnMount: options.refetchOnMount ?? true,
@@ -537,12 +533,7 @@ export function useScopedInfiniteQuery<T, P extends PageResult<T> = PageResult<T
 
   const next = computed<string>(() => {
     if (cleared.value || deniedCleared.value || reloadingFirstPage.value || query.isPlaceholderData.value) return ''
-    const list = query.data.value?.pages
-    if (!list || list.length === 0) return ''
-    const last = list.at(-1)?.next ?? ''
-    if (!last) return ''
-    const prev = list.length >= 2 ? list.at(-2)?.next : ''
-    return last === prev ? '' : last
+    return query.hasNextPage.value ? query.data.value?.pages.at(-1)?.next ?? '' : ''
   })
 
   const appending = computed(() => query.isFetchingNextPage.value)

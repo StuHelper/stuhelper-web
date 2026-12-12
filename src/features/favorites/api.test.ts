@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { Http } from '../../shared/api/http'
 import { FavoritesApi, type Favorite } from './api'
-import { favoriteFailed, favoriteOf, requestFavorite, resetFavorites } from './state'
+import { favoriteFailed, favoriteOf, rememberFavorite, requestFavorite, resetFavorites } from './state'
 
 const item = (target: string, kind: Favorite['kind'] = 'course'): Favorite => ({ id: `fv-${target}`, kind, target_id: target, title: target, folder_id: 'default', revision: 1, created_at: '2026-11-01T00:00:00Z' })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -84,4 +84,18 @@ it('keeps the state unknown when the lookup fails, and treats a signed-out viewe
   requestFavorite(api, 'course', 'b')
   await settle()
   expect(favoriteOf('course', 'b')).toBeNull()
+})
+
+it('keeps a confirmed change ahead of an older batch lookup without dropping other targets', async () => {
+  let resolve!: (value: Response) => void
+  const promise = new Promise<Response>(reply => { resolve = reply })
+  const api = new FavoritesApi(new Http(() => promise))
+  requestFavorite(api, 'course', 'a')
+  requestFavorite(api, 'course', 'b')
+  await settle()
+  rememberFavorite('course', 'a', item('a'))
+  resolve(Response.json({ items: [item('b')], next: '' }))
+  await settle()
+  expect(favoriteOf('course', 'a')).toEqual(item('a'))
+  expect(favoriteOf('course', 'b')).toEqual(item('b'))
 })

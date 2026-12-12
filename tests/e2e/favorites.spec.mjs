@@ -125,6 +125,15 @@ test('favorites and my reviews share the personal frame and the selected folder 
   expect(menu.x + menu.width).toBeLessThanOrEqual(Math.min(button.x + button.width, viewport.x + viewport.width) + 1);
   expect(Math.abs(menu.y + menu.height / 2 - button.y - button.height / 2)).toBeLessThan(1);
   expect(rtl ? label.x - menu.x - menu.width : menu.x - label.x - label.width).toBeGreaterThanOrEqual(-1);
+  if (!mobile) {
+    const content = page.locator('section.main.stack');
+    const gap = await content.evaluate(section => {
+      const title = section.querySelector('.sort').getBoundingClientRect();
+      const filters = section.querySelector('.toolbar input').getBoundingClientRect();
+      return filters.top - title.bottom - parseFloat(getComputedStyle(section).rowGap);
+    });
+    expect(gap, 'a long folder rail must not stretch a short list').toBeLessThanOrEqual(4);
+  }
   await capture('favorites');
   await trigger.click();
   await expect(page.getByRole('menuitem', { name: m.favorites.rename })).toBeVisible();
@@ -136,6 +145,21 @@ test('favorites and my reviews share the personal frame and the selected folder 
     await page.setViewportSize({ width: 960, height: 800 });
     await expect(page.locator('.me-nav')).toBeVisible();
     await expect(rail).toHaveCSS('flex-direction', 'row');
+  }
+});
+
+test('favorite links resolve object references before opening published course and teacher addresses', async ({ page }, info) => {
+  await academicFixture(page);
+  const state = favorites(page);
+  state.items[1].target_id = 'teacher-a';
+  for (const [title, kind, id] of [['Test Course', 'courses', 'course'], ['Test Teacher', 'teachers', 'teacher-a']]) {
+    await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
+    const link = page.getByRole('link', { name: title, exact: true }).first();
+    await expect(link).toHaveAttribute('href', `/${kind}/id/${id}`);
+    const lookup = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/catalog/objects/${id}/resolution`);
+    await link.click();
+    expect((await lookup).status()).toBe(200);
+    await expect(page).toHaveURL(url => url.pathname === `/${kind}/${id}`);
   }
 });
 

@@ -20,6 +20,7 @@ import { useEdgeFade } from '../../shared/composables/edgeFade'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
+import { subjectPath } from '../academic/paths'
 import MeLayout from '../account/MeLayout.vue'
 import { useFavoritesApi, type Favorite, type FavoriteKind, type FavoriteSort, type Folder as FolderRow } from './api'
 import { favoriteGeneration, forgetFolderFavorites, rememberFavorite } from './state'
@@ -56,7 +57,6 @@ const folderName = (row: Pick<FolderRow, 'name' | 'is_default'>) => (row.is_defa
 const selected = computed(() => folderRows.value.find((row) => row.id === folder.value))
 const heading = computed(() => (selected.value ? folderName(selected.value) : t('favorites.all')))
 
-const resolvedTitles = shallowRef<Record<string, string>>({})
 const rows = useScopedInfiniteQuery<Favorite>(
   (scope) => queryKeys.favorites.items(scope, {
     folder: folder.value || undefined,
@@ -70,22 +70,24 @@ const rows = useScopedInfiniteQuery<Favorite>(
   },
   { keepRows: true, staleTime: staleTimes.feed },
 )
-// Batch-resolve missing course/teacher catalog titles via @stuhelper/sdk/batch without failing when admission lapses.
-watch(() => rows.items.value, async (items) => {
-  const missing = items.filter((row) => (row.kind === 'course' || row.kind === 'teacher') && !row.title && !(row.target_id in resolvedTitles.value))
-  if (!missing.length) return
-  const settled = await Promise.allSettled(missing.map((row) => batchers.catalogObject(row.target_id)))
-  const next = { ...resolvedTitles.value }
-  let changed = false
-  for (let i = 0; i < missing.length; i++) {
-    const res = settled[i]
-    if (res?.status === 'fulfilled' && res.value?.name) {
-      next[missing[i]!.target_id] = res.value.name
-      changed = true
-    }
-  }
-  if (changed) resolvedTitles.value = next
-})
+// Only resolve catalog entries without a stored snapshot. A lookup belongs to the
+// current school and account, even when another school uses the same target id.
+const missingTitles = computed(() => rows.items.value
+  .filter(row => row.kind !== 'resource' && !row.title)
+  .map(row => row.target_id))
+const resolvedTitles = useScopedQuery(
+  scope => [...queryKeys.catalog.all(scope), 'favorite-titles', missingTitles.value],
+  async () => {
+    const ids = missingTitles.value
+    const results = await Promise.allSettled(ids.map(id => batchers.catalogObject(id)))
+    const names = new Map<string, string>()
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled' && result.value?.name) names.set(ids[index]!, result.value.name)
+    })
+    return names
+  },
+  { enabled: computed(() => missingTitles.value.length > 0), staleTime: staleTimes.detail },
+)
 watch([folder, kind, query, sort], () => {
   page.replace({
     folder: folder.value || undefined,
@@ -103,12 +105,13 @@ watch(q, (value) => {
 onBeforeUnmount(() => clearTimeout(typing))
 
 const tabs = computed(() => ([['all', 'kindAll'], ['course', 'kindCourse'], ['teacher', 'kindTeacher'], ['resource', 'kindResource']] as const).map(([value, label]) => ({ value, label: t(`favorites.${label}`) })))
-const links: Record<FavoriteKind, string> = { course: 'courses', teacher: 'teachers', resource: 'resources/items' }
 const icons = { course: BookOpen, teacher: UserRound, resource: FileText }
 const tiles: Record<FavoriteKind, string> = { course: 'var(--c-blue)', teacher: 'var(--c-purple)', resource: 'var(--c-orange)' }
 const kindLabel = (value: FavoriteKind) => t(`favorites.${value === 'course' ? 'kindCourse' : value === 'teacher' ? 'kindTeacher' : 'kindResource'}`)
-const target = (row: Favorite) => `/${links[row.kind]}/${encodeURIComponent(row.target_id)}`
-const title = (row: Favorite) => row.title || resolvedTitles.value[row.target_id] || t('favorites.untitled')
+const target = (row: Favorite) => row.kind === 'resource'
+  ? `/resources/items/${encodeURIComponent(row.target_id)}`
+  : subjectPath(row.kind, row.target_id)
+const title = (row: Favorite) => row.title || (row.kind !== 'resource' && resolvedTitles.data.value?.get(row.target_id)) || t('favorites.untitled')
 const folderOf = (id: string) => folderRows.value.find((row) => row.id === id)
 
 // Creating and renaming use the same inline field in the folder list.
@@ -696,7 +699,7 @@ function remove(row: Favorite) {
 .folder[aria-pressed="true"] svg, .folder[aria-pressed="true"] small { color: var(--accent); }
 .add { color: var(--label-2); }
 .error { flex-basis: 100%; color: var(--danger); }
-.main { min-width: 0; }
+.main { min-width: 0; align-self: start; }
 .plain { flex: none; background: transparent; color: var(--label-2); }
 .plain:hover { background: var(--fill); }
 .sort { width: auto; }

@@ -11,6 +11,7 @@ export const moveTarget = shallowRef<{ item: Favorite; profileId: string }>()
 const known = reactive(new Map<string, Entry>())
 const failed = reactive(new Set<string>())
 const pending = new Map<FavoriteKind, Set<string>>()
+const lookups = new Map<string, symbol>()
 let scheduled = false
 let generation = 0
 
@@ -27,8 +28,11 @@ export function favoriteFailed(kind: FavoriteKind, target: string) {
 }
 
 export function rememberFavorite(kind: FavoriteKind, target: string, value: Favorite | null) {
-  known.set(keyOf(kind, target), value)
-  failed.delete(keyOf(kind, target))
+  const key = keyOf(kind, target)
+  pending.get(kind)?.delete(target)
+  lookups.delete(key)
+  known.set(key, value)
+  failed.delete(key)
 }
 
 /**
@@ -37,7 +41,7 @@ export function rememberFavorite(kind: FavoriteKind, target: string, value: Favo
  */
 export function requestFavorite(api: FavoritesApi, kind: FavoriteKind, target: string, refresh = false) {
   const key = keyOf(kind, target)
-  if (!refresh && (known.has(key) || failed.has(key))) return
+  if (!refresh && (known.has(key) || failed.has(key) || lookups.has(key))) return
   failed.delete(key)
   const set = pending.get(kind) ?? new Set<string>()
   set.add(target)
@@ -55,18 +59,23 @@ export function requestFavorite(api: FavoritesApi, kind: FavoriteKind, target: s
 }
 
 async function load(api: FavoritesApi, kind: FavoriteKind, targets: string[]) {
-  const current = generation
+  if (!targets.length) return
+  // One confirmed write supersedes just that target in a pending batch.
+  const batch = Symbol()
+  for (const target of targets) lookups.set(keyOf(kind, target), batch)
+  let found: Map<string, Favorite> | undefined
   try {
-    const found = await api.lookup(kind, targets)
-    if (current !== generation) return
-    for (const target of targets) rememberFavorite(kind, target, found.get(target) ?? null)
+    found = await api.lookup(kind, targets)
   } catch (failure) {
-    if (current !== generation) return
-    // Signed-out viewers have no favorites; any other failure leaves the state unknown.
-    const signedOut = errorCode(failure) === 'unauthenticated'
-    for (const target of targets) {
-      if (signedOut) rememberFavorite(kind, target, null)
-      else failed.add(keyOf(kind, target))
+    if (errorCode(failure) === 'unauthenticated') found = new Map()
+  }
+  for (const target of targets) {
+    const key = keyOf(kind, target)
+    if (lookups.get(key) !== batch) continue
+    if (found) rememberFavorite(kind, target, found.get(target) ?? null)
+    else {
+      lookups.delete(key)
+      failed.add(key)
     }
   }
 }
@@ -77,10 +86,10 @@ export function resetFavorites() {
   generation++
   scheduled = false
   pending.clear()
+  lookups.clear()
   known.clear()
   failed.clear()
 }
-
 
 export function forgetFolderFavorites(folder: string) {
   for (const [key, item] of known) {

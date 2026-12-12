@@ -5,14 +5,25 @@
     "platform"
   ],
   "optional": [
+    "identity",
+    "legal",
+    "profiles",
+    "verification",
+    "storage",
+    "storage-contribution",
     "catalog",
     "reviews",
     "guard",
     "moderation",
-    "storage",
     "media",
-    "storage-contribution",
     "resources",
+    "favorites",
+    "billing",
+    "open-platform",
+    "qq-binding",
+    "notifications",
+    "search",
+    "community",
     "groups"
   ],
   "specifications": [
@@ -499,6 +510,12 @@
       "tests/e2e/account-security.spec.mjs#retrying adoption of both QQ fields reuses only the original request"
     ],
     "FAV-01": [
+      "src/features/favorites/FavoriteButton.test.ts#undo restores the original course and folder after the same button opens another course",
+      "src/features/favorites/FavoriteButton.test.ts#undo removes only the saved receipt and leaves the newly viewed course alone",
+      "src/features/favorites/FavoriteButton.test.ts#an old undo cannot remove a subsequently moved favorite or act after a scope reset",
+      "src/features/favorites/api.test.ts#keeps a confirmed change ahead of an older batch lookup without dropping other targets",
+      "tests/e2e/favorites.spec.mjs#favorite links resolve object references before opening published course and teacher addresses",
+      "src/features/favorites/FavoritesView.test.ts#resolves missing titles in the current school even when the target id is reused",
       "tests/e2e/favorites.spec.mjs#a rejected folder name keeps the input but lets focus move without another write",
       "tests/e2e/favorites.spec.mjs#a stale folder rename reads back the current revision while preserving the name typed",
       "tests/e2e/favorites.spec.mjs#the default folder name counts normalized code points and can be cleared"
@@ -647,6 +664,8 @@
       "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization"
     ],
     "CACHE-SCOPE-01": [
+      "src/shared/composables/async.test.ts#ends pagination when a cursor returns to an earlier page",
+      "src/shared/ui/PagedState.test.ts#resumes an empty intermediate page without announcing an empty result or restarting the list",
       "src/shared/query.test.ts#clears Account A query cache atomically on sign-out, account switch, and school switch",
       "src/shared/query.test.ts#rejects malformed summary and review responses missing required fields via Valibot instead of crashing render"
     ],

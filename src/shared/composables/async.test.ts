@@ -6,6 +6,28 @@ import { createWebQueryClient } from '../query'
 import { UNDEFINED_DATA, useScopedInfiniteQuery, useScopedMutation, useScopedQuery } from './async'
 
 describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQuery)', () => {
+  it('ends pagination when a cursor returns to an earlier page', async () => {
+    const queryClient = createWebQueryClient()
+    const scope = effectScope()
+    const cursors: string[] = []
+    const paged = scope.run(() => useScopedInfiniteQuery(
+      () => ['member', 'school', 'cyclic-list'],
+      async (cursor) => {
+        cursors.push(cursor)
+        return { items: [cursor || 'first'], next: cursor === 'a' ? 'b' : 'a' }
+      },
+      { immediate: false, queryClient },
+    ))!
+    await paged.reload()
+    await paged.loadMore()
+    await paged.loadMore()
+    expect(paged.next.value).toBe('')
+    await paged.loadMore()
+    expect(cursors).toEqual(['', 'a', 'b'])
+    expect(paged.items.value).toEqual(['first', 'a', 'b'])
+    scope.stop()
+  })
+
   it('restarts a versioned directory after a stale cursor without appending old rows', async () => {
     const queryClient = createWebQueryClient()
     const scope = effectScope()
