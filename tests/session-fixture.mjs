@@ -30,7 +30,6 @@ function backgroundRead({ pathname, searchParams }) {
     case '/api/v1/storage-contributions/policy': return { json: contributions.policy };
     case '/api/v1/storage-contributions/statistics': return { json: contributions.statistics };
     case '/api/v1/storage-contributions/options': return { json: contributions.options };
-    case '/api/v1/profiles/me': return { json: member.profile };
     case '/api/v1/profiles/me/closure': return { status: 404, json: { code: 'closure_not_found' } };
     case '/api/v1/qq-binding/me': return { json: { complete: false, onebot: { bound: false, revision: 0 },
       connect: { bound: false, revision: 0 }, qq_number: '', connect_login: false, number_mode: 'code', qq_number_verified: false } };
@@ -39,6 +38,8 @@ function backgroundRead({ pathname, searchParams }) {
     case '/api/v1/reviews/me/votes':
     case '/api/v1/favorites/folders':
     case '/api/v1/favorites/items': return { json: { items: [], next: '' } };
+    case '/api/v1/resources/me/summary': return { json: { resource_count: 0 } };
+    case '/api/v1/notifications':
     case '/api/v1/moderation/tasks/page': return { json: { items: [], next_cursor: '' } };
     case '/api/v1/reviews/presentation': return { json: { effective: { school_id: 'school', revision: 0, rating_texts: {} }, configured: null, source: 'default' } };
     case '/api/v1/billing/wallet': return { json: { points: 0, permanent_points: 0, expiring_points: 0, expiring_soon_points: 0, ivory_minor: 0, frozen_ivory_minor: 0, debt_points: 0, frozen: false } };

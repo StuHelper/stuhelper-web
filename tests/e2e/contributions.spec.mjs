@@ -52,7 +52,12 @@ async function setup(page, info, empty = false, initial = example.page.items[0])
     if (endpoint === 'storage-contributions') state.listReads++;
     return route.fulfill({ json: { ...example.page, items: state.empty ? [] : [state.item] } });
   });
-  await page.goto(`http://127.0.0.1:18787/me/storage?lang=${info.project.metadata.locale}`);
+  const [list] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/storage-contributions'
+      && response.request().method() === 'GET'),
+    page.goto(`http://127.0.0.1:18787/me/storage?lang=${info.project.metadata.locale}`),
+  ]);
+  expect(list.status()).toBe(200);
   await expect(page.getByRole('heading', { name: m.mine, exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', info.project.metadata.locale === 'ar-EG' ? 'rtl' : 'ltr');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
