@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import ViolationSelect from '../moderation/ViolationSelect.vue'
 import type { ViolationCategory } from '../moderation/categories'
 import { useModerationReason } from '../moderation/reason'
@@ -241,7 +242,11 @@ async function retry() {
           </RouterLink>
         </h3>
         <p class="review-byline">
-          <span class="review-name">{{ authorName(review) }}</span>
+          <AuthorLabel
+            class="review-name"
+            :name="authorName(review)"
+            :signed="!review.author.anonymous"
+          />
           <StatusTag
             v-if="!isRoot && review.author.handle === 'author'"
             tone="info"

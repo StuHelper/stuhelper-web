@@ -24,6 +24,8 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
   await page.route('**/api/v1/**',async route=>{
     if (route.request().method() !== 'GET') return route.fallback();
     const u=new URL(route.request().url()),p=u.pathname;
+    if (p === '/api/v1/resources/categories') return fulfill(route, { items: [], next_cursor: '' });
+    if (p === '/api/v1/reviews/me/drafts') return fulfill(route, []);
     if (p === '/api/v1/resources') return fulfill(route, { items: [], next_cursor: '' });
     if (p === '/api/v1/legal/documents/review-faq/reading-confirmation') return fulfill(route, { required: false });
     if (p === '/api/v1/verification/me/school-data') return fulfill(route, { state: 'inactive' });

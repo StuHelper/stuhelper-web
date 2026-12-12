@@ -2042,6 +2042,10 @@
     "phoneBoundMasked": "연결됨 {phone}"
   },
   "profile": {
+    "closedTitle": "탈퇴한 계정",
+    "closedNotice": "사용자가 탈퇴하여 이 페이지에서는 게시물을 볼 수 없습니다.",
+    "closedLabel": "탈퇴한 사용자 #{number}",
+    "uploader": "업로더",
     "nicknameReview": {
       "applied": "닉네임이 업데이트되었습니다.",
       "pending": "새 닉네임을 검토에 제출했습니다. 승인되면 표시됩니다.",

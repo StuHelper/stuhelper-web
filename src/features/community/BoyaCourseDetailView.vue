@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   Building2,
@@ -422,7 +423,10 @@ const courseAttendance = computed(() => (
             >
               <div class="row-between community-meta-row">
                 <div class="row">
-                  <span class="community-author">{{ item.author.display_name }}</span>
+                  <span class="community-author"><AuthorLabel
+                    :name="item.author.display_name"
+                    :signed="!item.author?.anonymous"
+                  /></span>
                   <span class="subtle small">{{ format.ago(item.created_at) }}</span>
                 </div>
                 <div class="row">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   Bookmark,
@@ -604,7 +605,10 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
 
             <footer class="row-between community-card-foot">
               <div class="row small">
-                <span class="community-author">{{ post.author?.display_name || t('community.anonymousStudent') }}</span>
+                <span class="community-author"><AuthorLabel
+                  :name="post.author?.display_name || t('community.anonymousStudent')"
+                  :signed="!post.author?.anonymous"
+                /></span>
                 <span
                   v-if="post.author?.is_viewer"
                   class="community-own-badge"

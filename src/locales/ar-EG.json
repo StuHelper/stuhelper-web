@@ -2042,6 +2042,10 @@
     "phoneBoundMasked": "مرتبط {phone}"
   },
   "profile": {
+    "closedTitle": "تم إغلاق الحساب",
+    "closedNotice": "أغلق المستخدم حسابه. لم يعد محتواه معروضًا هنا.",
+    "closedLabel": "مستخدم سابق رقم {number}",
+    "uploader": "رفع الملف",
     "nicknameReview": {
       "applied": "تم تحديث الاسم المستعار.",
       "pending": "أُرسل الاسم المستعار الجديد للمراجعة. سيظهر بعد الموافقة عليه.",

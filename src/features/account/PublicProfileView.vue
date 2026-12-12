@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { closedAccountNumber } from '@stuhelper/sdk/validators'
+import ClosedProfile from './ClosedProfile.vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { components } from '@stuhelper/sdk/generated/session'
@@ -32,8 +34,9 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
       skeleton="detail"
       @retry="profile.reload()"
     >
+      <ClosedProfile v-if="profile.data.value && closedAccountNumber(profile.data.value.nickname) !== undefined" />
       <article
-        v-if="profile.data.value"
+        v-else-if="profile.data.value"
         class="stack"
         :class="{ card: !preview }"
       >

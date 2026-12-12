@@ -2042,6 +2042,10 @@
     "phoneBoundMasked": "Vinculado {phone}"
   },
   "profile": {
+    "closedTitle": "Cuenta cerrada",
+    "closedNotice": "Esta persona cerró su cuenta. Su contenido ya no se muestra aquí.",
+    "closedLabel": "Cuenta cerrada n.º {number}",
+    "uploader": "Subido por",
     "nicknameReview": {
       "applied": "Apodo actualizado.",
       "pending": "Se ha enviado el nuevo apodo a revisión. Se mostrará cuando se apruebe.",

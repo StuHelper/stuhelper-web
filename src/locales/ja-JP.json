@@ -2042,6 +2042,10 @@
     "phoneBoundMasked": "連携済み {phone}"
   },
   "profile": {
+    "closedTitle": "退会済みのアカウント",
+    "closedNotice": "このユーザーは退会しました。投稿一覧は表示されません。",
+    "closedLabel": "退会済みユーザー#{number}",
+    "uploader": "アップロード者",
     "nicknameReview": {
       "applied": "ニックネームを更新しました。",
       "pending": "新しいニックネームを審査に提出しました。承認後に表示されます。",

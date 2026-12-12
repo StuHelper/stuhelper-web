@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { coursePath } from '../academic/paths'
 import { Download, Eye, Maximize2 } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
@@ -456,6 +457,15 @@ function accessReason(code: string) {
             <div>
               <dt>{{ t('resources.origin.label') }}</dt>
               <dd>{{ t(`resources.origin.kinds.${version.metadata.origin.kind ?? 'unknown'}`) }}</dd>
+            </div>
+            <div v-if="entry.data.value?.closed_uploader">
+              <dt>{{ t('profile.uploader') }}</dt>
+              <dd>
+                <AuthorLabel
+                  :name="entry.data.value.closed_uploader"
+                  signed
+                />
+              </dd>
             </div>
             <div v-if="version.metadata.origin.source">
               <dt>{{ t('resources.origin.source') }}</dt>

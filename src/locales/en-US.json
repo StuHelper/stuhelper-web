@@ -2042,6 +2042,10 @@
     "phoneBoundMasked": "Linked {phone}"
   },
   "profile": {
+    "closedTitle": "Account closed",
+    "closedNotice": "This user has closed their account. Their content is no longer listed here.",
+    "closedLabel": "Closed account #{number}",
+    "uploader": "Uploaded by",
     "nicknameReview": {
       "applied": "Nickname updated.",
       "pending": "The new nickname was submitted for review. It will appear once approved.",

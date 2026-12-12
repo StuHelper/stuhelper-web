@@ -2042,6 +2042,10 @@
     "phoneBoundMasked": "Associé {phone}"
   },
   "profile": {
+    "closedTitle": "Compte fermé",
+    "closedNotice": "Cette personne a fermé son compte. Ses publications ne sont plus affichées ici.",
+    "closedLabel": "Compte fermé nº {number}",
+    "uploader": "Mis en ligne par",
     "nicknameReview": {
       "applied": "Pseudo mis à jour.",
       "pending": "Le nouveau pseudo a été soumis. Il s’affichera après validation.",

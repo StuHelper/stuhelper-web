@@ -13,8 +13,12 @@ export function draftPayload(metadata: Metadata, tags: string[], consent: boolea
   const body = snapshot(metadata)
   body.category_revision = categoryRevision
   body.tags = [...tags]
-  if (body.origin.kind === 'original') body.origin.consent = { accepted: consent, version: terms.version, digest: terms.digest }
-  else delete body.origin.consent
+  if (body.origin.kind === 'original') {
+    body.origin = { kind: 'original', consent: { accepted: consent, version: terms.version, digest: terms.digest } }
+  } else {
+    delete body.origin.consent
+    if (body.origin.kind === 'unknown') delete body.origin.source
+  }
   return { revision, metadata: body }
 }
 
