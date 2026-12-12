@@ -1028,12 +1028,16 @@ test('expanding every department reads at most two pages at once and stops when 
   await bulk.getByRole('button', { name: b.expandAllGroups, exact: true }).click();
   await expect.poll(() => fullPages).toBe(2);
   // Release one page at a time: the queue never lets more than two run together.
-  for (let i = 0; i < 4; i++) { held.shift()?.(); await page.waitForTimeout(50); }
+  for (let i = 0; i < 4; i++) {
+    held.shift()();
+    await expect.poll(() => fullPages).toBe(i + 3);
+  }
   expect(peak).toBeLessThanOrEqual(2);
   await bulk.getByRole('button', { name: b.collapseAllGroups, exact: true }).click();
   const sent = fullPages;
   while (held.length) held.shift()();
-  await page.waitForTimeout(300);
+  await expect.poll(() => inFlight).toBe(0);
+  await page.waitForLoadState('networkidle');
   expect(fullPages).toBe(sent);
   for (const d of departments) await expect(page.getByRole('region', { name: d.name }).locator('li.line')).toHaveCount(5);
   expect(errors).toEqual([]);
@@ -1066,11 +1070,14 @@ test('departments fill the shortest column, and expanding one moves only the car
   const top = (locator) => locator.evaluate((element) => Math.round(element.getBoundingClientRect().top - element.closest('.masonry').getBoundingClientRect().top));
   // Row details such as saved state arrive after the rows; measure once the page has settled.
   await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(400);
+  await page.locator('main .masonry').evaluate(async (grid) => {
+    await document.fonts.ready;
+    await Promise.all(grid.getAnimations({ subtree: true }).filter(a => Number.isFinite(a.effect?.getTiming().iterations)).map(a => a.finished.catch(() => {})));
+  });
   const [belowBefore, acrossBefore] = [await top(below), await top(across)];
   await page.getByRole('region', { name: 'College 0' }).locator('button.more').click();
   await expect(page.getByRole('region', { name: 'College 0' }).locator('li.line')).toHaveCount(12);
-  await page.waitForTimeout(400);
+  await page.waitForLoadState('networkidle');
   // The expanded card is alone in its column; cards in the other columns keep their places.
   expect(await top(across)).toBe(acrossBefore);
   expect(await top(below)).toBe(belowBefore);
@@ -1825,6 +1832,18 @@ test('a course search typed before another account takes over is never sent for 
   // Let every queued timer run: account B must not send account A's search.
   await page.clock.runFor(2000);
   await page.clock.resume();
-  await page.waitForTimeout(500);
+  await page.waitForLoadState('networkidle');
   expect(leftovers).toEqual([]);
+});
+
+test('academic fixtures defer unregistered operations to the shared detector', async () => {
+  let handle;
+  await academicFixture({ route: (_, callback) => { handle = callback; } });
+  for (const [method, path] of [['GET', 'reviews/me/unknown'], ['GET', 'catalog/objects/x/extra'], ['POST', 'catalog/objects'], ['GET', 'other']]) {
+    const result = await handle({
+      request: () => ({ url: () => 'https://example.invalid/api/v1/' + path, method: () => method }),
+      fulfill: () => 'consumed', fallback: () => 'delegated',
+    });
+    expect(result, path).toBe('delegated');
+  }
 });

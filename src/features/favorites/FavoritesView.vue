@@ -23,7 +23,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import { subjectPath } from '../academic/paths'
 import MeLayout from '../account/MeLayout.vue'
 import { useFavoritesApi, type Favorite, type FavoriteKind, type FavoriteSort, type Folder as FolderRow } from './api'
-import { favoriteGeneration, forgetFolderFavorites, rememberFavorite } from './state'
+import { favoriteOf, favoriteGeneration, forgetFolderFavorites, rememberFavorite } from './state'
 
 // The caller's favorites and folders. Titles are the snapshots the favorites module keeps,
 // so the page works without content admission; details stay behind the original pages.
@@ -74,7 +74,7 @@ const rows = useScopedInfiniteQuery<Favorite>(
 // current school and account, even when another school uses the same target id.
 const missingTitles = computed(() => rows.items.value
   .filter(row => row.kind !== 'resource' && !row.title)
-  .map(row => row.target_id))
+  .map(row => row.target_id).sort())
 const resolvedTitles = useScopedQuery(
   scope => [...queryKeys.catalog.all(scope), 'favorite-titles', missingTitles.value],
   async () => {
@@ -86,7 +86,7 @@ const resolvedTitles = useScopedQuery(
     })
     return names
   },
-  { enabled: computed(() => missingTitles.value.length > 0), staleTime: staleTimes.detail },
+  { keepData: true, enabled: computed(() => missingTitles.value.length > 0), staleTime: staleTimes.detail },
 )
 watch([folder, kind, query, sort], () => {
   page.replace({
@@ -324,7 +324,8 @@ function move(row: Favorite, to: FolderRow) {
       void queryClient.invalidateQueries({ queryKey: itemsPrefix })
     }
     toast(t('favorites.movedTo', { p0: folderName(to) }), () => {
-      if (!stillSameAccount()) return
+      const latest = favoriteOf(moved.kind, moved.target_id)
+      if (!stillSameAccount() || latest?.id !== moved.id || latest.revision !== moved.revision) return
       void update(moved, stillSameAccount, async () => {
         const restored = await api.move(moved.id, { folder_id: row.folder_id, revision: moved.revision }, crypto.randomUUID())
         if (!stillSameAccount()) return
@@ -349,7 +350,7 @@ function remove(row: Favorite) {
     rememberFavorite(row.kind, row.target_id, null)
     // Undo saves the target again in its previous folder.
     toast(t('favorites.removed'), () => {
-      if (!stillSameAccount()) return
+      if (!stillSameAccount() || favoriteOf(row.kind, row.target_id) !== null) return
       void update(row, stillSameAccount, async () => {
         const restored = await api.add({ kind: row.kind, target_id: row.target_id, folder_id: row.folder_id }, crypto.randomUUID())
         if (!stillSameAccount()) return

@@ -2,6 +2,7 @@ import { myCoursesEnabled } from './features'
 import { beginMorph, endMorph, pendingTitle, trackTitleClicks } from '../shared/ui/pendingTitle'
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router'
+import HomeView from '../features/home/HomeView.vue'
 import NotFoundView from '../features/home/NotFoundView.vue'
 import { feature } from '../shared/capabilities'
 
@@ -44,7 +45,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/legal/:slug', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug) }), meta: { title: 'legal.title' } },
   { path: '/legal/:slug/versions', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug), history: true }), meta: { title: 'legal.history' } },
   { path: '/legal/:slug/versions/:version', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug), version: String(route.params.version) }), meta: { title: 'legal.title' } },
-  { path: '/campus', component: () => import('../features/home/HomeView.vue'), meta: { title: 'nav.campus', section: 'home' } },
+  { path: '/campus', component: HomeView, meta: { title: 'nav.campus', section: 'home' } },
   { path: '/community', component: () => import('../features/community/CommunityView.vue'), meta: { capability: [feature.communityPosts], keepAlive: true, access: 'verified', title: 'nav.community', section: 'community' } },
   { path: '/community/posts/:id', component: () => import('../features/community/CommunityPostView.vue'), props: true, meta: { capability: [feature.communityPosts], remountOnPath: true, access: 'verified', title: 'nav.community', section: 'community' } },
   { path: '/community/boya/:id', component: () => import('../features/community/BoyaCourseDetailView.vue'), props: true, meta: { capability: [feature.communityPosts], remountOnPath: true, access: 'verified', title: 'community.channels.boya', section: 'community' } },

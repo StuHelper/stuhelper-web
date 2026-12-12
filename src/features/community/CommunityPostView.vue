@@ -50,6 +50,7 @@ const post = useScopedQuery(
     enabled: () => Boolean(campusId.value && props.id),
     keepData: true,
     staleTime: staleTimes.feed,
+    refetchOnMount: 'always',
   },
 )
 

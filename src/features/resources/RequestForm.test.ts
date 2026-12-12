@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
+import { createWebQueryClient } from '../../shared/query'
 import { i18n } from '../../app/i18n'
 import { ApiError } from '../../shared/api/errors'
 import RequestForm from './RequestForm.vue'
@@ -31,7 +33,7 @@ afterEach(() => {
 
 async function mount(allowNew: boolean) {
   app?.unmount()
-  app = createApp({ render: () => h(RequestForm, { resourceId: 'resource-1', previousTaskId: 'task-1', draftKey: key, allowNew }) }).use(i18n)
+  app = createApp({ render: () => h(RequestForm, { resourceId: 'resource-1', previousTaskId: 'task-1', draftKey: key, allowNew }) }).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
   app.mount(host)
   await nextTick()
 }

@@ -22,7 +22,10 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
   if (objects.teacher.length) objects.teacher[0] = { ...objects.teacher[0], ...teacherExtra };
   if (courseMissing) for (const kind of ['course', 'term_course', 'class', 'schedule', 'term', 'category', 'nature']) objects[kind] = [];
   await page.route('**/api/v1/**',async route=>{
+    if (route.request().method() !== 'GET') return route.fallback();
     const u=new URL(route.request().url()),p=u.pathname;
+    if (p === '/api/v1/resources') return fulfill(route, { items: [], next_cursor: '' });
+    if (p === '/api/v1/legal/documents/review-faq/reading-confirmation') return fulfill(route, { required: false });
     if (p === '/api/v1/verification/me/school-data') return fulfill(route, { state: 'inactive' });
     if (p === '/api/v1/verification/teacher-credentials') return fulfill(route, []);
     const homepage = /^\/api\/v1\/catalog\/objects\/([^/]+)\/teacher-homepage(\/media)?$/.exec(p);
@@ -53,12 +56,12 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
       const ids=(u.searchParams.get('ids')??'').split(',').filter(Boolean),kind=u.searchParams.get('kind');
       return fulfill(route,{items:ids.map(id=>({target_id:id,kind,review_count:1,dimensions,recommendation:'recommended',...(kind==='course'&&assessmentMethods.length?{assessment_methods:assessmentMethods}:{}),distribution:Array.from({length:5},()=>({samples:2,weights:[0,0,10,20,0]})),terms:[{term_id:'fall',term_name:'Fall semester',review_count:1,dimensions,recommendation:'recommended'}]})),policy:{status:'Accepted',minimum_samples:3,strongly_recommended_at:4.5,recommended_at:3.5,average_at:2.5},generated_at:'2026-11-15T00:00:00Z'});
     }
-    if(p.startsWith('/api/v1/catalog/addresses/')){const [kind,address]=p.split('/').slice(-2).map(decodeURIComponent);const entry=(objects[kind]??[]).find(item=>item.address_id===address||(kind==='course'&&item.former_codes?.includes(address)));return entry?fulfill(route,{object:entry,ids:[entry.id]}):fulfill(route,{code:'not_found'},404);}
+    if(/^\/api\/v1\/catalog\/addresses\/[^/]+\/[^/]+$/.test(p)){const [kind,address]=p.split('/').slice(-2).map(decodeURIComponent);const entry=(objects[kind]??[]).find(item=>item.address_id===address||(kind==='course'&&item.former_codes?.includes(address)));return entry?fulfill(route,{object:entry,ids:[entry.id]}):fulfill(route,{code:'not_found'},404);}
     if(p==='/api/v1/catalog/objects/lookup'){const ids=(u.searchParams.get('ids')??'').split(',');const items=Object.values(objects).flat().filter(item=>ids.includes(item.id));return fulfill(route,{items,missing_ids:ids.filter(id=>!items.some(item=>item.id===id))});}
-    if(courseMissing && (p==='/api/v1/catalog/objects/course' || p==='/api/v1/catalog/objects/course/summary' || p.startsWith('/api/v1/reviews'))) return fulfill(route,{code:'not_found'},404);
-    if(p.startsWith('/api/v1/catalog/objects/')&&p.endsWith('/summary')){const id=p.split('/').at(-2);const entry=Object.values(objects).flat().find(item=>item.id===id);if(!entry)return fulfill(route,{code:'not_found'},404);return fulfill(route,{object:entry,school,department:entry.kind==='course'?objects.department[0]:null,categories:entry.kind==='course'?objects.category:[],natures:entry.kind==='course'?objects.nature:[],courses: [], teachers: [], course_count:1,teacher_count:entry.kind==='course'?2:1});}
-    if(p.startsWith('/api/v1/catalog/objects/')&&p.endsWith('/resolution')){const id=decodeURIComponent(p.split('/').at(-2));const entry=Object.values(objects).flat().find(item=>item.id===id);return entry?fulfill(route,{object:entry,ids:[id]}):fulfill(route,{code:'not_found'},404);}
-    if(p.startsWith('/api/v1/catalog/objects/')){const id=p.split('/').at(-1);return fulfill(route,Object.values(objects).flat().find(v=>v.id===id)??course);}
+    if(courseMissing && (p==='/api/v1/catalog/objects/course' || p==='/api/v1/catalog/objects/course/summary' || p==='/api/v1/reviews'||p===`/api/v1/reviews/${reviewId}`)) return fulfill(route,{code:'not_found'},404);
+    if(/^\/api\/v1\/catalog\/objects\/[^/]+\/summary$/.test(p)){const id=p.split('/').at(-2);const entry=Object.values(objects).flat().find(item=>item.id===id);if(!entry)return fulfill(route,{code:'not_found'},404);return fulfill(route,{object:entry,school,department:entry.kind==='course'?objects.department[0]:null,categories:entry.kind==='course'?objects.category:[],natures:entry.kind==='course'?objects.nature:[],courses: [], teachers: [], course_count:1,teacher_count:entry.kind==='course'?2:1});}
+    if(/^\/api\/v1\/catalog\/objects\/[^/]+\/resolution$/.test(p)){const id=decodeURIComponent(p.split('/').at(-2));const entry=Object.values(objects).flat().find(item=>item.id===id);return entry?fulfill(route,{object:entry,ids:[id]}):fulfill(route,{code:'not_found'},404);}
+    if(/^\/api\/v1\/catalog\/objects\/[^/]+$/.test(p)){const id=p.split('/').at(-1);const item=Object.values(objects).flat().find(v=>v.id===id);return item?fulfill(route,item):fulfill(route,{code:'not_found'},404);}
     if(p==='/api/v1/catalog/me/enrollments')return fulfill(route,enrollments);
     if(p==='/api/v1/catalog/me/schedule')return fulfill(route,{items:enrollments.filter(row=>row.term_id===u.searchParams.get('term_id')).map(row=>({enrollment:row,course_name:'Test Course',meetings:[{id:`${row.id}-m`,time_text:'Monday 09:00',location:'Room A'}]})),next:''});
     if(p==='/api/v1/reviews/compose'){
@@ -73,7 +76,6 @@ export async function fixture(page, { courseMissing = false, course: courseExtra
     if(p==='/api/v1/reviews/me/overview')return fulfill(route,{review_count:0,draft_count:0,pending_courses:{state:'available',reason:'',count:0,items:[]}});
     if(p==='/api/v1/reviews/me/entries')return fulfill(route,{items:[],next:''});
     if(p==='/api/v1/moderation/tasks/page')return fulfill(route,{items:[],next_cursor:''});
-    if(p.startsWith('/api/v1/reviews/me/'))return fulfill(route,[]);
-    return fulfill(route,{code:'not_found'},404);
+    return route.fallback();
   });
 }

@@ -855,6 +855,12 @@ export function useMutation(options: ScopedMutationOptions = {}) {
   if (queryClient) {
     return useScopedMutation({ ...options, queryClient })
   }
+  return createRetainedMutation()
+}
+
+// Drafts own pending and uncertain writes across component unmounts.
+// Do not attach the retry state to a component-owned query observer.
+export function createRetainedMutation() {
   const mutation = new Mutation()
   const busy = ref(false)
   const error = ref('')

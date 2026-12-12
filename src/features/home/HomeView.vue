@@ -139,7 +139,7 @@ watch(() => [verified.value, known.value] as const, ([value, ready]) => {
 }, { immediate: true })
 
 const showClassDay = computed(() => myCoursesEnabled && classDay.data.value?.state === 'available' && classDay.data.value.items.length > 0)
-const pending = computed(() => (overview.data.value?.pending_courses.state === 'available' ? overview.data.value.pending_courses : undefined))
+const pending = computed(() => (overview.data.value?.pending_courses?.state === 'available' ? overview.data.value.pending_courses : undefined))
 const unreadCount = computed(() => sharedUnread.value ?? 0)
 const hasTodos = computed(() => !!pending.value?.count || !!overview.data.value?.draft_count || unreadCount.value > 0)
 const timeOf = (iso: string) => format.value.dateTime(iso, { hour: '2-digit', minute: '2-digit' })

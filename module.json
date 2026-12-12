@@ -517,6 +517,7 @@
       "src/features/favorites/api.test.ts#does not report a partial favorite total for a repeated folder cursor"
     ],
     "FAV-01": [
+      "src/features/favorites/FavoriteButton.test.ts#consumes an undo only once while its first write is pending",
       "src/features/favorites/FavoriteButton.test.ts#undo restores the original course and folder after the same button opens another course",
       "src/features/favorites/FavoriteButton.test.ts#undo removes only the saved receipt and leaves the newly viewed course alone",
       "src/features/favorites/FavoriteButton.test.ts#an old undo cannot remove a subsequently moved favorite or act after a scope reset",

@@ -1,5 +1,5 @@
 import { shallowReactive } from 'vue'
-import type { useMutation } from '../../shared/composables/async'
+import type { createRetainedMutation } from '../../shared/composables/async'
 import type { ViolationCategory } from '../moderation/categories'
 import type { Receipt, RequestInput } from './api'
 
@@ -17,7 +17,7 @@ import type { Receipt, RequestInput } from './api'
  */
 export interface RequestDraft {
   fields: { kind: RequestInput['kind']; enteredId: string; reason: string; category: ViolationCategory | ''; contact: string; evidence: string; receipt?: Receipt }
-  write: ReturnType<typeof useMutation>
+  write: ReturnType<typeof createRetainedMutation>
 }
 
 // shallowReactive: templates that ask for a record before it exists update once it is created.

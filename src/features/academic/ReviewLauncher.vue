@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { BadgeCheck, ChevronDown, PenLine, Search } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
+import { useFormat } from '../../app/i18n'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { myCoursesEnabled } from '../../app/features'
@@ -24,6 +25,7 @@ import { loadOwnCourses, type OwnCourse, type OwnTerm } from './ownCourses'
 // to a secondary style and says that it picks another course.
 const props = withDefaults(defineProps<{ variant: 'bar' | 'fab'; secondary?: boolean }>(), { secondary: false })
 const { t } = useI18n()
+const format = useFormat()
 const api = useAcademic()
 const router = useRouter()
 const open = ref(false)
@@ -53,7 +55,7 @@ const own = useScopedQuery(
     }
     const list: TermGroup[] = loaded.groups.map((group) => ({
       ...group,
-      rows: group.rows.map((row) => ({ ...row, teachers: row.teacherNames.filter(Boolean).join('、'), reviewId: reviewed.get(`${row.courseId}:${row.termId}`) })),
+      rows: group.rows.map((row) => ({ ...row, teachers: format.value.list(row.teacherNames.filter(Boolean)), reviewId: reviewed.get(`${row.courseId}:${row.termId}`) })),
     }))
     // Within a term the courses still to review come first.
     for (const group of list) group.rows.sort((a, b) => Number(!!a.reviewId) - Number(!!b.reviewId) || a.name.localeCompare(b.name))

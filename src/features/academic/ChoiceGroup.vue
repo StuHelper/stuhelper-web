@@ -94,7 +94,7 @@ function toggle(value: string, checked: boolean) {
 .more { background: transparent; color: var(--accent); }
 /* 紧凑模式用于列表筛选：标题和选项同一行，选项过多时横滑。 */
 .compact { display: flex; align-items: center; gap: .625rem; min-width: 0; }
-.compact legend { float: left; flex: none; margin: 0; }
+.compact legend { float: inline-start; flex: none; margin: 0; }
 .compact .choice-options { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-block: 3px; }
 .compact .choice { flex: none; min-height: 30px; padding-block: .125rem; font-size: .8125rem; }
 fieldset:disabled .choice { opacity: .5; cursor: default; }

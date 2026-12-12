@@ -1,12 +1,12 @@
 import { reactive } from 'vue'
-import { useMutation } from '../../shared/composables/async'
+import { createRetainedMutation } from '../../shared/composables/async'
 import type { Receipt, RequestInput } from './api'
 import { drafts, type RequestDraft } from './requestDraftStore'
 
 export function requestDraft(key: string, kind: RequestInput['kind']): RequestDraft {
   let draft = drafts.get(key)
   if (!draft) {
-    draft = { fields: reactive({ kind, enteredId: '', reason: '', category: '', contact: '', evidence: '', receipt: undefined }), write: useMutation() }
+    draft = { fields: reactive({ kind, enteredId: '', reason: '', category: '', contact: '', evidence: '', receipt: undefined }), write: createRetainedMutation() }
     drafts.set(key, draft)
   }
   return draft

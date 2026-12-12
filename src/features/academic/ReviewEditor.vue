@@ -107,7 +107,7 @@ const context = useScopedQuery(
   async (signal) => {
     const loadedTerm = props.kind === 'course' ? term.value : ''
     const composer = await api.composer({ kind: props.kind, target_id: props.targetId, term_id: props.kind === 'course' ? loadedTerm : undefined, parent_id: props.kind === 'reply' ? props.parentId : undefined }, signal)
-    const names = await api.lookup([...composer.teachers.map((item) => item.id), ...teachers.value], signal)
+    const names = await api.lookup([...composer.teachers.map((item) => item.id), ...teachers.value, ...(loadedTerm && !composer.terms.some(item => item.id === loadedTerm) ? [loadedTerm] : [])], signal)
     return { composer, names, term: loadedTerm }
   },
   { keepData: true, enabled: computed(() => !textOnly.value), staleTime: 0, gcTime: 0 },

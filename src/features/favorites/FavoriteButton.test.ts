@@ -78,3 +78,10 @@ it('an old undo cannot remove a subsequently moved favorite or act after a scope
   undo()
   expect(api.remove).not.toHaveBeenCalled()
 })
+
+it('consumes an undo only once while its first write is pending', async () => {
+  const undo = await actAndSwitch(null)
+  undo()
+  undo()
+  await vi.waitFor(() => expect(api.remove).toHaveBeenCalledTimes(1))
+})

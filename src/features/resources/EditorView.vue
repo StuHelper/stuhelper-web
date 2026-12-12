@@ -30,7 +30,7 @@ const errorText = useErrorText()
 const api = useResourcesApi()
 const {
   entry, metadata, tags, tagsInvalid, consent, dirty, saving, setup, capabilities,
-  category, courseMissing, changeCategory, save, retrySave,
+  category, courseMissing, changeCategory, applyEnrollment, save, retrySave,
 } = useResourceDraft(props, api)
 const attaching = useMutation()
 const submitting = useMutation()
@@ -366,6 +366,7 @@ function uploadMessage(state: string) {
               v-model="metadata"
               :creating="!id && !entry"
               :disabled="saving.busy.value || saving.uncertain.value"
+              @enrollment="applyEnrollment"
             />
             <label class="field">
               <span class="field-label">{{ t('resources.editor.title') }}</span>

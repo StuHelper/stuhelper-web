@@ -11,7 +11,7 @@ vi.mock('../features/home/HomeView.vue', () => {
   return { default: { name: 'HomeView' } }
 })
 
-it('loads locale, application state and campus code at their respective entry points', async () => {
+it('isolates state imports and makes campus available without another route download', async () => {
   const { prepareLocale, localeReady } = await import('./i18n')
   await prepareLocale()
   expect(localeReady.value).toBe(true)
@@ -23,7 +23,7 @@ it('loads locale, application state and campus code at their respective entry po
   const { createAppRouter } = await import('./router')
   const router = createAppRouter()
   try {
-    expect(loaded.campus).toBe(false)
+    expect(loaded.campus).toBe(true)
     await router.push('/campus')
     expect(loaded.campus).toBe(true)
   } finally {
