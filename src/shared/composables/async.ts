@@ -1,3 +1,4 @@
+import { createRequestScope } from './requestScope'
 import { computed, isRef, onScopeDispose, readonly, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
 import {
   useInfiniteQuery,
@@ -11,12 +12,9 @@ import {
 import { staleTimes, type QueryScope } from '@stuhelper/sdk/query-keys'
 import { ApiError, errorCode, errorRetryAt } from '../api/errors'
 import { Mutation } from '../api/mutation'
-import { formatScopeKey, useQueryScope } from '../query'
+import { formatScopeKey, UNDEFINED_DATA, useQueryScope } from '../query'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
-
-/** Internal sentinel allowing `useScopedQuery` loaders to resolve to `undefined` or wipe denied data without TanStack Query v5 ignoring `undefined`. */
-export const UNDEFINED_DATA = Symbol('scoped_query_undefined')
 
 // Bind per-fetch ownership tokens directly to live Query instances via WeakMap so GC, sign-out,
 // and school switches automatically reclaim entries without retaining query key strings.
@@ -110,21 +108,6 @@ function updatePagesPreservingCursors<T, P extends PageResult<T>>(
     return { ...page, items: slice }
   })
   return { pages, pageParams: [...current.pageParams] }
-}
-
-/** Each new request invalidates the preceding signal, even if the caller cannot abort the underlying work. */
-export function createRequestScope() {
-  let current: AbortController | undefined
-  function cancel() {
-    current?.abort()
-    current = undefined
-  }
-  function start() {
-    cancel()
-    current = new AbortController()
-    return current.signal
-  }
-  return { start, cancel }
 }
 
 export function useRequestScope() {

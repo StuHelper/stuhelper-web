@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope, nextTick, ref, watch } from 'vue'
 import { ApiError } from '../api/errors'
-import { createWebQueryClient } from '../query'
-import { UNDEFINED_DATA, useScopedInfiniteQuery, useScopedMutation, useScopedQuery } from './async'
+import { createWebQueryClient, UNDEFINED_DATA } from '../query'
+import { useScopedInfiniteQuery, useScopedMutation, useScopedQuery } from './async'
 
 describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQuery)', () => {
   it('ends pagination when a cursor returns to an earlier page', async () => {

@@ -20,11 +20,13 @@ import {
 import type { SdkClient } from '@stuhelper/sdk/domains/client'
 import { ApiError } from './api/errors'
 import { validatorOf } from './api/schema'
-import { UNDEFINED_DATA } from './composables/async'
 import { sessionKey, useSdk } from './session'
 import { accessKey } from '../features/account/access'
 
 export { clearScopeQueries, keepPreviousData, queryKeys, resetAccountCache, staleTimes, type QueryScope }
+
+/** Internal sentinel allowing `useScopedQuery` loaders to resolve to `undefined` or wipe denied data without TanStack Query v5 ignoring `undefined`. */
+export const UNDEFINED_DATA = Symbol('scoped_query_undefined')
 
 export function formatScopeKey(scope: QueryScope): string {
   return `${scope.principalId ?? 'anon'}::${scope.schoolId ?? 'none'}`

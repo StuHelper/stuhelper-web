@@ -4,7 +4,8 @@ import { createApp, h, nextTick, type App } from 'vue'
 import { i18n } from '../../app/i18n'
 import { ApiError } from '../../shared/api/errors'
 import RequestForm from './RequestForm.vue'
-import { acceptedRequest, clearRequestDrafts, hasRequestDraft, requestDraft, requestDraftPending } from './requestDrafts'
+import { clearRequestDrafts } from './requestDraftStore'
+import { acceptedRequest, hasRequestDraft, requestDraft, requestDraftPending } from './requestDrafts'
 
 const api = vi.hoisted(() => ({ createRequest: vi.fn() }))
 vi.mock('./api', () => ({ useResourcesApi: () => api }))

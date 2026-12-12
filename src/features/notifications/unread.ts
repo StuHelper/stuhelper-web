@@ -1,6 +1,6 @@
 import { computed, readonly, ref, shallowRef } from 'vue'
 import { errorCode } from '../../shared/api/errors'
-import { createRequestScope } from '../../shared/composables/async'
+import { createRequestScope } from '../../shared/composables/requestScope'
 import type { Unread } from './api'
 
 // The bell, home to-do list and message center all show the same account summary.
