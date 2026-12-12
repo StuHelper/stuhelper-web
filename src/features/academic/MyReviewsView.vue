@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import { useQueryClient, type InfiniteData } from '@tanstack/vue-query'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useCopyGuard } from '../../shared/protection'
 import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
-import { ApiError, errorCode } from '../../shared/api/errors'
-import { useNow } from '../../shared/composables/clock'
-import { useScopedInfiniteQuery, useScopedMutation, useScopedQuery, type PageResult } from '../../shared/composables/async'
+import { errorCode } from '../../shared/api/errors'
+import { useScopedMutation, useScopedQuery } from '../../shared/composables/async'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import { feature, useCapabilities } from '../../shared/capabilities'
@@ -20,18 +19,18 @@ import StatusTag from '../../shared/ui/StatusTag.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { useAccess, useCampusId } from '../account/access'
 import { useUrlParam } from '../../shared/pageFilters'
-import { queryKeys, staleTimes, useQueryScope } from '../../shared/query'
+import { queryKeys, useQueryScope } from '../../shared/query'
 import MeLayout from '../account/MeLayout.vue'
-import { arrayCursor, listSize, useAcademic, type Draft, type OwnOverview, type Reference, type Result, type Review, type Task } from './api'
+import { useAcademic, type Draft, type OwnOverview, type Result, type Task } from './api'
 import RowMore from '../../shared/ui/RowMore.vue'
 import { ChevronRight, Trash2 } from 'lucide-vue-next'
 import { stateTone } from './presentation'
 import ReviewEditor from './ReviewEditor.vue'
+import { useDraftExpiry } from './draftExpiry'
+import { useReviewRows, type ReviewTab } from './reviewRows'
 
 // The author's own reviews, drafts, votes and requests. Names come from own-record references,
 // so the page keeps working after content admission lapses.
-type Tab = 'entries' | 'drafts' | 'requests'
-type Row = { kind: 'review'; review: Review } | { kind: 'draft'; draft: Draft } | { kind: 'task'; task: Task }
 type PendingItem = OwnOverview['pending_courses']['items'][number]
 
 const { t, te } = useI18n()
@@ -44,9 +43,7 @@ const capabilities = useCapabilities()
 const canWriteReviews = computed(() => capabilities.has(feature.reviewsWrite))
 const queryClient = useQueryClient()
 const campus = useCampusId()
-const now = useNow()
-let disposed = false
-onBeforeUnmount(() => { disposed = true })
+const { remaining } = useDraftExpiry()
 const write = useScopedMutation({
   invalidateKeys: (scope) => [
     [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'own-overview'],
@@ -54,42 +51,16 @@ const write = useScopedMutation({
   ],
 })
 
-function applyDraftDeletion(originScope: Parameters<typeof queryKeys.reviews.mine>[0], deletedId: string) {
-  const draftsKey = [...queryKeys.reviews.mine(originScope), 'drafts']
-  if (!disposed) {
-    // Same active visit: return cleanly to page 1 so the list reloads from the start.
-    queryClient.setQueryData<InfiniteData<ReviewListPage, string>>(draftsKey, (current) => {
-      if (!current || current.pages.length === 0) return current
-      return {
-        pages: [{
-          ...current.pages[0]!,
-          items: current.pages[0]!.items.filter((row) => !(row.kind === 'draft' && row.draft.id === deletedId)),
-        }],
-        pageParams: [current.pageParams[0] ?? ''],
-      }
-    })
-  } else {
-    // Late answer after leaving this visit: remove only the deleted draft without shrinking a newer visit's loaded pages.
-    queryClient.setQueryData<InfiniteData<ReviewListPage, string>>(draftsKey, (current) => {
-      if (!current) return current
-      return {
-        pages: current.pages.map((p) => ({
-          ...p,
-          items: p.items.filter((row) => !(row.kind === 'draft' && row.draft.id === deletedId)),
-        })),
-        pageParams: [...current.pageParams],
-      }
-    })
-  }
-  void queryClient.invalidateQueries({ queryKey: draftsKey, exact: true })
-}
-const tabNames: Tab[] = ['entries', 'drafts', 'requests']
+const tabNames: ReviewTab[] = ['entries', 'drafts', 'requests']
 const rawTabParam = useUrlParam('tab', 'entries', 'replace')
-const tab = computed<Tab>({
+const tab = computed<ReviewTab>({
   get: () => tabNames.find((value) => value === rawTabParam.value) ?? 'entries',
   set: (value) => void router.replace({ query: { ...route.query, tab: value, task: undefined } }),
 })
 const tabs = computed(() => tabNames.map((value) => ({ value, label: t(`me.reviewTabs.${value}`) })))
+const {
+  overview, pendingCourses, rows, names, requestedTask, selectedTask, shownRows, key, reloadRows, more, applyDraftDeletion,
+} = useReviewRows(api, tab)
 const access = useAccess()
 const editingSchool = computed(() => access.state.value === 'verified' ? access.campus.value?.id ?? '' : '')
 const editing = shallowRef<Draft>()
@@ -105,69 +76,10 @@ const removing = shallowRef<{ kind: 'draft'; draft: Draft }>()
 const appealing = shallowRef<Task>()
 const appealReason = ref('')
 const success = ref('')
-const overview = useScopedQuery(
-  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'own-overview'],
-  (signal) => api.overview(signal),
-  { staleTime: staleTimes.feed },
-)
-const pendingCourses = computed(() => (overview.data.value?.pending_courses.state === 'available' ? overview.data.value.pending_courses.items : []))
-
-interface ReviewListPage extends PageResult<Row> {
-  names: Record<string, Reference>
-}
-const rows = useScopedInfiniteQuery<Row, ReviewListPage>(
-  (scope) => [...queryKeys.reviews.mine(scope), tab.value],
-  async (after, signal) => {
-    const query = { after, limit: listSize }
-    let items: Row[]
-    let next: string
-    let ids: (string | undefined)[]
-    if (tab.value === 'entries') {
-      const page = await api.myEntries({ ...query, sort: 'newest' }, signal)
-      items = page.items.map((review) => ({ kind: 'review', review }))
-      next = page.next
-      ids = page.items.flatMap((row) => [row.target_id, row.term_id, ...(row.teacher_ids ?? [])])
-    } else if (tab.value === 'drafts') {
-      const list = await api.myDrafts(query, signal)
-      items = list.map((draft) => ({ kind: 'draft', draft }))
-      next = arrayCursor(list, (row) => row.id)
-      ids = list.flatMap((row) => row.reference_ids)
-    } else {
-      const page = await api.myTasks(query, signal)
-      items = page.items.map((task) => ({ kind: 'task', task }))
-      next = page.next_cursor
-      ids = []
-    }
-    const found = await api.references(ids, signal).catch(error => {
-      if (error instanceof ApiError && error.status === 404) return new Map<string, Reference>()
-      throw error
-    })
-    return { items, next, names: Object.fromEntries(found) }
-  },
-  { staleTime: staleTimes.feed },
-)
-const names = computed(() => {
-  const merged = new Map<string, Reference>()
-  for (const p of rows.pages.value) {
-    for (const [id, refItem] of Object.entries(p.names)) merged.set(id, refItem)
-  }
-  return merged
-})
-
-const requestedTask = computed(() => tab.value === 'requests' && typeof route.query.task === 'string' ? route.query.task : '')
 watch(() => `${queryScope.value.principalId ?? ''}|${queryScope.value.schoolId ?? ''}`, (next, prev) => {
   if (!prev || next === prev) return
   editing.value = undefined
   composingPending.value = undefined
-})
-const selectedTask = useScopedQuery(
-  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'my-task', requestedTask.value],
-  (signal) => api.myTask(requestedTask.value, signal),
-  { enabled: computed(() => Boolean(requestedTask.value)), staleTime: staleTimes.feed },
-)
-const shownRows = computed<Row[]>(() => {
-  const task = selectedTask.data.value
-  return task ? [{ kind: 'task', task }, ...rows.items.value.filter((row) => key(row) !== task.id)] : rows.items.value
 })
 watch(selectedTask.data, async (task) => {
   if (!task) return
@@ -188,31 +100,6 @@ watch(tab, () => {
   composingPending.value = undefined
   success.value = ''
 })
-
-// Loaded pages and scroll restoration are preserved in TanStack Vue Query's scope-bound cache
-// (`[principalId, schoolId, 'reviews', 'mine', tab]`), eliminating all window.history.state writes.
-async function reloadRows() {
-  if (requestedTask.value) void selectedTask.reload()
-  await rows.reload()
-}
-async function more() {
-  await rows.loadMore()
-}
-
-function key(row: Row) {
-  switch (row.kind) {
-    case 'review': return row.review.id
-    case 'draft': return row.draft.id
-    case 'task': return row.task.id
-  }
-}
-
-
-
-function remaining(expires: string) {
-  const minutes = Math.max(0, Math.ceil((Date.parse(expires) - now.value) / 60_000))
-  return t('academic.editor.remaining', { hours: format.value.number(Math.floor(minutes / 60)), minutes: format.value.number(minutes % 60) })
-}
 
 async function edit(draft: Draft) {
   editError.value = ''

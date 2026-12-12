@@ -340,3 +340,54 @@ test('order history shows the actual points charged for memberships and resource
   await expect(page.getByText(fill(w.orderTitle.membership, { price: fill(w.pointsAmount, { amount: number(info, 350) }) }), { exact: true })).toBeVisible();
   await expect(page.getByText(fill(w.orderTitle.resource_unlock, { price: fill(w.pointsAmount, { amount: number(info, 90) }) }), { exact: true })).toBeVisible();
 });
+
+test('a failed offers read keeps top-ups available and retries only the failed source', async ({ page }, info) => {
+  const all = catalogue(info), state = await billing(page);
+  await page.route('**/api/v1/billing/offers', route => route.fulfill({ status: 503, json: { code: 'unavailable' } }), { times: 1 });
+  await page.goto('/me/wallet?lang=' + info.project.metadata.locale);
+  await expect(page.getByRole('button', { name: all.wallet.topup.action, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: all.wallet.buy.action, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: all.common.retry, exact: true }).click();
+  await expect(page.getByRole('button', { name: all.wallet.buy.action, exact: true })).toBeVisible();
+  expect(state.reads.filter(path => path === '/channels')).toHaveLength(1);
+});
+
+test('the payment sheet pauses automatic checks in a hidden tab and stops after settlement', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  const state = await billing(page);
+  await page.clock.install({ time: new Date('2026-11-01T01:00:00Z') });
+  await page.goto('/me/wallet?lang=' + info.project.metadata.locale);
+  await page.getByRole('button', { name: w.topup.action, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: fill(w.topup.pay, { price: cny(info, 1000) }), exact: true }).click();
+  await expect(dialog.getByRole('img')).toBeVisible();
+  const setVisibility = status => page.evaluate(value => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, status);
+  const checks = () => state.writes.filter(entry => entry.path.endsWith('/refresh'));
+  await setVisibility('hidden');
+  await page.clock.fastForward(9000);
+  await expect(dialog.getByRole('img')).toBeVisible();
+  expect(checks()).toHaveLength(0);
+  await setVisibility('visible');
+  await page.clock.fastForward(5000);
+  await expect(dialog.getByText(w.state.succeeded, { exact: true })).toBeVisible();
+  await page.clock.fastForward(9000);
+  expect(checks()).toHaveLength(1);
+});
+
+test('wallet tabs restore from the URL and fetch only the selected list', async ({ page }, info) => {
+  const w = catalogue(info).wallet;
+  const state = await billing(page);
+  await page.goto('/me/wallet?tab=orders&lang=' + info.project.metadata.locale);
+  await expect(page.getByRole('tab', { name: w.tabs.orders, exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(w.state.succeeded, { exact: true })).toBeVisible();
+  expect(state.reads).not.toContain('/ledger');
+  await page.getByRole('tab', { name: w.tabs.rewards, exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe('rewards');
+  await page.reload();
+  await expect(page.getByRole('tab', { name: w.tabs.rewards, exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: w.tabs.ledger, exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.has('tab')).toBe(false);
+});

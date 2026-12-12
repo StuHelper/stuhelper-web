@@ -71,14 +71,14 @@ describe('Boya attendance aggregation & CommunityApi', () => {
   })
 
   it('sanitizes rich Boya HTML descriptions safely without executable tags', () => {
-    const nodes = sanitizeRichHtmlToNodes('<p>Hello<script>alert(1)</script><img src="/sscv/a.png" alt="poster"><a href="javascript:alert(1)">bad</a></p>')
+    const nodes = sanitizeRichHtmlToNodes('<p>Hello<script>alert(1)</script><img src="/sscv/a.png"><img src="/relative.png"><img src="//other.invalid/a.png"><img src="https://school-a.invalid/sscv/a.png" alt="poster"><a href="javascript:alert(1)">bad</a></p>')
     expect(nodes).toEqual([
       {
         type: 'element',
         tag: 'p',
         children: [
           { type: 'text', text: 'Hello' },
-          { type: 'img', src: 'https://bykc.buaa.edu.cn/sscv/a.png', alt: 'poster' },
+          { type: 'img', src: 'https://school-a.invalid/sscv/a.png', alt: 'poster' },
           { type: 'text', text: 'bad' },
         ],
       },

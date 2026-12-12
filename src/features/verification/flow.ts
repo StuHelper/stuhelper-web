@@ -1,3 +1,4 @@
+import { useEmailPolling, useSchoolPolling } from './challengePolling'
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { verificationPages } from './api'
 import { ApiError, errorCode } from '../../shared/api/errors'
@@ -8,7 +9,6 @@ type ErrorTarget = Section | 'form' | 'profile' | 'removal' | 'email' | 'school'
 /** Teacher applications share the application list but use the teacher form and review. */
 type StudentApplication = Application & { kind: Kind }
 const isStudentApplication = (application: Application): application is StudentApplication => application.kind !== 'teacher'
-const pendingChallenge = ['processing', 'waiting_sms']
 
 /**
  * State and actions of the student verification page. The server decides every
@@ -50,7 +50,6 @@ export function useVerificationFlow() {
   const active = shallowRef<Application>()
   const email = shallowRef<EmailChallenge>()
   const materials = ref<Material[]>([])
-  const smsCode = ref('')
   const form = reactive({ student_id: '', name: '', document_number: '', password: '', department: '', email: '', material_type: '', code: '' })
   const removal = reactive({ id: '', kind: 'revoke' as 'revoke' | 'delete', reason: '' })
   const suggestion = reactive({ name: '', website: '' })
@@ -59,7 +58,9 @@ export function useVerificationFlow() {
   const availableMethods = computed(() => school.value?.methods ?? [])
   const manual = computed(() => selectedMethod.value === 'manual_material_review')
   const emailMethod = computed(() => selectedMethod.value === 'student_email_outbound_otp' || selectedMethod.value === 'student_email_inbound_challenge')
-  const schoolPending = computed(() => !!active.value?.school_challenge && pendingChallenge.includes(active.value.school_challenge.state))
+  const { emailSentAt, stopMailPolling } = useEmailPolling(api, active, email, lifetime.signal)
+  const { schoolPending, smsCode, stopPolling, schoolOperation, cancelDetached } = useSchoolPolling(api, active, busy, lifetime.signal, fail, approved)
+  onBeforeUnmount(() => lifetime.abort())
   // Schools with an imported profile record study facts from school evidence instead of user choice.
   const chooseStudy = computed(() => manual.value || !school.value?.profile_schema || school.value.profile_schema === 'buaa.imported.v1')
   const chooseStage = computed(() => chooseStudy.value && school.value?.method_capabilities?.[selectedMethod.value]?.study_stage_required !== false)
@@ -502,117 +503,18 @@ export function useVerificationFlow() {
     return schools.value.find((item) => item.id === id)?.name ?? ''
   }
 
-  // School login: the provider may ask for an SMS code; poll until the bound
-  // session finishes. Polling stops after 100 attempts or when the page closes.
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let polls = 0
-  let polledChallenge = ''
-
-  function stopPolling() {
-    if (timer) clearTimeout(timer)
-    timer = undefined
-  }
-
-  // Outbound mail: show the real sending state. The server queues the message and
-  // records the provider receipt, so poll briefly until it leaves "queued".
-  const emailSentAt = ref(0)
-  let mailTimer: ReturnType<typeof setTimeout> | undefined
-  let mailPolls = 0
-  function stopMailPolling() {
-    if (mailTimer) clearTimeout(mailTimer)
-    mailTimer = undefined
-  }
-  async function pollMail() {
-    mailTimer = undefined
-    const current = email.value
-    if (!current || current.state !== 'queued' || !active.value || lifetime.signal.aborted || mailPolls >= 30) return
-    mailPolls++
-    try {
-      const updated = await api.get('EmailChallenge', `/api/v1/verification/applications/${encodeURIComponent(active.value.id)}/email`)
-      if (email.value?.id === current.id) email.value = updated
-    } catch {
-      // A failed status read keeps the last known state; the next poll or a resend recovers.
-    }
-    if (email.value?.state === 'queued' && mailPolls < 30) mailTimer = setTimeout(() => void pollMail(), 2000)
-  }
-  watch(() => email.value?.id, () => {
-    stopMailPolling()
-    mailPolls = 0
-    if (email.value?.state === 'queued') mailTimer = setTimeout(() => void pollMail(), 1500)
-  })
-
-  async function schoolOperation(application: Application, step: 'poll' | 'submit_sms' | 'cancel') {
-    const current = application.school_challenge
-    if (!current) throw new ApiError('conflict')
-    const body: Schemas['SchoolChallengeInput'] = { action: step, challenge_id: current.id, revision: application.revision, code: step === 'submit_sms' ? smsCode.value : '' }
-    return api.write('Application', `/api/v1/verification/applications/${encodeURIComponent(application.id)}/school-challenge`, body, 'POST', lifetime.signal)
-  }
-
-  function cancelDetached(application?: Application) {
-    const current = application?.school_challenge
-    if (!application || !current || !pendingChallenge.includes(current.state)) return
-    const body: Schemas['SchoolChallengeInput'] = { action: 'cancel', challenge_id: current.id, revision: application.revision, code: '' }
-    void api.write('Application', `/api/v1/verification/applications/${encodeURIComponent(application.id)}/school-challenge`, body).catch(() => {
-      // Navigation may interrupt cleanup; the short-lived school session expires on its own.
-      if (!lifetime.signal.aborted) fail(new ApiError('network'), 'school')
-    })
+  async function approved() {
+    notice.value = 'verified'
+    await reload()
   }
 
   const continueSchool = (step: 'submit_sms' | 'cancel') => action(async () => {
     if (!active.value) return
     active.value = await schoolOperation(active.value, step)
     smsCode.value = ''
-    if (active.value.state === 'approved') {
-      notice.value = 'verified'
-      await reload()
-    }
+    if (active.value.state === 'approved') await approved()
   }, 'school')
 
-  async function poll() {
-    timer = undefined
-    if (!active.value || !schoolPending.value || lifetime.signal.aborted || polls >= 100) return
-    if (busy.value) {
-      schedule()
-      return
-    }
-    const current = active.value
-    polls++
-    try {
-      const updated = await schoolOperation(current, 'poll')
-      if (active.value?.id !== current.id || active.value.school_challenge?.id !== current.school_challenge?.id) return
-      if (busy.value || active.value.revision !== current.revision) {
-        schedule()
-        return
-      }
-      active.value = updated
-      if (updated.state === 'approved') {
-        notice.value = 'verified'
-        await reload()
-      } else schedule()
-    } catch (failure) {
-      if (!lifetime.signal.aborted) fail(failure, 'school')
-    }
-  }
-
-  function schedule() {
-    stopPolling()
-    if (schoolPending.value && polls < 100) timer = setTimeout(() => void poll(), 3000)
-  }
-
-  watch(() => active.value?.school_challenge, (current) => {
-    if (current?.id !== polledChallenge) {
-      polledChallenge = current?.id ?? ''
-      polls = 0
-    }
-    schedule()
-  })
-
-  onBeforeUnmount(() => {
-    stopPolling()
-    stopMailPolling()
-    cancelDetached(active.value)
-    lifetime.abort()
-  })
 
   return {
     loading, busy, checking, cooldownUntil, marketRetryAt, error, loadError, errorTarget, profileCredential, notice, summary, schools, applications, credentials, requests, cursors, profile,

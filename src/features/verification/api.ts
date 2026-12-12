@@ -1,3 +1,4 @@
+import { isVerificationProblem } from '@stuhelper/sdk/validators'
 import type { components } from '@stuhelper/sdk/generated/verification'
 import { ApiError, isUncertain, normalizeCode } from '../../shared/api/errors'
 import { readLimited, segment, type Http } from '../../shared/api/http'
@@ -95,7 +96,7 @@ const checks: Record<Entity, (v: Record<string, unknown>) => boolean> = {
   Suggestion: (v) => text(v.id) && text(v.name) && text(v.website) && oneOf(v.state, ['pending', 'approved', 'rejected']) && text(v.note) && count(v.revision),
   EmailInput: (v) => sized(v.student_id, 1, 64) && sized(v.name, 0, 100) && (v.locale === undefined || oneOf(v.locale, ['zh-CN', 'en-US', 'fr-FR', 'ru-RU', 'ja-JP', 'ko-KR', 'es-ES', 'ar-EG'])),
   AdminOverview: (v) => ['pending_student_applications', 'pending_teacher_applications', 'pending_removal_requests', 'pending_suggestions', 'abnormal_jobs'].every(key => count(v[key])),
-  Problem: (v) => text(v.code) && (v.operation_id === undefined || text(v.operation_id)) && (v.remaining_attempts === undefined || count(v.remaining_attempts)) && (v.retry_after_seconds === undefined || count(v.retry_after_seconds)),
+  Problem: isVerificationProblem,
   EmailChallenge: (v) => (v.resend_available_at === undefined || instant(v.resend_available_at)) && (v.remaining_attempts === undefined || count(v.remaining_attempts)) && text(v.id) && text(v.application_id) && instant(v.expires_at) && oneOf(v.state, ['queued', 'waiting', 'delivered', 'used', 'failed']) && text(v.masked_email) && text(v.target_address),
   // The transfer notice is read from its fixed publication; version and digest bind the choice to it.
   EmailTransferConsentStatus: (v) => object(v.document) && v.document.document_id === 'email-transfer'

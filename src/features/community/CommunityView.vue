@@ -6,15 +6,11 @@ import {
   Bookmark,
   CalendarClock,
   ChevronRight,
-  ClipboardList,
-  GraduationCap,
   Heart,
   MapPin,
   MessageCircle,
   PenSquare,
   Sparkles,
-  UserCheck,
-  Users,
 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -46,7 +42,7 @@ import {
   type Post,
   type Zone,
 } from './api'
-import { formatCourseAttendance } from './attendance'
+import BoyaDirectory from './BoyaDirectory.vue'
 
 const { t } = useI18n()
 const format = useFormat()
@@ -119,8 +115,6 @@ const boyaCourses = useScopedInfiniteQuery<BoyaCourse>(
   },
 )
 
-const boyaCampusOptions = computed(() => [...new Set(boyaCourses.items.value.map((c) => c.campus_name).filter(Boolean))])
-
 watch(() => filters.values.value.q, (next) => {
   if (next !== queryText.value) queryText.value = next
 })
@@ -174,10 +168,6 @@ function onPostCreated(_receipt: unknown, createdZone: Zone, createdChannel: Cha
 
 function seedPost(post: Post) {
   queryClient.setQueryData(queryKeys.community.post(queryScope.value, post.id), post)
-}
-
-function seedBoyaCourse(course: BoyaCourse) {
-  queryClient.setQueryData(queryKeys.community.boyaCourse(queryScope.value, course.id), course)
 }
 
 function linkedTargetPath(target: LinkedTarget) {
@@ -295,172 +285,14 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
       </ChipScroller>
     </div>
 
-    <section
+    <BoyaDirectory
       v-if="showBoyaDirectory"
-      class="stack"
-      aria-labelledby="community-boya-heading"
-    >
-      <div class="row-between">
-        <div class="stack-xs">
-          <h2
-            id="community-boya-heading"
-            class="d-title row"
-          >
-            <GraduationCap aria-hidden="true" />
-            <span>{{ t('community.boya.directoryTitle') }}</span>
-          </h2>
-          <p class="subtle small">
-            {{ t('community.boya.directoryHint') }}
-          </p>
-        </div>
-        <div
-          v-if="boyaCampusOptions.length"
-          class="community-chip-row"
-        >
-          <button
-            type="button"
-            class="d-chip"
-            :aria-pressed="boyaCampus === ''"
-            @click="setBoyaCampus('')"
-          >
-            {{ t('common.all') }}
-          </button>
-          <button
-            v-for="name in boyaCampusOptions"
-            :key="name"
-            type="button"
-            class="d-chip"
-            :aria-pressed="boyaCampus === name"
-            @click="setBoyaCampus(name)"
-          >
-            {{ name }}
-          </button>
-        </div>
-      </div>
-
-      <PagedState
-        :status="boyaCourses.status.value"
-        :error="boyaCourses.error.value"
-        :count="boyaCourses.items.value.length"
-        :next="boyaCourses.next.value"
-        :appending="boyaCourses.appending.value"
-        :filtered="Boolean(boyaCampus || searchQuery)"
-        @retry="boyaCourses.reload()"
-        @more="boyaCourses.loadMore()"
-      >
-        <template #empty>
-          <EmptyState
-            :icon="GraduationCap"
-            :title="t('community.boya.emptyTitle')"
-            :text="t('community.boya.emptyText')"
-          />
-        </template>
-        <div class="community-boya-grid">
-          <article
-            v-for="course in boyaCourses.items.value"
-            :key="course.id"
-            class="card stack-sm community-boya-card"
-          >
-            <div class="stack-sm">
-              <div class="row-between community-meta-row">
-                <div class="community-badges">
-                  <span class="community-tag community-tag-accent">{{ course.category_name || t('community.channels.boya') }}</span>
-                  <span
-                    v-if="course.campus_name"
-                    class="community-tag"
-                  >{{ course.campus_name }}</span>
-                  <span
-                    v-if="course.description_images?.length"
-                    class="community-tag community-tag-media"
-                  >{{ t('community.boya.hasImagesBadge') }}</span>
-                  <span
-                    v-if="course.has_homework"
-                    class="community-tag community-tag-hw"
-                  >{{ t('community.boya.homeworkBadge') }}</span>
-                </div>
-                <span
-                  v-if="course.start_at"
-                  class="subtle small row community-boya-time"
-                ><CalendarClock
-                  class="inline-ico"
-                  aria-hidden="true"
-                /> {{ formatDateTime(course.start_at) }}</span>
-              </div>
-
-              <h3 class="community-card-title">
-                <RouterLink
-                  :to="`/community/boya/${encodeURIComponent(course.id)}`"
-                  @click="seedBoyaCourse(course)"
-                >
-                  {{ course.course_name }}
-                </RouterLink>
-              </h3>
-
-              <p
-                v-if="course.description"
-                class="community-boya-excerpt"
-              >
-                {{ course.description }}
-              </p>
-
-              <div
-                class="community-boya-att-box"
-                :class="`is-${formatCourseAttendance(course, t).mode}`"
-              >
-                <span class="subtle small">{{ t('community.boya.attendance.currentStatus') }}</span>
-                <strong class="community-boya-att-val">{{ formatCourseAttendance(course, t).summary }}</strong>
-              </div>
-
-              <div class="community-boya-meta">
-                <span v-if="course.teacher_name || course.college_name">
-                  <UserCheck
-                    class="inline-ico"
-                    aria-hidden="true"
-                  /> {{ [course.teacher_name, course.college_name].filter(Boolean).join(' · ') }}
-                </span>
-                <span v-if="course.location">
-                  <MapPin
-                    class="inline-ico"
-                    aria-hidden="true"
-                  /> {{ course.location }}
-                </span>
-                <span>
-                  <Users
-                    class="inline-ico"
-                    aria-hidden="true"
-                  /> {{ [course.audience_group, t('community.boya.maxCount', { count: format.number(course.max_count) })].filter(Boolean).join(' · ') }}
-                </span>
-                <span v-if="course.select_end_at">
-                  <ClipboardList
-                    class="inline-ico"
-                    aria-hidden="true"
-                  /> {{ t('community.boya.selectEnd', { time: formatDateTime(course.select_end_at) }) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="community-boya-foot">
-              <div class="community-boya-actions">
-                <RouterLink
-                  class="btn btn-sm btn-primary"
-                  :to="`/community/boya/${encodeURIComponent(course.id)}/attendance`"
-                  @click="seedBoyaCourse(course)"
-                >
-                  {{ t('community.boya.addAttendanceBtn') }}
-                </RouterLink>
-                <RouterLink
-                  class="btn btn-sm"
-                  :to="`/community/boya/${encodeURIComponent(course.id)}`"
-                  @click="seedBoyaCourse(course)"
-                >
-                  {{ t('community.boya.viewDetailBtn') }}
-                </RouterLink>
-              </div>
-            </div>
-          </article>
-        </div>
-      </PagedState>
-    </section>
+      :boya-courses="boyaCourses"
+      :boya-campus="boyaCampus"
+      :search-query="searchQuery"
+      :can-write="canWrite"
+      @select="setBoyaCampus"
+    />
 
     <section
       v-if="zone === 'square'"
@@ -487,8 +319,8 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
         <template #empty>
           <EmptyState
             :icon="Sparkles"
-            :title="t('community.emptyTitle')"
-            :text="t('community.emptyText')"
+            :text="t('community.emptyTitle')"
+            :hint="t('community.emptyText')"
           />
         </template>
         <div class="community-feed">
@@ -671,6 +503,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
   </div>
 </template>
 
+<style scoped src="./communityCard.css"></style>
 <style scoped>
 .community-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.25rem; }
 .community-seg { flex: none; }
@@ -678,59 +511,13 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
 .community-search { flex: 1 1 16rem; max-inline-size: 26rem; }
 .community-filter-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .community-chips-grow { flex: 1 1 auto; min-inline-size: 0; }
-.community-chip-row { display: flex; flex-wrap: wrap; gap: .375rem; }
-.community-boya-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
-.community-boya-card { align-content: space-between; gap: .5rem; padding: .875rem 1rem; transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
-.community-boya-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-lift); }
-.community-boya-time { gap: .25rem; font-variant-numeric: tabular-nums; }
-.community-boya-excerpt {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  -webkit-box-orient: vertical;
-  margin: 0;
-  color: var(--label-2);
-  font-size: .8125rem;
-  line-height: 1.45;
-}
-.community-boya-att-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: .375rem .5rem;
-  padding: .4375rem .625rem;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-}
-.community-boya-att-box.is-mutual_aid { background: var(--info-soft); }
-.community-boya-att-val {
-  font-size: .84375rem;
-  font-weight: 650;
-  color: var(--label);
-  overflow-wrap: anywhere;
-}
-.community-boya-att-box.is-mutual_aid .community-boya-att-val { color: var(--info); }
-.community-boya-meta { display: grid; gap: .3125rem; color: var(--label-2); font-size: .8125rem; }
-.community-boya-meta span { display: inline-flex; align-items: center; gap: .3125rem; overflow-wrap: anywhere; }
-.community-boya-foot { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; padding-block-start: .625rem; border-block-start: .5px solid var(--separator); }
-.community-boya-actions { display: flex; flex-wrap: wrap; gap: .375rem; }
-.community-tag-media { background: var(--success-soft); color: var(--success); }
-.community-tag-hw { background: var(--warning-soft); color: var(--warning); }
 .community-feed { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); }
 .community-post-card { align-content: start; }
-.community-meta-row { gap: .5rem; flex-wrap: wrap; }
-.community-badges { display: flex; flex-wrap: wrap; gap: .375rem; }
-.community-tag { display: inline-flex; align-items: center; padding: .125rem .625rem; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 600; }
-.community-tag-accent { background: var(--accent-soft); color: var(--accent); }
 .community-tag.status-open { background: var(--success-soft); color: var(--success); }
 .community-tag.status-in_progress { background: var(--info-soft); color: var(--info); }
 .community-tag.status-completed { background: var(--fill); color: var(--label-2); }
 .community-tag.status-closed { background: var(--danger-soft); color: var(--danger); }
 .community-tag.status-pending { background: var(--warning-soft); color: var(--warning); }
-.community-card-title { font-size: 1.0625rem; font-weight: 620; line-height: 1.35; overflow-wrap: anywhere; }
-.community-card-title a { color: inherit; }
-.community-card-title a:hover { color: var(--accent); text-decoration: none; }
 .community-excerpt { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; color: var(--label-2); font-size: .9375rem; line-height: 1.5; white-space: pre-line; }
 .community-aid-pills { display: flex; flex-wrap: wrap; gap: .375rem; }
 .community-pill { display: inline-flex; align-items: center; gap: .25rem; padding: .1875rem .625rem; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font-size: .8125rem; }
@@ -746,6 +533,5 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
 .community-actions-row { display: inline-flex; align-items: center; gap: .25rem; }
 .community-react-btn { gap: .25rem; }
 .community-react-btn[aria-pressed="true"] { color: var(--accent); }
-.inline-ico { inline-size: .875rem; block-size: .875rem; vertical-align: middle; }
 .is-active { fill: currentColor; }
 </style>

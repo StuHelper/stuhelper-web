@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { BookOpen, FileText, Folder, FolderPlus, Layers, MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import { useQueryClient, type InfiniteData } from '@tanstack/vue-query'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import { useScopedInfiniteQuery, useScopedQuery, type PageResult } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
-import { formatScopeKey, queryKeys, staleTimes, useBatchers, useQueryScope } from '../../shared/query'
+import { formatScopeKey, queryKeys, staleTimes, useQueryScope } from '../../shared/query'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -23,7 +23,9 @@ import { useErrorText } from '../../shared/ui/messages'
 import { subjectPath } from '../academic/paths'
 import MeLayout from '../account/MeLayout.vue'
 import { useFavoritesApi, type Favorite, type FavoriteKind, type FavoriteSort, type Folder as FolderRow } from './api'
-import { favoriteOf, favoriteGeneration, forgetFolderFavorites, rememberFavorite } from './state'
+import { favoriteGeneration, forgetFolderFavorites } from './state'
+import { useFavoriteActions } from './useFavoriteActions'
+import { useFavoriteTitles } from './useFavoriteTitles'
 
 // The caller's favorites and folders. Titles are the snapshots the favorites module keeps,
 // so the page works without content admission; details stay behind the original pages.
@@ -31,7 +33,6 @@ const { t } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
 const api = useFavoritesApi()
-const batchers = useBatchers()
 const queryClient = useQueryClient()
 const queryScope = useQueryScope()
 
@@ -70,24 +71,8 @@ const rows = useScopedInfiniteQuery<Favorite>(
   },
   { keepRows: true, staleTime: staleTimes.feed },
 )
-// Only resolve catalog entries without a stored snapshot. A lookup belongs to the
-// current school and account, even when another school uses the same target id.
-const missingTitles = computed(() => rows.items.value
-  .filter(row => row.kind !== 'resource' && !row.title)
-  .map(row => row.target_id).sort())
-const resolvedTitles = useScopedQuery(
-  scope => [...queryKeys.catalog.all(scope), 'favorite-titles', missingTitles.value],
-  async () => {
-    const ids = missingTitles.value
-    const results = await Promise.allSettled(ids.map(id => batchers.catalogObject(id)))
-    const names = new Map<string, string>()
-    results.forEach((result, index) => {
-      if (result.status === 'fulfilled' && result.value?.name) names.set(ids[index]!, result.value.name)
-    })
-    return names
-  },
-  { keepData: true, enabled: computed(() => missingTitles.value.length > 0), staleTime: staleTimes.detail },
-)
+const resolvedTitles = useFavoriteTitles(() => rows.items.value)
+const { working, move, remove } = useFavoriteActions(rows.reload, folders.reload, folderName)
 watch([folder, kind, query, sort], () => {
   page.replace({
     folder: folder.value || undefined,
@@ -244,125 +229,6 @@ function menuClosed(event: Event) {
   }
 }
 
-const working = shallowRef(new Set<string>())
-async function update(row: Favorite, stillSameAccount: () => boolean, work: () => Promise<void>) {
-  if (working.value.has(row.id)) return
-  working.value = new Set([...working.value, row.id])
-  try {
-    await work()
-  } catch (failure) {
-    if (stillSameAccount()) {
-      toast(errorText(errorCode(failure)))
-      void rows.reload()
-    }
-  } finally {
-    working.value = new Set([...working.value].filter((id) => id !== row.id))
-    if (stillSameAccount()) void folders.reload()
-  }
-}
-function replaceInCache(targetKey: readonly unknown[], rowId: string, next: Favorite | undefined) {
-  queryClient.setQueryData<InfiniteData<PageResult<Favorite>, string>>(targetKey, (current) => {
-    if (!current || current.pages.length === 0) return current
-    return {
-      pages: current.pages.map((p) => ({
-        ...p,
-        items: next
-          ? p.items.map((item) => (item.id === rowId ? next : item))
-          : p.items.filter((item) => item.id !== rowId),
-      })),
-      pageParams: [...current.pageParams],
-    }
-  })
-}
-async function removeFromScopeCaches(
-  originScope: Parameters<typeof queryKeys.scopePrefix>[0],
-  rowId: string,
-  stillSameAccount: () => boolean,
-) {
-  const prefix = [...queryKeys.scopePrefix(originScope), 'favorites', 'items']
-  // Cancel any in-flight pre-delete reads on other filters (e.g. "All Favorites") before updating/invalidating.
-  await queryClient.cancelQueries({ queryKey: prefix })
-  if (!stillSameAccount()) return false
-  queryClient.setQueriesData<InfiniteData<PageResult<Favorite>, string>>({ queryKey: prefix }, (current) => {
-    if (!current || current.pages.length === 0) return current
-    return {
-      pages: current.pages.map((p) => ({
-        ...p,
-        items: p.items.filter((item) => item.id !== rowId),
-      })),
-      pageParams: [...current.pageParams],
-    }
-  })
-  void queryClient.invalidateQueries({ queryKey: prefix })
-  return true
-}
-function move(row: Favorite, to: FolderRow) {
-  const originScope = { ...queryScope.value }
-  const originScopeStr = formatScopeKey(originScope)
-  const originGen = favoriteGeneration()
-  const movedFolder = to.id !== row.folder_id
-  const stillSameAccount = () => favoriteGeneration() === originGen && formatScopeKey(queryScope.value) === originScopeStr
-  void update(row, stillSameAccount, async () => {
-    const moved = await api.move(row.id, { folder_id: to.id, revision: row.revision }, crypto.randomUUID())
-    if (!stillSameAccount()) return
-    const itemsPrefix = [...queryKeys.scopePrefix(originScope), 'favorites', 'items']
-    if (movedFolder) {
-      await queryClient.cancelQueries({ queryKey: itemsPrefix })
-      if (!stillSameAccount()) return
-    }
-    rememberFavorite(row.kind, row.target_id, moved)
-    for (const cached of queryClient.getQueryCache().findAll({ queryKey: itemsPrefix })) {
-      const params = cached.queryKey[4] as { folder?: string } | undefined
-      const queryFolder = params?.folder
-      replaceInCache(
-        cached.queryKey,
-        row.id,
-        queryFolder && queryFolder !== moved.folder_id ? undefined : moved,
-      )
-    }
-    if (movedFolder) {
-      void queryClient.invalidateQueries({ queryKey: itemsPrefix })
-    }
-    toast(t('favorites.movedTo', { p0: folderName(to) }), () => {
-      const latest = favoriteOf(moved.kind, moved.target_id)
-      if (!stillSameAccount() || latest?.id !== moved.id || latest.revision !== moved.revision) return
-      void update(moved, stillSameAccount, async () => {
-        const restored = await api.move(moved.id, { folder_id: row.folder_id, revision: moved.revision }, crypto.randomUUID())
-        if (!stillSameAccount()) return
-        await queryClient.cancelQueries({ queryKey: itemsPrefix })
-        if (!stillSameAccount()) return
-        rememberFavorite(restored.kind, restored.target_id, restored)
-        void queryClient.invalidateQueries({ queryKey: itemsPrefix })
-      })
-    })
-  })
-}
-function remove(row: Favorite) {
-  const originScope = { ...queryScope.value }
-  const originScopeStr = formatScopeKey(originScope)
-  const originGen = favoriteGeneration()
-  const stillSameAccount = () => favoriteGeneration() === originGen && formatScopeKey(queryScope.value) === originScopeStr
-  void update(row, stillSameAccount, async () => {
-    await api.remove(row.id, { revision: row.revision }, crypto.randomUUID())
-    if (!stillSameAccount()) return
-    if (!(await removeFromScopeCaches(originScope, row.id, stillSameAccount))) return
-    if (!stillSameAccount()) return
-    rememberFavorite(row.kind, row.target_id, null)
-    // Undo saves the target again in its previous folder.
-    toast(t('favorites.removed'), () => {
-      if (!stillSameAccount() || favoriteOf(row.kind, row.target_id) !== null) return
-      void update(row, stillSameAccount, async () => {
-        const restored = await api.add({ kind: row.kind, target_id: row.target_id, folder_id: row.folder_id }, crypto.randomUUID())
-        if (!stillSameAccount()) return
-        const itemsPrefix = [...queryKeys.scopePrefix(originScope), 'favorites', 'items']
-        await queryClient.cancelQueries({ queryKey: itemsPrefix })
-        if (!stillSameAccount()) return
-        rememberFavorite(row.kind, row.target_id, restored)
-        void queryClient.invalidateQueries({ queryKey: itemsPrefix })
-      })
-    })
-  })
-}
 </script>
 
 <template>

@@ -1,0 +1,121 @@
+import { computed, onScopeDispose, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { errorCode } from '../../shared/api/errors'
+import { MediaUploadApi } from '../../shared/api/media-upload'
+import { useRequestScope } from '../../shared/composables/async'
+import { useHttp } from '../../shared/session'
+import { useErrorText } from '../../shared/ui/messages'
+import { toast } from '../../shared/ui/toast'
+import { useCampusId } from '../account/access'
+import { allowedCommunityImageTypes, boyaMaterialPurpose, uploadCommunityImage, useCommunityApi, type BoyaQrAttachment } from './api'
+import { processBoyaAttachment } from './qrMedia'
+
+type QrCodeType = 'qr' | 'miniprogram'
+export type SlotName = 'check_in' | 'check_out'
+export type SlotAttachment =
+  | { kind: 'qr'; qrPayload: string }
+  | { kind: 'image'; id: string; preview: string; name: string; fromMiniProgram?: boolean }
+
+export function toRequestAttachment(slot: SlotAttachment | null): BoyaQrAttachment | undefined {
+  if (!slot) return undefined
+  return slot.kind === 'qr' ? { qr_payload: slot.qrPayload } : { image: slot.id }
+}
+
+export function useBoyaAttachments() {
+  const { t } = useI18n()
+  const api = useCommunityApi()
+  const campusId = useCampusId()
+  const errorText = useErrorText()
+  const mediaApi = new MediaUploadApi(useHttp())
+  const work = useRequestScope()
+  const qrCodeType = ref<QrCodeType>('qr')
+  const checkInSlot = ref<SlotAttachment | null>(null)
+  const checkOutSlot = ref<SlotAttachment | null>(null)
+  const uploadingSlot = ref<'' | SlotName>('')
+  const uploadError = ref('')
+  const hasDecodedQr = computed(() => checkInSlot.value?.kind === 'qr' || checkOutSlot.value?.kind === 'qr')
+  function selectQrCodeType(next: QrCodeType) {
+    if (next === 'miniprogram' && hasDecodedQr.value) return
+    qrCodeType.value = next
+  }
+
+  function clearSlot(slot: SlotName) {
+    if (uploadingSlot.value === slot) {
+      work.cancel()
+      uploadingSlot.value = ''
+    }
+    const target = slot === 'check_in' ? checkInSlot : checkOutSlot
+    if (target.value?.kind === 'image') {
+      URL.revokeObjectURL(target.value.preview)
+    }
+    target.value = null
+  }
+
+  async function onSelectSlotFile(slot: SlotName, event: Event) {
+    const input = event.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file || uploadingSlot.value) return
+    const signal = work.start()
+    let preview = ''
+    uploadError.value = ''
+    uploadingSlot.value = slot
+    try {
+      const startedAsMiniProgram = qrCodeType.value === 'miniprogram'
+      const processed = startedAsMiniProgram
+        ? await processBoyaAttachment(file)
+        : await processBoyaAttachment(file, {
+          serverDecode: async (blob) => {
+            try {
+              const res = await api.decodeBoyaQrCode(campusId.value, blob)
+              return res.matched && res.qr_payload ? res.qr_payload : null
+            } catch {
+              return null
+            }
+          },
+        })
+      if (processed.kind === 'image') preview = processed.previewUrl
+      if (signal.aborted) return
+      if (processed.kind === 'qr') {
+        if (startedAsMiniProgram) {
+          qrCodeType.value = 'qr'
+        }
+        const val: SlotAttachment = { kind: 'qr', qrPayload: processed.qrPayload }
+        if (slot === 'check_in') checkInSlot.value = val
+        else checkOutSlot.value = val
+        toast(t(startedAsMiniProgram ? 'community.boya.switchedToQrToast' : 'community.boya.qrAutoDecodedBadge'))
+        return
+      }
+      if (!allowedCommunityImageTypes.includes(processed.file.type as (typeof allowedCommunityImageTypes)[number])) {
+        uploadError.value = t('community.composer.imageType')
+        return
+      }
+      const versionId = await uploadCommunityImage(mediaApi, processed.file, boyaMaterialPurpose)
+      if (signal.aborted) return
+      preview = ''
+      const val: SlotAttachment = {
+        kind: 'image',
+        id: versionId,
+        preview: processed.previewUrl,
+        name: processed.file.name,
+        ...(startedAsMiniProgram ? { fromMiniProgram: true } : {}),
+      }
+      if (slot === 'check_in') checkInSlot.value = val
+      else checkOutSlot.value = val
+    } catch (error) {
+      if (!signal.aborted) uploadError.value = errorText(errorCode(error))
+    } finally {
+      if (preview) URL.revokeObjectURL(preview)
+      if (!signal.aborted) uploadingSlot.value = ''
+    }
+  }
+
+  onScopeDispose(() => {
+    clearSlot('check_in')
+    clearSlot('check_out')
+  })
+  return {
+    checkInSlot, checkOutSlot, uploadingSlot, uploadError, qrCodeType, hasDecodedQr,
+    clearSlot, selectQrCodeType, onSelectSlotFile,
+  }
+}

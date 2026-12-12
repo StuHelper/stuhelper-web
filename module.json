@@ -51,6 +51,7 @@
       "tests/e2e/verification-ux.spec.mjs#independent identity keeps the empty school state and offers the outside roster path"
     ],
     "REVIEWFAQ-01": [
+      "src/features/academic/ReviewEditor.test.ts#shares a pending FAQ status query across simultaneous course editors",
       "tests/e2e/review-faq.spec.mjs#opening the course editor asks for FAQ confirmation without publishing",
       "tests/e2e/review-faq.spec.mjs#first course publication waits for the FAQ and sends unchanged content with a fresh key after confirmation",
       "src/features/academic/ReviewEditor.test.ts#closing the FAQ retains the evaluation text, term and ratings",
@@ -114,7 +115,9 @@
       "src/features/resources/api.test.ts#cancels during hashing without creating a media session",
       "src/features/resources/api.test.ts#retries unknown writes with the frozen nested payload and original key",
       "src/features/resources/api.test.ts#resolves a lost upload response by querying state without sending bytes again",
-      "src/shared/api/http.test.ts#keeps a completed upload with an unreadable browser receipt from being sent twice"
+      "src/shared/api/http.test.ts#keeps a completed upload with an unreadable browser receipt from being sent twice",
+      "src/shared/api/http.test.ts#keeps one idempotency key and handles RFC 9457 on the progress upload transport",
+      "src/shared/api/http.test.ts#keeps an unreadable receipt uncertain for a default PUT progress upload"
     ],
     "RES-CLIENT-02": [
       "src/features/resources/api.test.ts#passes current host credentials and cancellation on every request",
@@ -122,7 +125,8 @@
       "src/shared/composables/async.test.ts#clears private rows and their cursor on HTTP denial regardless of the business code"
     ],
     "RES-CLIENT-03": [
-      "tests/e2e/resources.spec.mjs#configured category field filters and grouping follow server configuration"
+      "tests/e2e/resources.spec.mjs#configured category field filters and grouping follow server configuration",
+      "src/features/resources/browseFilters.test.ts#restores deep-linked category fields when opening filters and clears them only on a category change"
     ],
     "RES-CLIENT-04": [
       "tests/e2e/resources.spec.mjs#a storage write without a receipt checks the same upload before any retry",
@@ -352,7 +356,8 @@
       "tests/e2e/academic.spec.mjs#withdrawn is a grade choice of its own and needs no value",
       "tests/e2e/academic.spec.mjs#course review cards show the enrollment status captured at publication",
       "src/features/academic/GradeInput.test.ts#keeps the level of a restored draft on another scale",
-      "tests/e2e/academic.spec.mjs#the review editor names the authorized term, also after rechecks have stopped"
+      "tests/e2e/academic.spec.mjs#the review editor names the authorized term, also after rechecks have stopped",
+      "src/features/academic/ReviewEditor.test.ts#guards only author changes after enrollment defaults and visibility rechecks"
     ],
     "NT-01": [
       "tests/e2e/notifications.spec.mjs#notifications show localized reasons and open a comment’s root review",
@@ -408,7 +413,8 @@
     ],
     "ACAD-07": [
       "tests/e2e/review-cards.spec.mjs#a review switches and cancels votes and dims at a net score of minus ten",
-      "tests/e2e/review-cards.spec.mjs#a nested reply can be voted on using its own public identifier"
+      "tests/e2e/review-cards.spec.mjs#a nested reply can be voted on using its own public identifier",
+      "src/features/academic/ReviewVotes.test.ts#cancels an active vote and switches directly to the opposite vote"
     ],
     "AE-ACCESS-06": [
       "src/features/account/access.test.ts#allows a current teacher without a student qualification into the content area",
@@ -671,20 +677,24 @@
       "tests/e2e/search.spec.mjs#the palette drops old hits while loading and links the recovered result list",
       "tests/e2e/search.spec.mjs#full search sends supplementary code points and clearing restores readable votes",
       "tests/e2e/search.spec.mjs#full search combines school, course, teacher and newest filters",
-      "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization"
+      "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization",
+      "tests/e2e/search.spec.mjs#campus shortcuts complement the visible navigation and the palette is the only site search"
     ],
     "CACHE-SCOPE-01": [
       "src/shared/composables/async.test.ts#ends pagination when a cursor returns to an earlier page",
       "src/shared/ui/PagedState.test.ts#resumes an empty intermediate page without announcing an empty result or restarting the list",
       "src/shared/query.test.ts#clears Account A query cache atomically on sign-out, account switch, and school switch",
-      "src/shared/query.test.ts#rejects malformed summary and review responses missing required fields via Valibot instead of crashing render"
+      "src/shared/query.test.ts#rejects malformed summary and review responses missing required fields via Valibot instead of crashing render",
+      "src/features/verification/flow.test.ts#ignores a late queued email status after leaving the verification page",
+      "src/shared/composables/scopedMutation.test.ts#blocks disposed data.set writes and keeps sensitive bodies/results out of TanStack MutationCache"
     ],
     "CACHE-ETAG-01": [
       "tests/e2e/batch4-architecture.spec.mjs#conditional ETag 200 -> 304 -> 403 and hover preview always revalidate full summary on detail entry"
     ],
     "BATCH-LOOKUP-01": [
       "src/shared/query.test.ts#coalesces 20 concurrent course summary and catalog lookups into a single batch HTTP request each",
-      "src/shared/query.test.ts#isolates batch pools per (principalId, schoolId) scope and aborts prior scope batches on reset"
+      "src/shared/query.test.ts#isolates batch pools per (principalId, schoolId) scope and aborts prior scope batches on reset",
+      "src/features/resources/browseState.test.ts#keeps successful resource course labels when a sibling lookup fails"
     ],
     "GUARD-REPLAY-01": [
       "src/shared/guard.test.ts#maps Guard categories strictly to provider contract categories and leaves unguarded routes direct",
@@ -693,13 +703,15 @@
       "src/shared/guard.test.ts#releases all 4 suspended requests cleanly with challenge_cancelled when the user closes the verification dialog",
       "src/shared/guard.test.ts#never blocks auth/logout or unguarded notification requests behind an active reading challenge",
       "src/shared/guard.test.ts#aborts in-flight verify and prevents pass installation or replay when cancelled mid-verification",
-      "tests/e2e/batch4-architecture.spec.mjs#guard 403 challenge_required suspends concurrent requests, opens one verification dialog, and replays on verify"
+      "tests/e2e/batch4-architecture.spec.mjs#guard 403 challenge_required suspends concurrent requests, opens one verification dialog, and replays on verify",
+      "src/shared/guard.test.ts#closes expired Guard verification with the SDK problem identifier"
     ],
     "URL-STATE-01": [
       "src/shared/pageFilters.test.ts#reads canonical ?dept= and legacy ?department= from URL query without touching history.state",
       "src/shared/pageFilters.test.ts#writes normalized sorted ?query parameters, omits defaults, and preserves unrelated params and #hash",
       "src/shared/pageFilters.test.ts#debounces high-frequency search input via replaceDebounced without polluting history stack",
-      "tests/e2e/academic.spec.mjs#directory filters sync with URL query, survive reload and come back from a detail page without reloading"
+      "tests/e2e/academic.spec.mjs#directory filters sync with URL query, survive reload and come back from a detail page without reloading",
+      "tests/e2e/wallet.spec.mjs#wallet tabs restore from the URL and fetch only the selected list"
     ],
     "SUBJECT-TABS-01": [
       "tests/e2e/batch4-architecture.spec.mjs#course and teacher homepages render three localized tabs with URL query sync and batched teacher comparison"
@@ -708,7 +720,47 @@
       "src/shared/query.test.ts#ignores a delayed 401 from a previous account write without signing out the newly active account",
       "src/shared/query.test.ts#mounts real App.vue and clears cached queries, in-flight requests, and batchers on school switch, revocation, account switch, and sign-out",
       "tests/e2e/batch4-architecture.spec.mjs#full app navigation reuses cached views, syncs compare range URL, and batch-refreshes recent home titles",
-      "tests/e2e/teacher-homepage-media.spec.mjs#refreshing after a gone image keeps revealed contacts out of the default hidden cache"
+      "tests/e2e/teacher-homepage-media.spec.mjs#refreshing after a gone image keeps revealed contacts out of the default hidden cache",
+      "src/features/academic/relatedSubjects.test.ts#retains successful comparison scores and retries only missing summaries",
+      "src/features/academic/relatedSubjects.test.ts#queries related subjects once and discards comparison results after leaving",
+      "src/features/academic/relatedSubjects.test.ts#clears comparison scores when switching schools with the same teacher",
+      "tests/e2e/search.spec.mjs#a temporary statistics failure keeps the other comparison column readable"
+    ],
+    "ACAD-08": [
+      "src/features/academic/reviewRows.test.ts#preserves pages from a newer visit when a draft deletion finishes late"
+    ],
+    "RES-CLIENT-11": [
+      "src/features/resources/resourceAttachments.test.ts#replaces files in place and appends new files in selection order"
+    ],
+    "ST-04": [
+      "src/features/storage/useContributions.test.ts#isolates contribution policy and statistics failures without losing the successful read"
+    ],
+    "CLIENT-09": [
+      "src/shared/api/http.test.ts#preserves problem identifiers across JSON, upload and download requests",
+      "src/shared/api/media.test.ts#refreshes an expired thumbnail link exactly once without sending application headers"
+    ],
+    "CLIENT-12": [
+      "src/shared/composables/async.test.ts#holds all rows until the refreshed cursor chain is ready and discards a superseded response",
+      "src/shared/composables/async.test.ts#restarts a conflicted multi-page cursor at the first page even with keepRows"
+    ],
+    "CLIENT-11": [
+      "src/shared/composables/scopedMutation.test.ts#never fires onSuccess when unmounted before execution and isolates per-call onSuccess across failed and subsequent writes",
+      "src/shared/composables/scopedMutation.test.ts#preserves the original uncertain operation onSuccess across a rejected new call and isolates sequential watch(busy) writes"
+    ],
+    "WEB-BOYA-01": [
+      "tests/e2e/boya-directory.spec.mjs#Boya campus filters remain selectable after narrowing and clear an empty deep link",
+      "tests/e2e/boya-directory.spec.mjs#Boya course details show an empty materials list and separate attendance stages"
+    ],
+    "I18N-09": [
+      "tests/e2e/locale-switch.spec.mjs#a saved language restores the catalogue and text direction without a lang parameter"
+    ],
+    "WP-CLIENT-04": [
+      "tests/e2e/wallet.spec.mjs#a failed offers read keeps top-ups available and retries only the failed source",
+      "tests/e2e/wallet.spec.mjs#the payment sheet pauses automatic checks in a hidden tab and stops after settlement"
+    ],
+    "CLIENT-14": [
+      "src/features/academic/api.test.ts#follows the eleventh cursor page in selectors, schedules and enrollments",
+      "src/features/resources/api.test.ts#reads resource categories beyond ten cursor pages and rejects repeated cursors"
     ]
   }
 }

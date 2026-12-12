@@ -1,8 +1,9 @@
+import { collectEnrollments } from '@stuhelper/sdk/academic'
+import { collectPages } from '@stuhelper/sdk/transport'
 import * as v from 'valibot'
 import type { components as Catalog } from '@stuhelper/sdk/generated/catalog'
 import type { components as Moderation } from '@stuhelper/sdk/generated/moderation'
 import type { components as Reviews } from '@stuhelper/sdk/generated/reviews'
-import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
 import { arrayValidator, isPublicReviewId, objectValidator, publicReviewIdSchema, validatorOf } from '../../shared/api/schema'
 import { decodeReviewResponse, textEncodingHeader, textEncodingVersion } from './text-encoding'
@@ -383,48 +384,20 @@ export class AcademicApi {
 
   /** Every option for a selector. A selector must not silently drop options after the first page. */
   async options(query: Query, signal?: AbortSignal): Promise<CatalogObject[]> {
-    const items: CatalogObject[] = []
-    let after = ''
-    for (let page = 0; page < 10; page++) {
-      const result = await this.objects({ ...query, limit: 100, after }, signal)
-      items.push(...result.items)
-      if (!result.next) return items
-      if (result.next === after) throw new ApiError('incompatible')
-      after = result.next
-    }
-    throw new ApiError('capacity_exceeded')
+    return collectPages(after => this.objects({ ...query, limit: 100, after }, signal), signal)
   }
 
-  /**
-   * The caller's enrollments, all pages. The endpoint returns a bare array ordered by id and
-   * continues after the last id of a full page, so pages are followed until a short one arrives.
-   */
   async myEnrollments(signal?: AbortSignal, projectSports = false): Promise<Enrollment[]> {
-    const items: Enrollment[] = []
-    let after = ''
-    for (let page = 0; page < 10; page++) {
-      const rows = await this.http.json('/api/v1/catalog/me/enrollments', parse.enrollments, { query: { after: after || undefined, limit: 100, include_term_order: 'true', project_sports: projectSports ? 'true' : undefined }, signal })
-      items.push(...rows)
-      if (rows.length < 100) return items
-      const last = rows.at(-1)?.id ?? ''
-      if (!last || last === after) throw new ApiError('incompatible')
-      after = last
-    }
-    throw new ApiError('capacity_exceeded')
+    return collectEnrollments(
+      query => this.http.json('/api/v1/catalog/me/enrollments', parse.enrollments, { query, signal }),
+      signal, projectSports,
+    )
   }
 
-  /** The caller's active courses of one term with their meetings and the school timetable, all pages. */
   async mySchedule(termId: string, signal?: AbortSignal): Promise<OwnSchedule[]> {
-    const items: OwnSchedule[] = []
-    let after = ''
-    for (let page = 0; page < 10; page++) {
-      const result = await this.http.json('/api/v1/catalog/me/schedule', parse.schedule, { query: { term_id: termId, after: after || undefined, limit: 100 }, signal })
-      items.push(...result.items)
-      if (!result.next) return items
-      if (result.next === after) throw new ApiError('incompatible')
-      after = result.next
-    }
-    throw new ApiError('capacity_exceeded')
+    return collectPages(after => this.http.json('/api/v1/catalog/me/schedule', parse.schedule, {
+      query: { term_id: termId, after: after || undefined, limit: 100 }, signal,
+    }), signal)
   }
 
   /** iCalendar of the whole term. Fails with schedule_incomplete when times or the timetable are missing. */

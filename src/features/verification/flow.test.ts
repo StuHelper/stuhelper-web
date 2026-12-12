@@ -511,3 +511,20 @@ it('keeps a failed profile request on the credential that asked for it', async (
   await flow.reload()
   expect(flow.profileRequestId.value).toBe('')
 })
+
+it('ignores a late queued email status after leaving the verification page', async () => {
+  vi.useFakeTimers()
+  const flow = await mountOutbound({ ...delivered, state: 'queued' })
+  await flow.resume(outboundApplication)
+  await settle()
+  let finish!: (result: EmailChallenge) => void
+  api.get.mockImplementationOnce(() => new Promise<EmailChallenge>(resolve => { finish = resolve }))
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(api.get.mock.lastCall?.[0]).toBe('EmailChallenge')
+  app!.unmount()
+  app = undefined
+  finish(delivered)
+  await settle()
+  expect(flow.email.value?.state).toBe('queued')
+  expect(vi.getTimerCount()).toBe(0)
+})

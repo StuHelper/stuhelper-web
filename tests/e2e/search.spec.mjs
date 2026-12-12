@@ -332,3 +332,44 @@ memberTest('expired popular ranking stays on screen until the reader refreshes',
   await page.getByRole('button', { name: messages.common.refresh }).click();
   await expect(page.getByText('New ranking')).toBeVisible();
 });
+
+memberTest('campus shortcuts complement the visible navigation and the palette is the only site search', async ({ page }, info) => {
+  const messages = catalogue(info);
+  await academicFixture(page);
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: {
+    api_version: 1,
+    capabilities: ['community.posts.read', 'catalog.read', 'reviews.read', 'resources.read', 'favorites.manage', 'search.query'],
+  } }));
+  await page.goto('/campus?lang=' + info.project.metadata.locale);
+  await expect(page.getByRole('button', { name: messages.search.open, exact: true })).toBeVisible();
+  const row = page.getByRole('navigation', { name: messages.browse.shortcuts });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole('search')).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: messages.nav.campusSections, exact: true });
+  const paths = async region => region.locator('a:visible').evaluateAll(links => links.map(link => link.pathname));
+  const main = await paths(nav);
+  const extra = await paths(row);
+  expect(extra.filter(href => main.includes(href))).toEqual([]);
+  expect([...main, ...extra]).toEqual(expect.arrayContaining(['/community', '/courses', '/teachers', '/resources', '/compare', '/popular', '/me/favorites']));
+});
+
+memberTest('a temporary statistics failure keeps the other comparison column readable', async ({ page }, info) => {
+  const all = catalogue(info);
+  await academicFixture(page);
+  await page.addInitScript(() => localStorage.setItem('stuhelper.compare', JSON.stringify({ course: [], teacher: ['teacher-a', 'teacher-b'] })));
+  let fail = true;
+  await page.route('**/api/v1/reviews/statistics?**', route => {
+    if (fail && new URL(route.request().url()).searchParams.get('target_id') === 'teacher-b') {
+      fail = false;
+      return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    }
+    return route.fallback();
+  });
+  await page.goto('/compare?kind=teacher&lang=' + info.project.metadata.locale);
+  await expect(page.getByRole('columnheader', { name: /Teacher A/ })).toBeVisible();
+  const second = page.getByRole('columnheader', { name: /Teacher B/ });
+  await expect(second).toContainText(all.errors.unavailable);
+  await second.getByRole('button', { name: all.common.retry, exact: true }).click();
+  await expect(second).toBeVisible();
+  await expect(second).not.toContainText(all.errors.unavailable);
+});

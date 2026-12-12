@@ -14,26 +14,9 @@ const ALLOWED_TAGS = new Set([
 const BLOCK_UNWRAP_TAGS = new Set(['div', 'section', 'article', 'header', 'footer'])
 
 export function normalizeSafeImageUrl(raw: string | null | undefined): string {
-  const val = (raw ?? '').trim()
-  if (!val) return ''
-  const lower = val.toLowerCase()
-  if (lower.includes('spacer.gif')) return ''
-  if (lower.startsWith('blob:') || lower.startsWith('data:') || lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('file:')) {
-    return ''
-  }
-  if (val.startsWith('/sscv/')) {
-    return `https://bykc.buaa.edu.cn${val}`
-  }
-  if (val.startsWith('/') && !val.startsWith('//')) {
-    return val
-  }
-  if (lower.startsWith('http://bykc.buaa.edu.cn/')) {
-    return `https://${val.slice('http://'.length)}`
-  }
-  if (lower.startsWith('https://') || lower.startsWith('http://')) {
-    return val
-  }
-  return ''
+  // The school-specific image origin is resolved at ingestion.
+  const url = normalizeSafeLinkUrl(raw)
+  return url.toLowerCase().includes('spacer.gif') ? '' : url
 }
 
 export function normalizeSafeLinkUrl(raw: string | null | undefined): string {

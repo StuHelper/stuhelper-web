@@ -453,8 +453,8 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
         >
           <template #empty>
             <EmptyState
-              :title="t('community.detail.noCommentsTitle')"
-              :text="t('community.detail.noCommentsText')"
+              :text="t('community.detail.noCommentsTitle')"
+              :hint="t('community.detail.noCommentsText')"
             />
           </template>
           <ul class="group">

@@ -12,9 +12,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   changes:
-    uses: StuHelper/stuhelper-tooling/.github/workflows/frontend-changes.yml@v0.1.19
+    uses: StuHelper/stuhelper-tooling/.github/workflows/frontend-changes.yml@v0.1.20
   check:
-    uses: StuHelper/stuhelper-tooling/.github/workflows/node-checks.yml@v0.1.19
+    uses: StuHelper/stuhelper-tooling/.github/workflows/node-checks.yml@v0.1.20
     with:
       name: Web checks
   contribution-browser:
@@ -34,8 +34,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: StuHelper/stuhelper-tooling/actions/setup@v0.1.19
-      - uses: StuHelper/stuhelper-tooling/actions/frontend-cache@v0.1.19
+      - uses: StuHelper/stuhelper-tooling/actions/setup@v0.1.20
+      - uses: StuHelper/stuhelper-tooling/actions/frontend-cache@v0.1.20
       - name: Test transfer limits with an isolated Nginx proxy
         if: matrix.locale == 'zh-CN'
         run: |
@@ -50,7 +50,7 @@ jobs:
           node -e "const p = JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('#### @stuhelper/sdk\n' + p.dependencies['@stuhelper/sdk']);" >> "$GITHUB_STEP_SUMMARY"
       - name: Build Web for browser checks
         run: make build
-      - uses: StuHelper/stuhelper-tooling/actions/chromium@v0.1.19
+      - uses: StuHelper/stuhelper-tooling/actions/chromium@v0.1.20
       - name: Test desktop and mobile
         env:
           TEST_LOCALE: ${{ matrix.locale }}
