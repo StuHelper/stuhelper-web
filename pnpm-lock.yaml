@@ -35,8 +35,8 @@ importers:
         specifier: 1.4.0
         version: 1.4.0
       lucide-vue-next:
-        specifier: 0.577.0
-        version: 0.577.0(vue@3.5.44(typescript@5.9.3))
+        specifier: 1.0.0
+        version: 1.0.0(vue@3.5.44(typescript@5.9.3))
       pinia:
         specifier: 3.0.4
         version: 3.0.4(typescript@5.9.3)(vue@3.5.44(typescript@5.9.3))
@@ -490,7 +490,7 @@ packages:
     hasBin: true
 
   '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3':
-    resolution: {gitHosted: true, integrity: sha512-jw5zIN4JOclOrlnMteXchrN0GabmJ1i7jwqdONNBVSGvti7jH/5IsKsuofZtIuwijth6BVLngpoGw6LewHNoIA==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3}
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3}
     version: 0.2.0
     engines: {node: 24.22.1, pnpm: 10.33.4}
 
@@ -1477,8 +1477,8 @@ packages:
     resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
     engines: {node: 20 || >=22}
 
-  lucide-vue-next@0.577.0:
-    resolution: {integrity: sha512-py05bAfv9SHVJqscbiOnjcnLlEmOffA58a+7XhZuFxrs6txe1E8VoR1ngWGTYO+9aVKABAz8l3ee3PqiQN9QPA==}
+  lucide-vue-next@1.0.0:
+    resolution: {integrity: sha512-V6SPvx1IHTj/UY+FrIYWV5faISsPSb8BnWSFDxAtezWKvWc9ZZ40PDrdu1/Qb5vg4lHWr1hs1BAMGVGm6V1Xdg==}
     deprecated: Package deprecated. Please use @lucide/vue instead.
     peerDependencies:
       vue: '>=3.0.1'
@@ -3601,7 +3601,7 @@ snapshots:
 
   lru-cache@11.5.4: {}
 
-  lucide-vue-next@0.577.0(vue@3.5.44(typescript@5.9.3)):
+  lucide-vue-next@1.0.0(vue@3.5.44(typescript@5.9.3)):
     dependencies:
       vue: 3.5.44(typescript@5.9.3)
 
