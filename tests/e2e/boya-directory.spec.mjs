@@ -34,7 +34,18 @@ test('Boya course details show an empty materials list and separate attendance s
     id: 'North', school_id: 'school', external_id: '01', course_name: 'Sample Seminar', campus_name: 'North',
     max_count: 30, material_image_count: 0, post_count: 0, report_count: 0, attendance_tags: [], synced_at: '2026-10-12T00:00:00Z',
   } }));
-  await page.route('**/api/v1/community/boya/courses/North/materials?**', route => route.fulfill({ json: { items: [] } }));
+  const writes = [];
+  let refreshes = 0;
+  await page.route('**/api/v1/community/boya/courses/North/materials?**', route => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      writes.push([request.headers()['idempotency-key'], request.postData()]);
+      if (writes.length === 1) return route.abort('failed');
+      return route.fulfill({ status: 201, json: { id: 'm-new', revision: 1, state: 'published' } });
+    }
+    if (writes.length > 1) refreshes++;
+    return route.fulfill({ json: { items: [] } });
+  });
   await page.goto('/community/boya/North?lang=' + locale);
   await expect(page.getByText('North', { exact: true })).toBeVisible();
   await expect(page.getByText(community.boya.noMaterialsTitle)).toBeVisible();
@@ -47,4 +58,12 @@ test('Boya course details show an empty materials list and separate attendance s
   await page.locator('[data-stage-toggle="qr:check_in"]').click();
   await expect(page.locator('[data-slot="check_in"]')).toHaveCount(0);
   await expect(page.locator('[data-slot="check_out"]')).toBeVisible();
+  const { common } = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  await page.locator('#boya-attendance-submit-form button[type="submit"]').click();
+  await page.getByRole('button', { name: common.retryOriginal }).click();
+  await expect(page).toHaveURL(/\/community\/boya\/North(?:\?|$)/);
+  expect(writes).toHaveLength(2);
+  expect(writes[0][0]).toBeTruthy();
+  expect(writes[1]).toEqual(writes[0]);
+  await expect.poll(() => refreshes).toBeGreaterThan(0);
 });
