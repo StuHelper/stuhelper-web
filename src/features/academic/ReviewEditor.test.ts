@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { i18n } from '../../app/i18n'
+import { createWebQueryClient } from '../../shared/query'
 import { ApiError } from '../../shared/api/errors'
 import type { Composer, Result, ReviewInput } from './api'
 import ReviewEditor from './ReviewEditor.vue'
@@ -23,8 +25,9 @@ vi.mock('./FaqReadingDialog.vue', () => ({
   },
 }))
 vi.mock('../verification/api', () => ({ useVerification: () => ({ schoolData: async () => ({ state: 'inactive' }) }) }))
-vi.mock('../../shared/session', () => ({ useSession: () => ({ state: { value: 'member' } }) }))
-vi.mock('../../shared/composables/leave', () => ({ useLeaveGuard: () => {} }))
+vi.mock('../../shared/session', async (original) => ({ ...await original<typeof import('../../shared/session')>(), useSession: () => ({ state: { value: 'member' } }) }))
+let leaveMessage: () => string
+vi.mock('../../shared/composables/leave', () => ({ useLeaveGuard: (message: () => string) => { leaveMessage = message } }))
 
 let app: App
 afterEach(() => { app.unmount(); composer.mockReset(); publish.mockReset(); readingStatus.mockReset(); readingStatus.mockImplementation(async () => ({ required: false })); vi.restoreAllMocks() })
@@ -47,11 +50,17 @@ function pauseComposer() {
   return resume
 }
 
-function mount() {
+function createEditor(targetId: string, queryClient = createWebQueryClient()) {
   composer.mockImplementation(async query => answer(query.term_id))
   const root = document.createElement('div')
-  app = createApp(ReviewEditor, { kind: 'course', targetId: 'course', schoolId: 'school' }).use(i18n)
-  app.mount(root)
+  const editor = createApp(ReviewEditor, { kind: 'course', targetId, schoolId: 'school' }).use(i18n).use(VueQueryPlugin, { queryClient })
+  editor.mount(root)
+  return { editor, root }
+}
+
+function mount() {
+  const { editor, root } = createEditor('course')
+  app = editor
   return (value: string) => root.querySelector<HTMLInputElement>(`input[value="${value}"]`)
 }
 
@@ -167,4 +176,42 @@ it('does not open the FAQ on open for an author who has already read it', async 
   await vi.waitFor(() => expect(readingStatus).toHaveBeenCalledOnce())
   await nextTick()
   expect(choice('autumn')!.closest('form')!.querySelector('[data-close-faq]')).toBeNull()
+})
+
+it('guards only author changes after enrollment defaults and visibility rechecks', async () => {
+  const choice = mount()
+  await vi.waitFor(() => expect(choice('spring-own')?.checked).toBe(true))
+  expect(leaveMessage()).toBe('')
+  const body = choice('spring')!.closest('form')!.querySelector('textarea')!
+  const template = body.value
+  body.value = 'Authored text'
+  body.dispatchEvent(new Event('input'))
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await nextTick()
+  expect(leaveMessage()).toBe(i18n.global.t('common.leaveUnsaved'))
+  body.value = template
+  body.dispatchEvent(new Event('input'))
+  await nextTick()
+  expect(leaveMessage()).toBe('')
+})
+
+it('shares a pending FAQ status query across simultaneous course editors', async () => {
+  let finish!: (value: { required: boolean }) => void
+  readingStatus.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  const queryClient = createWebQueryClient()
+  const first = createEditor('first', queryClient)
+  app = first.editor
+  const second = createEditor('second', queryClient)
+  try {
+    await nextTick()
+    expect(readingStatus).toHaveBeenCalledOnce()
+    finish({ required: true })
+    await vi.waitFor(() => {
+      expect(first.root.querySelector('[data-close-faq]')).toBeTruthy()
+      expect(second.root.querySelector('[data-close-faq]')).toBeTruthy()
+    })
+  } finally {
+    second.editor.unmount()
+  }
 })

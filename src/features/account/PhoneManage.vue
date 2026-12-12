@@ -4,7 +4,8 @@ import { computed, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useNow } from '../../shared/composables/clock'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { isolate } from '../../shared/format'
@@ -23,8 +24,11 @@ const errorText = useErrorText()
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
-const phone = useAsync((signal) => session.ownPhone(signal))
-void phone.reload()
+const phone = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'account', 'own-phone'],
+  (signal) => session.ownPhone(signal),
+  { staleTime: staleTimes.feed },
+)
 
 const numberId = useId()
 const editing = ref(false)

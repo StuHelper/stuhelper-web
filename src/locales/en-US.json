@@ -24,7 +24,8 @@
     "discover": "Discover",
     "campusSections": "Campus navigation",
     "products": "Products",
-    "platform": "Open platform"
+    "platform": "Open platform",
+    "community": "Community"
   },
   "language": {
     "label": "Language"
@@ -71,7 +72,8 @@
     "scrollForward": "Scroll forward",
     "searchOptions": "Search options",
     "noOptionMatch": "No matching options",
-    "back": "Back"
+    "back": "Back",
+    "notificationsRegion": "Notifications"
   },
   "errors": {
     "publication_failed": "The resource could not be delivered.",
@@ -183,7 +185,17 @@
     "review_faq_confirmation_required": "Before your first course review, please read the course review FAQ.",
     "automation_request_rejected": "This client cannot read protected content. Open the site in a regular browser.",
     "reading_suspended": "Your account cannot read protected content for now.",
-    "readingSuspendedDetails": "Details and appeal"
+    "readingSuspendedDetails": "Details and appeal",
+    "challenge_cancelled": "Security verification was cancelled.",
+    "challenge_timeout": "Security verification timed out. Please try again.",
+    "community_invalid_input": "Invalid parameters or missing required fields.",
+    "community_content_blocked": "Content contains blocked terms. Please revise and try again.",
+    "community_unauthenticated": "Please sign in to access Community.",
+    "community_forbidden": "Active campus eligibility or permission for this school is required.",
+    "community_not_found": "The requested Community item was not found.",
+    "community_conflict": "Content revision changed or request conflicted. Please refresh and try again.",
+    "community_rate_limited": "Too many report requests. Please try again later.",
+    "community_unavailable": "Community is temporarily unavailable."
   },
   "connection": {
     "label": "Service connection status",
@@ -470,9 +482,9 @@
       "inactiveNotice": "Inactive. Historical content is preserved.",
       "sections": "Sections",
       "courseReviews": "Course reviews",
-      "teacherCourseReviews": "Course reviews for this teacher",
-      "mentorReviews": "Mentor comments",
-      "teachers": "Teaching staff",
+      "teacherCourseReviews": "Teaching reviews",
+      "mentorReviews": "Advisor reviews",
+      "teachers": "Compare teachers",
       "courses": "Courses taught",
       "noTeachers": "No teaching records yet.",
       "noCourses": "No courses recorded yet.",
@@ -493,7 +505,12 @@
       "teacherMissing": "Teacher not found",
       "missingHint": "The address may be wrong, or the page has been removed or is not visible right now.",
       "browseCourses": "Browse courses",
-      "browseTeachers": "Browse teachers"
+      "browseTeachers": "Browse teachers",
+      "courseResources": "Course resources",
+      "browseAllResources": "Browse all course resources",
+      "noResources": "No resources for this course yet.",
+      "filterByTeacher": "Filter reviews by this teacher",
+      "teacherCompareScope": "Ratings below reflect each teacher overall across courses; use the button to filter reviews for this course."
     },
     "offerings": {
       "title": "Course offerings",
@@ -1826,13 +1843,6 @@
     "thisWeek": "This week",
     "textOnly": "Class times for this term are plain text only, so they cannot be laid out as a week. The courses are listed below."
   },
-  "demo": {
-    "interactions": "Interactions",
-    "points": "Points",
-    "pageOf": "Page {p0} / {p1}",
-    "pageNo": "Page {p0}",
-    "notifications": "Notifications"
-  },
   "favorites": {
     "title": "Saved",
     "summary": "Items: {p0}, folders: {p1}",
@@ -1996,10 +2006,10 @@
       "title": "Close account",
       "hint": "Closing covers only the StuHelper account. Your single sign-on account and other applications keep working.",
       "request": "Request closure",
-      "cooling": "After you submit, there is a 7-day cooling period during which you can cancel. Administrators process the request afterwards.",
+      "cooling": "You can cancel for 7 days. Processing then starts automatically. An administrator handles unsettled assets.",
       "scope": "Only the StuHelper account is closed. Your single sign-on account is kept and other applications keep working.",
       "assets": "Your Ivory balance must be zero and refunds finished before closure; otherwise the request waits for asset settlement.",
-      "content": "Signed reviews become anonymous, and public resources keep their content but no longer link to your account. Favorites and QQ binding are deleted.",
+      "content": "Signed reviews, discussions and uploads share one random closed-account number. Anonymous posts stay anonymous. Your profile no longer lists content.",
       "points": "I understand that final closure clears long-term points, time-limited points and pending deductions without converting them to cash or Ivory.",
       "phrase": "close my account",
       "typeToConfirm": "Type “{phrase}” to continue",
@@ -2011,7 +2021,7 @@
       "states": {
         "cooling": "Cooling period until {date}. You can cancel until then.",
         "awaiting_assets": "Waiting for asset settlement before closure can continue.",
-        "processing": "An administrator is processing the closure.",
+        "processing": "Closure is in progress and will finish once each module confirms.",
         "closed": "The account is closed."
       },
       "blockers": {
@@ -2027,11 +2037,17 @@
         "ivory_balance_remaining": "Outstanding Ivory balance",
         "refund_in_progress": "Refund in progress",
         "payment_pending_reconciliation": "Payment awaiting reconciliation"
-      }
+      },
+      "materials": "Original uploads hide author and source. Reposts keep their original credits and source. Names inside files remain.",
+      "community": "Marketplace and help posts, contact fields and personal images become private. Favorites and QQ links are removed."
     },
     "phoneBoundMasked": "Linked {phone}"
   },
   "profile": {
+    "closedTitle": "Account closed",
+    "closedNotice": "This user has closed their account. Their content is no longer listed here.",
+    "closedLabel": "Closed account #{number}",
+    "uploader": "Uploaded by",
     "nicknameReview": {
       "applied": "Nickname updated.",
       "pending": "The new nickname was submitted for review. It will appear once approved.",
@@ -2850,8 +2866,6 @@
     "reviews": "Reviews",
     "searchCourseHint": "Search course name or code",
     "searchCourses": "Search courses",
-    "searchHomeHint": "Search courses, course codes or teachers",
-    "searchHomeLabel": "Search courses or teachers",
     "searchResourcesHint": "Search titles or descriptions",
     "searchResourcesLabel": "Search resources",
     "searchTeacherName": "Search teacher names",
@@ -3164,5 +3178,246 @@
     "closure": "Go to account closure",
     "documents": "Legal documents",
     "transferDocument": "Notice on transferring personal information abroad"
+  },
+  "guard": {
+    "challenge": {
+      "title": "Security verification required",
+      "detail": "Complete a quick check to resume your paused requests automatically.",
+      "level": "Verification level: {level}",
+      "verify": "Verify now",
+      "loadFailed": "Could not load the verification challenge. Please try again.",
+      "failed": "Verification did not succeed. Please try again."
+    }
+  },
+  "community": {
+    "description": "Campus community feed & Boya course attendance mutual-aid hub.",
+    "compose": "New post",
+    "searchPlaceholder": "Search posts, text, or tags",
+    "searchAidPlaceholder": "Search Boya course, instructor, location, school, or term",
+    "emptyTitle": "Nothing posted yet",
+    "emptyText": "Try switching channels or create the first post.",
+    "imageAlt": "Community image",
+    "previewImage": "Preview image",
+    "unavailablePlaceholder": "The linked course or resource has been removed or restricted.",
+    "anonymousStudent": "Anonymous student",
+    "ownBadge": "Mine",
+    "zones": {
+      "square": "Campus Feed",
+      "mutual_aid": "Mutual Aid"
+    },
+    "channels": {
+      "course": "Courses",
+      "resource": "Resources",
+      "campus": "Campus Life",
+      "market": "Marketplace",
+      "team": "Teammates",
+      "errand": "Errands",
+      "agency": "Tasks",
+      "boya": "Boya"
+    },
+    "states": {
+      "pending_review": "Pending review",
+      "published": "Published",
+      "restricted": "Restricted",
+      "removed": "Removed",
+      "deleted": "Deleted"
+    },
+    "linkKinds": {
+      "course": "View linked course",
+      "teacher": "View linked teacher",
+      "resource": "View linked resource",
+      "boya_course": "View Boya course"
+    },
+    "aid": {
+      "statusLabel": "Aid status",
+      "allStatuses": "All statuses",
+      "campus": "Campus",
+      "location": "Location",
+      "eventTime": "Time",
+      "deadline": "Deadline",
+      "reward": "Reward",
+      "contactHint": "Contact hint",
+      "statuses": {
+        "open": "Open",
+        "in_progress": "In progress",
+        "completed": "Completed",
+        "closed": "Closed"
+      }
+    },
+    "boya": {
+      "directoryTitle": "Public Boya Courses",
+      "directoryHint": "Synced Boya courses. Open any course to report attendance methods or share study images.",
+      "emptyTitle": "No matching Boya courses",
+      "emptyText": "Try adjusting your keywords or campus filter.",
+      "selectEnd": "Enrollment closes: {time}",
+      "materialCount": "{count} material images",
+      "maxCount": "Cap {count}",
+      "shareImage": "Share material images",
+      "askAid": "Post Boya aid",
+      "postsTitle": "Boya Mutual Aid Posts",
+      "campusLabel": "Campus",
+      "collegeLabel": "Host department",
+      "teacherLabel": "Instructor",
+      "courseTime": "Class time",
+      "selectWindow": "Enrollment closes",
+      "cancelDeadline": "Drop deadline",
+      "capacityLabel": "Capacity",
+      "materialsTitle": "Attendance & Material Timeline",
+      "noMaterialsTitle": "No attendance or material records yet",
+      "noMaterialsText": "Be the first to report attendance methods or share lecture material images.",
+      "shareModalTitle": "Add Attendance & QR Update",
+      "materialTitlePlaceholder": "e.g., Lecture 1 board notes & reading list",
+      "materialDescLabel": "Notes",
+      "materialDescPlaceholder": "Optional summary of what the images cover",
+      "materialRequired": "Please enter a title and upload at least 1 image.",
+      "materialShared": "Boya attendance and material record published.",
+      "deleteMaterialTitle": "Delete material images",
+      "deleteMaterialConfirm": "Remove this attendance and material record?",
+      "materialDeleted": "Record removed.",
+      "addAttendanceBtn": "Report attendance",
+      "viewDetailBtn": "View details",
+      "reportAndImageCount": "{reports} reports · {images} images",
+      "materialTitleOptional": "Title (optional)",
+      "attendance": {
+        "currentStatus": "Attendance",
+        "none": "Attendance unreported",
+        "methodsLabel": "Attendance methods (select 1 or more)",
+        "methodsHint": "Submit again anytime when a new attendance step appears during class",
+        "stagesLabel": "Check-in / Check-out (optional, select any combination)",
+        "stagesHint": "Leave empty, pick check-in only, check-out only, or both",
+        "qrLocationLabel": "QR location requirement",
+        "previewLabel": "Preview tag",
+        "methodRequired": "Please select at least one attendance method.",
+        "stageIn": " Check-in",
+        "stageOut": " Check-out",
+        "stageBoth": " Check-in & Check-out",
+        "locYes": "[Location]",
+        "locNo": "[No location]",
+        "methods": {
+          "self": "Self",
+          "qr": "QR",
+          "signature": "Signature",
+          "roll_call": "Roll call"
+        },
+        "stages": {
+          "check_in": "Check-in",
+          "check_out": "Check-out"
+        },
+        "locationOptions": {
+          "unknown": "Unspecified",
+          "yes": "Location required",
+          "no": "No location"
+        },
+        "sourceMutualAid": "Peer verified",
+        "sourceDefault": "System default",
+        "defaultSign": {
+          "regular": "Standard check-in",
+          "self": "Self check-in"
+        },
+        "methodStagesLabel": "Stages for this method (select at least 1)",
+        "previewAfterLabel": "Combined course status",
+        "selectMethodHint": "Pick multiple methods (e.g., QR check-in/out + roll-call check-in) and configure stages per method.",
+        "stageRequiredPerMethod": "Select check-in or check-out for each attendance method."
+      },
+      "unlockStageHint": "Select Check-in or Check-out above to unlock its QR or image upload.",
+      "checkInSlotTitle": "Check-in code",
+      "checkOutSlotTitle": "Check-out code",
+      "captureRearCamera": "Take photo live",
+      "pickFromAlbum": "Upload from album",
+      "qrAutoDecodedBadge": "QR code detected",
+      "imageFallbackBadge": "Saved 1 image (standard QR not detected)",
+      "qrRegeneratedAlt": "Regenerated QR Code",
+      "qrRegeneratedBadge": "Regenerated QR",
+      "hasImagesBadge": "With images",
+      "homeworkBadge": "Homework",
+      "audienceLabel": "Audience",
+      "homeworkTitle": "Homework requirement",
+      "introTitle": "Course introduction",
+      "previewDescImage": "Zoom image",
+      "descImageAlt": "Course description image",
+      "selectTypes": {
+        "direct": "Direct enroll",
+        "lottery": "Lottery"
+      },
+      "openCollegeLabel": "Eligible colleges",
+      "openTermLabel": "Eligible grades",
+      "openGroupLabel": "Eligible groups",
+      "selectTypeLabel": "Selection mode",
+      "signTypeLabel": "Check-in mode",
+      "categoryLabel": "Category",
+      "homeworkLabel": "Homework status",
+      "noHomework": "None",
+      "hasHomework": "Required",
+      "contactNameLabel": "Organizer",
+      "contactPhoneLabel": "Organizer phone",
+      "qrPayloadLabel": "QR payload: ",
+      "copiedToast": "Copied",
+      "qrNotDetectedHint": "No QR code detected. If this is a QR code, retake a clear full photo; if it is a Mini Program code, you can submit directly.",
+      "codeGuideTitle": "QR Code vs. Mini Program Code",
+      "codeGuideQrLabel": "QR Code",
+      "codeGuideMiniLabel": "Mini Program Code",
+      "codeGuideDesc": "QR codes are recognized automatically. Mini Program codes require taking a photo of the original image and uploading it.",
+      "codeGuideClose": "Got it",
+      "codeTypeLabel": "Code type",
+      "scanQrRealtime": "Scan QR code",
+      "scanQrFailedToast": "No QR code detected. Try again or upload from album.",
+      "switchedToQrToast": "QR code detected and switched automatically",
+      "uploadSlotAction": "Upload",
+      "clearQrBeforeSwitchToast": "Clear the recognized QR code before switching"
+    },
+    "composer": {
+      "title": "Post to Community",
+      "note": "Share course reviews, requests, campus life, secondhand items, or carpools.",
+      "zone": "Section",
+      "channel": "Channel",
+      "postTitle": "Title",
+      "titlePlaceholder": "Summarize your post in one line",
+      "postBody": "Content",
+      "bodyPlaceholder": "Describe details, timing, location, or requirements…",
+      "aidDetails": "Mutual Aid Details",
+      "boyaCourse": "Linked Boya course",
+      "boyaCourseNone": "No specific course",
+      "campusPlaceholder": "e.g., Xueyuanlu / Shahe",
+      "locationPlaceholder": "e.g., New Main Bldg F / Library West",
+      "rewardPlaceholder": "e.g., Milk tea / 10 CNY / note swap",
+      "contactHintPlaceholder": "Visible only to verified same-school students",
+      "contactHintNote": "Only verified members of your school can see this hint.",
+      "linkKind": "Linked item (optional)",
+      "linkNone": "None",
+      "linkId": "Target ID",
+      "linkIdPlaceholder": "Enter course, teacher, or resource ID",
+      "tags": "Tags (up to 4)",
+      "tagsHint": "Press Enter to add",
+      "images": "Images (up to 9)",
+      "addImages": "Add images",
+      "imagesHint": "JPG, PNG, WEBP, or GIF",
+      "imageLimit": "Up to 9 images allowed.",
+      "imageType": "Only JPG, PNG, WEBP, or GIF images are supported.",
+      "anonymous": "Post anonymously",
+      "requiredFields": "Title and content are required.",
+      "publish": "Publish",
+      "published": "Published.",
+      "submittedReview": "Submitted for review. It will be public once approved."
+    },
+    "detail": {
+      "report": "Report",
+      "deleteTitle": "Delete post",
+      "deleteConfirm": "Delete this Community post? This cannot be undone.",
+      "deleted": "Post deleted.",
+      "statusUpdated": "Mutual aid status updated.",
+      "comments": "Comments ({count})",
+      "commentInput": "Write a comment",
+      "commentPlaceholder": "Share advice or follow up politely…",
+      "commentPosted": "Comment posted.",
+      "deleteCommentTitle": "Delete comment",
+      "deleteCommentConfirm": "Delete this comment?",
+      "commentDeleted": "Comment deleted.",
+      "noCommentsTitle": "No comments yet",
+      "noCommentsText": "Leave the first reply.",
+      "reportTitle": "Submit report",
+      "reportReason": "Reason",
+      "reportPlaceholder": "Describe the issue for moderators to review…",
+      "reportSubmitted": "Report submitted."
+    }
   }
 }

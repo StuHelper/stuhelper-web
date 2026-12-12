@@ -1,46 +1,40 @@
 <script setup lang="ts">
+import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import ViolationSelect from '../moderation/ViolationSelect.vue'
-import type { ViolationCategory } from '../moderation/categories'
-import { useModerationReason } from '../moderation/reason'
-import { Flag, MessageCircle, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-vue-next'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { Flag, MessageCircle, TriangleAlert } from 'lucide-vue-next'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { useMutation } from '../../shared/composables/async'
 import { useOverflow } from '../../shared/composables/overflow'
-import { useCopyGuard, useDevtoolsShield, watermarkImage } from '../../shared/protection'
+import { useCopyGuard } from '../../shared/protection'
+import ReviewWatermark from './ReviewWatermark.vue'
 import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
-import { subjectPath, useAcademic, type NamedObject, type Review, type ReviewAction, type Submission } from './api'
+import { subjectPath, type NamedObject, type Review } from './api'
 import { reviewLink, safeAvatar, stateTone, useAuthorName } from './presentation'
 import EnrollmentBadge from './EnrollmentBadge.vue'
 import RatingBands from './RatingBands.vue'
+import ReviewVotes from './ReviewVotes.vue'
+import { useReviewActions } from './reviewActions'
 // The thread renders cards for its replies, so it is loaded on use to avoid an import cycle.
 const ReviewThread = defineAsyncComponent(() => import('./ReviewThread.vue'))
 
-const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string }>(), { names: () => new Map(), appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined })
+const props = withDefaults(defineProps<{ review: Review; names?: ReadonlyMap<string, NamedObject>; appendable?: boolean; replyEnabled?: boolean; hideTarget?: boolean; compact?: boolean; nested?: boolean; focused?: boolean; answers?: string; focusReply?: string; lowScoreThreshold?: number; watermarkEnabled?: boolean }>(), { names: () => new Map(), appendable: false, replyEnabled: false, hideTarget: false, compact: false, nested: false, focused: false, answers: '', focusReply: undefined, lowScoreThreshold: -10, watermarkEnabled: true })
 const emit = defineEmits<{ updated: [review: Review]; removed: [id: string]; reply: [review: Review] }>()
 const { t } = useI18n()
 const format = useFormat()
-const router = useRouter()
-const api = useAcademic()
 const capabilities = useCapabilities()
 const canWrite = computed(() => capabilities.has(feature.reviewsWrite))
-const write = useMutation()
 const authorName = useAuthorName()
-
-type Panel = '' | 'report' | 'edit_request' | 'delete_request'
-const panel = ref<Panel>('')
-const confirming = ref<'' | 'withdraw' | 'delete'>('')
-const { reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId } = useModerationReason()
-const category = ref<ViolationCategory | ''>('')
-const proposed = ref('')
-const appendBody = ref('')
-const success = ref('')
+const {
+  write, panel, confirming, reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId,
+  category, proposed, appendBody, success, locked, appendWaiting, appendRetryAt, editCountdownText,
+  editWindowMs, act, confirm, openPanel, submitTask, retry,
+} = useReviewActions(props, review => emit('updated', review), id => emit('removed', id))
 
 const target = computed(() => props.names.get(props.review.target_id))
 // Several teachers may be chosen. No teacher means the review is about the course as a whole.
@@ -56,159 +50,46 @@ const gradeText = computed(() => {
 })
 const term = computed(() => (props.review.term_id ? props.names.get(props.review.term_id) : undefined))
 const avatar = computed(() => (props.review.author.anonymous ? '' : safeAvatar(props.review.author.profile?.avatar)))
-const locked = computed(() => write.busy.value || write.uncertain.value)
 const isRoot = computed(() => props.review.id === props.review.root_id)
 // Enrollment is shown by the status badge above; an old disclosure of it would repeat it.
 const shownDisclosures = computed(() => props.review.author.disclosures ?? [])
 const published = computed(() => props.review.state === 'published')
-const editWindowMs = 5 * 60_000
-const remainingSeconds = ref(0)
-// Only course reviews wait out the first-publication window before a follow-up; mentor comments do not.
-const appendWaiting = computed(() => props.review.kind === 'course' && remainingSeconds.value > 0)
-// When the server still refuses a follow-up, its own reopening time wins over the device clock.
-const appendRetryAt = computed(() => (write.error.value === 'append_window_not_open' && write.retryAt.value ? Date.parse(write.retryAt.value) : NaN))
-const editCountdownText = computed(() => {
-  if (!remainingSeconds.value) return ''
-  const mins = Math.floor(remainingSeconds.value / 60)
-  const secs = String(remainingSeconds.value % 60).padStart(2, '0')
-  return t('academic.review.editWindowRemaining', { time: `${mins}:${secs}` })
-})
-watch([() => props.review.id, () => props.review.can_edit, () => props.review.published_at], ([id, canEdit, publishedAt], _before, onCleanup) => {
-  remainingSeconds.value = 0
-  if (!canEdit || !props.review.mine || !publishedAt) return
-  const end = Math.min(Date.parse(publishedAt) + editWindowMs, Date.now() + editWindowMs)
-  if (!Number.isFinite(end)) return
-  const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout>
-  onCleanup(() => { controller.abort(); clearTimeout(timer) })
-  // A fast device clock can reach zero before the server closes the edit window.
-  // Only the author's server record can change the available actions.
-  const retryUntil = Date.now() + editWindowMs + 30_000
-  async function refresh() {
-    try {
-      const current = await api.myEntry(id, controller.signal)
-      if (controller.signal.aborted) return
-      if (current.revision >= props.review.revision) emit('updated', current)
-      if (!current.can_edit) return
-    } catch {
-      // Preserve the last server decision during a failed background refresh.
-    }
-    if (!controller.signal.aborted && Date.now() < retryUntil) timer = setTimeout(refresh, 30_000)
-  }
-  function tick() {
-    remainingSeconds.value = Math.max(0, Math.ceil((end - Date.now()) / 1000))
-    if (remainingSeconds.value) timer = setTimeout(tick, 1000)
-    else void refresh()
-  }
-  tick()
-}, { immediate: true })
 // In a list a long body is folded to a few lines. The control appears only when text is actually cut off.
 const bodyElement = ref<HTMLElement>()
-// Review text cannot be copied out of the card, and is hidden while developer tools are open.
+// Review text cannot be copied out of the card; server Guard & subtle watermark protect against scraping.
 const cardElement = ref<HTMLElement>()
 useCopyGuard(cardElement)
-const shielded = useDevtoolsShield()
 const session = useSession()
-// The reader's short account code, repeated faintly over the review text.
-const watermark = computed(() => (props.nested ? 'none' : watermarkImage(session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')))
+const readerCode = computed(() => session.session.value?.profile.id.replace(/-/g, '').slice(0, 8) ?? '')
 const expanded = ref(false)
 // The body is measured where the browser has just laid it out, and the measurement follows the
 // node: the reading protection removes the body and creates a new one when it lifts (see useOverflow).
 const overflowing = useOverflow(bodyElement, { observe: () => props.compact, measure: () => !expanded.value })
 
-// What the pending write does once it succeeds, so a retry of the original request finishes it too.
-let finish: (result: never) => void | Promise<void> = () => {}
-
-async function act(action: ReviewAction) {
-  success.value = ''
-  finish = (result) => acted(action, result)
-  const result = await write.run(`act:${props.review.id}:${action.action}`, action, (body, key) => api.act(props.review.id, body, key))
-  if (result) await acted(action, result)
-}
-
-async function acted(action: ReviewAction, result: { id: string; state?: string }) {
-  if (action.action === 'append') appendBody.value = ''
-  if (result.state === 'withdrawn') {
-    await router.push({ path: '/me/reviews', query: { tab: 'drafts' } })
-    return
-  }
-  if (action.action === 'delete') {
-    emit('removed', props.review.id)
-    return
-  }
-  try {
-    emit('updated', props.review.mine ? await api.myEntry(props.review.id) : await api.review(props.review.id))
-  } catch {
-    // The write succeeded; the list refresh will show the current state.
-  }
-}
-
 // Votes show as one number: agreements minus disagreements, which can be negative.
 const score = computed(() => props.review.upvotes - props.review.downvotes)
-// A review that many readers voted down (net -10 or lower) stays readable but is dimmed
-// and carries a short warning, so it does not read with the same weight as the others.
-const lowScoreLimit = -10
-const disputed = computed(() => props.review.state === 'published' && score.value <= lowScoreLimit)
+// Low-score dimming threshold comes from server policy (falling back to -10 when omitted).
+const disputed = computed(() => props.review.state === 'published' && score.value <= props.lowScoreThreshold)
 // In a list, replies are written in the card, opened only by its "reply" button.
 const composing = ref(false)
 function replied() {
   emit('updated', { ...props.review, reply_count: (props.review.reply_count ?? 0) + 1 })
 }
 
-const popped = ref(0)
-function vote(value: 1 | -1) {
-  popped.value = props.review.my_vote === value ? 0 : value
-  void act({ action: 'vote', revision: props.review.revision, vote: props.review.my_vote === value ? 0 : value })
-}
-
-async function confirm() {
-  const action = confirming.value
-  if (!action) return
-  await act({ action, revision: props.review.revision })
-  if (!write.error.value) confirming.value = ''
-}
-
-function openPanel(next: Panel) {
-  panel.value = panel.value === next ? '' : next
-  reason.value = ''
-  category.value = ''
-  proposed.value = next === 'edit_request' ? props.review.body : ''
-  success.value = ''
-}
-
-async function submitTask() {
-  const kind = panel.value
-  if (!kind || !reasonText.value || reasonTooLong.value) return
-  if (kind === 'report' && !category.value) return
-  const submission: Submission = { object_id: props.review.id, kind, reason: reasonText.value, evidence: [], ...(kind === 'report' && category.value ? { category: category.value } : {}), ...(kind === 'edit_request' ? { proposed_body: proposed.value } : {}) }
-  finish = () => submitted(kind)
-  const task = await write.run(`task:${props.review.id}:${kind}`, submission, (body, key) => api.submitTask(body, key))
-  if (task) submitted(kind)
-}
-
-function submitted(kind: Panel) {
-  success.value = t(kind === 'report' ? 'academic.review.reportSent' : 'academic.review.requestSent')
-  panel.value = ''
-}
-
-async function retry() {
-  const result = await write.retry()
-  if (!write.error.value) {
-    panel.value = ''
-    confirming.value = ''
-    if (result) await finish(result as never)
-  }
-}
 </script>
 
 <template>
   <article
     :id="`review-${review.id}`"
     ref="cardElement"
-    :style="{ '--watermark': watermark }"
     class="card review"
     :class="{ reply: !isRoot && !nested, nested, focused, disputed }"
   >
+    <ReviewWatermark
+      v-if="!nested"
+      :code="readerCode"
+      :enabled="watermarkEnabled"
+    />
     <!-- The title leads; under it, author, time, term and teachers share one line and wrap
          only when they do not fit. The corner holds the author's own state or the report action. -->
     <header class="review-head">
@@ -234,14 +115,17 @@ async function retry() {
           dir="auto"
         >
           <RouterLink
-            v-if="!shielded"
             :to="reviewLink(review)"
           >
             {{ review.title }}
           </RouterLink>
         </h3>
         <p class="review-byline">
-          <span class="review-name">{{ authorName(review) }}</span>
+          <AuthorLabel
+            class="review-name"
+            :name="authorName(review)"
+            :signed="!review.author.anonymous"
+          />
           <StatusTag
             v-if="!isRoot && review.author.handle === 'author'"
             tone="info"
@@ -333,14 +217,6 @@ async function retry() {
       {{ gradeText }}
     </p>
     <p
-      v-if="shielded"
-      class="protect-hidden"
-      role="note"
-    >
-      {{ t('academic.protect.hidden') }}
-    </p>
-    <p
-      v-else
       ref="bodyElement"
       class="review-body prewrap ugc"
       dir="auto"
@@ -349,7 +225,7 @@ async function retry() {
       {{ review.body }}
     </p>
     <section
-      v-for="item in shielded ? [] : review.appends"
+      v-for="item in review.appends"
       :key="item.id"
       class="review-followup"
     >
@@ -499,44 +375,13 @@ async function retry() {
           </button>
         </template>
       </div>
-      <div
+      <ReviewVotes
         v-if="canWrite && published"
-        class="vote-pill"
-        role="group"
-        :aria-label="t('academic.review.votes')"
-      >
-        <button
-          class="vote up"
-          type="button"
-          :aria-pressed="review.my_vote === 1"
-          :aria-label="t('academic.review.upvote', { count: format.number(review.upvotes) })"
-          :title="t('academic.review.upvote', { count: format.number(review.upvotes) })"
-          :disabled="locked"
-          :data-pop="popped === 1 || undefined"
-          @click="vote(1)"
-          @animationend="popped = 0"
-        >
-          <ThumbsUp aria-hidden="true" /><span class="vote-count">{{ format.number(review.upvotes) }}</span>
-        </button>
-        <span
-          class="vote-score"
-          :class="score > 0 ? 'positive' : score < 0 ? 'negative' : 'zero'"
-          :aria-label="t('academic.review.score', { count: format.number(score) })"
-        >{{ format.number(score) }}</span>
-        <button
-          class="vote down"
-          type="button"
-          :aria-pressed="review.my_vote === -1"
-          :aria-label="t('academic.review.downvote', { count: format.number(review.downvotes) })"
-          :title="t('academic.review.downvote', { count: format.number(review.downvotes) })"
-          :disabled="locked"
-          :data-pop="popped === -1 || undefined"
-          @click="vote(-1)"
-          @animationend="popped = 0"
-        >
-          <ThumbsDown aria-hidden="true" /><span class="vote-count">{{ format.number(review.downvotes) }}</span>
-        </button>
-      </div>
+        :review="review"
+        :score="score"
+        :locked="locked"
+        @vote="vote => act({ action: 'vote', revision: review.revision, vote })"
+      />
     </footer>
 
     <form
@@ -643,8 +488,6 @@ async function retry() {
 
 <style scoped>
 .review { position: relative; display: grid; gap: .625rem; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-/* 读者账号短码水印覆盖在卡片上，不挡点击，打印时连同正文一起不输出。 */
-.review::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background-image: var(--watermark, none); background-repeat: repeat; pointer-events: none; }
 @media print { .review { visibility: hidden; } }
 /* 输入框和行内回复编辑器保持正常选择与粘贴。 */
 .review :is(input, textarea, select, .editor) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -688,23 +531,6 @@ async function retry() {
 .review-actions:empty { display: none; }
 .review-bands { flex: 1 1 24rem; min-width: 0; }
 .review-actions .btn-ghost { padding-inline: .625rem; }
-.vote-pill { display: inline-flex; align-items: center; gap: .375rem; margin-inline-start: auto; }
-/* 赞和踩各是一个带数字的描边按钮，中间是差额。选中后按钮填满本色，图标变实心。 */
-.vote { --vote: var(--success); position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 28px; padding-inline: .5rem; border: 1.5px solid color-mix(in srgb, var(--vote) 70%, transparent); border-radius: 6px; background: transparent; color: var(--vote); font: inherit; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
-.vote.down { --vote: var(--danger); }
-.vote svg { width: 15px; height: 15px; }
-.vote:hover:not(:disabled) { border-color: var(--vote); background: color-mix(in srgb, var(--vote) 12%, transparent); }
-.vote:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-fill) 55%, transparent); outline-offset: 1px; }
-/* In dark mode the selected fill is the bright green or red, so the label turns dark to keep 4.5:1. */
-.vote[aria-pressed="true"] { border-color: var(--vote); background: var(--vote); color: light-dark(#fff, #161617); }
-.vote[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--vote) 88%, #000); }
-.vote[aria-pressed="true"] svg { fill: currentColor; stroke-width: 1.75; }
-.vote:disabled { opacity: .5; cursor: default; }
-.vote-count { min-width: 1ch; }
-.vote-score { min-width: 2ch; color: var(--label); font-size: .875rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
-.vote-score.zero { color: var(--label-3); }
-.vote-score.positive { color: var(--success); }
-.vote-score.negative { color: var(--danger); }
 .review.disputed { opacity: .62; filter: saturate(.5); transition: opacity .2s, filter .2s; }
 .review.disputed:hover, .review.disputed:focus-within { opacity: .92; filter: none; }
 .review-warning { display: flex; align-items: center; gap: .375rem; margin: 0; color: var(--warning); font-size: .8125rem; font-weight: 550; }
@@ -750,14 +576,11 @@ async function retry() {
   .review-more { font-size: .8125rem; }
   .review-foot { gap: .375rem; }
   .review-actions .btn-ghost { min-height: 30px; padding-inline: .375rem; font-size: .8125rem; }
-  .vote { height: 28px; padding-inline: .4375rem; }
 }
 /* Touch screens: every vote, reply and report target is at least 40px tall, 44px where controls crowd,
    with 8px between groups. The real button grows rather than a pseudo-element, so neighbouring
    targets never overlap. A nested reply moves its actions to a second line, at the logical end. */
 @media (pointer: coarse) {
-  .vote-pill { gap: .5rem; }
-  .vote { height: auto; min-block-size: 40px; padding-inline: .625rem; border-radius: 10px; }
   .review-foot { gap: .5rem; }
   .review-actions { gap: .5rem; }
   .review-actions .btn-ghost, .review.nested .review-actions .btn { height: auto; min-block-size: 40px; padding-inline: .625rem; }

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { subjectPath } from './paths'
 import { MessageSquareDashed, Scale } from 'lucide-vue-next'
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import SideDrawer from '../../shared/ui/SideDrawer.vue'
 import { toast } from '../../shared/ui/toast'
@@ -34,23 +35,41 @@ const api = useAcademic()
 const resources = useResourcesApi()
 const campus = useCampusId()
 
-const summary = useAsync(async (signal) => (props.id ? api.summary(props.id, signal) : undefined))
-const ratings = useAsync(async (signal) => (props.id ? (await api.summaries(props.kind, [props.id], true, signal)).items[0] : undefined))
-const people = useAsync(async (signal) => {
-  if (!props.id) return []
-  const page = await api.objects(props.kind === 'course' ? { kind: 'teacher', course_id: props.id, limit: 12 } : { kind: 'course', teacher_id: props.id, limit: 12 }, signal)
-  return page.items
-})
+const hasId = computed(() => Boolean(props.id))
+const summary = useScopedQuery(
+  (scope) => queryKeys.catalog.summary(scope, props.id ?? ''),
+  async (signal) => (props.id ? api.summary(props.id, signal) : undefined),
+  { enabled: hasId, staleTime: staleTimes.detail },
+)
+const ratings = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'quick-summary', props.kind, props.id ?? ''],
+  async (signal) => (props.id ? (await api.summaries(props.kind, [props.id], true, signal)).items[0] : undefined),
+  { enabled: hasId, staleTime: staleTimes.detail },
+)
+const people = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'catalog', 'quick-people', props.kind, props.id ?? ''],
+  async (signal) => {
+    if (!props.id) return []
+    const page = await api.objects(props.kind === 'course' ? { kind: 'teacher', course_id: props.id, limit: 12 } : { kind: 'course', teacher_id: props.id, limit: 12 }, signal)
+    return page.items
+  },
+  { enabled: hasId, staleTime: staleTimes.directory },
+)
 // Teacher ratings come from course reviews attributed to the teacher, so both kinds query course reviews.
-const top = useAsync(async (signal) => (props.id ? (await api.reviews({ kind: 'course', ...(props.kind === 'course' ? { target_id: props.id } : { teacher_id: props.id }), sort: 'upvotes', limit: 1 }, signal)).items[0] : undefined))
-const files = useAsync(async (signal) => (props.id && props.kind === 'course' ? (await resources.list({ school_id: campus.value, course_id: props.id, sort: 'newest' }, signal)).items.slice(0, 3) : []))
+const top = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'quick-top', props.kind, props.id ?? ''],
+  async (signal) => (props.id ? (await api.reviews({ kind: 'course', ...(props.kind === 'course' ? { target_id: props.id } : { teacher_id: props.id }), sort: 'upvotes', limit: 1 }, signal)).items[0] : undefined),
+  { enabled: hasId, staleTime: staleTimes.feed },
+)
+const files = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'resources', 'quick-files', campus.value, props.id ?? ''],
+  async (signal) => (props.id && props.kind === 'course' ? (await resources.list({ school_id: campus.value, course_id: props.id, sort: 'newest' }, signal)).items.slice(0, 3) : []),
+  { enabled: computed(() => Boolean(props.id && props.kind === 'course')), staleTime: staleTimes.feed },
+)
 
 function load() {
   for (const part of [summary, ratings, people, top, files]) void part.reload()
 }
-watch(() => props.id, (id) => {
-  if (id) load()
-}, { immediate: true })
 
 const object = computed(() => summary.data.value?.object)
 const ratingText = useRatingText(() => object.value?.school_id ?? campus.value, 'browse')

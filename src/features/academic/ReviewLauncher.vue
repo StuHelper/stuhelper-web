@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { BadgeCheck, ChevronDown, PenLine, Search } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
+import { useFormat } from '../../app/i18n'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { myCoursesEnabled } from '../../app/features'
 import { useVerification } from '../verification/api'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { useAcademic } from './api'
 import { coursePath, type Addressable } from './paths'
@@ -23,6 +25,7 @@ import { loadOwnCourses, type OwnCourse, type OwnTerm } from './ownCourses'
 // to a secondary style and says that it picks another course.
 const props = withDefaults(defineProps<{ variant: 'bar' | 'fab'; secondary?: boolean }>(), { secondary: false })
 const { t } = useI18n()
+const format = useFormat()
 const api = useAcademic()
 const router = useRouter()
 const open = ref(false)
@@ -36,34 +39,42 @@ interface TermGroup extends Omit<OwnTerm, 'rows'> { rows: OwnRow[] }
 // loadOwnCourses). Without it the panel offers recently visited courses and the way to
 // turn it on.
 const verification = useVerification()
-const own = useAsync(async (signal) => {
-  const loaded = await loadOwnCourses(api, verification, t('academic.launcher.missingCourse'), signal, true)
-  if (loaded.state === 'off') return { state: 'off' as const, groups: [] as TermGroup[] }
-  // Every own course review, so a course is marked reviewed however many reviews precede it.
-  const reviewed = new Map<string, string>()
-  let after = ''
-  for (let page = 0; page < 20; page++) {
-    const entries = await api.myEntries({ kind: 'course', limit: 100, after: after || undefined }, signal)
-    for (const row of entries.items) reviewed.set(`${row.target_id}:${row.term_id}`, row.id)
-    if (!entries.next || entries.next === after) break
-    after = entries.next
-  }
-  const list: TermGroup[] = loaded.groups.map((group) => ({
-    ...group,
-    rows: group.rows.map((row) => ({ ...row, teachers: row.teacherNames.filter(Boolean).join('、'), reviewId: reviewed.get(`${row.courseId}:${row.termId}`) })),
-  }))
-  // Within a term the courses still to review come first.
-  for (const group of list) group.rows.sort((a, b) => Number(!!a.reviewId) - Number(!!b.reviewId) || a.name.localeCompare(b.name))
-  return { state: 'ready' as const, groups: list }
-})
-const recent = useAsync(async (signal) => {
-  const courses = (await api.recentCourses(signal)).items.slice(0, 6).map((row) => row.course)
-  const cards = await cardsByIds(api, courses.map((course) => course.id), signal)
-  return courses.map((course) => cards.get(course.id) ?? { object: course, code: typeof course.code === 'string' ? course.code : '', department: '', level: 0 })
-})
+const own = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'launcher-own'],
+  async (signal) => {
+    const loaded = await loadOwnCourses(api, verification, t('academic.launcher.missingCourse'), signal, true)
+    if (loaded.state === 'off') return { state: 'off' as const, groups: [] as TermGroup[] }
+    // Every own course review, so a course is marked reviewed however many reviews precede it.
+    const reviewed = new Map<string, string>()
+    let after = ''
+    for (let page = 0; page < 20; page++) {
+      const entries = await api.myEntries({ kind: 'course', limit: 100, after: after || undefined }, signal)
+      for (const row of entries.items) reviewed.set(`${row.target_id}:${row.term_id}`, row.id)
+      if (!entries.next || entries.next === after) break
+      after = entries.next
+    }
+    const list: TermGroup[] = loaded.groups.map((group) => ({
+      ...group,
+      rows: group.rows.map((row) => ({ ...row, teachers: format.value.list(row.teacherNames.filter(Boolean)), reviewId: reviewed.get(`${row.courseId}:${row.termId}`) })),
+    }))
+    // Within a term the courses still to review come first.
+    for (const group of list) group.rows.sort((a, b) => Number(!!a.reviewId) - Number(!!b.reviewId) || a.name.localeCompare(b.name))
+    return { state: 'ready' as const, groups: list }
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
+const recent = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'launcher-recent'],
+  async (signal) => {
+    const courses = (await api.recentCourses(signal)).items.slice(0, 6).map((row) => row.course)
+    const cards = await cardsByIds(api, courses.map((course) => course.id), signal)
+    return courses.map((course) => cards.get(course.id) ?? { object: course, code: typeof course.code === 'string' ? course.code : '', department: '', level: 0 })
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
 const ownGroups = computed(() => own.data.value?.groups ?? [])
 const ownUnavailable = computed(() => own.status.value === 'error' || own.data.value?.state === 'off' || (own.data.value?.state === 'ready' && !ownGroups.value.length))
-const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => row.address && !row.reviewId).length, 0))
+const pendingCount = computed(() => ownGroups.value.reduce((sum, group) => sum + group.rows.filter((row) => row.target && !row.reviewId).length, 0))
 // The two latest terms start open; older terms fold away.
 const expanded = ref(new Set<string>())
 watch(ownGroups, (groups) => { expanded.value = new Set(groups.slice(0, 2).map((group) => group.termId)) })
@@ -125,7 +136,6 @@ function show() {
 }
 function close() { open.value = false }
 // An own course opens the editor with its term and every teacher of that enrollment chosen.
-// The page is addressed by the course's short address; term and teachers keep internal ids.
 function write(course: Addressable, termId?: string, teacherIds: string[] = []) {
   close()
   const query: Record<string, string> = { write: '1' }
@@ -137,7 +147,7 @@ function pick(row: OwnRow) {
   if (row.reviewId) {
     close()
     void router.push(`/reviews/${encodeURIComponent(row.reviewId)}`)
-  } else if (row.address) write({ id: row.courseId, address_id: row.address }, row.termId, row.teacherIds)
+  } else if (row.target) write(row.target, row.termId, row.teacherIds)
 }
 </script>
 
@@ -271,7 +281,7 @@ function pick(row: OwnRow) {
                 <button
                   class="launcher-row"
                   :class="{ done: row.reviewId }"
-                  :disabled="!row.reviewId && !row.address"
+                  :disabled="!row.reviewId && !row.target"
                   type="button"
                   @click="pick(row)"
                 >
@@ -286,7 +296,7 @@ function pick(row: OwnRow) {
                   <span
                     v-else
                     class="launcher-go"
-                  >{{ row.address ? t('academic.launcher.write') : t('academic.launcher.courseUnavailable') }}</span>
+                  >{{ row.target ? t('academic.launcher.write') : t('academic.launcher.courseUnavailable') }}</span>
                 </button>
               </li>
             </ul>

@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type Component, type SetupContext } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import example from '../../../contracts/contribution.example.json'
+import example from '../../../tests/fixtures/contribution.example.json'
 import { i18n } from '../../app/i18n'
 import type {} from '../../app/router'
 import { hostFetchKey } from '../../shared/api/transport'
-import { createSessionStore, sessionKey } from '../../shared/session'
+import { createWebQueryClient } from '../../shared/query'
+import { createSessionStore, createWebSdk, sdkKey, sessionKey } from '../../shared/session'
 import MyReviewsView from '../academic/MyReviewsView.vue'
 import ContributionsView from '../storage/ContributionsView.vue'
 import { accessKey, createAccessStore } from './access'
@@ -36,8 +38,8 @@ async function open(view: Component, path: string, fetcher: typeof fetch) {
   await router.push(path)
   const session = createSessionStore(fetcher)
   const root = document.createElement('div')
-  const app = createApp(RouterView).use(router).use(i18n)
-    .provide(hostFetchKey,fetcher).provide(sessionKey,session).provide(accessKey,createAccessStore(fetcher,session))
+  const app = createApp(RouterView).use(router).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
+    .provide(hostFetchKey,fetcher).provide(sdkKey,createWebSdk(fetcher)).provide(sessionKey,session).provide(accessKey,createAccessStore(fetcher,session))
   document.body.append(root)
   app.mount(root)
   cleanups.push(() => {app.unmount();root.remove()})

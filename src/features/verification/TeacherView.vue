@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync, useTask } from '../../shared/composables/async'
+import { useScopedQuery, useTask } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
@@ -30,18 +31,21 @@ const api = useVerification()
 const academic = useAcademic()
 const route = useRoute()
 
-const data = useAsync(async (signal) => {
-  const [schools, applications, owned] = await Promise.all([
-    verificationPages(after => api.list('School', '/api/v1/verification/schools', { limit: 100, after, signal })),
-    verificationPages(after => api.list('Application', '/api/v1/verification/applications', { limit: 100, after, signal })),
-    verificationPages(after => api.list('TeacherCredential', '/api/v1/verification/teacher-credentials', { limit: 100, after, signal })),
-  ])
-  const teacherApps = applications.items.filter((item) => item.kind === 'teacher').sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-  const ids = owned.items.flatMap((item) => item.teacher_ids)
-  const names = ids.length ? await academic.lookup(ids, signal).catch(() => new Map<string, { name: string }>()) : new Map<string, { name: string }>()
-  return { schools: schools.items.filter((item) => item.enabled), applications: teacherApps, credentials: owned.items, names }
-})
-void data.reload()
+const data = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'verification', 'teacher'],
+  async (signal) => {
+    const [schools, applications, owned] = await Promise.all([
+      verificationPages(after => api.list('School', '/api/v1/verification/schools', { limit: 100, after, signal })),
+      verificationPages(after => api.list('Application', '/api/v1/verification/applications', { limit: 100, after, signal })),
+      verificationPages(after => api.list('TeacherCredential', '/api/v1/verification/teacher-credentials', { limit: 100, after, signal })),
+    ])
+    const teacherApps = applications.items.filter((item) => item.kind === 'teacher').sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    const ids = owned.items.flatMap((item) => item.teacher_ids)
+    const names = ids.length ? await academic.lookup(ids, signal).catch(() => new Map<string, { name: string }>()) : new Map<string, { name: string }>()
+    return { schools: schools.items.filter((item) => item.enabled), applications: teacherApps, credentials: owned.items, names }
+  },
+  { staleTime: staleTimes.sensitive },
+)
 const restarting = ref(false)
 const canEdit = (item: Application) => item.state === 'in_progress' || item.state === 'supplement_required'
 const isActive = (item: Application) => item.state === 'pending_review' || canEdit(item)

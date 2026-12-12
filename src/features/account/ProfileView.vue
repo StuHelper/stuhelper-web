@@ -2,7 +2,8 @@
 import { Eye } from 'lucide-vue-next'
 import { computed, nextTick, reactive, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useSession, type Profile } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
@@ -27,8 +28,11 @@ const { t } = useI18n()
 const errorText = useErrorText()
 const session = useSession()
 
-const profile = useAsync((signal) => session.currentProfile(signal))
-void profile.reload()
+const profile = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'profiles', 'me'],
+  (signal) => session.currentProfile(signal),
+  { staleTime: staleTimes.detail },
+)
 const form = reactive({ nickname: '', bio: '', visibility: { school: true, badge: true, department: true, grade: false, reviews: true, resources: true } as Visibility, card: { school: false, grade: false, department: false, name: false, student_id: false, gender: false, nickname: false } as CardConsent })
 const baseline = ref('')
 const snapshot = () => JSON.stringify(form)

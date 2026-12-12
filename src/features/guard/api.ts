@@ -1,12 +1,10 @@
-import contract from '../../../contracts/guard.openapi.json'
-import type { components } from '../../api/guard.gen'
+import type { components } from '@stuhelper/sdk/generated/guard'
 import { segment } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
-const schemas = contract.components.schemas
-const parseRestriction = schemaOf<components['schemas']['ReadingRestriction']>(schemas, 'ReadingRestriction')
-const parseAppeal = schemaOf<components['schemas']['ReadingAppealReceipt']>(schemas, 'ReadingAppealReceipt')
+const parseRestriction = objectValidator<components['schemas']['ReadingRestriction']>(['state'])
+const parseAppeal = objectValidator<components['schemas']['ReadingAppealReceipt']>(['appeal_id', 'submitted_at'])
 const endpoint = '/api/v1/guard/me'
 
 export function useAccessGuard() {

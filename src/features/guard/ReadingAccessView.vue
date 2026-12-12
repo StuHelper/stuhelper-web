@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import MeLayout from '../account/MeLayout.vue'
@@ -14,8 +15,11 @@ const format = useFormat()
 const api = useAccessGuard()
 const appealLimit = 2000
 
-const status = useAsync((signal) => api.readingRestriction(signal))
-void status.reload()
+const status = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'guard', 'reading-restriction'],
+  (signal) => api.readingRestriction(signal),
+  { staleTime: staleTimes.feed },
+)
 
 const caseId = computed(() => status.data.value?.case_id ?? '')
 const until = computed(() => status.data.value?.until ?? '')

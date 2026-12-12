@@ -4,7 +4,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { isolate } from '../../shared/format'
 import { useSession, type LegalDocumentId } from '../../shared/session'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
@@ -19,8 +20,11 @@ const { t } = useI18n()
 const format = useFormat()
 const session = useSession()
 const order: LegalDocumentId[] = ['terms', 'privacy']
-const consent = useAsync((signal) => session.consentStatus(signal))
-void consent.reload()
+const consent = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'account', 'consent-status'],
+  (signal) => session.consentStatus(signal),
+  { staleTime: staleTimes.feed },
+)
 const documents = computed(() => {
   const value = consent.data.value
   return value ? order.map((id) => ({ id, document: value.documents[id] })) : []

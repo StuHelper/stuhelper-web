@@ -1,9 +1,10 @@
-import resourcesContract from '../../../contracts/resources.openapi.json'
-import type { components as Resources } from '../../api/resources.gen'
+import { collectPages } from '@stuhelper/sdk/transport'
+import * as v from 'valibot'
+import type { components as Resources } from '@stuhelper/sdk/generated/resources'
 import { httpsUrl } from '../../shared/urls'
 import { ApiError } from '../../shared/api/errors'
 import { saveBlob, segment, type Query } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator, validatorOf } from '../../shared/api/schema'
 import { MediaUploadApi } from '../../shared/api/media-upload'
 import { useHttp } from '../../shared/session'
 
@@ -25,29 +26,28 @@ export type ResourceFile = Schema['File']
 export { finishedStates, readyStates, Upload, type MediaVersion } from '../../shared/api/media-upload'
 export type PreviewKind = 'pdf' | 'image' | 'text'
 
-const resources = resourcesContract.components.schemas
 const attachmentHeaders = { 'X-StuHelper-Resource-Files': '1' }
-const parse = {
-  capabilities: schemaOf<Capabilities>(resources, 'Capabilities'),
-  categories: schemaOf<Schema['CategoryPage']>(resources, 'CategoryPage'),
-  resource: schemaOf<Resource>(resources, 'Resource'),
-  coverage: schemaOf<Coverage>(resources, 'Coverage'),
-  page: schemaOf<Schema['ResourcePage']>(resources, 'ResourcePage'),
-  ownSummary: schemaOf<Schema['OwnResourceSummary']>(resources, 'OwnResourceSummary'),
-  references: schemaOf<Schema['References']>(resources, 'References'),
-  ownReviewReference: schemaOf<Schema['OwnReviewReference']>(resources, 'OwnReviewReference'),
-  directories: schemaOf<Schema['DirectoryPage']>(resources, 'DirectoryPage'),
-  package: schemaOf<Package>(resources, 'Package'),
-  receipt: schemaOf<Receipt>(resources, 'RequestReceipt'),
-  deleted: schemaOf<Schema['DeleteReceipt']>(resources, 'DeleteReceipt'),
-  receipts: schemaOf<Schema['RequestPage']>(resources, 'RequestPage'),
-}
+const capabilitiesSchema = v.looseObject({
+  max_package_bytes: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  terms: v.looseObject({
+    url: v.string(),
+  }),
+})
 
-function demoLegalLink(url: string) {
-  const location = globalThis.location
-  return import.meta.env.VITE_DEMO === '1' && location?.protocol === 'http:'
-    && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-    && url.startsWith(`${location.origin}/legal/`)
+const parse = {
+  capabilities: validatorOf(capabilitiesSchema) as (value: unknown) => Capabilities,
+  categories: objectValidator<Schema['CategoryPage']>(['items']),
+  resource: objectValidator<Resource>(['id', 'revision'], (r) => typeof r.revision === 'number' && Number.isSafeInteger(r.revision) && r.revision >= 0),
+  coverage: objectValidator<Coverage>(['plan_id', 'rules']),
+  page: objectValidator<Schema['ResourcePage']>(['items']),
+  ownSummary: objectValidator<Schema['OwnResourceSummary']>([]),
+  references: objectValidator<Schema['References']>(['items']),
+  ownReviewReference: objectValidator<Schema['OwnReviewReference']>([]),
+  directories: objectValidator<Schema['DirectoryPage']>(['items']),
+  package: objectValidator<Package>(['id']),
+  receipt: objectValidator<Receipt>(['id', 'state']),
+  deleted: objectValidator<Schema['DeleteReceipt']>(['deleted']),
+  receipts: objectValidator<Schema['RequestPage']>(['items']),
 }
 
 // Nginx limits idle periods to 300 s. Allow a longer total time for large files.
@@ -148,20 +148,15 @@ export class ResourcesApi extends MediaUploadApi {
 
   async capabilities(signal?: AbortSignal) {
     const result = await this.http.json('/api/v1/resources/capabilities', parse.capabilities, { signal, headers: attachmentHeaders })
-    if (!httpsUrl(result.terms.url) && !demoLegalLink(result.terms.url)) throw new ApiError('incompatible')
+    if (!httpsUrl(result.terms.url)) throw new ApiError('incompatible')
     return result
   }
 
   /** Enabled categories in their configured order. */
   async categories(signal?: AbortSignal): Promise<Category[]> {
-    const items: Category[] = []
-    let after = ''
-    for (let page = 0; page < 10; page++) {
-      const result = await this.http.json('/api/v1/resources/categories', parse.categories, { query: { limit: 100, after }, signal })
-      items.push(...result.items)
-      if (!result.next_cursor || result.next_cursor === after) break
-      after = result.next_cursor
-    }
+    const items = await collectPages(after => this.http.json('/api/v1/resources/categories', parse.categories, {
+      query: { limit: 100, after }, signal,
+    }), signal)
     return items.sort((a, b) => a.order - b.order)
   }
 

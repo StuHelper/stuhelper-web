@@ -24,7 +24,8 @@
     "discover": "Descubrir",
     "campusSections": "Navegación del campus",
     "products": "Productos",
-    "platform": "Plataforma abierta"
+    "platform": "Plataforma abierta",
+    "community": "Comunidad"
   },
   "language": {
     "label": "Idioma"
@@ -71,7 +72,8 @@
     "scrollForward": "Desplazar adelante",
     "searchOptions": "Buscar opciones",
     "noOptionMatch": "No hay opciones que coincidan",
-    "back": "Volver"
+    "back": "Volver",
+    "notificationsRegion": "Notificaciones"
   },
   "errors": {
     "publication_failed": "No se pudo entregar el recurso.",
@@ -183,7 +185,17 @@
     "review_faq_confirmation_required": "Antes de tu primera reseña de asignatura, lee las preguntas frecuentes sobre reseñas.",
     "automation_request_rejected": "Este cliente no puede consultar contenido protegido. Abre el sitio con un navegador habitual.",
     "reading_suspended": "Tu cuenta no puede consultar contenido protegido por ahora.",
-    "readingSuspendedDetails": "Detalles y apelación"
+    "readingSuspendedDetails": "Detalles y apelación",
+    "challenge_cancelled": "Se canceló la verificación de seguridad.",
+    "challenge_timeout": "La verificación de seguridad expiró. Inténtalo de nuevo.",
+    "community_invalid_input": "Parámetros inválidos o faltan campos obligatorios.",
+    "community_content_blocked": "El contenido incluye términos bloqueados. Modifícalo e inténtalo de nuevo.",
+    "community_unauthenticated": "Inicia sesión para acceder al Muro.",
+    "community_forbidden": "Se requiere verificación vigente del campus o permiso para esta acción.",
+    "community_not_found": "No se encontró el contenido solicitado.",
+    "community_conflict": "La versión del contenido cambió o hubo un conflicto. Actualiza e inténtalo de nuevo.",
+    "community_rate_limited": "Demasiados reportes seguidos. Inténtalo más tarde.",
+    "community_unavailable": "El Muro no está disponible temporalmente."
   },
   "connection": {
     "label": "Estado de conexión del servicio",
@@ -470,9 +482,9 @@
       "inactiveNotice": "Inactivo. Se conserva el contenido histórico.",
       "sections": "Secciones",
       "courseReviews": "Reseñas del curso",
-      "teacherCourseReviews": "Reseñas de cursos de este docente",
-      "mentorReviews": "Comentarios sobre supervisión",
-      "teachers": "Docentes del curso",
+      "teacherCourseReviews": "Reseñas de docencia",
+      "mentorReviews": "Reseñas de tutoría",
+      "teachers": "Comparar docentes",
       "courses": "Cursos impartidos",
       "noTeachers": "Aún no hay profesores registrados.",
       "noCourses": "Aún no hay cursos registrados.",
@@ -493,7 +505,12 @@
       "teacherMissing": "No se encontró al profesor",
       "missingHint": "Puede que la dirección sea incorrecta o que el contenido se haya retirado o no esté visible ahora.",
       "browseCourses": "Ver asignaturas",
-      "browseTeachers": "Ver profesores"
+      "browseTeachers": "Ver profesores",
+      "courseResources": "Recursos del curso",
+      "browseAllResources": "Ver todos los recursos del curso",
+      "noResources": "Aún no hay recursos para este curso.",
+      "filterByTeacher": "Filtrar reseñas de este docente",
+      "teacherCompareScope": "Las puntuaciones muestran el promedio general de cada docente; usa el botón para filtrar reseñas de esta asignatura."
     },
     "offerings": {
       "title": "Ediciones del curso",
@@ -1826,13 +1843,6 @@
     "thisWeek": "Esta semana",
     "textOnly": "Los horarios de este semestre solo están disponibles como texto, por lo que no se pueden mostrar por semanas. Las asignaturas aparecen a continuación."
   },
-  "demo": {
-    "interactions": "Interacciones",
-    "points": "Puntos",
-    "pageOf": "Página {p0} / {p1}",
-    "pageNo": "Página {p0}",
-    "notifications": "Notificaciones"
-  },
   "favorites": {
     "title": "Guardados",
     "summary": "Elementos: {p0}, carpetas: {p1}",
@@ -1996,10 +2006,10 @@
       "title": "Cerrar la cuenta",
       "hint": "El cierre solo afecta a la cuenta de StuHelper. Tu cuenta de inicio de sesión único y otras aplicaciones siguen funcionando.",
       "request": "Solicitar el cierre",
-      "cooling": "Tras enviarla hay un periodo de reflexión de 7 días en el que puedes cancelarla. Después la procesa un administrador.",
+      "cooling": "Puedes cancelar durante 7 días. Después, el cierre comienza automáticamente. Un administrador gestiona los saldos pendientes.",
       "scope": "Solo se cierra la cuenta de StuHelper. Tu cuenta de inicio de sesión único se conserva y otras aplicaciones siguen funcionando.",
       "assets": "Antes del cierre, el saldo de Ivory debe ser cero y los reembolsos deben haber terminado; si no, la solicitud espera la liquidación.",
-      "content": "Las reseñas firmadas pasan a ser anónimas y los recursos públicos conservan su contenido sin vincularse a tu cuenta. Se eliminan los favoritos y la vinculación de QQ.",
+      "content": "Las reseñas, los debates y las subidas con firma comparten un número aleatorio de cuenta cerrada. El contenido anónimo sigue siendo anónimo. El perfil deja de listar contenido.",
       "points": "Entiendo que el cierre definitivo borra los puntos a largo plazo, los puntos temporales y las deducciones pendientes, sin convertirlos en dinero ni en Ivory.",
       "phrase": "cerrar mi cuenta",
       "typeToConfirm": "Escribe «{phrase}» para continuar",
@@ -2011,7 +2021,7 @@
       "states": {
         "cooling": "Periodo de reflexión hasta el {date}. Puedes cancelarla hasta entonces.",
         "awaiting_assets": "Esperando la liquidación de activos para continuar con el cierre.",
-        "processing": "Un administrador está procesando el cierre.",
+        "processing": "El cierre terminará cuando cada módulo lo confirme.",
         "closed": "La cuenta está cerrada."
       },
       "blockers": {
@@ -2027,11 +2037,17 @@
         "ivory_balance_remaining": "Saldo de Ivory pendiente",
         "refund_in_progress": "Reembolso en curso",
         "payment_pending_reconciliation": "Pago pendiente de conciliación"
-      }
+      },
+      "materials": "Las obras propias ocultan autor y fuente. Las republicaciones los conservan. Las firmas dentro de los archivos permanecen.",
+      "community": "Los anuncios de venta y ayuda, los datos de contacto y las imágenes personales dejan de ser públicos. Se eliminan los favoritos y los vínculos de QQ."
     },
     "phoneBoundMasked": "Vinculado {phone}"
   },
   "profile": {
+    "closedTitle": "Cuenta cerrada",
+    "closedNotice": "Esta persona cerró su cuenta. Su contenido ya no se muestra aquí.",
+    "closedLabel": "Cuenta cerrada n.º {number}",
+    "uploader": "Subido por",
     "nicknameReview": {
       "applied": "Apodo actualizado.",
       "pending": "Se ha enviado el nuevo apodo a revisión. Se mostrará cuando se apruebe.",
@@ -2850,8 +2866,6 @@
     "reviews": "Reseñas",
     "searchCourseHint": "Busca nombre o código",
     "searchCourses": "Buscar cursos",
-    "searchHomeHint": "Busca cursos, códigos o profesores",
-    "searchHomeLabel": "Buscar cursos o profesores",
     "searchResourcesHint": "Busca títulos o descripciones",
     "searchResourcesLabel": "Buscar materiales",
     "searchTeacherName": "Buscar por nombre de profesor",
@@ -3164,5 +3178,246 @@
     "closure": "Ir al cierre de la cuenta",
     "documents": "Documentos legales",
     "transferDocument": "Aviso sobre la transferencia de datos personales al extranjero"
+  },
+  "guard": {
+    "challenge": {
+      "title": "Se requiere verificación de seguridad",
+      "detail": "Completa una verificación breve para reanudar automáticamente tus solicitudes en pausa.",
+      "level": "Nivel de verificación: {level}",
+      "verify": "Verificar ahora",
+      "loadFailed": "No se pudo cargar el módulo de verificación. Inténtalo de nuevo.",
+      "failed": "La verificación no se completó. Inténtalo de nuevo."
+    }
+  },
+  "community": {
+    "description": "Plaza del campus y ayuda mutua sobre asistencia en cursos Boya.",
+    "compose": "Publicar",
+    "searchPlaceholder": "Buscar por título, texto o etiqueta",
+    "searchAidPlaceholder": "Buscar curso Boya, docente, lugar, facultad o semestre",
+    "emptyTitle": "Sin publicaciones",
+    "emptyText": "Prueba otro canal o publica el primer mensaje.",
+    "imageAlt": "Imagen del Muro",
+    "previewImage": "Ampliar imagen",
+    "unavailablePlaceholder": "El curso o material vinculado fue retirado o restringido.",
+    "anonymousStudent": "Estudiante anónimo",
+    "ownBadge": "Mío",
+    "zones": {
+      "square": "Plaza",
+      "mutual_aid": "Ayuda mutua"
+    },
+    "channels": {
+      "course": "Cursos",
+      "resource": "Materiales",
+      "campus": "Vida campus",
+      "market": "Segunda mano",
+      "team": "Equipos",
+      "errand": "Recados",
+      "agency": "Encargos",
+      "boya": "Cursos Boya"
+    },
+    "states": {
+      "pending_review": "En revisión",
+      "published": "Publicado",
+      "restricted": "Restringido",
+      "removed": "Retirado",
+      "deleted": "Eliminado"
+    },
+    "linkKinds": {
+      "course": "Ver curso vinculado",
+      "teacher": "Ver profesor vinculado",
+      "resource": "Ver material vinculado",
+      "boya_course": "Ver curso Boya"
+    },
+    "aid": {
+      "statusLabel": "Estado",
+      "allStatuses": "Todos los estados",
+      "campus": "Campus universitario",
+      "location": "Lugar",
+      "eventTime": "Hora",
+      "deadline": "Límite",
+      "reward": "Recompensa",
+      "contactHint": "Contacto",
+      "statuses": {
+        "open": "Abierto",
+        "in_progress": "En curso",
+        "completed": "Completado",
+        "closed": "Cerrado"
+      }
+    },
+    "boya": {
+      "directoryTitle": "Cursos públicos Boya",
+      "directoryHint": "Cursos Boya sincronizados. Abre un curso para añadir formas de asistencia o imágenes.",
+      "emptyTitle": "No hay cursos Boya",
+      "emptyText": "Prueba con otras palabras clave o campus.",
+      "selectEnd": "Cierre de inscripción: {time}",
+      "materialCount": "{count} imágenes",
+      "maxCount": "Cupo {count}",
+      "shareImage": "Compartir imágenes",
+      "askAid": "Pedir ayuda Boya",
+      "postsTitle": "Publicaciones de ayuda Boya",
+      "campusLabel": "Sede del curso",
+      "collegeLabel": "Facultad",
+      "teacherLabel": "Docente",
+      "courseTime": "Horario de clase",
+      "selectWindow": "Cierre de inscripción",
+      "cancelDeadline": "Límite de baja",
+      "capacityLabel": "Cupo",
+      "materialsTitle": "Registro de asistencia e imágenes",
+      "noMaterialsTitle": "Sin registros de asistencia aún",
+      "noMaterialsText": "Sé el primero en indicar el método de asistencia o subir imágenes.",
+      "shareModalTitle": "Añadir asistencia y código QR",
+      "materialTitlePlaceholder": "Ej.: Apuntes de la primera sesión",
+      "materialDescLabel": "Descripción",
+      "materialDescPlaceholder": "Detalles opcionales sobre las imágenes",
+      "materialRequired": "Indica un título y sube al menos 1 imagen.",
+      "materialShared": "Registro Boya publicado.",
+      "deleteMaterialTitle": "Eliminar imágenes",
+      "deleteMaterialConfirm": "¿Eliminar este registro de asistencia Boya?",
+      "materialDeleted": "Registro eliminado.",
+      "addAttendanceBtn": "Completar asistencia",
+      "viewDetailBtn": "Ver detalles",
+      "reportAndImageCount": "{reports} reportes · {images} imágenes",
+      "materialTitleOptional": "Título (opcional)",
+      "attendance": {
+        "currentStatus": "Asistencia",
+        "none": "Asistencia sin reportar",
+        "methodsLabel": "Métodos de asistencia (mín. 1)",
+        "methodsHint": "Puedes enviar otro aviso si aparece otro control durante la clase",
+        "stagesLabel": "Entrada / Salida (selección libre)",
+        "stagesHint": "Ninguna, solo entrada, solo salida o ambas",
+        "qrLocationLabel": "Ubicación en QR",
+        "previewLabel": "Vista previa",
+        "methodRequired": "Selecciona al menos un método de asistencia.",
+        "stageIn": " Entrada",
+        "stageOut": " Salida",
+        "stageBoth": " Entrada y salida",
+        "locYes": "[Con ubicación]",
+        "locNo": "[Sin ubicación]",
+        "methods": {
+          "self": "Autónoma",
+          "qr": "Código QR",
+          "signature": "Firma",
+          "roll_call": "Lista"
+        },
+        "stages": {
+          "check_in": "Entrada",
+          "check_out": "Salida"
+        },
+        "locationOptions": {
+          "unknown": "Sin especificar",
+          "yes": "Con ubicación",
+          "no": "Sin ubicación"
+        },
+        "sourceMutualAid": "Reporte estudiantil",
+        "sourceDefault": "Predeterminado",
+        "defaultSign": {
+          "regular": "Registro habitual",
+          "self": "Autorregistro"
+        },
+        "methodStagesLabel": "Etapas de este método (mínimo 1)",
+        "previewAfterLabel": "Estado combinado del curso",
+        "selectMethodHint": "Elige varios métodos (p. ej., QR entrada/salida + lista) y configura las etapas de cada uno.",
+        "stageRequiredPerMethod": "Selecciona entrada o salida para cada método de asistencia."
+      },
+      "unlockStageHint": "Marca Entrada o Salida para desbloquear la subida correspondiente.",
+      "checkInSlotTitle": "Código de entrada",
+      "checkOutSlotTitle": "Código de salida",
+      "captureRearCamera": "Foto en directo",
+      "pickFromAlbum": "Subir desde el álbum",
+      "qrAutoDecodedBadge": "Código QR reconocido",
+      "imageFallbackBadge": "Se guardó 1 imagen",
+      "qrRegeneratedAlt": "Código QR regenerado",
+      "qrRegeneratedBadge": "Código QR regenerado",
+      "hasImagesBadge": "Con imágenes",
+      "homeworkBadge": "Tarea",
+      "audienceLabel": "Público",
+      "homeworkTitle": "Requisitos de la tarea",
+      "introTitle": "Descripción del curso",
+      "previewDescImage": "Ampliar imagen",
+      "descImageAlt": "Imagen descriptiva del curso",
+      "selectTypes": {
+        "direct": "Inscripción directa",
+        "lottery": "Por sorteo"
+      },
+      "openCollegeLabel": "Facultades abiertas",
+      "openTermLabel": "Cursos abiertos",
+      "openGroupLabel": "Grupos admitidos",
+      "selectTypeLabel": "Modo de inscripción",
+      "signTypeLabel": "Modo de registro",
+      "categoryLabel": "Categoría",
+      "homeworkLabel": "Estado de tarea",
+      "noHomework": "Sin tarea",
+      "hasHomework": "Con tarea",
+      "contactNameLabel": "Responsable",
+      "contactPhoneLabel": "Teléfono del responsable",
+      "qrPayloadLabel": "Información del QR: ",
+      "copiedToast": "Copiado",
+      "qrNotDetectedHint": "No se detectó ningún código QR. Si es un código QR, vuelve a tomar una foto completa y nítida; si es un código de Miniprograma, puedes enviarlo directamente.",
+      "codeGuideTitle": "Diferencia entre código QR y código de Miniprograma",
+      "codeGuideQrLabel": "Código QR",
+      "codeGuideMiniLabel": "Código de Miniprograma",
+      "codeGuideDesc": "Los códigos QR se reconocen automáticamente. Los códigos de Miniprograma deben fotografiarse y subirse como imagen original.",
+      "codeGuideClose": "Entendido",
+      "codeTypeLabel": "Tipo de código",
+      "scanQrRealtime": "Escanear QR",
+      "scanQrFailedToast": "No se detectó ningún código QR. Inténtalo de nuevo o súbelo desde el álbum.",
+      "switchedToQrToast": "Código QR reconocido y tipo cambiado automáticamente",
+      "uploadSlotAction": "Tocar para subir",
+      "clearQrBeforeSwitchToast": "Borra primero el código QR reconocido antes de cambiar"
+    },
+    "composer": {
+      "title": "Publicar en el Muro",
+      "note": "Comparte reseñas, búsquedas de apuntes, vida en el campus o viajes.",
+      "zone": "Sección",
+      "channel": "Canal",
+      "postTitle": "Título",
+      "titlePlaceholder": "Resume tu publicación",
+      "postBody": "Contenido",
+      "bodyPlaceholder": "Escribe detalles, lugar, horario…",
+      "aidDetails": "Detalles de ayuda",
+      "boyaCourse": "Curso Boya",
+      "boyaCourseNone": "Ninguno",
+      "campusPlaceholder": "Ej.: Xueyuanlu / Shahe",
+      "locationPlaceholder": "Ej.: Biblioteca",
+      "rewardPlaceholder": "Ej.: Café / 10 CNY",
+      "contactHintPlaceholder": "Visible para miembros verificados del campus",
+      "contactHintNote": "Solo visible para miembros verificados de tu universidad.",
+      "linkKind": "Enlace interno (opcional)",
+      "linkNone": "Ninguno",
+      "linkId": "ID de destino",
+      "linkIdPlaceholder": "ID de curso, profesor o material",
+      "tags": "Etiquetas (máx. 4)",
+      "tagsHint": "Pulsa Intro para añadir",
+      "images": "Imágenes (máx. 9)",
+      "addImages": "Añadir imágenes",
+      "imagesHint": "JPG, PNG, WEBP o GIF",
+      "imageLimit": "Máximo 9 imágenes.",
+      "imageType": "Solo se admiten imágenes JPG, PNG, WEBP o GIF.",
+      "anonymous": "Publicar de forma anónima",
+      "requiredFields": "El título y el contenido son obligatorios.",
+      "publish": "Publicar",
+      "published": "Publicado.",
+      "submittedReview": "Enviado a revisión."
+    },
+    "detail": {
+      "report": "Reportar",
+      "deleteTitle": "Eliminar publicación",
+      "deleteConfirm": "¿Eliminar esta publicación? No se puede deshacer.",
+      "deleted": "Publicación eliminada.",
+      "statusUpdated": "Estado actualizado.",
+      "comments": "Comentarios ({count})",
+      "commentInput": "Escribir comentario",
+      "commentPlaceholder": "Añade una respuesta respetuosa…",
+      "commentPosted": "Comentario publicado.",
+      "deleteCommentTitle": "Eliminar comentario",
+      "deleteCommentConfirm": "¿Eliminar este comentario?",
+      "commentDeleted": "Comentario eliminado.",
+      "noCommentsTitle": "Sin comentarios",
+      "noCommentsText": "Deja la primera respuesta.",
+      "reportTitle": "Enviar reporte",
+      "reportReason": "Motivo",
+      "reportPlaceholder": "Describe el problema para moderación…",
+      "reportSubmitted": "Reporte enviado."
+    }
   }
 }

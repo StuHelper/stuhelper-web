@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
@@ -22,12 +23,15 @@ const kind = ref<'course' | 'teacher'>('course')
 const tabs = computed(() => [{ value: 'course' as const, label: t('search.popular.courses') }, { value: 'teacher' as const, label: t('search.popular.teachers') }])
 // The ranking window in days, from the first page; later pages keep the same window.
 const windowDays = ref<number>()
-const list = usePaged<SearchItem>(async (cursor, signal) => {
-  const page = await api.popular(kind.value, cursor, signal)
-  if (!cursor) windowDays.value = page.windowDays
-  return page
-})
-watch(kind, () => void list.reload(), { immediate: true })
+const list = useScopedInfiniteQuery<SearchItem>(
+  (scope) => queryKeys.search.popular(scope, { kind: kind.value }),
+  async (cursor, signal) => {
+    const page = await api.popular(kind.value, cursor, signal)
+    if (!cursor) windowDays.value = page.windowDays
+    return page
+  },
+  { keepRows: true, staleTime: staleTimes.feed },
+)
 // Course rows gain their college and category from the shared course lookup (courses, then their
 // colleges and categories: two batched reads). Each id is looked up at most once, even when the
 // read fails, so paging never re-sends older ids. Review counts and

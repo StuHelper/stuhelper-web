@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { coursePath } from './paths'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { useCopyGuard, useDevtoolsShield } from '../../shared/protection'
+import { useCopyGuard } from '../../shared/protection'
 import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
-import { ApiError, errorCode } from '../../shared/api/errors'
-import { useNow } from '../../shared/composables/clock'
-import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import { errorCode } from '../../shared/api/errors'
+import { useScopedMutation, useScopedQuery } from '../../shared/composables/async'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import { feature, useCapabilities } from '../../shared/capabilities'
@@ -18,18 +18,19 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { useAccess, useCampusId } from '../account/access'
-import { useSession } from '../../shared/session'
+import { useUrlParam } from '../../shared/pageFilters'
+import { queryKeys, useQueryScope } from '../../shared/query'
 import MeLayout from '../account/MeLayout.vue'
-import { arrayCursor, listSize, useAcademic, type Draft, type OwnOverview, type Reference, type Result, type Review, type Task } from './api'
+import { useAcademic, type Draft, type OwnOverview, type Result, type Task } from './api'
 import RowMore from '../../shared/ui/RowMore.vue'
 import { ChevronRight, Trash2 } from 'lucide-vue-next'
 import { stateTone } from './presentation'
 import ReviewEditor from './ReviewEditor.vue'
+import { useDraftExpiry } from './draftExpiry'
+import { useReviewRows, type ReviewTab } from './reviewRows'
 
 // The author's own reviews, drafts, votes and requests. Names come from own-record references,
 // so the page keeps working after content admission lapses.
-type Tab = 'entries' | 'drafts' | 'requests'
-type Row = { kind: 'review'; review: Review } | { kind: 'draft'; draft: Draft } | { kind: 'task'; task: Task }
 type PendingItem = OwnOverview['pending_courses']['items'][number]
 
 const { t, te } = useI18n()
@@ -40,73 +41,45 @@ const api = useAcademic()
 const resources = useResourcesApi()
 const capabilities = useCapabilities()
 const canWriteReviews = computed(() => capabilities.has(feature.reviewsWrite))
+const queryClient = useQueryClient()
 const campus = useCampusId()
-const now = useNow()
-const write = useMutation()
-const tabNames: Tab[] = ['entries', 'drafts', 'requests']
-const tab = computed<Tab>({
-  get: () => tabNames.find((value) => value === route.query.tab) ?? 'entries',
+const { remaining } = useDraftExpiry()
+const write = useScopedMutation({
+  invalidateKeys: (scope) => [
+    [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'own-overview'],
+    [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'my-task'],
+  ],
+})
+
+const tabNames: ReviewTab[] = ['entries', 'drafts', 'requests']
+const rawTabParam = useUrlParam('tab', 'entries', 'replace')
+const tab = computed<ReviewTab>({
+  get: () => tabNames.find((value) => value === rawTabParam.value) ?? 'entries',
   set: (value) => void router.replace({ query: { ...route.query, tab: value, task: undefined } }),
 })
 const tabs = computed(() => tabNames.map((value) => ({ value, label: t(`me.reviewTabs.${value}`) })))
-const names = shallowRef(new Map<string, Reference>())
+const {
+  overview, pendingCourses, rows, names, requestedTask, selectedTask, shownRows, key, reloadRows, more, applyDraftDeletion,
+} = useReviewRows(api, tab)
 const access = useAccess()
 const editingSchool = computed(() => access.state.value === 'verified' ? access.campus.value?.id ?? '' : '')
 const editing = shallowRef<Draft>()
 const composingPending = shallowRef<{ courseId: string; termId: string; schoolId: string }>()
 const errorText = useErrorText()
 // The own-review list shows titles only, never review text: the full text stays behind the
-// entry page's ReviewCard with its watermark and copy guard. Titles follow the same rules here:
-// no copying, and hidden while developer tools are open.
+// entry page's ReviewCard with its watermark and copy guard.
 const listElement = ref<HTMLElement>()
 useCopyGuard(listElement)
-const shielded = useDevtoolsShield()
+const queryScope = useQueryScope()
 const editError = ref('')
 const removing = shallowRef<{ kind: 'draft'; draft: Draft }>()
 const appealing = shallowRef<Task>()
 const appealReason = ref('')
 const success = ref('')
-const overview = useAsync((signal) => api.overview(signal))
-const pendingCourses = computed(() => (overview.data.value?.pending_courses.state === 'available' ? overview.data.value.pending_courses.items : []))
-
-const rows = usePaged<Row>(async (after, signal) => {
-  const query = { after, limit: listSize }
-  let items: Row[]
-  let next: string
-  let ids: (string | undefined)[]
-  if (tab.value === 'entries') {
-    const page = await api.myEntries({ ...query, sort: 'newest' }, signal)
-    items = page.items.map((review) => ({ kind: 'review', review }))
-    next = page.next
-    ids = page.items.flatMap((row) => [row.target_id, row.term_id, ...(row.teacher_ids ?? [])])
-  } else if (tab.value === 'drafts') {
-    const list = await api.myDrafts(query, signal)
-    items = list.map((draft) => ({ kind: 'draft', draft }))
-    next = arrayCursor(list, (row) => row.id)
-    ids = list.flatMap((row) => row.reference_ids)
-  } else {
-    const page = await api.myTasks(query, signal)
-    items = page.items.map((task) => ({ kind: 'task', task }))
-    next = page.next_cursor
-    ids = []
-  }
-  const found = await api.references(ids, signal).catch(error => {
-    if (error instanceof ApiError && error.status === 404) return new Map<string, Reference>()
-    throw error
-  })
-  names.value = new Map([...(after ? names.value : []), ...found])
-  return { items, next }
-})
-
-const requestedTask = computed(() => tab.value === 'requests' && typeof route.query.task === 'string' ? route.query.task : '')
-const selectedTask = useAsync((signal) => api.myTask(requestedTask.value, signal))
-watch(requestedTask, (id) => {
-  if (id) void selectedTask.reload()
-  else selectedTask.clear()
-}, { immediate: true })
-const shownRows = computed<Row[]>(() => {
-  const task = selectedTask.data.value
-  return task ? [{ kind: 'task', task }, ...rows.items.value.filter((row) => key(row) !== task.id)] : rows.items.value
+watch(() => `${queryScope.value.principalId ?? ''}|${queryScope.value.schoolId ?? ''}`, (next, prev) => {
+  if (!prev || next === prev) return
+  editing.value = undefined
+  composingPending.value = undefined
 })
 watch(selectedTask.data, async (task) => {
   if (!task) return
@@ -115,99 +88,18 @@ watch(selectedTask.data, async (task) => {
 })
 
 const openingResource = shallowRef<Task>()
-const resourceReference = useAsync((signal) => resources.ownReviewReference(resourceVersion(openingResource.value), signal))
+const resourceReference = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'resources', 'own-review-ref', openingResource.value?.id ?? ''],
+  (signal) => resources.ownReviewReference(resourceVersion(openingResource.value), signal),
+  { immediate: false, staleTime: 0 },
+)
 watch(tab, () => {
   resourceReference.clear()
   openingResource.value = undefined
-})
-
-// Going back from an entry restores the pages that were open and the scroll position. The page
-// count lives in the state of this page's own browser history entry, next to the scroll position
-// Vue Router saves there when another page is pushed. A link that opens this page again pushes a
-// new entry with empty state, so it starts from the first page even when the browser reuses the
-// old entry's position number. The state holds a tab name, a number and the profile ID of the
-// account it belongs to, no review text: another account on the same entry starts on page one.
-const PROGRESS = 'myReviews'
-type Progress = { tab: Tab; pages: number; account: string }
-const session = useSession()
-const account = session.session.value?.profile.id ?? ''
-function entryState(): Record<string, unknown> {
-  const state: unknown = window.history.state
-  return typeof state === 'object' && state !== null ? state as Record<string, unknown> : {}
-}
-function readProgress(): (Omit<Progress, 'account'> & { top: number }) | undefined {
-  // history.state is also written by Vue Router and other pages, so every value is checked.
-  const state = entryState()
-  const raw = state[PROGRESS]
-  if (typeof raw !== 'object' || raw === null) return undefined
-  const { tab: savedTab, pages: savedPages, account: savedAccount } = raw as Record<string, unknown>
-  if (!account || savedAccount !== account) return undefined
-  const scroll = state.scroll
-  const top = typeof scroll === 'object' && scroll !== null && typeof (scroll as { top?: unknown }).top === 'number' ? (scroll as { top: number }).top : 0
-  const known = tabNames.find((value) => value === savedTab)
-  if (!known || typeof savedPages !== 'number' || !Number.isInteger(savedPages) || savedPages < 1) return undefined
-  return { tab: known, pages: savedPages, top }
-}
-// Each visit marks its own history entry, and only the page instance that is still shown writes,
-// and only into the entry it marked. A late answer of an earlier visit (for example a delete that
-// returns after the reader left and opened this page again) leaves the newer entry alone.
-const ENTRY = 'myReviewsEntry'
-const ownEntry = typeof entryState()[ENTRY] === 'string' ? entryState()[ENTRY] as string : crypto.randomUUID()
-window.history.replaceState({ ...entryState(), [ENTRY]: ownEntry }, '')
-let shown = true
-onBeforeUnmount(() => { shown = false })
-function writeProgress() {
-  if (!shown || entryState()[ENTRY] !== ownEntry) return
-  window.history.replaceState({ ...entryState(), [PROGRESS]: { tab: tab.value, pages, account } satisfies Progress }, '')
-}
-let restoring = readProgress()
-let pages = 1
-// Reading the list again from the first page (after a delete, an edit or an appeal) also resets
-// the saved page count, so a reload does not bring back pages that are no longer shown.
-async function reloadRows() {
-  pages = 1
-  writeProgress()
-  if (requestedTask.value) void selectedTask.reload()
-  await rows.reload()
-}
-async function more() {
-  await rows.loadMore()
-  if (rows.status.value === 'ready') pages++
-  writeProgress()
-}
-
-watch(tab, async () => {
   editing.value = undefined
   composingPending.value = undefined
   success.value = ''
-  pages = 1
-  await rows.reload()
-  const saved = restoring
-  restoring = undefined
-  if (!saved || saved.tab !== tab.value) {
-    writeProgress()
-    return
-  }
-  for (let loaded = 1; loaded < Math.min(saved.pages, 20) && rows.next.value && rows.status.value === 'ready'; loaded++) await more()
-  await nextTick()
-  window.scrollTo({ top: saved.top })
-}, { immediate: true })
-onMounted(() => void overview.reload())
-
-function key(row: Row) {
-  switch (row.kind) {
-    case 'review': return row.review.id
-    case 'draft': return row.draft.id
-    case 'task': return row.task.id
-  }
-}
-
-
-
-function remaining(expires: string) {
-  const minutes = Math.max(0, Math.ceil((Date.parse(expires) - now.value) / 60_000))
-  return t('academic.editor.remaining', { hours: format.value.number(Math.floor(minutes / 60)), minutes: format.value.number(minutes % 60) })
-}
+})
 
 async function edit(draft: Draft) {
   editError.value = ''
@@ -246,10 +138,15 @@ function edited(result: Result) {
 async function confirmRemove() {
   const target = removing.value
   if (!target) return
-  const result = await write.run(`draft:${target.draft.id}:delete`, { revision: target.draft.revision }, (body, key) => api.deleteDraft(target.draft.id, body, key))
+  const deletedId = target.draft.id
+  const result = await write.run(
+    `draft:${deletedId}:delete`,
+    { revision: target.draft.revision },
+    (body, key) => api.deleteDraft(deletedId, body, key),
+    { onSuccess: (originScope) => applyDraftDeletion(originScope, deletedId) },
+  )
   if (!result) return
   removing.value = undefined
-  void reloadRows()
 }
 
 // A task whose entry is past the reference retention period comes back with an empty
@@ -302,17 +199,20 @@ async function appeal() {
     reason: supplementing.value ? task.submission.reason : text,
     evidence: supplementing.value ? [text] : [],
   }
-  const result = await write.run(`appeal:${task.id}`, submission, (body, key) => api.submitTask(body, key))
+  const result = await write.run(
+    `appeal:${task.id}`,
+    submission,
+    (body, key) => api.submitTask(body, key),
+    { onSuccess: (originScope) => void queryClient.invalidateQueries({ queryKey: queryKeys.reviews.mine(originScope) }) },
+  )
   if (!result) return
   finishAppeal()
-  void reloadRows()
 }
 
 async function retry() {
   if (await write.retry()) {
     if (appealing.value) finishAppeal()
     removing.value = undefined
-    void reloadRows()
   }
 }
 
@@ -468,7 +368,7 @@ function taskState(state: string) {
                       dir="auto"
                       :to="`/me/reviews/entries/${encodeURIComponent(row.review.id)}`"
                     >
-                      {{ shielded ? t('academic.protect.hidden') : row.review.title || t('academic.editor.untitled') }}
+                      {{ row.review.title || t('academic.editor.untitled') }}
                     </RouterLink>
                     <p class="row-meta">
                       <bdi class="wrap">{{ names.get(row.review.target_id)?.name ?? t('common.unknown') }}</bdi>

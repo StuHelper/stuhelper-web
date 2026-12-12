@@ -1,0 +1,8 @@
+.community-meta-row { gap: .5rem; flex-wrap: wrap; }
+.community-badges { display: flex; flex-wrap: wrap; gap: .375rem; }
+.community-tag { display: inline-flex; align-items: center; padding: .125rem .625rem; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font-size: .75rem; font-weight: 600; }
+.community-tag-accent { background: var(--accent-soft); color: var(--accent); }
+.community-card-title { font-size: 1.0625rem; font-weight: 620; line-height: 1.35; overflow-wrap: anywhere; }
+.community-card-title a { color: inherit; }
+.community-card-title a:hover { color: var(--accent); text-decoration: none; }
+.inline-ico { inline-size: .875rem; block-size: .875rem; vertical-align: middle; }

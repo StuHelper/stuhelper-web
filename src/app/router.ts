@@ -5,14 +5,13 @@ import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from
 import HomeView from '../features/home/HomeView.vue'
 import NotFoundView from '../features/home/NotFoundView.vue'
 import { feature } from '../shared/capabilities'
-import { extras } from '../shared/extras'
 
 declare module 'vue-router' {
   interface RouteMeta {
     /** Message key of the document title. */
     title?: string
     /** Top-level navigation section highlighted for this page. */
-    section?: 'portal' | 'api' | 'store' | 'home' | 'courses' | 'teachers' | 'resources' | 'me'
+    section?: 'portal' | 'api' | 'store' | 'home' | 'community' | 'courses' | 'teachers' | 'resources' | 'me'
     /** Content pages need current content access; a person's own records need only a session. */
     access?: 'verified' | 'member'
     /** The path names different content, so the page never reuses another path's state. */
@@ -33,8 +32,8 @@ const academic = {
 }
 
 const routes: RouteRecordRaw[] = [
-  { path: '/community', redirect: '/campus' },
   { path: '/community/me', redirect: '/me' },
+  { path: '/wall', redirect: '/community' },
   { path: '/verification', redirect: '/me/verification' },
   { path: '/contributions', redirect: '/me/storage' },
   { path: '/storage-accounts', redirect: to => ({ path: '/me/storage', query: { ...to.query, tab: 'accounts' } }) },
@@ -47,6 +46,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/legal/:slug/versions', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug), history: true }), meta: { title: 'legal.history' } },
   { path: '/legal/:slug/versions/:version', component: () => import('../features/legal/LegalView.vue'), props: (route) => ({ slug: String(route.params.slug), version: String(route.params.version) }), meta: { title: 'legal.title' } },
   { path: '/campus', component: HomeView, meta: { title: 'nav.campus', section: 'home' } },
+  { path: '/community', component: () => import('../features/community/CommunityView.vue'), meta: { capability: [feature.communityPosts], keepAlive: true, access: 'verified', title: 'nav.community', section: 'community' } },
+  { path: '/community/posts/:id', component: () => import('../features/community/CommunityPostView.vue'), props: true, meta: { capability: [feature.communityPosts], remountOnPath: true, access: 'verified', title: 'nav.community', section: 'community' } },
+  { path: '/community/boya/:id', component: () => import('../features/community/BoyaCourseDetailView.vue'), props: true, meta: { capability: [feature.communityPosts], remountOnPath: true, access: 'verified', title: 'community.channels.boya', section: 'community' } },
+  { path: '/community/boya/:id/attendance', component: () => import('../features/community/BoyaAttendanceSubmitView.vue'), props: true, meta: { capability: [feature.communityPosts, feature.communityPostsWrite], remountOnPath: true, access: 'verified', title: 'community.boya.addAttendanceBtn', section: 'community' } },
   { path: '/newapi', component: () => import('../features/portal/ProductView.vue'), props: { product: 'api' }, meta: { remountOnPath: true, section: 'api' } },
   { path: '/store', component: () => import('../features/portal/ProductView.vue'), props: { product: 'store' }, meta: { remountOnPath: true, section: 'store' } },
   { path: '/courses', component: academic.directory, props: { kind: 'course' }, meta: { capability: [feature.catalog], remountOnPath: true, keepAlive: true, access: 'verified', title: 'nav.courses', section: 'courses' } },
@@ -89,6 +92,7 @@ const routes: RouteRecordRaw[] = [
     ? { path: '/me/courses', component: () => import('../features/academic/MyCoursesView.vue'), meta: { access: 'member', title: 'courses.title', section: 'me' } }
     : { path: '/me/courses', redirect: '/me' },
   { path: '/me/requests', component: () => import('../features/resources/RequestsView.vue'), meta: { capability: [feature.resources], access: 'member', title: 'me.requests', section: 'me' } },
+  { path: '/profiles/closed', component: () => import('../features/account/ClosedProfile.vue'), meta: { title: 'profile.closedTitle' } },
   { path: '/profiles/:id', component: () => import('../features/account/PublicProfileView.vue'), props: true, meta: { capability: [feature.publicProfile], title: 'profile.publicTitle' } },
   { path: '/me/profile', component: () => import('../features/account/ProfileView.vue'), meta: { access: 'member', title: 'profile.title', section: 'me' } },
   { path: '/me/account', component: () => import('../features/account/SecurityView.vue'), meta: { access: 'member', title: 'security.title', section: 'me' } },
@@ -149,9 +153,9 @@ function installPageTransition(router: Router) {
 export function createAppRouter() {
   const router = createRouter({
     history: createWebHistory(),
-    routes: [...extras.routes, ...routes],
-    // Fragments name an element (#platform) or carry list filters (#department=06);
-    // only the former scrolls. Changing filters on the same page keeps the position.
+    routes,
+    // Fragments are reserved strictly for in-page anchors (#article-8, #review-id).
+    // Filter and tab query updates on the same path keep the current scroll position.
     scrollBehavior: (to, from, saved) => (saved ? restore(saved.top) : /^#[\w-]+$/.test(to.hash) ? { el: to.hash, behavior: 'smooth' } : to.path === from.path ? false : { top: 0 }),
   })
   installPageTransition(router)

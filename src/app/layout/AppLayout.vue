@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, Scale, UserRound } from 'lucide-vue-next'
+import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, MessagesSquare, Scale, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
-import { extras } from '../../shared/extras'
 import ToastHost from '../../shared/ui/ToastHost.vue'
 import CompareTray from '../../features/search/CompareTray.vue'
 import SearchPalette from '../../features/search/SearchPalette.vue'
@@ -26,7 +25,7 @@ const section = computed(() => route.meta.section)
 const capabilities = useCapabilities()
 const canWriteReview = computed(() => capabilities.has(feature.reviewsWrite) && !writingReview.value)
 const linkAvailable = useLinkAvailable()
-const campusSections = ['home', 'courses', 'teachers', 'resources']
+const campusSections = ['home', 'community', 'courses', 'teachers', 'resources']
 const product = computed(() => {
   if (section.value === 'portal') return 'portal'
   if (section.value === 'api' || section.value === 'store') return section.value
@@ -52,13 +51,14 @@ const inBar = (link: (typeof productLinks)[number]) =>
 // yields to it on the comparison page.
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
   { to: '/campus', label: 'nav.discover', icon: Compass, active: () => section.value === 'home' },
+  { to: '/community', label: 'nav.community', icon: MessagesSquare, active: () => section.value === 'community' },
   { to: '/courses', label: 'nav.courses', icon: BookOpen, active: () => section.value === 'courses' && route.path !== '/compare' },
   { to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' },
   { to: '/resources', label: 'nav.resources', icon: FolderOpen, active: () => section.value === 'resources' },
   { to: '/compare', label: 'search.compare.title', icon: Scale, active: () => route.path === '/compare' },
 ]
-// Phones get a tab bar. Contributions move into the personal center there, since
-// five tabs are the most that stay readable in all eight languages.
+// Phones get a tab bar. Community and contributions stay reachable from Discover
+// and the personal center, since five tabs are the most that stay readable in all eight languages.
 const tabs: { to: string; label: string; section: string; icon: Component }[] = [
   { to: '/campus', label: 'nav.discover', section: 'home', icon: Compass },
   { to: '/courses', label: 'nav.courses', section: 'courses', icon: BookOpen },
@@ -104,7 +104,7 @@ async function measure() {
   place(linksRow.value, pill)
   place(subnavRow.value, line)
 }
-watch([() => route.path, locale, product], measure, { flush: 'post' })
+watch([() => route.path, locale, product, visibleSubnav], measure, { flush: 'post' })
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 4 }
 let resizes: ResizeObserver | undefined
@@ -113,10 +113,16 @@ onMounted(() => {
   void document.fonts?.ready.then(measure)
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
-  if (typeof ResizeObserver !== 'undefined' && linksRow.value) {
+  if (typeof ResizeObserver !== 'undefined') {
     resizes = new ResizeObserver(() => void measure())
-    resizes.observe(linksRow.value)
+    if (linksRow.value) resizes.observe(linksRow.value)
+    if (subnavRow.value) resizes.observe(subnavRow.value)
   }
+})
+watch(subnavRow, (el, prev) => {
+  if (!resizes) return
+  if (prev) resizes.unobserve(prev)
+  if (el) resizes.observe(el)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
@@ -220,11 +226,6 @@ watch(() => route.path, async (_path, previous) => {
             <SearchPalette
               v-if="!promotional && capabilities.has(feature.search)"
               :key="accountScope"
-            />
-            <component
-              :is="tool"
-              v-for="(tool, index) in extras.navTools"
-              :key="index"
             />
             <NotificationBell v-if="!promotional" />
             <ThemeToggle class="bar-setting" />
@@ -348,11 +349,6 @@ watch(() => route.path, async (_path, previous) => {
     </nav>
     <ToastHost />
     <CompareTray />
-    <component
-      :is="item"
-      v-for="(item, index) in extras.floating"
-      :key="index"
-    />
   </div>
 </template>
 
@@ -417,7 +413,7 @@ watch(() => route.path, async (_path, previous) => {
 @media (max-width: 480px) {
   .brand-name { display: none; }
   .nav-bar { gap: .375rem; padding-inline: .75rem .375rem; }
-  .bar-setting { display: none; }
+  .nav-tools :deep(.bar-setting) { display: none; }
   .footer-settings { display: flex; gap: .25rem; margin-inline-start: auto; }
   .nav-links a { padding-inline: .625rem; font-size: .875rem; }
   .nav-links a.other-product { display: none; }

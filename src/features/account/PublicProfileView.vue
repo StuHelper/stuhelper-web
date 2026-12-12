@@ -1,25 +1,28 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { closedAccountNumber } from '@stuhelper/sdk/validators'
+import ClosedProfile from './ClosedProfile.vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import sessionContract from '../../../contracts/session.openapi.json'
-import type { components } from '../../api/session.gen'
+import type { components } from '@stuhelper/sdk/generated/session'
 import { segment } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
-import { useAsync } from '../../shared/composables/async'
+import { objectValidator } from '../../shared/api/schema'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import { useHttp } from '../../shared/session'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ProfileAvatar from './ProfileAvatar.vue'
 
 type PublicProfile = components['schemas']['PublicProfile']
-const parsePublic = schemaOf<PublicProfile>(sessionContract.components.schemas, 'PublicProfile')
+const parsePublic = objectValidator<PublicProfile>(['id', 'nickname', 'affiliations'])
 
 const props = defineProps<{ id: string; preview?: boolean }>()
 const { t } = useI18n()
 const http = useHttp()
-const path = computed(() => `/api/v1/profiles/${segment(props.id)}`)
-const profile = useAsync((signal) => http.json(path.value, parsePublic, { signal }))
-watch(path, () => { void profile.reload() }, { immediate: true })
+const profile = useScopedQuery(
+  (scope) => queryKeys.profiles.public(scope, props.id),
+  (signal) => http.json(`/api/v1/profiles/${segment(props.id)}`, parsePublic, { signal }),
+  { staleTime: staleTimes.detail },
+)
 const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, row.department, row.grade].filter(Boolean).join(' · ')
 </script>
 
@@ -31,8 +34,9 @@ const facts = (row: PublicProfile['affiliations'][number]) => [row.school_name, 
       skeleton="detail"
       @retry="profile.reload()"
     >
+      <ClosedProfile v-if="profile.data.value && closedAccountNumber(profile.data.value.nickname) !== undefined" />
       <article
-        v-if="profile.data.value"
+        v-else-if="profile.data.value"
         class="stack"
         :class="{ card: !preview }"
       >

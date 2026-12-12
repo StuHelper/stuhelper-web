@@ -1,20 +1,25 @@
 <script setup lang="ts">
+import { TabsContent } from 'reka-ui'
 import { hue } from '../../shared/hue'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import CompareButton from '../search/CompareButton.vue'
 import { ChevronDown, PenLine } from 'lucide-vue-next'
+import CourseResourcesPanel from './CourseResourcesPanel.vue'
+import RelatedSubjectsPanel from './RelatedSubjectsPanel.vue'
+import { useRelatedSubjects } from './relatedSubjects'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { withFilters } from '../../shared/pageFilters'
+import { useUrlParam, withFilters } from '../../shared/pageFilters'
 import { ApiError } from '../../shared/api/errors'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { peekSummaryPreview, queryKeys, staleTimes, useQueryScope } from '../../shared/query'
 import { rememberPage } from '../../shared/recent'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
-import PagedState from '../../shared/ui/PagedState.vue'
-import { knownCredits, listSize, useAcademic, type Result } from './api'
+import { knownCredits, useAcademic, type ObjectSummary, type Result } from './api'
+import { useCourseResources } from './courseResources'
 import { subjectPath } from './paths'
 import ReviewEditor from './ReviewEditor.vue'
 import ReviewFeed from './ReviewFeed.vue'
@@ -22,24 +27,28 @@ import StatisticsPanel from './StatisticsPanel.vue'
 import SubjectNotFound from './SubjectNotFound.vue'
 import TeacherHomepagePanel from './TeacherHomepagePanel.vue'
 import TeacherNotesPanel from './TeacherNotesPanel.vue'
-import { extras } from '../../shared/extras'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import TabBar from '../../shared/ui/TabBar.vue'
 
-// Course home or teacher home: facts, rating summary, reviews and the related teachers or courses.
+// Course home (课程评价 · 教师对比 · 课程资料) or teacher home (授课评价 · 导师评价 · 主讲课程).
 const props = defineProps<{ kind: 'course' | 'teacher'; id: string }>()
 const { t } = useI18n()
 const capabilities = useCapabilities()
 const canReadReviews = computed(() => capabilities.has(feature.reviews))
 const canWriteReviews = computed(() => capabilities.has(feature.reviewsWrite))
+const canReadResources = computed(() => capabilities.has(feature.resources))
+const canWriteResources = computed(() => capabilities.has(feature.resourcesWrite))
 const format = useFormat()
 const api = useAcademic()
+const queryScope = useQueryScope()
 const route = useRoute()
 const router = useRouter()
+
 const composing = ref(false)
 const writingReview = computed(() => canWriteReviews.value && composing.value)
 const factsOpen = ref(false)
 watch(composing, () => { factsOpen.value = false })
+
 // The facts fold only on phones; wide screens keep them open beside nothing else to save.
 const narrow = ref(false)
 let narrowQuery: MediaQueryList | undefined
@@ -53,43 +62,87 @@ onBeforeUnmount(() => narrowQuery?.removeEventListener('change', trackNarrow))
 const foldable = computed(() => writingReview.value && narrow.value)
 const folded = computed(() => foldable.value && !factsOpen.value)
 const published = ref('')
-// Teaching classes, their times and places are not shown to users; a course lists its
-// teachers and a teacher lists the courses taught.
-type SubjectTab = 'reviews' | 'mentor' | 'related'
-const chosenTab = ref<SubjectTab>('reviews')
-const tab = computed({
-  get: () => canReadReviews.value ? chosenTab.value : 'related',
-  set: (value: SubjectTab) => { chosenTab.value = value },
+
+// URL-synced tabs:
+// - Course: reviews (default, omitted) | teachers | resources
+// - Teacher: teaching (default, omitted) | mentor | courses
+type CourseTab = 'reviews' | 'teachers' | 'resources'
+type TeacherTab = 'teaching' | 'mentor' | 'courses'
+type SubjectTab = CourseTab | TeacherTab
+
+const defaultTab = computed<SubjectTab>(() => (props.kind === 'course' ? 'reviews' : 'teaching'))
+const rawTabParam = useUrlParam('tab', '', 'replace')
+
+const tabs = computed<{ value: SubjectTab; label: string }[]>(() => {
+  if (props.kind === 'course') {
+    return [
+      ...(canReadReviews.value ? [{ value: 'reviews' as const, label: t('academic.subject.courseReviews') }] : []),
+      { value: 'teachers' as const, label: t('academic.subject.teachers') },
+      ...(canReadResources.value ? [{ value: 'resources' as const, label: t('academic.subject.courseResources') }] : []),
+    ]
+  }
+  return [
+    ...(canReadReviews.value ? [{ value: 'teaching' as const, label: t('academic.subject.teacherCourseReviews') }] : []),
+    ...(canReadReviews.value ? [{ value: 'mentor' as const, label: t('academic.subject.mentorReviews') }] : []),
+    { value: 'courses' as const, label: t('academic.subject.courses') },
+  ]
 })
-const tabs = computed(() => [
-  ...(canReadReviews.value ? [{ value: 'reviews' as const, label: t(props.kind === 'course' ? 'academic.subject.courseReviews' : 'academic.subject.teacherCourseReviews') }] : []),
-  ...(canReadReviews.value && props.kind === 'teacher' ? [{ value: 'mentor' as const, label: t('academic.subject.mentorReviews') }] : []),
-  { value: 'related' as const, label: t(props.kind === 'course' ? 'academic.subject.teachers' : 'academic.subject.courses') },
-])
+
+const tab = computed<SubjectTab>({
+  get() {
+    const raw = rawTabParam.value
+    const allowed = tabs.value.map((item) => item.value)
+    if (allowed.includes(raw as SubjectTab)) return raw as SubjectTab
+    // Compatibility for links passing ?tab=reviews on teacher pages.
+    if (props.kind === 'teacher' && raw === 'reviews' && allowed.includes('teaching')) return 'teaching'
+    return allowed.includes(defaultTab.value) ? defaultTab.value : (allowed[0] ?? defaultTab.value)
+  },
+  set(value: SubjectTab) {
+    rawTabParam.value = value === defaultTab.value ? '' : value
+  },
+})
+
 const statistics = ref<InstanceType<typeof StatisticsPanel>>()
 const courseFeed = ref<InstanceType<typeof ReviewFeed>>()
 const mentorFeed = ref<InstanceType<typeof ReviewFeed>>()
 
-// The route has already resolved the page address to this internal id (SubjectRoute).
-const entry = useAsync(async (signal) => {
-  const data = await api.summary(props.id, signal)
-  // An id of another kind must not render as this page.
-  if (data.object.kind !== props.kind) throw new ApiError('not_found')
-  return data
-})
-const subject = computed(() => entry.data.value?.object)
-const credits = computed(() => (subject.value ? knownCredits(subject.value) : undefined))
-// One-line summary of the folded facts while writing: the code and the college, when known.
-const factsSummary = computed(() => [subject.value?.code, entry.data.value?.department?.name].filter((piece): piece is string => !!piece))
-const related = usePaged(async (after, signal) => {
-  const page = await api.objects(props.kind === 'course' ? { kind: 'teacher', course_id: props.id, after, limit: listSize } : { kind: 'course', teacher_id: props.id, after, limit: listSize }, signal)
-  return { items: page.items, next: page.next }
-})
+// Fetch full course/teacher summary through the shared useScopedQuery wrapper so SubjectView,
+// QuickView, and hover prefetch share the exact same queryKey, sentinel handling, and 401/403 denial policy.
+// List-row previews are supplied solely as `fallbackPlaceholder` and `refetchOnMount: 'always'`
+// ensures every detail entry performs conditional authorization revalidation (304 if unchanged,
+// or immediate preview clearance on 403/404) while rendering frame 0 without skeleton flash.
+const entryQuery = useScopedQuery<ObjectSummary>(
+  (scope) => queryKeys.catalog.summary(scope, props.id),
+  async (signal) => {
+    const data = await api.summary(props.id, signal)
+    if (data.object.kind !== props.kind) throw new ApiError('not_found')
+    return data
+  },
+  {
+    staleTime: staleTimes.detail,
+    refetchOnMount: 'always',
+    fallbackPlaceholder: () => peekSummaryPreview<ObjectSummary>(queryScope.value, props.id),
+  },
+)
 
+const entryData = computed(() => {
+  const value = entryQuery.data.value
+  return value && value.object?.id === props.id ? value : undefined
+})
+const entryStatus = computed<'idle' | 'loading' | 'ready' | 'error'>(() => {
+  if (entryQuery.status.value === 'error') return 'error'
+  if (entryData.value) return 'ready'
+  return entryQuery.status.value
+})
+const entryError = computed(() => entryQuery.error.value)
+const subject = computed(() => entryData.value?.object)
+const credits = computed(() => (subject.value ? knownCredits(subject.value) : undefined))
+const factsSummary = computed(() => [subject.value?.code, entryData.value?.department?.name].filter((piece): piece is string => !!piece))
+
+const comparison = useRelatedSubjects(props, tab, canReadReviews)
+const resources = useCourseResources(props, tab, subject, canReadResources)
 
 // The review launcher opens a course with `write=1` and, for an own course, its term and teachers.
-// The editor opens once; the parameters are then dropped so a reload or a return does
-// not open it again.
 const launchTerm = ref<string>()
 const launchTeachers = ref<string[]>()
 watch(composing, (open) => { if (!open) { launchTerm.value = undefined; launchTeachers.value = undefined } })
@@ -107,21 +160,17 @@ watch(() => [props.kind, props.id, route.query.write] as const, ([kind, , write]
   void router.replace({ query: rest, hash: route.hash })
 }, { immediate: true })
 
-// A review link lands with `review=<root id>` (and `reply=<id>` for a reply in its
-// discussion); a teacher's mentor comment also carries `tab=mentor`.
+// A review link lands with `review=<root id>` (and `reply=<id>` for a reply in its discussion).
 const pinnedReview = computed(() => (typeof route.query.review === 'string' ? route.query.review : undefined))
 const focusReply = computed(() => (typeof route.query.reply === 'string' ? route.query.reply : undefined))
 
 watch(() => [props.kind, props.id], () => {
   if (route.query.write !== '1') composing.value = false
   published.value = ''
-  tab.value = route.query.tab === 'mentor' && props.kind === 'teacher' ? 'mentor' : 'reviews'
-  void entry.reload()
-  void related.reload()
 }, { immediate: true })
 
 watch(subject, (value) => {
-  if (value) rememberPage({ path: subjectPath(props.kind, value), title: value.name, kind: props.kind })
+  if (value) rememberPage({ path: subjectPath(props.kind, value), title: value.name, kind: props.kind, id: value.id })
 })
 
 function submitted(result: Result) {
@@ -131,23 +180,22 @@ function submitted(result: Result) {
   courseFeed.value?.refresh()
   mentorFeed.value?.refresh()
 }
-
 </script>
 
 <template>
   <SubjectNotFound
-    v-if="entry.status.value === 'error' && entry.error.value === 'not_found'"
+    v-if="entryStatus === 'error' && entryError === 'not_found'"
     :kind="kind"
   />
   <AsyncState
     v-else
     skeleton="detail"
-    :status="entry.status.value"
-    :error="entry.error.value"
-    @retry="entry.reload"
+    :status="entryStatus"
+    :error="entryError"
+    @retry="entryQuery.reload()"
   >
     <div
-      v-if="entry.data.value && subject"
+      v-if="entryData && subject"
       class="stack-lg appear"
     >
       <PageHeader
@@ -163,10 +211,10 @@ function submitted(result: Result) {
           <span class="tag">{{ t('academic.subject.sportsProject') }}</span>
         </p>
         <p
-          v-if="entry.data.value.department"
+          v-if="entryData.department"
           class="muted"
         >
-          {{ entry.data.value.department.name }}
+          {{ entryData.department.name }}
         </p>
         <p
           v-if="subject.inactive"
@@ -175,13 +223,6 @@ function submitted(result: Result) {
           {{ t('academic.subject.inactiveNotice') }}
         </p>
         <template #actions>
-          <component
-            :is="action"
-            v-for="(action, index) in extras.subjectActions"
-            :id="id"
-            :key="index"
-            :kind="kind"
-          />
           <FavoriteButton
             v-if="capabilities.has(feature.favorites)"
             :id="id"
@@ -194,14 +235,12 @@ function submitted(result: Result) {
             :kind="kind"
           />
           <RouterLink
-            v-if="kind === 'course' && capabilities.has(feature.resources)"
+            v-if="kind === 'course' && canReadResources"
             class="btn"
-            :to="withFilters('/resources', { course_id: subject.id })"
+            :to="withFilters('/resources', { course: subject.id })"
           >
             {{ t('academic.subject.resources') }}
           </RouterLink>
-          <!-- The main action closes the row on wide screens. On phones it takes the first line by itself
-               and the other actions wrap below it, so none of them is hidden off screen. -->
           <button
             v-if="canWriteReviews && !composing && !subject.inactive"
             class="btn btn-primary write"
@@ -221,11 +260,8 @@ function submitted(result: Result) {
         {{ published }}
       </p>
 
-      <!-- The course or teacher facts sit on top as a compact summary, the same while reading
-           and while writing; below them the form, or the statistics and reviews, span the page. -->
       <div class="subject-layout">
         <div class="stack-lg">
-          <!-- Keep the course note draft and any pending write while the review editor is open. -->
           <TeacherNotesPanel
             v-if="kind === 'course' && canReadReviews"
             :key="`note:${id}`"
@@ -255,13 +291,6 @@ function submitted(result: Result) {
               v-if="kind === 'teacher'"
               :teacher-id="id"
             />
-            <component
-              :is="panel"
-              v-for="(panel, index) in extras.subjectPanels"
-              :id="id"
-              :key="index"
-              :kind="kind"
-            />
 
             <section class="section">
               <TabBar
@@ -269,62 +298,78 @@ function submitted(result: Result) {
                 :tabs="tabs"
                 :label="t('academic.subject.sections')"
                 id-prefix="subject"
-              />
-              <div
-                id="subject-panel"
-                role="tabpanel"
-                :aria-labelledby="`subject-tab-${tab}`"
               >
-                <ReviewFeed
-                  v-if="tab === 'reviews'"
-                  ref="courseFeed"
-                  kind="course"
-                  :pinned-id="kind === 'course' ? pinnedReview : undefined"
-                  :focus-reply="focusReply"
-                  :target-id="kind === 'course' ? id : undefined"
-                  :teacher-id="kind === 'teacher' ? id : undefined"
-                  :school-id="subject.school_id"
-                  filterable
-                />
-                <ReviewFeed
-                  v-else-if="tab === 'mentor'"
-                  ref="mentorFeed"
-                  kind="mentor"
-                  :pinned-id="route.query.tab === 'mentor' ? pinnedReview : undefined"
-                  :focus-reply="focusReply"
-                  :target-id="id"
-                  :school-id="subject.school_id"
-                />
-                <PagedState
-                  v-else
-                  :status="related.status.value"
-                  :error="related.error.value"
-                  :count="related.items.value.length"
-                  :next="related.next.value"
-                  :appending="related.appending.value"
-                  :empty-text="t(kind === 'course' ? 'academic.subject.noTeachers' : 'academic.subject.noCourses')"
-                  @retry="related.reload"
-                  @more="related.loadMore"
+                <TabsContent
+                  v-if="kind === 'course' && canReadReviews"
+                  value="reviews"
+                  class="tab-panel"
                 >
-                  <ul class="grid related">
-                    <li
-                      v-for="item in related.items.value"
-                      :key="item.id"
-                    >
-                      <RouterLink
-                        class="card card-link stack-sm"
-                        :to="subjectPath(kind === 'course' ? 'teacher' : 'course', item)"
-                      >
-                        <span class="card-title">{{ item.name }}</span>
-                        <span
-                          v-if="kind === 'teacher'"
-                          class="small muted"
-                        >{{ knownCredits(item) === undefined ? t('academic.subject.creditsUnknown') : t('academic.subject.credits', { credits: format.number(knownCredits(item) ?? 0) }) }}</span>
-                      </RouterLink>
-                    </li>
-                  </ul>
-                </PagedState>
-              </div>
+                  <ReviewFeed
+                    v-if="tab === 'reviews'"
+                    ref="courseFeed"
+                    kind="course"
+                    sync-url
+                    :pinned-id="pinnedReview"
+                    :focus-reply="focusReply"
+                    :target-id="id"
+                    :school-id="subject.school_id"
+                    filterable
+                  />
+                </TabsContent>
+                <TabsContent
+                  v-if="kind === 'teacher' && canReadReviews"
+                  value="teaching"
+                  class="tab-panel"
+                >
+                  <ReviewFeed
+                    v-if="tab === 'teaching'"
+                    ref="courseFeed"
+                    kind="course"
+                    sync-url
+                    :focus-reply="focusReply"
+                    :teacher-id="id"
+                    :school-id="subject.school_id"
+                    filterable
+                  />
+                </TabsContent>
+                <TabsContent
+                  v-if="kind === 'teacher' && canReadReviews"
+                  value="mentor"
+                  class="tab-panel"
+                >
+                  <ReviewFeed
+                    v-if="tab === 'mentor'"
+                    ref="mentorFeed"
+                    kind="mentor"
+                    :pinned-id="route.query.tab === 'mentor' ? pinnedReview : undefined"
+                    :focus-reply="focusReply"
+                    :target-id="id"
+                    :school-id="subject.school_id"
+                  />
+                </TabsContent>
+                <TabsContent
+                  v-if="kind === 'course' && canReadResources"
+                  value="resources"
+                  class="tab-panel stack"
+                >
+                  <CourseResourcesPanel
+                    :resources="resources"
+                    :course-id="subject.id"
+                    :school-id="subject.school_id || queryScope.schoolId || ''"
+                    :can-write-resources="canWriteResources"
+                  />
+                </TabsContent>
+                <TabsContent
+                  :value="kind === 'course' ? 'teachers' : 'courses'"
+                  class="tab-panel stack"
+                >
+                  <RelatedSubjectsPanel
+                    :kind="kind"
+                    :comparison="comparison"
+                    :can-read-reviews="canReadReviews"
+                  />
+                </TabsContent>
+              </TabBar>
             </section>
           </template>
         </div>
@@ -333,9 +378,6 @@ function submitted(result: Result) {
           class="card stack facts-card"
           :class="{ folded }"
         >
-          <!-- While writing on a phone the facts fold to one line (code · college) beside the heading,
-               so the form starts near the top; the toggle opens them in place. Wide screens always
-               show them. Folded facts are not rendered, so each fact exists once on the page. -->
           <div class="facts-head">
             <h2 class="facts-title">
               {{ t('academic.subject.facts') }}
@@ -369,7 +411,7 @@ function submitted(result: Result) {
           >
             <div>
               <dt>{{ t(kind === 'course' ? 'academic.directory.college' : 'academic.directory.department') }}</dt>
-              <dd>{{ entry.data.value.department?.name || t('common.notProvided') }}</dd>
+              <dd>{{ entryData.department?.name || t('common.notProvided') }}</dd>
             </div>
             <template v-if="kind === 'course'">
               <div>
@@ -386,7 +428,7 @@ function submitted(result: Result) {
                 <dt>{{ t('academic.directory.category') }}</dt>
                 <dd class="row">
                   <RouterLink
-                    v-for="category in entry.data.value.categories"
+                    v-for="category in entryData.categories"
                     :key="category.id"
                     class="tag tag-hue"
                     :style="{ '--hue': hue(category.id) }"
@@ -394,26 +436,24 @@ function submitted(result: Result) {
                   >
                     {{ category.name }}
                   </RouterLink>
-                  <span v-if="!entry.data.value.categories.length">{{ t('common.notProvided') }}</span>
+                  <span v-if="!entryData.categories.length">{{ t('common.notProvided') }}</span>
                 </dd>
               </div>
               <div>
                 <dt>{{ t('academic.directory.nature') }}</dt>
                 <dd class="row">
                   <RouterLink
-                    v-for="nature in entry.data.value.natures"
+                    v-for="nature in entryData.natures"
                     :key="nature.id"
                     class="tag tag-info"
                     :to="withFilters('/courses', { nature: nature.id })"
                   >
                     {{ nature.name }}
                   </RouterLink>
-                  <span v-if="!entry.data.value.natures.length">{{ t('common.notProvided') }}</span>
+                  <span v-if="!entryData.natures.length">{{ t('common.notProvided') }}</span>
                 </dd>
               </div>
             </template>
-            <!-- A course shows its English name, former codes and former names in their own rows;
-                 the generic aliases stay for teachers. Each row hides when the value is missing. -->
             <template v-if="kind === 'course'">
               <div v-if="subject.english_name">
                 <dt>{{ t('academic.subject.englishName') }}</dt>
@@ -462,17 +502,13 @@ function submitted(result: Result) {
 </template>
 
 <style scoped>
-/* 手机上发布按钮独占第一行，收藏、对比和课程资料在下一行换行排开，不再横滑藏起末尾的入口。 */
 @media (max-width: 760px) {
   .subject-head, .subject-head :deep(.page-header-main) { min-width: 0; max-width: 100%; }
   .subject-head :deep(.page-actions) { flex-wrap: wrap; width: 100%; min-width: 0; gap: .5rem; }
   .subject-head :deep(.page-actions .btn) { flex: 1 1 auto; min-height: 40px; padding-block: .25rem; padding-inline: .875rem; font-size: .875rem; }
   .subject-head :deep(.page-actions .write) { order: -1; flex-basis: 100%; min-height: 44px; font-size: .9375rem; }
 }
-.related { list-style: none; }
 .subject-layout { display: grid; gap: 1rem; }
-/* 课程信息放在顶部作为一张紧凑摘要，字段横向排列。每项按内容宽度排开，
-   学院名等长值不被等宽列截断换行；放不下时整项换到下一行。 */
 .facts-card { order: -1; padding-block: 1rem; }
 .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
 .facts-card .facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
@@ -488,6 +524,8 @@ function submitted(result: Result) {
 .facts-summary > :not(:last-child)::after { content: " ·"; }
 .facts-chevron { flex: none; width: 1.125rem; height: 1.125rem; color: var(--label-3); transition: transform .2s; }
 .facts-toggle[aria-expanded="true"] .facts-chevron { transform: rotate(180deg); }
+.tab-panel { min-width: 0; }
+.tab-panel[hidden] { display: none; }
 @media (max-width: 760px) {
   .subject-layout { gap: .75rem; }
   .facts-card.folded { padding-block: .25rem; }

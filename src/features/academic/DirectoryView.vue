@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { teacherPath } from './paths'
 import { ChevronsDownUp, ChevronsUpDown, Eye, Scale } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery, type PageResult } from '../../shared/composables/async'
 import { hue } from '../../shared/hue'
 import { createLimiter } from '../../shared/limit'
 import { usePageFilters } from '../../shared/pageFilters'
+import { queryKeys, staleTimes, useDetailPrefetch } from '../../shared/query'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import ChipScroller from '../../shared/ui/ChipScroller.vue'
 import FilterBar from '../../shared/ui/FilterBar.vue'
@@ -36,36 +37,86 @@ const props = defineProps<{ kind: 'course' | 'teacher'; schoolId?: string }>()
 const { t } = useI18n()
 const format = useFormat()
 const api = useAcademic()
+const route = useRoute()
 const campus = useCampusId()
 const school = computed(() => props.schoolId ?? campus.value)
-const schoolName = useAsync(async signal => props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name : undefined)
-if (props.schoolId) void schoolName.reload()
-const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort'] as const)
+const schoolName = useScopedQuery(
+  (scope) => queryKeys.catalog.object(scope, props.schoolId ?? ''),
+  async (signal) => (props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name : undefined),
+  { enabled: computed(() => Boolean(props.schoolId)), staleTime: staleTimes.dictionaries },
+)
+const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort', 'view'] as const, {
+  defaults: { sort: 'hot', view: 'list' },
+})
+const prefetch = useDetailPrefetch()
 const sorts = computed<DirectorySort[]>(() => (props.kind === 'course' ? ['hot', 'reviews', 'name'] : ['hot', 'recommend', 'name']))
 const applied = computed(() => {
   const f = page.values.value
   const course = props.kind === 'course'
+  const rawSort = f.sort === 'popular' ? 'hot' : f.sort
   return {
     q: f.q.trim().slice(0, 200),
     category: course ? f.category : '',
     nature: course ? f.nature : '',
     department: f.department,
     teacher: course ? f.teacher : '',
-    sort: (sorts.value as string[]).includes(f.sort) ? (f.sort as DirectorySort) : 'hot',
+    sort: (sorts.value as string[]).includes(rawSort) ? (rawSort as DirectorySort) : 'hot',
   }
 })
 const text = ref(applied.value.q)
 // The row already knows the name, so the quick view shows its heading before anything loads.
 const quick = ref<{ id: string; name: string; note: string }>()
 
-// The grouped view is a per-browser display choice, not a filter.
+// URL ?view= is authoritative (explicit ?view=list overrides saved browser preference);
+// saved preference is used only when ?view= is absent from the URL.
 const groupedKey = 'stuhelper.directory.grouped'
-const grouped = ref((() => { try { return localStorage.getItem(groupedKey) === '1' } catch { return false } })())
-watch(grouped, (value) => { try { localStorage.setItem(groupedKey, value ? '1' : '0') } catch { /* private windows keep the default */ } })
+const savedGrouped = ref((() => { try { return localStorage.getItem(groupedKey) === '1' } catch { return false } })())
+const grouped = computed({
+  get: () => {
+    if (props.kind !== 'course') return false
+    const rawView = typeof route.query.view === 'string' ? route.query.view : ''
+    if (rawView === 'dept') return true
+    if (rawView === 'list') return false
+    return savedGrouped.value
+  },
+  set: (value: boolean) => {
+    savedGrouped.value = value
+    try { localStorage.setItem(groupedKey, value ? '1' : '0') } catch { /* private windows keep the default */ }
+    page.replace({ view: value ? 'dept' : undefined })
+  },
+})
+
+function seedRow(row: DirectoryItem) {
+  return {
+    object: row.object,
+    school: { ...row.object, id: row.object.school_id, kind: 'school' as const },
+    department: row.departments[0] ?? null,
+    categories: row.categories,
+    natures: [],
+    courses: [],
+    teachers: [],
+    course_count: 0,
+    teacher_count: 0,
+  }
+}
+
+function prefetchTeacher(row: DirectoryItem) {
+  prefetch.schedulePrefetch(row.object.id, seedRow(row), (signal) => api.summary(row.object.id, signal), 120)
+}
+function seedTeacherNow(row: DirectoryItem) {
+  prefetch.cancelPrefetch(row.object.id)
+  prefetch.seedSummary(row.object.id, seedRow(row))
+}
 
 // Empty IDs serialize as no filter and would load the entire directory in one card.
 const namedDepartments = (items: DirectoryFacet[]) => items.filter((facet) => facet.id.trim() && facet.name.trim())
-const facets = shallowRef<{ total: number; facetTotal: number; categories: DirectoryFacet[]; departments: DirectoryFacet[] }>({ total: 0, facetTotal: 0, categories: [], departments: [] })
+interface DirectoryPageData extends PageResult<DirectoryItem> {
+  total: number
+  facetTotal: number
+  categories: DirectoryFacet[]
+  departments: DirectoryFacet[]
+}
+const emptyFacets = { total: 0, facetTotal: 0, categories: [] as DirectoryFacet[], departments: [] as DirectoryFacet[] }
 // Scrolling reads the next page well before the end, so larger pages only cut the number of
 // requests. The grouped view reads rows per department and needs only the facets here.
 const pageSize = computed(() => (props.kind === 'teacher' ? 100 : grouped.value ? 1 : 50))
@@ -77,30 +128,60 @@ const query = (after: string, overrides: Record<string, string | number | undefi
 const arrival = ref(0)
 // While a search or filter change loads, the previous rows stay on screen dimmed instead of
 // flashing a skeleton. A failed reload clears them.
-const results = usePaged<DirectoryItem>(async (after, signal) => {
-  const result = await api.directory(query(after), signal)
-  if (!after) {
-    facets.value = { total: result.total, facetTotal: result.facet_total, categories: result.category_facets, departments: namedDepartments(result.department_facets) }
-    arrival.value += 1
+const results = useScopedInfiniteQuery<DirectoryItem, DirectoryPageData>(
+  (scope) => queryKeys.catalog.directory(scope, {
+    kind: props.kind,
+    school: school.value,
+    pageSize: pageSize.value,
+    ...applied.value,
+  }),
+  async (after, signal) => {
+    const result = await api.directory(query(after), signal)
+    return {
+      items: result.items,
+      next: result.next,
+      total: result.total,
+      facetTotal: result.facet_total,
+      categories: result.category_facets,
+      departments: namedDepartments(result.department_facets),
+    }
+  },
+  { resetOnConflict: true, keepRows: true, staleTime: staleTimes.directory },
+)
+const facets = computed(() => {
+  const first = results.pages.value[0]
+  if (!first) return emptyFacets
+  return {
+    total: first.total,
+    facetTotal: first.facetTotal,
+    categories: first.categories,
+    departments: first.departments,
   }
-  return { items: result.items, next: result.next }
-}, { resetOnConflict: true, keepRows: true })
+})
+watch(() => results.pages.value[0], (first, prev) => {
+  if (first && first !== prev) arrival.value += 1
+})
 // Department facets keep every condition, so with a department chosen the other departments
 // would all count zero. A one-row request without the department supplies their counts.
-const otherDepartments = useAsync(async (signal) => (applied.value.department ? namedDepartments((await api.directory(query('', { department_id: undefined, limit: 1 }), signal)).department_facets) : undefined))
-const teacherName = useAsync(async (signal) => (applied.value.teacher ? (await api.lookup([applied.value.teacher], signal)).get(applied.value.teacher)?.name ?? '' : ''))
+const otherDepartments = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'catalog', 'other-departments', props.kind, school.value, applied.value],
+  async (signal) => (applied.value.department ? namedDepartments((await api.directory(query('', { department_id: undefined, limit: 1 }), signal)).department_facets) : undefined),
+  { staleTime: staleTimes.directory },
+)
+const teacherName = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'catalog', 'teacher-filter-name', applied.value.teacher],
+  async (signal) => (applied.value.teacher ? (await api.lookup([applied.value.teacher], signal)).get(applied.value.teacher)?.name ?? '' : ''),
+  { staleTime: staleTimes.dictionaries },
+)
 
 const categories = computed(() => facets.value.categories.filter((f) => f.count > 0 || f.id === applied.value.category))
 const departments = computed(() => (otherDepartments.data.value ?? facets.value.departments).filter((f) => f.count > 0 || f.id === applied.value.department))
 const departmentName = (id: string) => departments.value.find((f) => f.id === id)?.name ?? facets.value.departments.find((f) => f.id === id)?.name ?? ''
 const count = computed(() => facets.value.total)
 
-watch(() => `${props.kind} ${school.value} ${pageSize.value} ${JSON.stringify(applied.value)}`, () => {
-  text.value = applied.value.q
-  void results.reload()
-  void otherDepartments.reload()
-  void teacherName.reload()
-}, { immediate: true })
+watch(() => applied.value.q, (value) => {
+  text.value = value
+})
 
 // Typing waits for a pause so each key press does not start a request.
 let typing: ReturnType<typeof setTimeout> | undefined
@@ -116,11 +197,9 @@ onDeactivated(() => {
 watch(text, (value) => {
   clearTimeout(typing)
   if (value.trim() === applied.value.q) return
-  // The search belongs to the history entry it was typed in, not to a newer one of the same page.
-  const entry: unknown = (window.history.state as { position?: unknown } | null)?.position
   typing = setTimeout(() => {
-    if ((window.history.state as { position?: unknown } | null)?.position === entry) page.replace({ q: value.trim() || undefined })
-  }, 300)
+    page.replace({ q: value.trim() || undefined })
+  }, 250)
 })
 const set = (changes: Partial<Record<'q' | 'category' | 'nature' | 'department' | 'teacher' | 'sort', string | undefined>>) => page.replace(changes)
 const clear = () => { text.value = ''; set({ q: undefined, category: undefined, nature: undefined, department: undefined, teacher: undefined }) }
@@ -371,6 +450,9 @@ const inCompare = (id: string) => compareList[props.kind].includes(id)
               <RouterLink
                 class="row-title"
                 :to="teacherPath(row.object)"
+                @mouseenter="prefetchTeacher(row)"
+                @mouseleave="prefetch.cancelPrefetch(row.object.id)"
+                @click="seedTeacherNow(row)"
               >
                 {{ row.object.name }}
               </RouterLink>

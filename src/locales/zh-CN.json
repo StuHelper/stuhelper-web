@@ -24,7 +24,8 @@
     "discover": "发现",
     "campusSections": "校园导航",
     "products": "产品",
-    "platform": "开放平台"
+    "platform": "开放平台",
+    "community": "校园墙"
   },
   "language": {
     "label": "语言"
@@ -71,7 +72,8 @@
     "scrollForward": "向后滚动",
     "searchOptions": "搜索选项",
     "noOptionMatch": "没有匹配的选项",
-    "back": "返回"
+    "back": "返回",
+    "notificationsRegion": "通知提示"
   },
   "errors": {
     "publication_failed": "资料交付失败。",
@@ -183,7 +185,17 @@
     "review_faq_confirmation_required": "第一次发布课程评价前，需要先阅读课程评价常见问题。",
     "automation_request_rejected": "当前客户端无法读取站内受保护内容。请用常见浏览器直接访问网站。",
     "reading_suspended": "你的账号暂时无法读取站内受保护内容。",
-    "readingSuspendedDetails": "查看详情与申诉"
+    "readingSuspendedDetails": "查看详情与申诉",
+    "challenge_cancelled": "已取消安全验证，原操作未继续执行。",
+    "challenge_timeout": "安全验证超时，请重试。",
+    "community_invalid_input": "提交的参数格式有误或缺少必填项。",
+    "community_content_blocked": "内容包含不允许发布的词汇，请修改后再试。",
+    "community_unauthenticated": "请先登录后再访问校园墙。",
+    "community_forbidden": "当前账号缺少本校有效校园资格或操作权限。",
+    "community_not_found": "未找到对应的校园墙内容。",
+    "community_conflict": "内容版本已变更或重复提交冲突，请刷新后重试。",
+    "community_rate_limited": "举报操作过于频繁，请稍后再试。",
+    "community_unavailable": "校园墙服务暂时不可用，请稍后重试。"
   },
   "connection": {
     "label": "服务连接状态",
@@ -470,10 +482,10 @@
       "inactiveNotice": "已停用，历史内容仍保留。",
       "sections": "内容分区",
       "courseReviews": "课程评价",
-      "teacherCourseReviews": "该教师的课程评价",
-      "mentorReviews": "导师评论",
-      "teachers": "任课教师",
-      "courses": "教授过的课程",
+      "teacherCourseReviews": "授课评价",
+      "mentorReviews": "导师评价",
+      "teachers": "教师对比",
+      "courses": "主讲课程",
       "noTeachers": "暂无授课教师记录。",
       "noCourses": "暂无授课课程记录。",
       "facts": "基本信息",
@@ -493,7 +505,12 @@
       "teacherMissing": "找不到这位教师",
       "missingHint": "地址可能有误，或内容已移除、当前不可见。",
       "browseCourses": "浏览课程目录",
-      "browseTeachers": "浏览教师目录"
+      "browseTeachers": "浏览教师目录",
+      "courseResources": "课程资料",
+      "browseAllResources": "浏览全部课程资料",
+      "noResources": "本课程暂无资料。",
+      "filterByTeacher": "只看该教师评价",
+      "teacherCompareScope": "以下评分为各教师全部课程评价的综合统计，点击按钮可仅查看该教师在本课程下的评价。"
     },
     "offerings": {
       "title": "历次开课",
@@ -1826,13 +1843,6 @@
     "thisWeek": "回到本周",
     "textOnly": "这个学期的上课时间只有文字说明，无法排成周课表，下面按课程列出。"
   },
-  "demo": {
-    "interactions": "互动",
-    "points": "积分",
-    "pageOf": "第 {p0} / {p1} 页",
-    "pageNo": "第 {p0} 页",
-    "notifications": "通知"
-  },
   "favorites": {
     "title": "收藏",
     "summary": "{p0} 项内容，{p1} 个收藏夹",
@@ -1996,10 +2006,10 @@
       "title": "注销账号",
       "hint": "注销只处理 StuHelper 业务账号，统一身份账号和其他应用照常使用。",
       "request": "申请注销",
-      "cooling": "提交后有 7 天冷静期，期间可以撤销申请。冷静期结束后由管理员处理。",
+      "cooling": "提交后有 7 天冷静期，期间可撤销。期满后系统自动办理，未结清的资产由管理员处理。",
       "scope": "只注销 StuHelper 业务账号。统一身份账号保留，其他应用照常使用。",
       "assets": "注销前 Ivory 余额必须为零、退款处理完成；否则申请会等待资产处置。",
-      "content": "署名评价改为匿名显示，公开资料保留正文但不再关联你的账号；收藏和 QQ 绑定将被删除。",
+      "content": "署名评价、讨论和资料上传者将显示同一个“已注销用户”随机数字编号。匿名内容仍匿名。主页不再展示内容。",
       "points": "我知道正式注销时会清零长期积分、限时积分和待抵扣记录，不兑换现金或 Ivory。",
       "phrase": "确认注销",
       "typeToConfirm": "输入“{phrase}”继续",
@@ -2011,7 +2021,7 @@
       "states": {
         "cooling": "注销申请冷静期至 {date}，期间可以撤销。",
         "awaiting_assets": "正在等待资产处置，完成后继续注销。",
-        "processing": "管理员正在处理注销。",
+        "processing": "系统正在办理注销，各模块确认后完成。",
         "closed": "账号已注销。"
       },
       "blockers": {
@@ -2027,11 +2037,17 @@
         "ivory_balance_remaining": "Ivory 余额未结清",
         "refund_in_progress": "退款处理中",
         "payment_pending_reconciliation": "支付结果待核对"
-      }
+      },
+      "materials": "原创资料隐藏作者和来源，转载保留原作者和来源。文件内的署名不会自动删除。",
+      "community": "交易、互助信息、联系方式字段和个人图片将停止公开。收藏和 QQ 绑定将删除。"
     },
     "phoneBoundMasked": "已绑定 {phone}"
   },
   "profile": {
+    "closedTitle": "账号已经注销",
+    "closedNotice": "用户已将自己账号注销，所属内容已无法查看。",
+    "closedLabel": "已注销用户#{number}",
+    "uploader": "上传者",
     "nicknameReview": {
       "applied": "昵称已更新。",
       "pending": "新昵称已提交审核，通过后才会显示。",
@@ -2850,8 +2866,6 @@
     "reviews": "评价",
     "searchCourseHint": "搜索课程名或课程代码",
     "searchCourses": "搜索课程",
-    "searchHomeHint": "搜索课程、课程代码或教师",
-    "searchHomeLabel": "搜索课程或教师",
     "searchResourcesHint": "搜索资料标题或描述",
     "searchResourcesLabel": "搜索资料",
     "searchTeacherName": "搜索教师姓名",
@@ -3164,5 +3178,246 @@
     "closure": "前往注销账号",
     "documents": "法律文件",
     "transferDocument": "个人信息出境告知与同意书"
+  },
+  "guard": {
+    "challenge": {
+      "title": "需要完成安全验证",
+      "detail": "系统检测到当前访问频次较高，完成一次验证后即可自动继续刚才的请求。",
+      "level": "验证等级：{level}",
+      "verify": "开始验证",
+      "loadFailed": "安全验证组件加载失败，请重试。",
+      "failed": "验证未通过，请重试。"
+    }
+  },
+  "community": {
+    "description": "校园动态广场与博雅考勤互助专区，支持选课避雷、求资料与博雅课堂进度共享。",
+    "compose": "发布内容",
+    "searchPlaceholder": "搜索动态标题、正文或标签",
+    "searchAidPlaceholder": "搜索博雅课程名称、教师、地点、院系或学期",
+    "emptyTitle": "暂时没有相关内容",
+    "emptyText": "试试切换分区筛选，或发布第一条动态吧。",
+    "imageAlt": "校园墙图片",
+    "previewImage": "查看大图",
+    "unavailablePlaceholder": "该内容关联的课程或资料已下架或受限，暂不可展示。",
+    "anonymousStudent": "匿名同学",
+    "ownBadge": "我发布的",
+    "zones": {
+      "square": "动态广场",
+      "mutual_aid": "校园互助"
+    },
+    "channels": {
+      "course": "选课避雷",
+      "resource": "求资料",
+      "campus": "校园日常",
+      "market": "二手闲置",
+      "team": "组队拼车",
+      "errand": "跑腿",
+      "agency": "代办",
+      "boya": "博雅"
+    },
+    "states": {
+      "pending_review": "待审核",
+      "published": "已发布",
+      "restricted": "已受限",
+      "removed": "已下架",
+      "deleted": "已删除"
+    },
+    "linkKinds": {
+      "course": "查看关联课程",
+      "teacher": "查看关联教师",
+      "resource": "查看关联资料",
+      "boya_course": "查看博雅课程"
+    },
+    "aid": {
+      "statusLabel": "互助状态",
+      "allStatuses": "全部状态",
+      "campus": "校区",
+      "location": "地点",
+      "eventTime": "时间",
+      "deadline": "截止时间",
+      "reward": "酬谢 / 报酬",
+      "contactHint": "联系提示",
+      "statuses": {
+        "open": "招募中",
+        "in_progress": "进行中",
+        "completed": "已完成",
+        "closed": "已关闭"
+      }
+    },
+    "boya": {
+      "directoryTitle": "博雅公开课程",
+      "directoryHint": "校内博雅课程增量同步，点进可查看或多次补充考勤方式、签到签退状态与学习资料图。",
+      "emptyTitle": "暂无匹配的博雅课程",
+      "emptyText": "试试调整关键词或校区筛选。",
+      "selectEnd": "选课截止：{time}",
+      "materialCount": "{count} 张资料图",
+      "maxCount": "限 {count} 人",
+      "shareImage": "共享资料图片",
+      "askAid": "发起博雅互助",
+      "postsTitle": "博雅互助动态",
+      "campusLabel": "开课校区",
+      "collegeLabel": "主办院系",
+      "teacherLabel": "授课教师",
+      "courseTime": "上课时间",
+      "selectWindow": "预选截止",
+      "cancelDeadline": "退选截止",
+      "capacityLabel": "人数上限",
+      "materialsTitle": "考勤与资料记录",
+      "noMaterialsTitle": "还没有考勤与资料记录",
+      "noMaterialsText": "欢迎率先补充本门博雅课程的考勤方式或共享课堂笔记图片。",
+      "shareModalTitle": "补充考勤与扫码凭证",
+      "materialTitlePlaceholder": "例如：第一讲板书结构与参考书单",
+      "materialDescLabel": "补充说明",
+      "materialDescPlaceholder": "简要说明图片内容或重点提示（可选）",
+      "materialRequired": "请填写资料标题并至少上传 1 张图片。",
+      "materialShared": "博雅考勤与资料记录已发布。",
+      "deleteMaterialTitle": "删除资料图片",
+      "deleteMaterialConfirm": "确定要删除这条考勤与资料记录吗？",
+      "materialDeleted": "记录已删除。",
+      "addAttendanceBtn": "补充考勤信息",
+      "viewDetailBtn": "查看详情",
+      "reportAndImageCount": "{reports} 条上报 · {images} 张图",
+      "materialTitleOptional": "标题（选填）",
+      "attendance": {
+        "currentStatus": "考勤方式",
+        "none": "待补充考勤",
+        "methodsLabel": "考勤方式（可多选，必选至少 1 项）",
+        "methodsHint": "课程开始或结束若新增其他考勤方式，可随时再次补充一条记录",
+        "stagesLabel": "签到 / 签退（可自由勾选，支持都不选、单选或全选）",
+        "stagesHint": "按实际课堂要求自由勾选，支持无阶段或只选其中一项",
+        "qrLocationLabel": "扫码定位要求",
+        "previewLabel": "本次记录预览",
+        "methodRequired": "请至少选择一种考勤方式。",
+        "stageIn": "签到",
+        "stageOut": "签退",
+        "stageBoth": "签到签退",
+        "locYes": "[有定位]",
+        "locNo": "[无定位]",
+        "methods": {
+          "self": "自主",
+          "qr": "扫码",
+          "signature": "签名",
+          "roll_call": "点名"
+        },
+        "stages": {
+          "check_in": "签到",
+          "check_out": "签退"
+        },
+        "locationOptions": {
+          "unknown": "暂不指定",
+          "yes": "有定位",
+          "no": "无定位"
+        },
+        "sourceMutualAid": "互助实测",
+        "sourceDefault": "系统默认",
+        "defaultSign": {
+          "regular": "常规签到",
+          "self": "自主签到"
+        },
+        "methodStagesLabel": "本方式对应阶段（至少选 1 项）",
+        "previewAfterLabel": "叠加后课程状态",
+        "selectMethodHint": "可同时选多种方式，例如“扫码签到签退 + 点名签到”，每种方式可单独设置阶段。",
+        "stageRequiredPerMethod": "请为每种考勤方式至少选择「签到」或「签退」。"
+      },
+      "unlockStageHint": "勾选「签到」或「签退」后即可解锁对应阶段二维码或图片上传。",
+      "checkInSlotTitle": "签到码",
+      "checkOutSlotTitle": "签退码",
+      "captureRearCamera": "实时拍摄",
+      "pickFromAlbum": "从相册上传",
+      "qrAutoDecodedBadge": "已识别到二维码",
+      "imageFallbackBadge": "未识别出标准二维码，已保存 1 张图片",
+      "qrRegeneratedAlt": "高清重绘二维码",
+      "qrRegeneratedBadge": "高清重绘二维码",
+      "hasImagesBadge": "含图",
+      "homeworkBadge": "有作业",
+      "audienceLabel": "面向群体",
+      "homeworkTitle": "课后作业要求",
+      "introTitle": "课程简介",
+      "previewDescImage": "查看大图",
+      "descImageAlt": "课程简介图片",
+      "selectTypes": {
+        "direct": "直接选课",
+        "lottery": "抽签选课"
+      },
+      "openCollegeLabel": "开放学院",
+      "openTermLabel": "开放年级",
+      "openGroupLabel": "开放群体",
+      "selectTypeLabel": "选课方式",
+      "signTypeLabel": "签到方式",
+      "categoryLabel": "课程分类",
+      "homeworkLabel": "课程作业",
+      "noHomework": "无作业",
+      "hasHomework": "有作业",
+      "contactNameLabel": "课程组织负责人",
+      "contactPhoneLabel": "课程组织负责人电话",
+      "qrPayloadLabel": "二维码信息：",
+      "copiedToast": "已复制",
+      "qrNotDetectedHint": "未识别到二维码，若为二维码请重新拍摄完整清晰照片，若为小程序码则可直接提交。",
+      "codeGuideTitle": "二维码与小程序码的区别",
+      "codeGuideQrLabel": "二维码",
+      "codeGuideMiniLabel": "小程序码",
+      "codeGuideDesc": "本平台会自动识别二维码，小程序码只能拍摄原图后上传。",
+      "codeGuideClose": "我知道了",
+      "codeTypeLabel": "签到码类型",
+      "scanQrRealtime": "实时扫码",
+      "scanQrFailedToast": "未识别到二维码，请重试或从相册上传",
+      "switchedToQrToast": "已识别为二维码并自动切换类型",
+      "uploadSlotAction": "点击上传",
+      "clearQrBeforeSwitchToast": "请先清除已识别的二维码后再切换"
+    },
+    "composer": {
+      "title": "发布到校园墙",
+      "note": "分享课程避雷、求资料、校园日常、二手闲置或组队拼车动态。",
+      "zone": "所属大区",
+      "channel": "选择分区",
+      "postTitle": "标题",
+      "titlePlaceholder": "一句话概括主题",
+      "postBody": "正文",
+      "bodyPlaceholder": "写下具体内容、时间地点或需求细节…",
+      "aidDetails": "互助信息",
+      "boyaCourse": "关联博雅课程",
+      "boyaCourseNone": "不关联特定课程",
+      "campusPlaceholder": "如：学院路校区 / 沙河校区",
+      "locationPlaceholder": "如：新主楼 F 座 / 图书馆西门",
+      "rewardPlaceholder": "如：请喝奶茶 / 10 元感谢费 / 资料互换",
+      "contactHintPlaceholder": "仅向同校已认证同学展示",
+      "contactHintNote": "仅已完成本校认证的查看者可见。",
+      "linkKind": "关联站内对象（可选）",
+      "linkNone": "不关联",
+      "linkId": "对象 ID",
+      "linkIdPlaceholder": "输入课程/教师/资料 ID",
+      "tags": "标签（最多 4 个）",
+      "tagsHint": "输入后按回车添加",
+      "images": "图片附件（最多 9 张）",
+      "addImages": "选择图片",
+      "imagesHint": "支持 JPG / PNG / WEBP / GIF",
+      "imageLimit": "最多上传 9 张图片。",
+      "imageType": "仅支持 JPG、PNG、WEBP 或 GIF 图片。",
+      "anonymous": "匿名发布（对外隐藏我的昵称）",
+      "requiredFields": "请填写标题和正文。",
+      "publish": "发布",
+      "published": "发布成功。",
+      "submittedReview": "已提交审核，审核通过后公开可见。"
+    },
+    "detail": {
+      "report": "举报",
+      "deleteTitle": "删除动态",
+      "deleteConfirm": "确定要删除这条校园墙内容吗？删除后不可恢复。",
+      "deleted": "内容已删除。",
+      "statusUpdated": "互助状态已更新。",
+      "comments": "全部评论（{count}）",
+      "commentInput": "发表评论",
+      "commentPlaceholder": "友善交流，补充建议或接单沟通…",
+      "commentPosted": "评论已发布。",
+      "deleteCommentTitle": "删除评论",
+      "deleteCommentConfirm": "确定删除这条评论吗？",
+      "commentDeleted": "评论已删除。",
+      "noCommentsTitle": "暂无评论",
+      "noCommentsText": "快来留下第一条回复吧。",
+      "reportTitle": "提交举报",
+      "reportReason": "举报原因",
+      "reportPlaceholder": "请说明违规或不实情况，审核员将尽快核查…",
+      "reportSubmitted": "举报已提交审核。"
+    }
   }
 }

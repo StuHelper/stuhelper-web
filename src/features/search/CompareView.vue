@@ -5,9 +5,11 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { useUrlParam } from '../../shared/pageFilters'
+import { queryKeys, staleTimes, useBatchers } from '../../shared/query'
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { ApiError } from '../../shared/api/errors'
+import { readComparisonColumn, type CompareColumn } from './comparisonColumn'
 import { useErrorText } from '../../shared/ui/messages'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import EmptyState from '../../shared/ui/EmptyState.vue'
@@ -20,7 +22,7 @@ import { useCampusId } from '../account/access'
 import CourseCardLine from '../academic/CourseCardLine.vue'
 import { cardFromDirectory, type CourseCard } from '../academic/courseCard'
 import RatingRadar from '../academic/ratings/RatingRadar.vue'
-import { dimensions, knownCredits, useAcademic, type CatalogObject, type ObjectSummary, type Statistics } from '../academic/api'
+import { dimensions, knownCredits, useAcademic, type CatalogObject } from '../academic/api'
 import { useRatingText } from '../academic/presentation'
 import RatingIcon from '../academic/RatingIcon.vue'
 import { clearCompare, compareList, maxCompare, toggleCompare, type CompareKind } from './compare'
@@ -28,14 +30,6 @@ import { clearCompare, compareList, maxCompare, toggleCompare, type CompareKind 
 // Side-by-side facts and ratings for up to five courses or teachers. Each column reads
 // the same public summary and review statistics the subject page shows, over one shared
 // time range, so the columns are comparable. Exact averages are never shown.
-type CompareColumn = {
-  id: string
-  name: string
-  stats?: Statistics
-  error?: string
-  summary?: ObjectSummary
-  teachers: CatalogObject[]
-}
 
 const { t } = useI18n()
 const scroller = ref<HTMLElement>()
@@ -45,6 +39,7 @@ const errorText = useErrorText()
 const route = useRoute()
 const router = useRouter()
 const api = useAcademic()
+const batchers = useBatchers()
 const campus = useCampusId()
 // Rating wording follows the served school's configuration, like the subject pages.
 const text = useRatingText(computed(() => campus.value || undefined))
@@ -58,7 +53,13 @@ const kind = computed<CompareKind>({
   get: () => (route.query.kind === 'teacher' ? 'teacher' : 'course'),
   set: (value) => void router.replace({ query: { ...route.query, kind: value === 'course' ? undefined : value } }),
 })
-const range = ref<'all' | '365' | '30'>('all')
+const rawRangeParam = useUrlParam('range', 'all', 'replace')
+const range = computed<'all' | '365' | '30'>({
+  get: () => (rawRangeParam.value === '365' || rawRangeParam.value === '30' ? rawRangeParam.value : 'all'),
+  set: (value) => {
+    rawRangeParam.value = value
+  },
+})
 const ids = computed(() => [...compareList[kind.value]])
 const tabs = computed(() => [
   { value: 'course' as const, label: t('search.compare.courses', { count: format.value.number(compareList.course.length) }) },
@@ -136,30 +137,14 @@ function period() {
   const until = new Date()
   return { from: new Date(until.getTime() - Number(range.value) * 86_400_000).toISOString(), until: until.toISOString() }
 }
-const data = useAsync<CompareColumn[]>(async (signal) => {
-  const list = ids.value
-  const [names, stats, summaries, courseTeachers] = await Promise.all([
-    api.lookup(list, signal),
-    Promise.all(list.map((id) => api.statistics({ kind: kind.value, target_id: id, ...period() }, signal).then(stats => ({ stats, error: '' })).catch((error: unknown) => {
-      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return { stats: undefined, error: error.code }
-      throw error
-    }))),
-    Promise.all(list.map((id) => api.summary(id, signal).catch((): ObjectSummary | undefined => undefined))),
-    kind.value === 'course'
-      ? Promise.all(list.map((id) => api.objects({ kind: 'teacher', course_id: id, limit: 12 }, signal).then((page) => page.items).catch((): CatalogObject[] => [])))
-      : Promise.resolve(list.map((): CatalogObject[] => [])),
-  ])
-  return list.map((id, index) => ({
-    id,
-    name: summaries[index]?.object.name ?? names.get(id)?.name ?? t('common.unknown'),
-    ...stats[index],
-    summary: summaries[index],
-    teachers: courseTeachers[index] ?? [],
-  }))
-})
-watch([ids, range], () => {
-  if (ids.value.length) void data.reload()
-}, { immediate: true })
+const data = useScopedQuery<CompareColumn[]>(
+  (scope) => [...queryKeys.scopePrefix(scope), 'search', 'compare', kind.value, range.value, ...ids.value],
+  async (signal) => {
+    const span = period()
+    return Promise.all(ids.value.map(id => readComparisonColumn(api, batchers, kind.value, id, span, signal, t('common.unknown'))))
+  },
+  { enabled: computed(() => ids.value.length > 0), staleTime: staleTimes.detail },
+)
 
 const periodSpan = computed(() => {
   const match = data.data.value?.find((item) => item.stats?.from && item.stats.until)?.stats
@@ -376,6 +361,14 @@ const subjectPath = (id: string) => pathOf(kind.value, id)
                         v-if="item.error"
                         class="small"
                       >{{ errorText(item.error) }}</span>
+                      <button
+                        v-if="item.retryable"
+                        class="btn btn-sm"
+                        type="button"
+                        @click="data.reload()"
+                      >
+                        {{ t('common.retry') }}
+                      </button>
                       <button
                         class="btn btn-sm btn-icon"
                         type="button"

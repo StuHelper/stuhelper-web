@@ -119,7 +119,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   const state = await server(page, [
     note('interaction', {
       id: 'n2', type: 'interaction', target: { kind: 'comment', id: 'cMt1aB2cD3eF' }, title_key: 'notifications.interaction.reply',
-      title_params: { ...content('cMt1aB2cD3eF', 'Calculus review'), context_id: 'Root0Review1' }, count: 3,
+      title_params: { ...content('cMt1aB2cD3eF', 'Calculus review'), context_id: 'Root0Review1' }, count: 3, updated_at: '2026-11-15T09:30:00Z',
     }),
     note('review', {
       id: 'n1', target: { kind: 'resource', id: 'res-9' }, title_key: 'notifications.content.removed',
@@ -150,6 +150,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   expect(state.writes).toEqual([]);
 
   await page.goto(`${base}/notifications?box=interaction&lang=${lang}`);
+  await expect(page.locator('main time[datetime="2026-11-15T09:30:00Z"]')).toBeVisible();
   await expect(page.getByText(fill(n.count, { count: number(info, 3) }), { exact: true })).toBeVisible();
   await expect(removed).toHaveCount(0);
   expect(state.lists).toEqual([{ box: 'system', cursor: null }, { box: 'review', cursor: null }, { box: 'interaction', cursor: null }]);
@@ -232,6 +233,7 @@ test('a processed resource report opens the exact receipt outside the loaded lis
 });
 
 test('a report about the member’s content opens the decision with an author-specific title', async ({ page }, info) => {
+  await page.route('**/api/v1/moderation/tasks/task-17', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
   const n = catalogue(info).notifications;
   await server(page, [note('review', {
     id: 'author-notice', source_module: 'moderation', target: { kind: 'report', id: 'task-17' },
@@ -262,6 +264,7 @@ test('a receipt deep link shows a current access denial without revealing its co
 });
 
 test('student and teacher supplement notices open the corresponding application', async ({ page }, info) => {
+  await page.route('**/api/v1/verification/applications/student-4', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
   const n = catalogue(info).notifications;
   const applications = [
     { kind: 'verification_application', id: 'student-4', group: 'student_verification', url: '/me/verification' },

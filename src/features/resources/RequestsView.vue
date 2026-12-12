@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useAsync, useMutation, usePaged } from '../../shared/composables/async'
+import { useMutation, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
@@ -23,7 +24,11 @@ const router = useRouter()
 const session = useSession()
 const owner = computed(() => session.session.value?.profile.id)
 const selected = computed(() => typeof route.query.request === 'string' ? route.query.request : '')
-const detail = useAsync((signal) => selected.value ? api.request(selected.value, signal) : Promise.resolve(undefined))
+const detail = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'request', selected.value],
+  (signal) => selected.value ? api.request(selected.value, signal) : Promise.resolve(undefined),
+  { immediate: false, staleTime: staleTimes.sensitive },
+)
 const open = detail.data
 
 // Each receipt keeps its own retry write, so a retry of unknown outcome stays with that receipt
@@ -41,10 +46,14 @@ const retrying = computed(() => {
 const appealKey = (receipt: Receipt) => `appeal:${receipt.id}:${receipt.task_id ?? ''}`
 const appealing = ref(false)
 const complaining = ref(false)
-const receipts = usePaged(async (after, signal) => {
-  const page = await api.requests({ after }, signal)
-  return { items: page.items, next: page.next_cursor }
-})
+const receipts = useScopedInfiniteQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'requests'],
+  async (after, signal) => {
+    const page = await api.requests({ after }, signal)
+    return { items: page.items, next: page.next_cursor }
+  },
+  { immediate: false, staleTime: staleTimes.feed },
+)
 function selectReceipt(id?: string) {
   void router.replace({ query: { ...route.query, request: id } })
 }

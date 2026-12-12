@@ -194,3 +194,24 @@ it('reuses the current school rating text across reads and keeps transports sepa
   expect(first).toHaveBeenCalledTimes(1)
   expect(second).toHaveBeenCalledTimes(1)
 })
+
+it('follows the eleventh cursor page in selectors, schedules and enrollments', async () => {
+  for (const read of ['options', 'schedule', 'enrollments']) {
+    let page = 0
+    const api = new AcademicApi(new Http(async input => {
+      const after = new URL(String(input), 'https://example.test').searchParams.get('after')
+      expect(after).toBe(page ? String(page) : null)
+      page++
+      if (read === 'enrollments') {
+        return json(Array.from({ length: page === 11 ? 1 : 100 }, (_, index) => ({
+          id: index === 99 ? String(page) : `enrollment-${page}-${index}`, course_id: 'course', term_id: 'term',
+        })))
+      }
+      return json({ items: [], next: page === 11 ? '' : String(page) })
+    }))
+    if (read === 'options') await api.options({ kind: 'teacher' })
+    else if (read === 'schedule') await api.mySchedule('term')
+    else expect(await api.myEnrollments()).toHaveLength(1001)
+    expect(page).toBe(11)
+  }
+})

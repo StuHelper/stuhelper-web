@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Mutation } from './mutation'
 import { sessionFetch } from './transport'
+import * as v from 'valibot'
 import { Http, queryString } from './http'
-import { schemaOf } from './schema'
+import { validatorOf } from './schema'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const anything = (value: unknown) => value
@@ -44,7 +45,9 @@ describe('HTTP boundary', () => {
     const conflict = new Http(async () => json({ code: 'conflict', reason: 'revision_conflict' }, 409))
     const freeForm = new Http(async () => json({ code: 'conflict', reason: 'Unstructured text' }, 409))
     await expect(conflict.json('/api/v1/x', anything)).rejects.toMatchObject({ code: 'conflict', details: { reason: 'revision_conflict' } })
-    await expect(freeForm.json('/api/v1/x', anything)).rejects.toMatchObject({ code: 'conflict', details: undefined })
+    const freeErr = await freeForm.json('/api/v1/x', anything).catch((e: unknown) => e)
+    expect(freeErr).toMatchObject({ code: 'conflict' })
+    expect((freeErr as { details?: { reason?: string } }).details?.reason).toBeUndefined()
   })
 
   it('keeps a well-formed server reopening time on a 409 and drops malformed ones', async () => {
@@ -90,7 +93,7 @@ describe('HTTP boundary', () => {
   })
 
   it('rejects responses that do not match the contract schema', async () => {
-    const parse = schemaOf<{ id: string }>({ Item: { type: 'object', required: ['id'], properties: { id: { type: 'string' } }, additionalProperties: false } }, 'Item')
+    const parse = validatorOf(v.strictObject({ id: v.string() }))
     const http = new Http(async () => json({ id: 'x', secret: 'leak' }))
     await expect(http.json('/api/v1/x', parse)).rejects.toMatchObject({ code: 'incompatible' })
   })
@@ -154,6 +157,88 @@ it('keeps a completed upload with an unreadable browser receipt from being sent 
     }))).rejects.toMatchObject(expected)
     await expect(mutation.retry()).rejects.toMatchObject(expected)
     expect(bytes).toEqual([file])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('preserves problem identifiers across JSON, upload and download requests', async () => {
+  const client = new Http(async () => Response.json({
+    type: 'https://example.test/problems/conflict',
+    title: 'Conflict',
+    status: 409,
+    code: 'resources_conflict',
+    subcode: 'stale_revision',
+    current_revision: 42,
+  }, {
+    status: 409,
+    headers: { 'Content-Type': 'application/problem+json', 'X-Request-ID': 'trace-42' },
+  }))
+  for (const call of [
+    () => client.json('/api/v1/test', anything),
+    () => client.json('/api/v1/test', anything, { method: 'PUT', bytes: new Blob(['test']), key: 'upload-1' }),
+    () => client.blob('/api/v1/test', 1024),
+    () => client.send('/api/v1/test'),
+  ]) {
+    await expect(call()).rejects.toMatchObject({
+      status: 409, code: 'stale_revision', requestId: 'trace-42',
+      details: { code: 'resources_conflict', currentRevision: 42 },
+    })
+  }
+})
+
+it('keeps one idempotency key and handles RFC 9457 on the progress upload transport', async () => {
+  const sent: [string, string][] = []
+  class UploadConflict {
+    status = 409
+    response = new TextEncoder().encode(JSON.stringify({
+      type: 'https://example.test/problems/conflict',
+      title: 'Conflict',
+      status: 409,
+      code: 'resources_conflict',
+      subcode: 'stale_revision',
+    })).buffer
+    upload = {}
+    onload?: () => void
+    open() {}
+    setRequestHeader(key: string, value: string) { sent.push([key.toLowerCase(), value]) }
+    getResponseHeader(key: string) { return key.toLowerCase() === 'x-request-id' ? 'trace-1' : null }
+    send() { this.onload?.() }
+  }
+  vi.stubGlobal('XMLHttpRequest', UploadConflict)
+  try {
+    const http = new Http(sessionFetch)
+    await expect(http.json('/api/v1/test', anything, {
+      method: 'PUT',
+      bytes: new Blob(['test']),
+      key: 'upload-1',
+      headers: { 'idempotency-key': 'stale-key' },
+      onUploadProgress: () => {},
+    })).rejects.toMatchObject({
+      code: 'stale_revision', requestId: 'trace-1', uncertain: false,
+    })
+    expect(sent.filter(([key]) => key === 'idempotency-key')).toEqual([['idempotency-key', 'upload-1']])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps an unreadable receipt uncertain for a default PUT progress upload', async () => {
+  class Upload {
+    status = 200
+    response = new TextEncoder().encode('broken').buffer
+    upload = {}
+    onload?: () => void
+    open() {}
+    setRequestHeader() {}
+    send() { this.onload?.() }
+  }
+  vi.stubGlobal('XMLHttpRequest', Upload)
+  try {
+    const http = new Http(sessionFetch)
+    await expect(http.json('/api/v1/test', anything, {
+      bytes: new Blob(['test']), key: 'upload-2', onUploadProgress: () => {},
+    })).rejects.toMatchObject({ code: 'write_response_unrecognized', uncertain: true })
   } finally {
     vi.unstubAllGlobals()
   }

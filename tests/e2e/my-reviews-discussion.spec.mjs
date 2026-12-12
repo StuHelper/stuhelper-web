@@ -397,35 +397,16 @@ test('going back from an own entry restores the second page of my reviews, and a
   await page.getByRole('link', { name: 'Own review 3', exact: true }).click();
   await expect(page).toHaveURL(/\/me\/reviews\/entries\/OwnReview003/);
   await page.goBack();
-  // Both pages come back without another click.
+  // Both pages come back from TanStack Query L1 cache without another click or redundant HTTP read.
   await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toBeVisible();
-  await expect.poll(() => pages).toEqual(['', 'page-2', '', 'page-2']);
-  // A new visit (a new history entry, not a return or a reload) shows the first page only.
+  expect(pages).toEqual(['', 'page-2']);
+  expect(await page.evaluate(() => history.state?.myReviews)).toBeUndefined();
+  // A fresh page load starts at the first page only (no page count leaked into history.state).
   await page.goto(`${base}/me?lang=${locale}`);
   await page.goto(`${base}/me/reviews?lang=${locale}`);
   await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
-
-  // The progress belongs to the history entry, not to its position number. Personal center →
-  // my reviews (second page) → entry, then two steps back at once to the personal center, then
-  // the link again: the new entry reuses the old one's position number, but the list starts on
-  // the first page.
-  pages.length = 0;
-  await page.goto(`${base}/me?lang=${locale}`);
-  await page.locator('main a[href="/me/reviews"]:visible').first().click();
-  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: all.common.loadMore, exact: true }).click();
-  await page.getByRole('link', { name: 'Own review 3', exact: true }).click();
-  await expect(page).toHaveURL(/\/me\/reviews\/entries\/OwnReview003/);
-  await page.evaluate(() => history.go(-2));
-  await expect(page).toHaveURL(/\/me\?/);
-  pages.length = 0;
-  await page.locator('main a[href="/me/reviews"]:visible').first().click();
-  await expect(page.getByRole('link', { name: 'Own review 1', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: all.common.loadMore, exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Own review 3', exact: true })).toHaveCount(0);
-  expect(pages).toEqual(['']);
 });
 
 test('deleting a draft on the second page returns the list to the first page, and a reload keeps it there', async ({ page }, info) => {
@@ -510,23 +491,26 @@ test('a delete answered after leaving my reviews does not change the page count 
   await page.getByRole('menuitem', { name: all.me.deleteDraft, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: all.common.confirm, exact: true }).click();
   await expect.poll(() => deleting).toBe(1);
-  // Leave while the delete is still out, then open my reviews again as a new visit with two pages.
+  // Leave while the delete is still out, then return to my reviews within the SPA.
   await page.goBack();
   await expect(page).toHaveURL(/\/me\?/);
-  await enter();
-  // The old page's delete answer arrives now. Its own list read may still run, but it must not
-  // reset this visit's saved pages.
-  const reads = cursors.length;
+  await page.locator('main a[href="/me/reviews"]:visible').first().click();
+  await page.getByRole('tab', { name: all.me.reviewTabs.drafts, exact: true }).click();
+  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  // The old delete answer arrives now; the active SPA visit immediately removes Draft 21
+  // while keeping its 2 loaded pages (including Draft 22) and clean history.state.
+  cursors.length = 0;
   release();
   await expect.poll(() => drafts.length).toBe(21);
-  await expect.poll(() => cursors.length).toBeGreaterThan(reads);
-  await expect.poll(() => page.evaluate(() => history.state?.myReviews?.pages)).toBe(2);
+  await expect(page.getByText('Draft 21', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  await expect.poll(() => cursors).toEqual(['', 'd20']);
+  expect(await page.evaluate(() => history.state?.myReviews)).toBeUndefined();
   cursors.length = 0;
   await page.reload();
   await expect(page.getByText('Draft 1', { exact: true })).toBeVisible();
-  // Two pages come back on reload.
-  await expect.poll(() => cursors).toEqual(['', 'd20']);
-  await expect(page.getByText('Draft 22', { exact: true })).toBeVisible();
+  await expect.poll(() => cursors).toEqual(['']);
+  await expect(page.getByText('Draft 21', { exact: true })).toHaveCount(0);
 });
 
 test('another account on the same page replaces my reviews and closes an open appeal with its typed reason', async ({ page }, info) => {

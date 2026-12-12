@@ -13,7 +13,7 @@ async function pickDate(page, month, day) {
   await page.locator('.app-calendar-day').nth(day - 1).dispatchEvent('click');
   await page.locator('.app-calendar-time .btn-primary').dispatchEvent('click');
 }
-const example = JSON.parse(fs.readFileSync('contracts/contribution.example.json', 'utf8'));
+const example = JSON.parse(fs.readFileSync('tests/fixtures/contribution.example.json', 'utf8'));
 const catalogue = (info) => JSON.parse(fs.readFileSync(`src/locales/${info.project.metadata.locale}.json`, 'utf8'));
 async function setup(page, info, empty = false, initial = example.page.items[0]) {
   const all = catalogue(info), m = all.contribution, c = all.common, state = { item: structuredClone(initial), empty, reject: 0, failNext: false, listReads: 0, requests: [], seen: new Map() };
@@ -52,7 +52,12 @@ async function setup(page, info, empty = false, initial = example.page.items[0])
     if (endpoint === 'storage-contributions') state.listReads++;
     return route.fulfill({ json: { ...example.page, items: state.empty ? [] : [state.item] } });
   });
-  await page.goto(`http://127.0.0.1:18787/me/storage?lang=${info.project.metadata.locale}`);
+  const [list] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/storage-contributions'
+      && response.request().method() === 'GET'),
+    page.goto(`http://127.0.0.1:18787/me/storage?lang=${info.project.metadata.locale}`),
+  ]);
+  expect(list.status()).toBe(200);
   await expect(page.getByRole('heading', { name: m.mine, exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('dir', info.project.metadata.locale === 'ar-EG' ? 'rtl' : 'ltr');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

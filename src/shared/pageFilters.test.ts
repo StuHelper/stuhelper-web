@@ -1,78 +1,116 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h } from 'vue'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
-import { keepFiltersForReturn, usePageFilters } from './pageFilters'
+import { usePageFilters, useUrlParam, withFilters } from './pageFilters'
 
-const keys = ['q', 'department'] as const
+const keys = ['q', 'department', 'sort'] as const
 
 async function mount(url: string) {
   let page!: ReturnType<typeof usePageFilters<(typeof keys)[number]>>
-  const Page = defineComponent({ setup: () => { page = usePageFilters(keys); return () => h('div') } })
-  const router = createRouter({ history: createWebHistory(), routes: [{ path: '/courses', component: Page }, { path: '/other', component: Page }] })
+  let tab!: ReturnType<typeof useUrlParam>
+  const Page = defineComponent({
+    setup: () => {
+      page = usePageFilters(keys, { defaults: { sort: 'popular' } })
+      tab = useUrlParam('tab', 'reviews')
+      return () => h('div')
+    },
+  })
+  const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+      { path: '/courses', component: Page },
+      { path: '/other', component: Page },
+    ],
+  })
   const app = createApp(RouterView)
   app.use(router)
   await router.replace(url)
   await router.isReady()
   app.mount(document.createElement('div'))
-  return { page, router, app }
+  return { page, tab, router, app }
 }
 
-describe('page filters', () => {
+describe('URL query page filters (URL-STATE-01)', () => {
   beforeEach(() => {
-    sessionStorage.clear()
     window.history.replaceState(null, '', '/')
   })
 
-  it('moves legacy query and fragment filters out of the address', async () => {
-    const { page, app } = await mount('/courses?department=d1&lang=en-US#q=math')
-    await new Promise((resolve) => setTimeout(resolve))
-    expect(page.values.value).toEqual({ q: 'math', department: 'd1' })
-    expect(window.location.search).toBe('?lang=en-US')
-    expect(window.location.hash).toBe('')
-    app.unmount()
-  })
-
-  it('keeps filters in history state across replace', async () => {
-    const { page, app } = await mount('/courses')
-    page.replace({ q: 'algebra' })
-    expect(page.values.value.q).toBe('algebra')
-    expect(window.location.href).not.toContain('algebra')
-    expect((window.history.state as { filters: unknown }).filters).toEqual({ q: 'algebra' })
-    app.unmount()
-  })
-
-  it('restores filters once after a sign-in round trip on the same page', async () => {
-    window.history.replaceState({ filters: { department: 'd2' } }, '', '/courses')
-    keepFiltersForReturn()
-    // Coming back from the identity provider is a fresh entry without state.
-    window.history.replaceState(null, '', '/courses')
-    const first = await mount('/courses')
-    expect(first.page.values.value.department).toBe('d2')
+  it('reads canonical ?dept= and legacy ?department= from URL query without touching history.state', async () => {
+    const first = await mount('/courses?dept=cs&q=algo&lang=en-US#anchor-1')
+    expect(first.page.values.value).toEqual({ q: 'algo', department: 'cs', sort: 'popular' })
+    expect(window.location.search).toBe('?dept=cs&q=algo&lang=en-US')
+    expect(window.location.hash).toBe('#anchor-1')
+    expect((window.history.state as { filters?: unknown } | null)?.filters).toBeUndefined()
     first.app.unmount()
-    window.history.replaceState(null, '', '/courses')
-    const second = await mount('/courses')
-    expect(second.page.values.value.department).toBe('')
-    second.app.unmount()
+
+    const legacy = await mount('/courses?department=math')
+    expect(legacy.page.values.value.department).toBe('math')
+    legacy.app.unmount()
   })
 
-  it('does not hand saved filters to a different page', async () => {
-    window.history.replaceState({ filters: { q: 'x' } }, '', '/other')
-    keepFiltersForReturn()
-    window.history.replaceState(null, '', '/courses')
-    const { page, app } = await mount('/courses')
-    expect(page.values.value.q).toBe('')
+  it('writes normalized sorted ?query parameters, omits defaults, and preserves unrelated params and #hash', async () => {
+    const { page, app } = await mount('/courses?lang=zh-CN#sec-2')
+    page.replace({ q: 'linear', department: 'math', sort: 'popular' })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(page.values.value).toEqual({ q: 'linear', department: 'math', sort: 'popular' })
+    expect(window.location.search).toBe('?dept=math&lang=zh-CN&q=linear')
+    expect(window.location.hash).toBe('#sec-2')
+    expect((window.history.state as { filters?: unknown } | null)?.filters).toBeUndefined()
+
+    page.replace({ sort: 'name' })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(window.location.search).toBe('?dept=math&lang=zh-CN&q=linear&sort=name')
     app.unmount()
   })
-})
 
-describe('page filters after leaving the page', () => {
-  it('does not write into the next page when a delayed change arrives late', async () => {
-    window.history.replaceState(null, '', '/')
+  it('debounces high-frequency search input via replaceDebounced without polluting history stack', async () => {
+    vi.useFakeTimers()
+    try {
+      const { page, app } = await mount('/courses')
+      page.replaceDebounced({ q: 'a' })
+      page.replaceDebounced({ q: 'al' })
+      page.replaceDebounced({ q: 'alg' })
+      expect(window.location.search).toBe('')
+      await vi.advanceTimersByTimeAsync(260)
+      expect(window.location.search).toBe('?q=alg')
+      app.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('builds deep-linkable RouteLocationRaw via withFilters without history.state', () => {
+    expect(withFilters('/courses', { department: 'cs', q: 'os', empty: '' })).toEqual({
+      path: '/courses',
+      query: { dept: 'cs', q: 'os' },
+    })
+    expect(withFilters('/resources', { course_id: 'c-1' })).toEqual({
+      path: '/resources',
+      query: { course: 'c-1' },
+    })
+    expect(withFilters('/courses', { q: '' })).toEqual({ path: '/courses' })
+  })
+
+  it('syncs single tab param via @vueuse/router useRouteQuery and omits default tab', async () => {
+    const { tab, app } = await mount('/courses')
+    expect(tab.value).toBe('reviews')
+    tab.value = 'teachers'
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(window.location.search).toBe('?tab=teachers')
+    tab.value = 'reviews'
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(window.location.search).toBe('')
+    app.unmount()
+  })
+
+  it('does not write into the next page when a delayed change arrives after leaving', async () => {
     const { page, router, app } = await mount('/courses')
     await router.push('/other')
     page.replace({ q: 'late' })
-    expect((window.history.state as { filters?: unknown }).filters).toBeUndefined()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(router.currentRoute.value.path).toBe('/other')
+    expect(router.currentRoute.value.query.q).toBeUndefined()
     app.unmount()
   })
 })

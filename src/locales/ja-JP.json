@@ -24,7 +24,8 @@
     "discover": "見つける",
     "campusSections": "キャンパスのナビゲーション",
     "products": "プロダクト",
-    "platform": "オープンプラットフォーム"
+    "platform": "オープンプラットフォーム",
+    "community": "コミュニティ"
   },
   "language": {
     "label": "言語"
@@ -71,7 +72,8 @@
     "scrollForward": "次へスクロール",
     "searchOptions": "選択肢を検索",
     "noOptionMatch": "一致する選択肢がありません",
-    "back": "戻る"
+    "back": "戻る",
+    "notificationsRegion": "通知"
   },
   "errors": {
     "publication_failed": "資料を配布できませんでした。",
@@ -183,7 +185,17 @@
     "review_faq_confirmation_required": "初めて授業レビューを投稿する前に、授業レビューのよくある質問をお読みください。",
     "automation_request_rejected": "このクライアントでは保護されたコンテンツを閲覧できません。一般的なブラウザでサイトを開いてください。",
     "reading_suspended": "このアカウントは現在、保護されたコンテンツを閲覧できません。",
-    "readingSuspendedDetails": "詳細と申し立て"
+    "readingSuspendedDetails": "詳細と申し立て",
+    "challenge_cancelled": "セキュリティ認証がキャンセルされました。",
+    "challenge_timeout": "セキュリティ認証がタイムアウトしました。もう一度お試しください。",
+    "community_invalid_input": "入力パラメータが不正か、必須項目が不足しています。",
+    "community_content_blocked": "禁止語句が含まれているため公開できません。内容を修正してください。",
+    "community_unauthenticated": "交流掲示板を利用するにはログインしてください。",
+    "community_forbidden": "対象キャンパスの有効な認証資格または操作権限がありません。",
+    "community_not_found": "該当する投稿または情報が見つかりません。",
+    "community_conflict": "内容が更新されたかリクエストが競合しました。再読み込みしてください。",
+    "community_rate_limited": "通報の送信回数が上限に達しました。しばらくしてからお試しください。",
+    "community_unavailable": "交流掲示板サービスは現在利用できません。"
   },
   "connection": {
     "label": "サービス接続状況",
@@ -470,10 +482,10 @@
       "inactiveNotice": "無効です。過去の内容は保持されています。",
       "sections": "セクション",
       "courseReviews": "授業レビュー",
-      "teacherCourseReviews": "この教員の授業レビュー",
-      "mentorReviews": "指導教員へのコメント",
-      "teachers": "担当教員",
-      "courses": "担当した授業",
+      "teacherCourseReviews": "講義レビュー",
+      "mentorReviews": "指導教員レビュー",
+      "teachers": "教員比較",
+      "courses": "担当科目",
       "noTeachers": "担当教員の記録はまだありません。",
       "noCourses": "担当授業の記録はまだありません。",
       "facts": "基本情報",
@@ -493,7 +505,12 @@
       "teacherMissing": "この教員は見つかりません",
       "missingHint": "アドレスが誤っているか、内容が削除されたか、現在表示できません。",
       "browseCourses": "科目一覧を見る",
-      "browseTeachers": "教員一覧を見る"
+      "browseTeachers": "教員一覧を見る",
+      "courseResources": "授業資料",
+      "browseAllResources": "すべての授業資料を見る",
+      "noResources": "この科目の資料はまだありません。",
+      "filterByTeacher": "この教員のレビューを見る",
+      "teacherCompareScope": "以下の評価は各教員の全授業レビューの総合統計です。ボタンからこの授業のレビューのみ絞り込めます。"
     },
     "offerings": {
       "title": "開講履歴",
@@ -1826,13 +1843,6 @@
     "thisWeek": "今週に戻る",
     "textOnly": "この学期の授業時間は文字による説明のみのため、週間時間割にできません。以下に科目ごとに表示します。"
   },
-  "demo": {
-    "interactions": "交流",
-    "points": "ポイント",
-    "pageOf": "{p0} / {p1} ページ",
-    "pageNo": "{p0} ページ",
-    "notifications": "通知"
-  },
   "favorites": {
     "title": "保存済み",
     "summary": "{p0} 件、フォルダ {p1} 個",
@@ -1996,10 +2006,10 @@
       "title": "アカウントの削除",
       "hint": "削除の対象は StuHelper のアカウントだけです。共通ログインのアカウントと他のアプリは引き続き利用できます。",
       "request": "削除を申請",
-      "cooling": "申請後 7 日間の猶予期間があり、その間は取り消せます。猶予期間後に管理者が処理します。",
+      "cooling": "申請後7日以内は取り消せます。期間終了後に自動で処理を開始し、未精算の資産は管理者が対応します。",
       "scope": "削除されるのは StuHelper のアカウントだけです。共通ログインのアカウントは残り、他のアプリは引き続き利用できます。",
       "assets": "削除の前に Ivory 残高をゼロにし、返金を完了しておく必要があります。そうでない場合、申請は資産の処理を待ちます。",
-      "content": "署名付きの評価は匿名表示になり、公開資料は本文を残してあなたのアカウントとの関連を外します。お気に入りと QQ 連携は削除されます。",
+      "content": "記名した評価、投稿、資料の投稿者名には同じランダムな退会番号が表示されます。匿名の投稿は匿名のままです。プロフィールには投稿が表示されなくなります。",
       "points": "正式に削除すると長期ポイント、期間限定ポイント、控除予定の記録が消え、現金や Ivory には交換されないことを理解しました。",
       "phrase": "アカウントを削除",
       "typeToConfirm": "続けるには「{phrase}」と入力してください",
@@ -2011,7 +2021,7 @@
       "states": {
         "cooling": "{date} まで猶予期間です。それまでは取り消せます。",
         "awaiting_assets": "資産の処理が終わるまで削除を進められません。",
-        "processing": "管理者が削除を処理しています。",
+        "processing": "退会処理中です。各モジュールの確認後に完了します。",
         "closed": "アカウントは削除されました。"
       },
       "blockers": {
@@ -2027,11 +2037,17 @@
         "ivory_balance_remaining": "Ivory 残高が未精算",
         "refund_in_progress": "返金処理中",
         "payment_pending_reconciliation": "決済結果の照合待ち"
-      }
+      },
+      "materials": "オリジナル資料の著者と出典は非表示になり、転載資料の原著者と出典は残ります。ファイル内の署名は消えません。",
+      "community": "売買や助け合いの投稿、連絡先欄、個人画像は非公開になります。お気に入りとQQ連携は削除されます。"
     },
     "phoneBoundMasked": "連携済み {phone}"
   },
   "profile": {
+    "closedTitle": "退会済みのアカウント",
+    "closedNotice": "このユーザーは退会しました。投稿一覧は表示されません。",
+    "closedLabel": "退会済みユーザー#{number}",
+    "uploader": "アップロード者",
     "nicknameReview": {
       "applied": "ニックネームを更新しました。",
       "pending": "新しいニックネームを審査に提出しました。承認後に表示されます。",
@@ -2850,8 +2866,6 @@
     "reviews": "評価",
     "searchCourseHint": "授業名またはコードで検索",
     "searchCourses": "授業を検索",
-    "searchHomeHint": "授業・授業コード・教員を検索",
-    "searchHomeLabel": "授業または教員を検索",
     "searchResourcesHint": "タイトルや説明で検索",
     "searchResourcesLabel": "資料を検索",
     "searchTeacherName": "教員名で検索",
@@ -3164,5 +3178,246 @@
     "closure": "アカウントの削除手続きへ",
     "documents": "法的文書",
     "transferDocument": "個人情報の国外移転に関する通知と同意書"
+  },
+  "guard": {
+    "challenge": {
+      "title": "セキュリティ認証が必要です",
+      "detail": "認証を完了すると、保留中のリクエストが自動的に再開されます。",
+      "level": "認証レベル：{level}",
+      "verify": "認証する",
+      "loadFailed": "セキュリティ認証コンポーネントを読み込めませんでした。再試行してください。",
+      "failed": "認証を完了できませんでした。もう一度お試しください。"
+    }
+  },
+  "community": {
+    "description": "キャンパス広場と博雅出席情報・資料画像の共有エリア。",
+    "compose": "投稿する",
+    "searchPlaceholder": "タイトル、本文、タグを検索",
+    "searchAidPlaceholder": "博雅講座名・教員・場所・学部・学期を検索",
+    "emptyTitle": "まだ投稿がありません",
+    "emptyText": "チャンネルを切り替えるか、最初の投稿を作成してください。",
+    "imageAlt": "交流掲示板の画像",
+    "previewImage": "画像を拡大",
+    "unavailablePlaceholder": "関連付けられた授業または資料は非公開または削除されました。",
+    "anonymousStudent": "匿名ユーザー",
+    "ownBadge": "自分の投稿",
+    "zones": {
+      "square": "交流広場",
+      "mutual_aid": "助け合い"
+    },
+    "channels": {
+      "course": "履修相談",
+      "resource": "資料募集",
+      "campus": "日常",
+      "market": "フリマ",
+      "team": "募集・相乗り",
+      "errand": "使い走り",
+      "agency": "代行",
+      "boya": "博雅講座"
+    },
+    "states": {
+      "pending_review": "審査待ち",
+      "published": "公開中",
+      "restricted": "制限中",
+      "removed": "削除済み",
+      "deleted": "削除済み"
+    },
+    "linkKinds": {
+      "course": "関連授業を見る",
+      "teacher": "関連教員を見る",
+      "resource": "関連資料を見る",
+      "boya_course": "博雅講座を見る"
+    },
+    "aid": {
+      "statusLabel": "状態",
+      "allStatuses": "すべて",
+      "campus": "キャンパス",
+      "location": "場所",
+      "eventTime": "日時",
+      "deadline": "締切",
+      "reward": "お礼",
+      "contactHint": "連絡方法",
+      "statuses": {
+        "open": "募集中",
+        "in_progress": "進行中",
+        "completed": "完了",
+        "closed": "終了"
+      }
+    },
+    "boya": {
+      "directoryTitle": "博雅公開講座",
+      "directoryHint": "同期された博雅講座一覧です。開いて出席方式や資料画像を何度でも追記できます。",
+      "emptyTitle": "該当する博雅講座がありません",
+      "emptyText": "検索語やキャンパス条件を変更してみてください。",
+      "selectEnd": "申込締切: {time}",
+      "materialCount": "資料画像 {count} 件",
+      "maxCount": "定員 {count} 名",
+      "shareImage": "資料画像を共有",
+      "askAid": "博雅助け合いを投稿",
+      "postsTitle": "博雅助け合い投稿",
+      "campusLabel": "キャンパス",
+      "collegeLabel": "主催学部",
+      "teacherLabel": "担当教員",
+      "courseTime": "授業時間",
+      "selectWindow": "申込締切",
+      "cancelDeadline": "取消締切",
+      "capacityLabel": "定員",
+      "materialsTitle": "出席方式・資料の記録",
+      "noMaterialsTitle": "出席・資料の記録がまだありません",
+      "noMaterialsText": "出席方式や授業ノート画像の最初の共有をお待ちしています。",
+      "shareModalTitle": "出欠とQRコード情報を追加",
+      "materialTitlePlaceholder": "例：第1回講義の板書まとめ",
+      "materialDescLabel": "補足説明",
+      "materialDescPlaceholder": "画像の内容やポイント（任意）",
+      "materialRequired": "タイトルと1枚以上の画像が必要です。",
+      "materialShared": "博雅の出席・資料記録を公開しました。",
+      "deleteMaterialTitle": "資料画像を削除",
+      "deleteMaterialConfirm": "この博雅出席・資料記録を削除しますか？",
+      "materialDeleted": "記録を削除しました。",
+      "addAttendanceBtn": "出席情報を追加",
+      "viewDetailBtn": "詳細を見る",
+      "reportAndImageCount": "{reports} 件の報告 · {images} 枚",
+      "materialTitleOptional": "タイトル（任意）",
+      "attendance": {
+        "currentStatus": "出欠方式",
+        "none": "出席方式未登録",
+        "methodsLabel": "出席方式（複数選択可・1つ以上必須）",
+        "methodsHint": "開始時と終了時で方式が変わった場合は追加で送信できます",
+        "stagesLabel": "出席 / 退室（自由選択）",
+        "stagesHint": "選択なし・出席のみ・退室のみ・両方から自由に選択",
+        "qrLocationLabel": "QR位置情報の有無",
+        "previewLabel": "今回のタグ表示",
+        "methodRequired": "出席方式を1つ以上選択してください。",
+        "stageIn": "出席",
+        "stageOut": "退室",
+        "stageBoth": "出席・退室",
+        "locYes": "[位置あり]",
+        "locNo": "[位置なし]",
+        "methods": {
+          "self": "自己申告",
+          "qr": "QRコード",
+          "signature": "署名",
+          "roll_call": "点呼"
+        },
+        "stages": {
+          "check_in": "出席",
+          "check_out": "退室"
+        },
+        "locationOptions": {
+          "unknown": "未指定",
+          "yes": "位置あり",
+          "no": "位置なし"
+        },
+        "sourceMutualAid": "学生報告",
+        "sourceDefault": "既定方式",
+        "defaultSign": {
+          "regular": "通常出席",
+          "self": "自己出席申告"
+        },
+        "methodStagesLabel": "この方式の対象段階（1つ以上選択）",
+        "previewAfterLabel": "統合後の講義状態",
+        "selectMethodHint": "複数方式（例：QRコード入退室＋点呼出席）を同時に選び、方式ごとに段階を設定できます。",
+        "stageRequiredPerMethod": "各出欠方式で「出席」または「退室」を少なくとも1つ選択してください。"
+      },
+      "unlockStageHint": "「出席」または「退室」を選ぶと対応するQR・画像アップロードが開きます。",
+      "checkInSlotTitle": "出席コード",
+      "checkOutSlotTitle": "退室コード",
+      "captureRearCamera": "リアルタイム撮影",
+      "pickFromAlbum": "アルバムからアップロード",
+      "qrAutoDecodedBadge": "QRコードを認識しました",
+      "imageFallbackBadge": "画像を1枚保存しました",
+      "qrRegeneratedAlt": "再生成されたQRコード",
+      "qrRegeneratedBadge": "再生成QRコード",
+      "hasImagesBadge": "画像あり",
+      "homeworkBadge": "課題あり",
+      "audienceLabel": "対象学生",
+      "homeworkTitle": "授業後課題の要件",
+      "introTitle": "講座概要",
+      "previewDescImage": "画像を拡大表示",
+      "descImageAlt": "講座紹介画像",
+      "selectTypes": {
+        "direct": "先着申込",
+        "lottery": "抽選申込"
+      },
+      "openCollegeLabel": "対象学部",
+      "openTermLabel": "対象学年",
+      "openGroupLabel": "対象区分",
+      "selectTypeLabel": "申込方式",
+      "signTypeLabel": "出席方式",
+      "categoryLabel": "講座分類",
+      "homeworkLabel": "授業後課題",
+      "noHomework": "課題なし",
+      "hasHomework": "課題あり",
+      "contactNameLabel": "運営担当者",
+      "contactPhoneLabel": "担当者連絡先",
+      "qrPayloadLabel": "QRコード情報：",
+      "copiedToast": "コピーしました",
+      "qrNotDetectedHint": "QRコードが認識されませんでした。QRコードの場合は全体が鮮明に写るよう撮り直してください。ミニプログラムコードの場合はそのまま送信できます。",
+      "codeGuideTitle": "QRコードとミニプログラムコードの違い",
+      "codeGuideQrLabel": "QRコード",
+      "codeGuideMiniLabel": "ミニプログラムコード",
+      "codeGuideDesc": "QRコードは自動で認識されます。ミニプログラムコードは原本を撮影してアップロードしてください。",
+      "codeGuideClose": "わかりました",
+      "codeTypeLabel": "コードの種類",
+      "scanQrRealtime": "QRをスキャン",
+      "scanQrFailedToast": "QRコードを認識できませんでした。再試行するかアルバムから選択してください",
+      "switchedToQrToast": "QRコードとして認識し種類を自動切替しました",
+      "uploadSlotAction": "クリックしてアップロード",
+      "clearQrBeforeSwitchToast": "認識済みのQRコードを消去してから切り替えてください"
+    },
+    "composer": {
+      "title": "交流掲示板に投稿",
+      "note": "履修情報、資料リクエスト、キャンパス日常、フリマ・相乗り投稿を作成。",
+      "zone": "エリア",
+      "channel": "チャンネル",
+      "postTitle": "タイトル",
+      "titlePlaceholder": "内容を簡潔に入力",
+      "postBody": "本文",
+      "bodyPlaceholder": "詳細や日時、場所などを入力…",
+      "aidDetails": "助け合い詳細",
+      "boyaCourse": "関連博雅講座",
+      "boyaCourseNone": "指定なし",
+      "campusPlaceholder": "例：学院路 / 沙河",
+      "locationPlaceholder": "例：新主楼 / 図書館",
+      "rewardPlaceholder": "例：ドリンク / お礼",
+      "contactHintPlaceholder": "同校の認証済み学生のみ閲覧可能",
+      "contactHintNote": "同校認証済みメンバーにのみ表示されます。",
+      "linkKind": "学内リンク（任意）",
+      "linkNone": "なし",
+      "linkId": "対象 ID",
+      "linkIdPlaceholder": "授業・教員・資料の ID",
+      "tags": "タグ（最大4件）",
+      "tagsHint": "Enter で追加",
+      "images": "画像（最大9枚）",
+      "addImages": "画像を選択",
+      "imagesHint": "JPG / PNG / WEBP / GIF 対応",
+      "imageLimit": "画像は最大9枚までです。",
+      "imageType": "JPG・PNG・WEBP・GIF のみ対応しています。",
+      "anonymous": "匿名で投稿",
+      "requiredFields": "タイトルと本文を入力してください。",
+      "publish": "公開する",
+      "published": "投稿しました。",
+      "submittedReview": "審査に提出しました。承認後に公開されます。"
+    },
+    "detail": {
+      "report": "通報",
+      "deleteTitle": "投稿を削除",
+      "deleteConfirm": "この投稿を削除しますか？元に戻せません。",
+      "deleted": "削除しました。",
+      "statusUpdated": "状態を更新しました。",
+      "comments": "コメント（{count}）",
+      "commentInput": "コメントを書く",
+      "commentPlaceholder": "返信や相談を入力…",
+      "commentPosted": "コメントを投稿しました。",
+      "deleteCommentTitle": "コメントを削除",
+      "deleteCommentConfirm": "このコメントを削除しますか？",
+      "commentDeleted": "コメントを削除しました。",
+      "noCommentsTitle": "コメントはありません",
+      "noCommentsText": "最初のコメントを投稿しましょう。",
+      "reportTitle": "通報を送信",
+      "reportReason": "通報理由",
+      "reportPlaceholder": "問題の内容を詳しく入力してください…",
+      "reportSubmitted": "通報を送信しました。"
+    }
   }
 }

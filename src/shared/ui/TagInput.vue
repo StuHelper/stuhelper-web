@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
+import { TagsInputInput, TagsInputItem, TagsInputItemDelete, TagsInputItemText, TagsInputRoot } from 'reka-ui'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-// Tags typed one at a time: Enter, a comma or leaving the field turns the text into a tag,
-// and the field is ready for the next one. Backspace in an empty field takes the last tag back
-// for editing. Duplicates are ignored; a tag that is too long or one too many is not added.
+// Tags input backed by reka-ui TagsInput primitives with Chinese comma/newline splitting,
+// backspace-to-edit, and length/count guards.
 const props = withDefaults(defineProps<{ label: string; hint?: string; max?: number; maxLength?: number; disabled?: boolean }>(), { hint: '', max: 20, maxLength: 64, disabled: false })
 const tags = defineModel<string[]>({ required: true })
 const { t } = useI18n()
 const draft = ref('')
 const problem = ref<'' | 'tooLong' | 'tooMany'>('')
-const input = ref<HTMLInputElement>()
 const id = `tags-${Math.random().toString(36).slice(2)}`
 const full = computed(() => tags.value.length >= props.max)
 
@@ -30,28 +29,42 @@ function commit(text = draft.value) {
   // Text that could not become a tag stays in the field so it can be fixed.
   draft.value = left
 }
+
+function handleUpdate(next: string[]) {
+  const valid: string[] = []
+  problem.value = ''
+  for (const raw of next) {
+    const piece = raw.trim()
+    if (!piece) continue
+    if ([...piece].length > props.maxLength) { problem.value = 'tooLong'; continue }
+    if (valid.some((tag) => tag.toLocaleLowerCase() === piece.toLocaleLowerCase())) continue
+    if (valid.length >= props.max) { problem.value = 'tooMany'; break }
+    valid.push(piece)
+  }
+  tags.value = valid
+}
+
 function keydown(event: KeyboardEvent) {
   if (event.isComposing) return
   if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
     event.preventDefault()
+    event.stopImmediatePropagation()
     commit()
   } else if (event.key === 'Backspace' && !draft.value && tags.value.length) {
     event.preventDefault()
+    event.stopImmediatePropagation()
     draft.value = tags.value[tags.value.length - 1] ?? ''
     tags.value = tags.value.slice(0, -1)
     problem.value = ''
   }
 }
+
 function paste(event: ClipboardEvent) {
   const text = event.clipboardData?.getData('text') ?? ''
   if (!/[,，\n]/u.test(text)) return
   event.preventDefault()
+  event.stopImmediatePropagation()
   commit(draft.value + text)
-}
-function remove(index: number) {
-  tags.value = tags.value.filter((_, i) => i !== index)
-  problem.value = ''
-  input.value?.focus()
 }
 </script>
 
@@ -61,37 +74,39 @@ function remove(index: number) {
       class="field-label"
       :for="id"
     >{{ label }}</label>
-    <div
+    <TagsInputRoot
+      :model-value="tags"
+      :max="max"
+      :disabled="disabled"
       class="tag-box input"
       :class="{ disabled }"
-      @click.self="input?.focus()"
+      @update:model-value="handleUpdate"
     >
       <ul
         v-if="tags.length"
         class="tag-list"
         :aria-label="label"
       >
-        <li
-          v-for="(tag, index) in tags"
+        <TagsInputItem
+          v-for="tag in tags"
           :key="tag"
+          as="li"
+          :value="tag"
           class="tag-chip"
         >
-          <span class="truncate">{{ tag }}</span>
-          <button
-            type="button"
+          <TagsInputItemText class="truncate" />
+          <TagsInputItemDelete
             class="tag-remove"
+            :aria-labelledby="undefined"
             :aria-label="t('tags.remove', { tag })"
-            :disabled="disabled"
-            @click="remove(index)"
           >
             <X aria-hidden="true" />
-          </button>
-        </li>
+          </TagsInputItemDelete>
+        </TagsInputItem>
       </ul>
-      <input
+      <TagsInputInput
         :id="id"
-        ref="input"
-        v-model="draft"
+        :value="draft"
         class="tag-entry"
         enterkeyhint="done"
         :maxlength="maxLength * 2"
@@ -99,11 +114,12 @@ function remove(index: number) {
         :placeholder="full ? '' : tags.length ? t('tags.more') : t('tags.placeholder')"
         :aria-invalid="!!problem || undefined"
         :aria-describedby="`${id}-hint`"
-        @keydown="keydown"
+        @input="draft = ($event.target as HTMLInputElement).value"
+        @keydown.capture="keydown"
         @blur="commit()"
-        @paste="paste"
-      >
-    </div>
+        @paste.capture="paste"
+      />
+    </TagsInputRoot>
     <span
       :id="`${id}-hint`"
       class="field-hint"

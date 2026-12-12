@@ -1,11 +1,12 @@
 import { createApplication } from './application'
 
-// 审阅原型：只有 VITE_DEMO=1 时才加载模拟后端，正常构建不包含这部分代码。
-if (import.meta.env.VITE_DEMO) {
-  void import('./demo').then(({ installDemo }) => {
-    installDemo()
-    createApplication().mount('#app')
-  })
-} else {
+async function bootstrap() {
+  // Dev-only MSW network mock (excluded from production bundles via import.meta.env.DEV).
+  if (import.meta.env.DEV && import.meta.env.VITE_MSW === '1') {
+    const { startBrowserMocks } = await import('../tests/mocks/browser')
+    await startBrowserMocks()
+  }
   createApplication().mount('#app')
 }
+
+void bootstrap()

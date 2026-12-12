@@ -3,7 +3,8 @@ import { ChevronRight, DatabaseZap } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useVerification } from './api'
 
@@ -11,8 +12,11 @@ import { useVerification } from './api'
 // own rules and form, so the verification page only shows whether it is on.
 const { t } = useI18n()
 const api = useVerification()
-const status = useAsync((signal) => api.schoolData(signal))
-void status.reload()
+const status = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'verification', 'school-data'],
+  (signal) => api.schoolData(signal),
+  { staleTime: staleTimes.sensitive },
+)
 const state = computed(() => status.data.value?.state)
 </script>
 

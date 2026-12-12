@@ -5,16 +5,17 @@ import AppSelect from '../../shared/ui/AppSelect.vue'
 import { computed, nextTick, ref, watch, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import type { Command, Contribution as ContributionData, ProviderCapacity } from '../../api/contribution'
+import type { Command, Contribution as ContributionData } from '@stuhelper/sdk/domains/storage'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useFormat } from '../../app/i18n'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import { useSession } from '../../shared/session'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
-import SheetDialog from '../../shared/ui/SheetDialog.vue'
-import StatusTag from '../../shared/ui/StatusTag.vue'
+import ContributionConfirmation from './ContributionConfirmation.vue'
+import ContributionCard from './ContributionCard.vue'
+import ContributionSummary from './ContributionSummary.vue'
+import { capacityOf, useCapacityMessage } from './contributionCapacity'
 import TabBar from '../../shared/ui/TabBar.vue'
-import { useErrorText } from '../../shared/ui/messages'
 import MeLayout from '../account/MeLayout.vue'
 import { conditions, contributionFolderName as folderName, gbInput, localDateInput, parseGB } from './conditions'
 import CustodyPanel from './CustodyPanel.vue'
@@ -24,16 +25,14 @@ type Contribution = DeepReadonly<ContributionData>
 
 // Public transparency figures, the user's contributions and the storage accounts
 // behind them. Declared capacity and actually writable capacity are always shown apart.
-const { t, te } = useI18n()
+const { t } = useI18n()
 const format = useFormat()
-const errorText = useErrorText()
 const session = useSession()
 const capabilities = useCapabilities()
 const custodyEnabled = computed(() => capabilities.has(feature.custody))
 const { data, options, policy, statistics, loading, sending, error, errorDetail, publicError, pending, uncertain, completed, reload, prepare, cancel, submit, next, nextOptions, first } = useContributions()
 const bytes = (value: number) => format.value.bytes(value)
-const label = (prefix: string, value: string) => (te(`${prefix}.${value}`) ? t(`${prefix}.${value}`) : t('contribution.unknown'))
-const desired: Record<Contribution['desired_state'], string> = { active: 'resume', paused: 'pause', exiting: 'exit', revoked: 'revoke' }
+const capacityMessage = useCapacityMessage()
 const locked = computed(() => loading.value || sending.value || !!pending.value)
 useLeaveGuard(() => pending.value ? t('common.leaveUncertain') : sending.value ? t('common.leaveUnsaved') : '')
 const instance = ref('')
@@ -86,7 +85,6 @@ const paged = ref(false)
 const showForm = computed(() => !!editing.value || creating.value)
 function goNext() { paged.value = true; void next() }
 function goFirst() { paged.value = false; void first() }
-const action = computed(() => (pending.value?.kind === 'command' ? pending.value.body.action : pending.value?.kind === 'retry' ? 'retry' : 'create'))
 // The server refused the quota because of the drive's own space; reloading reads it again.
 const capacityRejection = computed(() => (errorDetail.value === 'limit_exceeds_provider_capacity' || errorDetail.value === 'provider_capacity_unavailable' ? errorDetail.value : null))
 const needsSignIn = computed(() => error.value === 'unauthenticated' || session.state.value === 'guest')
@@ -116,15 +114,6 @@ function edit(item: Contribution, mode: 'configure' | 'renew' | 'reopen') {
   invalid.value = false
   void nextTick(() => formTitle.value?.focus())
 }
-// The provider's own quota for the whole storage account, shown next to the platform ledger so
-// the owner can see how much is left to contribute. Only the owner's views carry it.
-const capacityOf = (item: Contribution | DeepReadonly<{ provider_capacity?: ProviderCapacity }>) => ('provider_capacity' in item ? item.provider_capacity : undefined)
-// "Updated" means the last successful provider quota read, not when the page was loaded.
-function capacityMessage(capacity: DeepReadonly<ProviderCapacity> | undefined) {
-  if (capacity?.status === 'read_failed' && capacity.recovery) return t(`contribution.provider.recovery.${capacity.recovery}`)
-  return t(`contribution.provider.status.${capacity?.status ?? 'not_read'}`)
-}
-const observedAt = (item: Contribution) => { const capacity = capacityOf(item); return capacity ? capacity.observed_at : item.observation?.observed_at ?? null }
 const selectedOption = computed(() => options.value?.items.find((item) => item.id === instance.value))
 const formCapacity = computed(() => (editing.value ? capacityOf(editing.value.item) : selectedOption.value?.provider_capacity))
 // New contributions: the server's limit already leaves the safety margin; the personal reserve
@@ -172,9 +161,6 @@ function review() {
 function command(item: Contribution, value: Command['action']) {
   prepare({ kind: 'command', id: item.id, key: crypto.randomUUID(), body: { revision: item.revision, action: value } })
 }
-// A request only needs mentioning while the contribution has not reached it yet.
-const settled = (item: Contribution) => item.state === item.desired_state
-const leaving = (item: Contribution) => item.desired_state === 'exiting' || item.desired_state === 'revoked'
 const adapterName = (id: string) => (id === 'bhpan' ? 'BHpan' : id)
 // Two accounts of the same provider must stay distinguishable: the owner's note wins,
 // otherwise the masked provider login, otherwise the record's own identifier tail.
@@ -187,7 +173,6 @@ const hintCounts = computed(() => {
 })
 const accountTag = (item: { account_hint?: string; id: string }) => (item.account_hint ? ((hintCounts.value.get(item.account_hint) ?? 0) > 1 ? `${item.account_hint} #${item.id.slice(-4)}` : item.account_hint) : item.id.slice(-8))
 const account = (item: { adapter: string; account_hint?: string; id: string }) => `${adapterName(item.adapter)} · ${accountTag(item)}`
-const mutable = (item: Contribution) => item.desired_state === 'active' || item.desired_state === 'paused'
 
 watch(error, (value) => {
   if (value === 'unauthenticated' || value === 'forbidden') reset()
@@ -214,50 +199,12 @@ watch(completed, (value) => {
       </button>
     </template>
 
-    <section
-      class="card stack"
-      :aria-labelledby="'contribution-summary'"
-    >
-      <h2 id="contribution-summary">
-        {{ t('contribution.summary') }}
-      </h2>
-      <ErrorNotice
-        v-if="publicError"
-        :code="publicError"
-        @retry="reload()"
-      />
-      <template v-if="statistics">
-        <dl class="facts metrics">
-          <div>
-            <dt>{{ t('contribution.declared') }}</dt>
-            <dd>{{ bytes(statistics.declared_bytes) }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('contribution.available') }}</dt>
-            <dd>{{ bytes(statistics.available_bytes) }}</dd>
-          </div>
-          <div>
-            <dt>{{ t('contribution.used') }}</dt>
-            <dd>{{ bytes(statistics.used_bytes) }}</dd>
-          </div>
-        </dl>
-        <p
-          v-if="statistics.status !== 'current'"
-          class="notice notice-warning small"
-        >
-          {{ t('contribution.partial') }}
-        </p>
-        <p class="subtle">
-          {{ t('contribution.observed', { time: format.dateTime(statistics.generated_at) }) }}
-        </p>
-      </template>
-      <p
-        v-else-if="loading"
-        class="subtle"
-      >
-        {{ t('common.loading') }}
-      </p>
-    </section>
+    <ContributionSummary
+      :statistics="statistics"
+      :public-error="publicError"
+      :loading="loading"
+      @retry="reload()"
+    />
 
     <TabBar
       v-if="session.state.value === 'member' && !needsSignIn"
@@ -580,176 +527,14 @@ watch(completed, (value) => {
             v-for="item in data.items"
             :key="item.id"
           >
-            <article class="card stack">
-              <div class="row-between">
-                <div class="card-heading">
-                  <h3><bdi>{{ item.display_label || account(item) }}</bdi></h3>
-                  <p
-                    v-if="item.display_label"
-                    class="subtle"
-                  >
-                    <bdi>{{ account(item) }}</bdi>
-                  </p>
-                </div>
-                <StatusTag :tone="item.state === 'active' ? 'success' : item.state === 'blocked' ? 'danger' : 'warning'">
-                  {{ label('contribution.states', item.state) }}
-                </StatusTag>
-              </div>
-              <dl class="facts">
-                <div v-if="!settled(item)">
-                  <dt>{{ t('contribution.requested') }}</dt>
-                  <dd>{{ t(`contribution.actions.${desired[item.desired_state]}`) }}</dd>
-                </div>
-                <div>
-                  <dt>{{ t('contribution.quota') }}</dt>
-                  <dd>{{ bytes(item.conditions.limit_bytes) }}</dd>
-                </div>
-                <div>
-                  <dt>{{ t('contribution.personal') }}</dt>
-                  <dd>{{ bytes(item.conditions.personal_reserve) }}</dd>
-                </div>
-                <div>
-                  <dt>{{ t('contribution.untilLabel') }}</dt>
-                  <dd>{{ format.dateTime(item.conditions.until) }}</dd>
-                </div>
-              </dl>
-              <p
-                v-if="item.reason"
-                class="notice notice-warning small"
-              >
-                {{ item.reason === 'capacity_read_failed' ? capacityMessage(capacityOf(item)) : label('contribution.reasons', item.reason) }}
-              </p>
-              <template v-if="capacityOf(item)">
-                <dl
-                  v-if="capacityOf(item)?.status === 'available'"
-                  class="facts"
-                  :aria-label="t('contribution.provider.title')"
-                >
-                  <div>
-                    <dt>{{ t('contribution.provider.total') }}</dt>
-                    <dd>{{ bytes(capacityOf(item)?.total_bytes ?? 0) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('contribution.provider.used') }}</dt>
-                    <dd>{{ bytes(capacityOf(item)?.used_bytes ?? 0) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('contribution.provider.remaining') }}</dt>
-                    <dd>{{ bytes(capacityOf(item)?.remaining_bytes ?? 0) }}</dd>
-                  </div>
-                </dl>
-                <p
-                  v-else-if="!item.reason"
-                  class="notice notice-warning small"
-                >
-                  {{ capacityMessage(capacityOf(item)) }}
-                </p>
-              </template>
-              <template v-if="item.observation">
-                <dl class="facts">
-                  <div>
-                    <dt>{{ t('contribution.used') }}</dt>
-                    <dd>{{ bytes(item.observation.used_bytes) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('contribution.reserved') }}</dt>
-                    <dd>{{ bytes(item.observation.reserved_bytes) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('contribution.available') }}</dt>
-                    <dd>{{ bytes(item.observation.available_bytes) }}</dd>
-                  </div>
-                </dl>
-                <p
-                  v-if="leaving(item)"
-                  class="small"
-                >
-                  {{ t('contribution.remaining', { count: format.number(item.observation.remaining_replicas) }) }}
-                </p>
-                <p class="subtle">
-                  {{ observedAt(item) ? t('contribution.observed', { time: format.dateTime(observedAt(item) ?? '') }) : t('contribution.neverObserved') }}
-                </p>
-              </template>
-              <p
-                v-if="item.exit_target_at"
-                class="small"
-              >
-                {{ t('contribution.exitTarget', { time: format.dateTime(item.exit_target_at) }) }}
-              </p>
-              <div class="row">
-                <button
-                  v-if="item.desired_state === 'active'"
-                  class="btn btn-sm"
-                  type="button"
-                  :disabled="locked"
-                  @click="command(item, 'pause')"
-                >
-                  {{ t('contribution.actions.pause') }}
-                </button>
-                <button
-                  v-if="item.desired_state === 'paused'"
-                  class="btn btn-sm"
-                  type="button"
-                  :disabled="locked"
-                  @click="command(item, 'resume')"
-                >
-                  {{ t('contribution.actions.resume') }}
-                </button>
-                <button
-                  v-if="item.state === 'exited'"
-                  class="btn btn-sm"
-                  type="button"
-                  :disabled="locked || !policy"
-                  @click="edit(item, 'reopen')"
-                >
-                  {{ t('contribution.actions.reopen') }}
-                </button>
-                <template v-if="mutable(item)">
-                  <button
-                    class="btn btn-sm"
-                    type="button"
-                    :disabled="locked || !policy"
-                    @click="edit(item, 'configure')"
-                  >
-                    {{ t('contribution.actions.configure') }}
-                  </button>
-                  <button
-                    class="btn btn-sm"
-                    type="button"
-                    :disabled="locked || !policy"
-                    @click="edit(item, 'renew')"
-                  >
-                    {{ t('contribution.actions.renew') }}
-                  </button>
-                  <button
-                    class="btn btn-sm btn-danger"
-                    type="button"
-                    :disabled="locked"
-                    @click="command(item, 'exit')"
-                  >
-                    {{ t('contribution.actions.exit') }}
-                  </button>
-                </template>
-                <button
-                  v-if="item.state !== 'exited' && item.desired_state !== 'revoked'"
-                  class="btn btn-sm btn-danger"
-                  type="button"
-                  :disabled="locked"
-                  @click="command(item, 'revoke')"
-                >
-                  {{ t('contribution.actions.revoke') }}
-                </button>
-                <button
-                  v-if="item.state === 'blocked'"
-                  class="btn btn-sm"
-                  type="button"
-                  :disabled="locked"
-                  @click="command(item, 'retry')"
-                >
-                  {{ t('contribution.actions.retry') }}
-                </button>
-              </div>
-            </article>
+            <ContributionCard
+              :item="item"
+              :account="account(item)"
+              :locked="locked"
+              :has-policy="Boolean(policy)"
+              @command="command(item, $event)"
+              @edit="edit(item, $event)"
+            />
           </li>
         </ul>
         <button
@@ -764,78 +549,19 @@ watch(completed, (value) => {
       </section>
     </template>
 
-    <SheetDialog
-      :open="!!pending"
-      :title="t('contribution.confirm', { action: t(`contribution.actions.${action}`) })"
-      @close="cancel"
-    >
-      <div
-        v-if="pending"
-        class="stack"
-      >
-        <p class="small">
-          {{ t(action === 'exit' ? 'contribution.exitHint' : action === 'revoke' ? 'contribution.revokeHint' : 'contribution.confirmHint') }}
-        </p>
-        <p
-          v-if="pending.kind !== 'retry' && pending.body.conditions"
-          class="small"
-        >
-          {{ t('contribution.reviewConditions', { limit: bytes(pending.body.conditions.limit_bytes), reserve: bytes(pending.body.conditions.personal_reserve), until: format.dateTime(pending.body.conditions.until) }) }}
-        </p>
-        <p
-          v-if="pending.kind !== 'retry' && pending.body.display_label !== undefined"
-          class="small"
-        >
-          <template v-if="pending.body.display_label">
-            {{ t('contribution.reviewLabel') }}<bdi>{{ pending.body.display_label }}</bdi>
-          </template>
-          <template v-else>
-            {{ t('contribution.reviewLabelCleared') }}
-          </template>
-        </p>
-        <p
-          v-if="error"
-          class="notice notice-error"
-          role="alert"
-        >
-          {{ capacityRejection ? t(`contribution.provider.errors.${capacityRejection}`) : errorText(error) }}
-        </p>
-        <p
-          v-if="uncertain"
-          class="notice notice-warning"
-          role="status"
-        >
-          {{ t('common.uncertain') }}
-        </p>
-        <div class="form-actions">
-          <button
-            class="btn btn-primary"
-            type="button"
-            :disabled="sending"
-            @click="submit"
-          >
-            {{ t(uncertain ? 'common.retryOriginal' : 'common.confirm') }}
-          </button>
-          <button
-            v-if="!uncertain"
-            class="btn"
-            type="button"
-            :disabled="sending"
-            @click="cancel"
-          >
-            {{ t('common.cancel') }}
-          </button>
-        </div>
-      </div>
-    </SheetDialog>
+    <ContributionConfirmation
+      :pending="pending"
+      :uncertain="uncertain"
+      :sending="sending"
+      :error="error"
+      :capacity-rejection="capacityRejection"
+      @submit="submit"
+      @cancel="cancel"
+    />
   </MeLayout>
 </template>
 
 <style scoped>
-.card-heading { min-width: 0; overflow-wrap: anywhere; }
 .provider-capacity { display: grid; gap: .5rem; }
 .provider-capacity .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-article .facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
-.metrics { gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
-.metrics dd { font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem); font-weight: 700; line-height: 1.1; letter-spacing: var(--tracking-title); }
 </style>

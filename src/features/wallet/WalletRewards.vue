@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
-import { usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import PagedState from '../../shared/ui/PagedState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useWalletApi, type Reward, type RewardRule } from './api'
@@ -9,10 +10,16 @@ import { useWalletApi, type Reward, type RewardRule } from './api'
 const { t } = useI18n()
 const format = useFormat()
 const api = useWalletApi()
-const rewards = usePaged<Reward>((after, signal) => api.rewards(after, signal))
-const rules = usePaged<RewardRule>((after, signal) => api.rewardRules(after, signal))
-void rewards.reload()
-void rules.reload()
+const rewards = useScopedInfiniteQuery<Reward>(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'rewards'],
+  (after, signal) => api.rewards(after, signal),
+  { staleTime: staleTimes.feed },
+)
+const rules = useScopedInfiniteQuery<RewardRule>(
+  (scope) => [...queryKeys.scopePrefix(scope), 'billing', 'reward-rules'],
+  (after, signal) => api.rewardRules(after, signal),
+  { staleTime: staleTimes.dictionaries },
+)
 
 const points = (value: number) => t('wallet.pointsAmount', { amount: format.value.number(value) })
 function ruleLabel(id: string) {

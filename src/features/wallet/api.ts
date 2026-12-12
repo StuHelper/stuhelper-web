@@ -1,8 +1,7 @@
-import billingContract from '../../../contracts/billing.openapi.json'
-import type { components, operations } from '../../api/billing.gen'
+import type { components, operations } from '@stuhelper/sdk/generated/billing'
 import { ApiError } from '../../shared/api/errors'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { arrayValidator, objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -22,20 +21,31 @@ export type PayAccount = 'points' | 'ivory'
 export type UnlockQuote = operations['unlockResource']['requestBody']['content']['application/json']
 type MembershipQuote = operations['buyMembership']['requestBody']['content']['application/json']
 
-const schemas = billingContract.components.schemas
+const parsePlan = objectValidator<Plan>(['id'], (plan) => {
+  const pts = typeof plan.points === 'number' && plan.points >= 1
+  const iv = typeof plan.ivory_minor === 'number' && plan.ivory_minor >= 1
+  return pts || iv
+})
+
+const orderStates = new Set<Order['state']>([
+  'submitted', 'processing', 'succeeded', 'failed', 'rejected', 'awaiting_details',
+  'awaiting_manual', 'awaiting_payment', 'expired', 'cancelled', 'needs_review',
+  'review_query_pending', 'paid', 'fulfilled', 'refunded',
+])
+
 const parse = {
-  payee: schemaOf<Payee>(schemas, 'Payee'),
-  wallet: schemaOf<Wallet>(schemas, 'Wallet'),
-  ledger: schemaOf<Schemas['LedgerPage']>(schemas, 'LedgerPage'),
-  orders: schemaOf<Schemas['OrderPage']>(schemas, 'OrderPage'),
-  order: schemaOf<Order>(schemas, 'Order'),
-  rewards: schemaOf<Schemas['RewardPage']>(schemas, 'RewardPage'),
-  rewardRules: schemaOf<Schemas['RewardRulePage']>(schemas, 'RewardRulePage'),
-  channels: schemaOf<Schemas['ChannelList']>(schemas, 'ChannelList'),
-  offers: schemaOf<Schemas['OfferList']>(schemas, 'OfferList'),
-  price: schemaOf<ResourcePrice>(schemas, 'ResourcePrice'),
-  memberships: schemaOf<Membership[]>(schemas, 'Membership', true),
-  plans: schemaOf<Plan[]>(schemas, 'PublicMembershipPlan', true),
+  payee: objectValidator<Payee>([]),
+  wallet: objectValidator<Wallet>(['points', 'ivory_minor']),
+  ledger: objectValidator<Schemas['LedgerPage']>(['items']),
+  orders: objectValidator<Schemas['OrderPage']>(['items']),
+  order: objectValidator<Order>(['id', 'kind', 'state'], (o) => orderStates.has(o.state)),
+  rewards: objectValidator<Schemas['RewardPage']>(['items']),
+  rewardRules: objectValidator<Schemas['RewardRulePage']>(['items']),
+  channels: objectValidator<Schemas['ChannelList']>(['items']),
+  offers: objectValidator<Schemas['OfferList']>(['items']),
+  price: objectValidator<ResourcePrice>([]),
+  memberships: arrayValidator(objectValidator<Membership>(['plan_id', 'valid_from'])),
+  plans: arrayValidator(parsePlan),
 }
 
 /** Order states that will not change any more. */

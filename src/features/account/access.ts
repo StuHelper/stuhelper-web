@@ -1,4 +1,5 @@
 import { computed, inject, readonly, ref, shallowRef, watch, type ComputedRef, type InjectionKey } from 'vue'
+import type { GuardChallengeCoordinator } from '@stuhelper/sdk/guard'
 import { ApiError } from '../../shared/api/errors'
 import { hasCatalog } from '../../shared/capabilities'
 import { Http } from '../../shared/api/http'
@@ -30,8 +31,8 @@ export function safeNext(value: unknown) {
   return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : ''
 }
 
-export function createAccessStore(fetcher: typeof fetch, session: SessionStore) {
-  const http = new Http(fetcher)
+export function createAccessStore(fetcher: typeof fetch, session: SessionStore, guard?: GuardChallengeCoordinator) {
+  const http = new Http(fetcher, { guard })
   const verification = new VerificationApi(http)
   const academic = new AcademicApi(http)
   const result = ref<AccessState>('loading')
@@ -56,7 +57,7 @@ export function createAccessStore(fetcher: typeof fetch, session: SessionStore) 
         ])
         next = deriveAccess(latest, applications.items, credentials.items)
       }
-      if (next === 'verified' && !campus.value && await hasCatalog(http)) {
+      if (next === 'verified' && campus.value?.id !== session.session.value?.content_school_id && await hasCatalog(http)) {
         if (current !== generation) return
         const schools = await academic.options({ kind: 'school' })
         if (current !== generation) return

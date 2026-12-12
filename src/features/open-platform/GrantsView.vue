@@ -3,7 +3,8 @@ import { ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { useFormat } from '../../app/i18n'
-import { usePaged, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedInfiniteQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
@@ -17,8 +18,11 @@ import { usePlatformApi, type Grant, type Scope } from './api'
 const { t } = useI18n()
 const format = useFormat()
 const api = usePlatformApi()
-const grants = usePaged<Grant>((after, signal) => api.activeGrants(after, signal))
-void grants.reload()
+const grants = useScopedInfiniteQuery<Grant>(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'open-platform', 'active-grants'],
+  (after, signal) => api.activeGrants(after, signal),
+  { staleTime: staleTimes.feed },
+)
 
 const target = shallowRef<Grant>()
 const chosen = ref<Scope[]>([])

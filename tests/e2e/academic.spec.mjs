@@ -663,7 +663,7 @@ test('publish conditions only appear when the author does not meet them', async 
   expect(errors).toEqual([]);
 });
 
-test('directory filters stay out of the address, survive reload and come back from a detail page without reloading', async ({ page }, info) => {
+test('directory filters sync with URL query, survive reload and come back from a detail page without reloading', async ({ page }, info) => {
   await academicFixture(page);
   const listCalls = [];
   page.on('request', (request) => {
@@ -671,23 +671,20 @@ test('directory filters stay out of the address, survive reload and come back fr
     if (url.pathname === '/api/v1/catalog/directory' && url.searchParams.get('kind') === 'course' && url.searchParams.get('limit') !== '1') listCalls.push(url.searchParams.get('department_id'));
   });
   const locale = info.project.metadata.locale;
-  // An older shared link with the filter in the fragment still applies it.
-  await page.goto(`http://127.0.0.1:18787/courses?lang=${locale}#department=dept`);
+  await page.goto(`http://127.0.0.1:18787/courses?dept=dept&lang=${locale}`);
   await expect(page.getByRole('link', { name: /Test Course/ }).first()).toBeVisible();
   await expect.poll(() => listCalls.at(-1)).toBe('dept');
-  // The address keeps only the page; the filter lives in history state.
-  await expect.poll(() => new URL(page.url()).hash).toBe('');
-  expect(new URL(page.url()).searchParams.has('department')).toBe(false);
+  // The filter stays in URL ?query and is never hidden inside history.state.
+  expect(new URL(page.url()).searchParams.get('dept')).toBe('dept');
+  expect(await page.evaluate(() => history.state?.filters)).toBeUndefined();
   await page.reload();
   await expect.poll(() => listCalls.at(-1)).toBe('dept');
   await expect(page.getByRole('link', { name: /Test Course/ }).first()).toBeVisible();
   // The list stays alive behind the detail page: back shows the same rows at the same place.
-  // The one-row fixture is short, so the document is made tall enough to have a position to restore.
   await page.evaluate(() => { document.body.style.minHeight = '3000px'; document.querySelector('.list-page').dataset.kept = 'yes'; window.scrollTo(0, 120); });
   const before = await page.evaluate(() => scrollY);
   expect(before).toBeGreaterThan(0);
   listCalls.length = 0;
-  // A script click keeps the scroll position; Playwright would scroll the link into view first.
   await page.getByRole('link', { name: /Test Course/ }).first().evaluate((link) => link.click());
   await expect(page).toHaveURL(/\/courses\/course/);
   await page.goBack();
@@ -695,7 +692,7 @@ test('directory filters stay out of the address, survive reload and come back fr
   await expect(page.locator('.list-page')).toHaveAttribute('data-kept', 'yes');
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(before);
   expect(listCalls).toEqual([]);
-  expect(new URL(page.url()).searchParams.has('department')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('dept')).toBe('dept');
   // The back link on the detail page returns to the same kept list, like the browser button.
   await page.getByRole('link', { name: /Test Course/ }).first().evaluate((link) => link.click());
   await expect(page).toHaveURL(/\/courses\/course/);
@@ -798,7 +795,7 @@ test('course and teacher directories keep filters independent across navigation'
   });
   const search = page.getByRole('searchbox');
   const navigate = (route) => page.locator(`a[href="${route}"]:visible`).first().click();
-  await page.goto(`http://127.0.0.1:18787/courses?lang=${info.project.metadata.locale}#q=Course&department=dept`);
+  await page.goto(`http://127.0.0.1:18787/courses?q=Course&dept=dept&lang=${info.project.metadata.locale}`);
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'course', q: 'Course', department: 'dept' });
   await navigate('/teachers');
   await expect(search).toHaveValue('');
@@ -810,7 +807,8 @@ test('course and teacher directories keep filters independent across navigation'
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'teacher', q: 'Teacher', department: 'dept' });
   await page.getByRole('button', { name: b.clearAll, exact: true }).click();
   await expect(search).toHaveValue('');
-  await expect.poll(() => calls.at(-1)).toEqual({ kind: 'teacher', q: null, department: null });
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.get('dept')).toBeNull();
   await search.fill('Teacher retained');
   await expect.poll(() => calls.at(-1)).toEqual({ kind: 'teacher', q: 'Teacher retained', department: null });
   await navigate('/courses');
@@ -825,9 +823,16 @@ test('course and teacher directories keep filters independent across navigation'
   expect(calls.length).toBe(sent);
   await page.goBack();
   await expect(search).toHaveValue('Course');
-  await expect.poll(() => calls.at(-1)).toEqual({ kind: 'course', q: 'Course', department: 'dept' });
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Course');
+  await expect.poll(() => new URL(page.url()).searchParams.get('dept')).toBe('dept');
+  // TanStack Query restores cached rows AND cached facets/total for the filtered course view without an extra network read.
+  await expect(page.getByRole('combobox', { name: b.offeringDepartment })).toContainText('Test College');
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true })).toBeVisible();
+  const formattedOne = new Intl.NumberFormat(info.project.metadata.locale).format(1);
+  await expect(page.locator('.toolbar')).toContainText(formattedOne);
+  expect(calls.length).toBe(sent);
   expect(new URL(page.url()).hash).toBe('');
-  expect(new URL(page.url()).searchParams.has('q')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('Course');
 });
 
 test('the course directory shows category tabs, grouping and a quick view with rating charts', async ({ page }, info) => {
@@ -1023,12 +1028,16 @@ test('expanding every department reads at most two pages at once and stops when 
   await bulk.getByRole('button', { name: b.expandAllGroups, exact: true }).click();
   await expect.poll(() => fullPages).toBe(2);
   // Release one page at a time: the queue never lets more than two run together.
-  for (let i = 0; i < 4; i++) { held.shift()?.(); await page.waitForTimeout(50); }
+  for (let i = 0; i < 4; i++) {
+    held.shift()();
+    await expect.poll(() => fullPages).toBe(i + 3);
+  }
   expect(peak).toBeLessThanOrEqual(2);
   await bulk.getByRole('button', { name: b.collapseAllGroups, exact: true }).click();
   const sent = fullPages;
   while (held.length) held.shift()();
-  await page.waitForTimeout(300);
+  await expect.poll(() => inFlight).toBe(0);
+  await page.waitForLoadState('networkidle');
   expect(fullPages).toBe(sent);
   for (const d of departments) await expect(page.getByRole('region', { name: d.name }).locator('li.line')).toHaveCount(5);
   expect(errors).toEqual([]);
@@ -1061,11 +1070,14 @@ test('departments fill the shortest column, and expanding one moves only the car
   const top = (locator) => locator.evaluate((element) => Math.round(element.getBoundingClientRect().top - element.closest('.masonry').getBoundingClientRect().top));
   // Row details such as saved state arrive after the rows; measure once the page has settled.
   await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(400);
+  await page.locator('main .masonry').evaluate(async (grid) => {
+    await document.fonts.ready;
+    await Promise.all(grid.getAnimations({ subtree: true }).filter(a => Number.isFinite(a.effect?.getTiming().iterations)).map(a => a.finished.catch(() => {})));
+  });
   const [belowBefore, acrossBefore] = [await top(below), await top(across)];
   await page.getByRole('region', { name: 'College 0' }).locator('button.more').click();
   await expect(page.getByRole('region', { name: 'College 0' }).locator('li.line')).toHaveCount(12);
-  await page.waitForTimeout(400);
+  await page.waitForLoadState('networkidle');
   // The expanded card is alone in its column; cards in the other columns keep their places.
   expect(await top(across)).toBe(acrossBefore);
   expect(await top(below)).toBe(belowBefore);
@@ -1434,21 +1446,17 @@ test('verified not-found links back to campus and fresh review edit window count
   await expect(page.getByRole('button', { name: r.requestDelete, exact: true })).toBeVisible();
 });
 
-test('a nature filter in navigation state reaches the directory without changing the URL', async ({ page }, info) => {
+test('a nature filter in URL query reaches the directory and keeps history state clean', async ({ page }, info) => {
   const seen = [];
   await academicFixture(page);
   page.on('request', req => {
     const url = new URL(req.url());
     if (url.pathname === '/api/v1/catalog/directory') seen.push(url.searchParams.get('nature_id'));
   });
-  await page.goto(`http://127.0.0.1:18787/courses?lang=${info.project.metadata.locale}`);
-  await page.evaluate(() => {
-    history.replaceState({ ...history.state, filters: { nature: 'optional' } }, '');
-  });
-  seen.length = 0;
-  await page.reload();
+  await page.goto(`http://127.0.0.1:18787/courses?nature=optional&lang=${info.project.metadata.locale}`);
   await expect.poll(() => seen).toContain('optional');
-  expect(new URL(page.url()).searchParams.has('nature')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('nature')).toBe('optional');
+  expect(await page.evaluate(() => history.state?.filters)).toBeUndefined();
   expect(new URL(page.url()).hash).toBe('');
 });
 
@@ -1705,25 +1713,34 @@ test('opaque course and teacher references navigate to their published page addr
   });
   page.on('request', (request) => { const path = new URL(request.url()).pathname; if (path.endsWith('/summary')) summaries.push(path); });
 
-  await page.goto(`http://127.0.0.1:18787/courses/id/${encodeURIComponent(courseReference)}?lang=${locale}&tab=reviews`);
+  async function navigate(path, expectedRead, status = 200) {
+    const [response] = await Promise.all([
+      page.waitForResponse(candidate => decodeURIComponent(new URL(candidate.url()).pathname) === '/api/v1/catalog/' + expectedRead),
+      page.goto('http://127.0.0.1:18787' + path),
+    ]);
+    expect(response.status()).toBe(status);
+  }
+
+  await navigate(`/courses/id/${encodeURIComponent(courseReference)}?lang=${locale}&tab=reviews`, `objects/${courseReference}/resolution`);
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\/B240012012\?lang=[^&]+&tab=reviews$/);
   expect(summaries).toContain('/api/v1/catalog/objects/course/summary');
 
   // The current address opens the page directly.
-  await page.goto(`http://127.0.0.1:18787/courses/B240012012?lang=${locale}`);
+  await navigate(`/courses/B240012012?lang=${locale}`, 'addresses/course/B240012012');
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\/B240012012\?/);
 
-  await page.goto(`http://127.0.0.1:18787/teachers/id/teacher-a?lang=${locale}`);
+  await navigate(`/teachers/id/teacher-a?lang=${locale}`, 'objects/teacher-a/resolution');
   await expect(page.getByRole('heading', { name: 'Teacher A', level: 1 })).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === `/teachers/${teacherAddress}`);
 
-  await page.goto(`http://127.0.0.1:18787/teachers/38271?lang=${locale}`);
+  await navigate(`/teachers/38271?lang=${locale}`, 'addresses/teacher/38271', 404);
   await expect(page.getByRole('heading', { name: catalogue(info).academic.subject.teacherMissing })).toBeVisible();
 
   // An unknown address shows the not-found state.
-  await page.goto(`http://127.0.0.1:18787/courses/NOPE?lang=${locale}`);
+  await navigate(`/courses/NOPE?lang=${locale}`, 'addresses/course/NOPE', 404);
+  await expect(page.getByRole('heading', { name: catalogue(info).academic.subject.courseMissing })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toHaveCount(0);
   expect(errors.filter((line) => !/404/.test(line))).toEqual([]);
 });
@@ -1815,6 +1832,18 @@ test('a course search typed before another account takes over is never sent for 
   // Let every queued timer run: account B must not send account A's search.
   await page.clock.runFor(2000);
   await page.clock.resume();
-  await page.waitForTimeout(500);
+  await page.waitForLoadState('networkidle');
   expect(leftovers).toEqual([]);
+});
+
+test('academic fixtures defer unregistered operations to the shared detector', async () => {
+  let handle;
+  await academicFixture({ route: (_, callback) => { handle = callback; } });
+  for (const [method, path] of [['GET', 'reviews/me/unknown'], ['GET', 'catalog/objects/x/extra'], ['POST', 'catalog/objects'], ['GET', 'other']]) {
+    const result = await handle({
+      request: () => ({ url: () => 'https://example.invalid/api/v1/' + path, method: () => method }),
+      fulfill: () => 'consumed', fallback: () => 'delegated',
+    });
+    expect(result, path).toBe('delegated');
+  }
 });

@@ -10,11 +10,8 @@ const pages = ['/notifications', '/me/reviews', '/me/resources', '/me/requests',
 test('every personal page can be reached from the personal center on a phone and on a wide screen', async ({ page }, info) => {
   const all = catalogue(info);
   let summaryReads = 0;
-  await page.route('**/api/v1/**', (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/verification/summary')) summaryReads++;
-    if (path.endsWith('/auth/session') || path.endsWith('/system/capabilities') || path.endsWith('/verification/summary') || path.endsWith('/notifications/unread-count')) return route.fallback();
-    return route.fulfill({ status: 404, json: { code: 'not_found' } });
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/v1/verification/summary') summaryReads++;
   });
   await page.goto(`${base}/me?lang=${info.project.metadata.locale}`);
   await expect(page.getByRole('heading', { level: 1, name: all.me.title, exact: true })).toBeVisible();
@@ -40,7 +37,9 @@ test('every personal page can be reached from the personal center on a phone and
 
 test('a required nickname has a visible prompt and accepts at most twenty code points', async ({ page }, info) => {
   const all = catalogue(info), p = all.me.profile;
-  await page.route('**/api/v1/auth/session', route => route.fulfill({ json: { ...member, profile: { ...member.profile, nickname: '', nickname_required: true } } }));
+  const profile = { ...member.profile, nickname: '', nickname_required: true };
+  await page.route('**/api/v1/auth/session', route => route.fulfill({ json: { ...member, profile } }));
+  await page.route('**/api/v1/profiles/me', route => route.fulfill({ json: profile }));
   await page.goto(`${base}/me?lang=${info.project.metadata.locale}`);
   const section = page.locator('section.profile');
   await expect(section.getByText(all.profile.nicknameRequired, { exact: true })).toBeVisible();

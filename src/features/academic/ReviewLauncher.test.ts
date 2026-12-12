@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App, type Slots } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { i18n } from '../../app/i18n'
+import { createWebQueryClient } from '../../shared/query'
 import ReviewLauncher from './ReviewLauncher.vue'
 
 const api = vi.hoisted(() => ({ directory: vi.fn(), recentCourses: vi.fn(), myEntries: vi.fn() }))
@@ -28,7 +30,7 @@ beforeEach(() => {
   api.directory.mockResolvedValue({ items: [] })
   host = document.createElement('div')
   document.body.append(host)
-  app = createApp(ReviewLauncher, { variant: 'bar' }).use(i18n)
+  app = createApp(ReviewLauncher, { variant: 'bar' }).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
   app.mount(host)
 })
 

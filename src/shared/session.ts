@@ -1,22 +1,24 @@
 import { inject, readonly, ref, shallowRef, type InjectionKey } from 'vue'
-import contract from '../../contracts/session.openapi.json'
-import profileContract from '../../contracts/profiles.openapi.json'
-import type { components as ProfileComponents } from '../api/profiles.gen'
-import type { components, operations } from '../api/session.gen'
+import type { QueryClient } from '@tanstack/vue-query'
+import { createSdkClient, type SdkClient } from '@stuhelper/sdk/domains/client'
+import { createStorageDomain, type CustodyClient } from '@stuhelper/sdk/domains/storage'
+import { resetAccountCache } from '@stuhelper/sdk/query-keys'
+import type { components as ProfileComponents } from '@stuhelper/sdk/generated/profiles'
+import type { components, operations } from '@stuhelper/sdk/generated/session'
 import { ApiError } from './api/errors'
-import { Http } from './api/http'
-import { extras } from './extras'
-import { forgetReturnFilters, keepFiltersForReturn } from './pageFilters'
-import { toasts } from './ui/toast'
+import { createScopedBrowserTransport, Http } from './api/http'
+import { clearToasts } from './ui/toast'
+import { forgetReturnFilters } from './pageFilters'
 import { resetUnread } from '../features/notifications/unread'
 import { resetFavorites } from '../features/favorites/state'
 import { clearCompare } from '../features/search/compare'
 import { forgetTrails } from '../features/resources/browseState'
-import { clearRequestDrafts } from '../features/resources/requestDrafts'
+import { clearRequestDrafts } from '../features/resources/requestDraftStore'
 import { forgetPages } from './recent'
-import { schemaOf } from './api/schema'
+import { objectValidator } from './api/schema'
 import { sessionFetch, useHostFetch } from './api/transport'
 import { mediaFetch } from './api/media'
+import { guardKey, type GuardController } from './guard'
 
 // Sign-in providers the login endpoint accepts besides the regular page (session contract 0.5.0).
 type LoginProvider = NonNullable<NonNullable<operations['startLogin']['parameters']['query']>['provider']>
@@ -35,35 +37,50 @@ export type LegalConsentStatus = components['schemas']['LegalConsentStatus']
 export type LegalDocumentId = components['schemas']['LegalConsentRequest']['document_id']
 export type LegalConsentDocument = components['schemas']['LegalConsentDocument']
 
-const schemas = contract.components.schemas
-const parseSession = schemaOf<SessionResponse>(schemas, 'Session')
-const parseConsent = schemaOf<LegalConsentStatus>(schemas, 'LegalConsentStatus')
-export const parseProfile = schemaOf<Profile>(profileContract.components.schemas, 'Profile')
+export const parseProfile = objectValidator<Profile>(['id', 'revision'], (p) => typeof p.id === 'string' && typeof p.revision === 'number' && Number.isSafeInteger(p.revision))
+const parseSession = objectValidator<SessionResponse>(['authenticated'], (s) => {
+  if (!s.authenticated) return false
+  if (s.consent_required) return true
+  try {
+    parseProfile((s as Session).profile)
+    return true
+  } catch {
+    return false
+  }
+})
+const parseConsent = objectValidator<LegalConsentStatus>(['required', 'documents'])
 export type OwnPhone = components['schemas']['OwnPhone']
-const parseOwnPhone = schemaOf<OwnPhone>(schemas, 'OwnPhone')
+const parseOwnPhone = objectValidator<OwnPhone>(['bound'])
 export type PhoneCodeChallenge = components['schemas']['PhoneCodeChallenge']
-const parsePhoneChallenge = schemaOf<PhoneCodeChallenge>(schemas, 'PhoneCodeChallenge')
+const parsePhoneChallenge = objectValidator<PhoneCodeChallenge>(['expires_at'])
 /** Where the server sends the browser to sign in again before a phone change (fixed by the contract). */
 export const phoneReauthenticationPath = '/api/v1/auth/phone/reauthenticate'
+
+export interface SessionStoreOptions {
+  queryClient?: QueryClient
+  guard?: GuardController
+  onClear?: () => void
+}
 
 /**
  * The signed-in application session. Business pages read login state from here
  * for presentation only; every permission is still decided by the server.
  */
-export function createSessionStore(fetcher: typeof fetch) {
+export function createSessionStore(fetcher: typeof fetch, options: SessionStoreOptions = {}) {
   const state = ref<SessionState>('loading')
   const unavailable = ref(false)
   const session = shallowRef<Session | null>(null)
+  // Auth/session endpoints (session check, consent, logout) must never suspend behind reading Guard challenges.
   const http = new Http(fetcher)
-  let pending: Promise<void> | undefined;
-  let retryAt = 0;
-  let failures = 0;
+  let pending: Promise<void> | undefined
+  let retryAt = 0
+  let failures = 0
   let generation = 0
 
   async function load() {
     const current = generation
-    const wait = retryAt - Date.now();
-    if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
+    const wait = retryAt - Date.now()
+    if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait))
     if (current !== generation) return
     try {
       const value = await http.json('/api/v1/auth/session', parseSession, { timeout: 10_000 })
@@ -72,28 +89,31 @@ export function createSessionStore(fetcher: typeof fetch) {
       if (value.consent_required) {
         // The minimal session carries no account data; nothing from a previous account may stay.
         if (session.value) clearAccountData()
+        else if (state.value !== 'consent') generation++
         session.value = null
         state.value = 'consent'
       } else {
         if (session.value && session.value.profile.id !== value.profile.id) clearAccountData()
-        session.value = value
+        else if (!session.value || session.value.content_school_id !== value.content_school_id) generation++
+        session.value = value as Session
         state.value = 'member'
       }
-      unavailable.value = false;
-      failures = 0;
-      retryAt = 0;
+      unavailable.value = false
+      failures = 0
+      retryAt = 0
     } catch (error) {
       if (current !== generation) return
+      if (error instanceof ApiError && error.code === 'cancelled') return
       if (error instanceof ApiError && error.denied) {
         invalidate()
       } else {
         // Keep mounted forms and their valid input during a temporary outage.
         // Every business action is still authorized independently by the server.
-        unavailable.value = true;
-        if (state.value !== 'consent') state.value = session.value ? 'member' : 'error';
+        unavailable.value = true
+        if (state.value !== 'consent') state.value = session.value ? 'member' : 'error'
         if (error instanceof ApiError && (error.status === 503 || error.code === 'network' || error.code === 'timeout')) {
-          failures = Math.min(failures + 1, 4);
-          retryAt = Date.now() + Math.min(1000 * 2 ** (failures - 1), 8000);
+          failures = Math.min(failures + 1, 4)
+          retryAt = Date.now() + Math.min(1000 * 2 ** (failures - 1), 8000)
         }
       }
     }
@@ -115,10 +135,13 @@ export function createSessionStore(fetcher: typeof fetch) {
 
   function clearAccountData() {
     generation++
-    toasts.value = []
+    clearToasts()
+    forgetReturnFilters()
+    options.guard?.clearPass()
+    options.onClear?.()
+    if (options.queryClient) void resetAccountCache(options.queryClient)
     resetFavorites()
     resetUnread()
-    forgetReturnFilters()
     clearCompare('course')
     clearCompare('teacher')
     forgetPages()
@@ -135,10 +158,9 @@ export function createSessionStore(fetcher: typeof fetch) {
     failures = 0
     retryAt = 0
   }
+
   function startSignIn(provider?: LoginProvider) {
-    if (extras.signIn) return extras.signIn()
     const target = window.location.href.split('#')[0] ?? window.location.origin
-    keepFiltersForReturn()
     // The server maps the allowed provider to the identity provider's direct sign-in page and keeps
     // its own state, nonce and PKCE checks; an older server ignores the parameter.
     window.location.assign(`/api/v1/auth/login?return_to=${encodeURIComponent(target)}${provider ? `&provider=${provider}` : ''}`)
@@ -228,13 +250,14 @@ export function createSessionStore(fetcher: typeof fetch) {
     return writeProfile('/api/v1/profiles/me/avatar', 'PATCH', selection, key)
   }
 
-  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
+  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), epoch: () => generation, reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>
 export const sessionKey: InjectionKey<SessionStore> = Symbol('session')
 /** Runs after a business API refuses the account, so a lost qualification closes content pages. */
 export const deniedKey: InjectionKey<() => void> = Symbol('denied')
+export const sdkKey: InjectionKey<SdkClient> = Symbol('sdk')
 
 export function useSession(): SessionStore {
   const store = inject(sessionKey)
@@ -242,17 +265,105 @@ export function useSession(): SessionStore {
   return store
 }
 
-/** An HTTP client on the host transport that re-checks the session after a denial. */
+export function createWebSdk(
+  fetcher: typeof fetch,
+  options: {
+    guard?: GuardController['coordinator']
+    onUnavailable?: () => void
+    onDenied?: (status: number) => void
+    getScopeKey?: () => string
+  } = {},
+): SdkClient {
+  return createSdkClient({
+    transport: createScopedBrowserTransport(fetcher, options.getScopeKey),
+    client: 'web',
+    guard: options.guard,
+    onUnavailable: options.onUnavailable,
+    onDenied: options.onDenied,
+  })
+}
+
+/** Typed @stuhelper/sdk runtime client bound to the host transport, session hooks, and Guard coordinator. */
+export function useSdk(media = false): SdkClient {
+  if (!media) {
+    const provided = inject(sdkKey, undefined)
+    if (provided) return provided
+  }
+  const host = useHostFetch()
+  const fetcher = media && host === sessionFetch ? mediaFetch : host
+  const session = inject(sessionKey, undefined)
+  const recheck = inject(deniedKey, undefined)
+  const guard = inject(guardKey, undefined)
+  return createWebSdk(fetcher, {
+    guard: guard?.coordinator,
+    getScopeKey: session ? () => String(session.epoch()) : undefined,
+    onUnavailable: () => session?.revalidate(true),
+    onDenied: (status) => {
+      if (status === 401) session?.invalidate()
+      else session?.revalidate()
+      recheck?.()
+    },
+  })
+}
+
+/** Dedicated storage custody client allowing 105s synchronous provider verification writes while reads keep their own 10s deadline. */
+export const custodyWriteTimeoutCeilingMs = 110_000
+
+export function createWebCustodyClient(
+  fetcher: typeof fetch,
+  options: {
+    guard?: GuardController['coordinator']
+    onUnavailable?: () => void
+    onDenied?: (status: number) => void
+    getScopeKey?: () => string
+  } = {},
+): CustodyClient {
+  return createStorageDomain({
+    transport: createScopedBrowserTransport(fetcher, options.getScopeKey),
+    client: 'web',
+    timeoutMs: custodyWriteTimeoutCeilingMs,
+    guard: options.guard,
+    onUnavailable: options.onUnavailable,
+    onDenied: options.onDenied,
+  }).custody
+}
+
+export function useCustodyClient(): CustodyClient {
+  const host = useHostFetch()
+  const session = inject(sessionKey, undefined)
+  const recheck = inject(deniedKey, undefined)
+  const guard = inject(guardKey, undefined)
+  return createWebCustodyClient(host, {
+    guard: guard?.coordinator,
+    getScopeKey: session ? () => String(session.epoch()) : undefined,
+    onUnavailable: () => session?.revalidate(true),
+    onDenied: (status) => {
+      if (status === 401) session?.invalidate()
+      else session?.revalidate()
+      recheck?.()
+    },
+  })
+}
+
+/** An HTTP client on the host transport backed by @stuhelper/sdk HttpClient for JSON calls and streaming/progress helpers for binaries. */
 export function useHttp(media = false) {
   const host = useHostFetch()
   // Image reads may follow the signed redirect to the media host; a native host transport handles that itself.
-  const fetcher = media && host === sessionFetch && !import.meta.env.VITE_DEMO ? mediaFetch : host
+  const fetcher = media && host === sessionFetch ? mediaFetch : host
   const session = inject(sessionKey, undefined)
   const recheck = inject(deniedKey, undefined)
-  return new Http(fetcher, { onUnavailable: () => session?.revalidate(true), onDenied: (status) => {
-    if(status===401) session?.invalidate(); else session?.revalidate()
-    recheck?.()
-  } })
+  const guard = inject(guardKey, undefined)
+  const sharedSdkHttp = !media ? inject(sdkKey, undefined)?.http : undefined
+  return new Http(fetcher, {
+    guard: guard?.coordinator,
+    getScopeKey: session ? () => String(session.epoch()) : undefined,
+    onUnavailable: () => session?.revalidate(true),
+    onDenied: (status) => {
+      if (status === 401) session?.invalidate()
+      else session?.revalidate()
+      recheck?.()
+    },
+  }, sharedSdkHttp)
 }
 
 /** The result shown once on the portal after clearing the current session. */

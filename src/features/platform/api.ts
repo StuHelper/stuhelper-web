@@ -1,4 +1,4 @@
-import type { components } from '../../api/platform.gen'
+import type { components } from '@stuhelper/sdk/generated/platform'
 import { ApiError } from '../../shared/api/errors'
 import type { Http } from '../../shared/api/http'
 

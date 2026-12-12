@@ -4,7 +4,8 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { errorCode } from '../../shared/api/errors'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import { useSession } from '../../shared/session'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import { toast } from '../../shared/ui/toast'
@@ -26,8 +27,11 @@ const errorText = useErrorText()
 const session = useSession()
 const verification = useVerification()
 
-const identity = useAsync((signal) => verification.get('Summary', '/api/v1/verification/summary', signal))
-void identity.reload()
+const identity = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'verification', 'summary'],
+  (signal) => verification.get('Summary', '/api/v1/verification/summary', signal),
+  { staleTime: staleTimes.feed },
+)
 
 const signingOut = ref(false)
 const signOutOpen = ref(false)

@@ -15,7 +15,7 @@ defineEmits<{ close: [] }>()
       <DialogOverlay class="d-drawer-overlay" />
       <DialogContent
         class="d-drawer"
-        :aria-describedby="note ? undefined : ''"
+        :aria-describedby="undefined"
       >
         <span
           class="d-drawer-grabber"

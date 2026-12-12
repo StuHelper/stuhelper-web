@@ -4,7 +4,8 @@ import { RouterLink } from 'vue-router'
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -22,8 +23,11 @@ const { t } = useI18n()
 const format = useFormat()
 const api = useVerification()
 
-const status = useAsync((signal) => api.schoolData(signal), { keepData: true })
-void status.reload()
+const status = useScopedQuery(
+  (scope) => [...queryKeys.scopePrefix(scope), 'verification', 'school-data'],
+  (signal) => api.schoolData(signal),
+  { keepData: true, staleTime: staleTimes.sensitive },
+)
 const shown = status.data
 const refresh = () => { void status.reload() }
 onMounted(() => window.addEventListener('focus', refresh))

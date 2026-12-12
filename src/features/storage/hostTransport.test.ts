@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import { describe, expect, it, vi } from 'vitest';
 import { hostFetchKey } from '../../shared/api/transport';
+import { createWebQueryClient } from '../../shared/query';
 import { useCustody } from './useCustody';
 import { useContributions } from './useContributions';
 
@@ -26,7 +28,7 @@ describe('shared host transport', () => {
       custody = useCustody(true);
       contributions = useContributions(true);
       return () => h('div');
-    } }).provide(hostFetchKey, fetcher);
+    } }).use(VueQueryPlugin, { queryClient: createWebQueryClient() }).provide(hostFetchKey, fetcher);
     app.mount(document.createElement('div'));
     try {
       for (let n = 0; n < 20; n++) await Promise.resolve();

@@ -125,6 +125,15 @@ test('favorites and my reviews share the personal frame and the selected folder 
   expect(menu.x + menu.width).toBeLessThanOrEqual(Math.min(button.x + button.width, viewport.x + viewport.width) + 1);
   expect(Math.abs(menu.y + menu.height / 2 - button.y - button.height / 2)).toBeLessThan(1);
   expect(rtl ? label.x - menu.x - menu.width : menu.x - label.x - label.width).toBeGreaterThanOrEqual(-1);
+  if (!mobile) {
+    const content = page.locator('section.main.stack');
+    const gap = await content.evaluate(section => {
+      const title = section.querySelector('.sort').getBoundingClientRect();
+      const filters = section.querySelector('.toolbar input').getBoundingClientRect();
+      return filters.top - title.bottom - parseFloat(getComputedStyle(section).rowGap);
+    });
+    expect(gap, 'a long folder rail must not stretch a short list').toBeLessThanOrEqual(4);
+  }
   await capture('favorites');
   await trigger.click();
   await expect(page.getByRole('menuitem', { name: m.favorites.rename })).toBeVisible();
@@ -136,6 +145,21 @@ test('favorites and my reviews share the personal frame and the selected folder 
     await page.setViewportSize({ width: 960, height: 800 });
     await expect(page.locator('.me-nav')).toBeVisible();
     await expect(rail).toHaveCSS('flex-direction', 'row');
+  }
+});
+
+test('favorite links resolve object references before opening published course and teacher addresses', async ({ page }, info) => {
+  await academicFixture(page);
+  const state = favorites(page);
+  state.items[1].target_id = 'teacher-a';
+  for (const [title, kind, id] of [['Test Course', 'courses', 'course'], ['Test Teacher', 'teachers', 'teacher-a']]) {
+    await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
+    const link = page.getByRole('link', { name: title, exact: true }).first();
+    await expect(link).toHaveAttribute('href', `/${kind}/id/${id}`);
+    const lookup = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/catalog/objects/${id}/resolution`);
+    await link.click();
+    expect((await lookup).status()).toBe(200);
+    await expect(page).toHaveURL(url => url.pathname === `/${kind}/${id}`);
   }
 });
 
@@ -198,7 +222,7 @@ test('saving a favorite offers quick move to folder, persists selected folder on
 
   await page.goto(`${base}/me/favorites?lang=${info.project.metadata.locale}`);
   await page.getByRole('button', { name: /Exam/ }).click();
-  expect(new URL(page.url()).searchParams.has('folder')).toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.get('folder')).toBe('exam');
   await page.getByRole('link', { name: 'Test Course', exact: true }).first().click();
   await expect(page).toHaveURL(/\/courses\/course/);
   await page.goBack();
@@ -336,4 +360,109 @@ test('the default folder name counts normalized code points and can be cleared',
   await clear.press('Enter');
   await expect(page.getByRole('heading', { name: f.defaultFolder, exact: true })).toBeVisible();
   expect(state.writes.map(write => write.body)).toEqual([{ name: canonical, revision: 1 }, { name: '', revision: 2 }]);
+});
+
+test('removing a favorite cancels an in-flight pre-delete read on All Favorites so the deleted row cannot reappear', async ({ page }, info) => {
+  const f = catalogue(info).favorites;
+  const state = favorites(page);
+  let releaseDelete;
+  let releaseStaleAll;
+  let allReads = 0;
+  const deleteHeld = new Promise((resolve) => { releaseDelete = resolve; });
+  const staleAllHeld = new Promise((resolve) => { releaseStaleAll = resolve; });
+
+  await page.route('**/api/v1/favorites/items**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === 'POST' && url.pathname.endsWith('/remove')) {
+      await deleteHeld;
+      return route.fallback();
+    }
+    if (req.method() === 'GET' && !url.searchParams.get('folder_id')) {
+      allReads += 1;
+      if (allReads === 1) {
+        // Snapshot taken BEFORE the delete completes; release only after delete settles.
+        const staleSnapshot = structuredClone(state.items);
+        await staleAllHeld;
+        try {
+          await route.fulfill({ json: { items: staleSnapshot, next: '' } });
+        } catch {
+          // Request was already aborted by cancelQueries.
+        }
+        return;
+      }
+    }
+    return route.fallback();
+  });
+
+  // Start directly inside Exam folder so "All Favorites" is NOT cached yet.
+  await page.goto(`${base}/me/favorites?folder=exam&lang=${info.project.metadata.locale}`);
+  const targetTitle = state.items.find((item) => item.folder_id === 'exam').title;
+  const remainingTitle = state.items.find((item) => item.folder_id === 'default').title;
+  await expect(page.getByRole('link', { name: targetTitle, exact: true })).toBeVisible();
+
+  // Trigger remove inside Exam (held in flight), then immediately switch to uncached "All Favorites" (triggers stale snapshot read #1).
+  await page.getByRole('button', { name: f.manageItem.replace('{p0}', targetTitle) }).click();
+  await page.getByRole('menuitem', { name: f.remove }).click();
+  await page.getByRole('button', { name: new RegExp(`^${f.all}`) }).click();
+  await expect.poll(() => allReads).toBe(1);
+
+  // Finish delete first (must cancel stale All Favorites read #1 and start fresh read #2), then release stale snapshot #1.
+  releaseDelete();
+  await expect.poll(() => allReads).toBeGreaterThanOrEqual(2);
+  releaseStaleAll();
+
+  await expect(page.getByRole('link', { name: remainingTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: targetTitle, exact: true })).toHaveCount(0);
+});
+
+test('moving a placeholder favorite into the selected folder cancels its pre-move read and updates both folders', async ({ page }, info) => {
+  const f = catalogue(info).favorites;
+  const state = favorites(page);
+  let releaseStaleExam;
+  let examReads = 0;
+  const staleExamHeld = new Promise((resolve) => { releaseStaleExam = resolve; });
+
+  await page.route('**/api/v1/favorites/items**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === 'GET' && url.searchParams.get('folder_id') === 'exam') {
+      examReads += 1;
+      if (examReads === 1) {
+        // Snapshot taken BEFORE the move completes; release only after move triggers fresh read #2.
+        const staleSnapshot = structuredClone(state.items.filter((item) => item.folder_id === 'exam'));
+        await staleExamHeld;
+        try {
+          await route.fulfill({ json: { items: staleSnapshot, next: '' } });
+        } catch {
+          // Request was already aborted by cancelQueries.
+        }
+        return;
+      }
+    }
+    return route.fallback();
+  });
+
+  // Start in Default folder so Default is cached (contains "Test Course") and Exam is uncached.
+  await page.goto(`${base}/me/favorites?folder=default&lang=${info.project.metadata.locale}`);
+  const movedTitle = state.items.find((item) => item.folder_id === 'default').title;
+  await expect(page.getByRole('link', { name: movedTitle, exact: true })).toBeVisible();
+
+  // Switch to Exam while Exam's initial read #1 is held in flight: Default's row remains visible as placeholder.
+  await page.getByRole('button', { name: /^Exam/ }).click();
+  await expect.poll(() => examReads).toBe(1);
+  await expect(page.getByRole('link', { name: movedTitle, exact: true })).toBeVisible();
+
+  // Move the placeholder row (from default) into Exam (the currently selected folder).
+  await page.getByRole('button', { name: f.manageItem.replace('{p0}', movedTitle) }).click();
+  await page.getByRole('menuitem', { name: 'Exam', exact: true }).click();
+
+  // Move must cancel Exam's stale pre-move read #1 and issue fresh post-move read #2.
+  await expect.poll(() => examReads).toBeGreaterThanOrEqual(2);
+  releaseStaleExam();
+
+  await expect(page.getByRole('link', { name: movedTitle, exact: true })).toBeVisible();
+  // Switching back to Default must show Default no longer contains the moved row.
+  await page.getByRole('button', { name: new RegExp(`^${f.defaultFolder}`) }).click();
+  await expect(page.getByRole('link', { name: movedTitle, exact: true })).toHaveCount(0);
 });

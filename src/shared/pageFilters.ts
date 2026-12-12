@@ -1,128 +1,174 @@
-import { computed, ref } from 'vue'
-import { useRouter, type RouteLocationRaw } from 'vue-router'
+import { computed, type WritableComputedRef } from 'vue'
+import { useDebounceFn } from '@vueuse/core'
+import { useRouteQuery } from '@vueuse/router'
+import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw, type RouteLocationRaw } from 'vue-router'
 
-// Search text and list filters stay out of the address bar. They are kept in
-// the state of the current browser history entry instead, so the address shows
-// only the page (/courses) while reload, back and forward still restore the list.
-// Vue Router merges history.state on its own writes, so this key survives them.
-const KEY = 'filters'
 const maxLength = 2000
 
 export type PageFilters = Record<string, string>
 
-function clean(input: Record<string, string | undefined>, keys: readonly string[]): PageFilters {
-  const result: PageFilters = {}
-  for (const key of keys) {
-    const value = input[key]
-    if (typeof value === 'string' && value && value.length <= maxLength) result[key] = value
+/** Canonical URL query key aliases so internal filter names map cleanly to Blueprint §4.3 URL keys. */
+const globalKeyAliases: Record<string, string> = {
+  department: 'dept',
+  course_id: 'course',
+}
+
+function canonicalParam(key: string, aliases?: Partial<Record<string, string>>): string {
+  return aliases?.[key] ?? globalKeyAliases[key] ?? key
+}
+
+function cleanValue(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.length <= maxLength ? value : ''
+}
+
+function normalizeQuery(
+  entries: Record<string, string | undefined>,
+  defaults?: Partial<Record<string, string>>,
+  aliases?: Partial<Record<string, string>>,
+): LocationQueryRaw {
+  const mapped: Array<[string, string]> = []
+  for (const [key, raw] of Object.entries(entries)) {
+    const value = cleanValue(raw)
+    const def = defaults?.[key] ?? ''
+    if (!value || value === def) continue
+    mapped.push([canonicalParam(key, aliases), value])
   }
-  return result
+  mapped.sort(([a], [b]) => a.localeCompare(b))
+  const out: LocationQueryRaw = {}
+  for (const [k, v] of mapped) out[k] = v
+  return out
 }
 
-// history.state is written by this module, Vue Router and possibly other tabs'
-// older builds, so every value is checked before use.
-function stored(keys: readonly string[]): PageFilters {
-  const state: unknown = window.history.state
-  if (typeof state !== 'object' || state === null) return {}
-  const raw: unknown = (state as Record<string, unknown>)[KEY]
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
-  return clean(raw as Record<string, string | undefined>, keys)
-}
-
-function writeState(filters: PageFilters) {
-  const state: unknown = window.history.state
-  window.history.replaceState({ ...(typeof state === 'object' && state !== null ? state : {}), [KEY]: filters }, '')
-}
-
-// Sign-in leaves the site and comes back as a new history entry, which has no
-// state. The filters of the page being left are parked in sessionStorage and
-// picked up once by the same page path on return.
-const returnKey = 'stuhelper.returnFilters'
-
+/** Return-filter key from older builds, cleared on sign-out so stale browser sessions keep nothing. */
+const legacyReturnKey = 'stuhelper.returnFilters'
 export function forgetReturnFilters() {
   try {
-    sessionStorage.removeItem(returnKey)
+    sessionStorage.removeItem(legacyReturnKey)
   } catch { /* Storage is optional. */ }
 }
 
-export function keepFiltersForReturn() {
-  const state: unknown = window.history.state
-  const raw = typeof state === 'object' && state !== null ? (state as Record<string, unknown>)[KEY] : undefined
-  try {
-    if (typeof raw === 'object' && raw !== null && Object.keys(raw).length) sessionStorage.setItem(returnKey, JSON.stringify({ path: window.location.pathname, filters: raw }))
-    else sessionStorage.removeItem(returnKey)
-  } catch {
-    // Storage is optional; the page then opens unfiltered after sign-in.
-  }
-}
-
-function takeReturnFilters(path: string, keys: readonly string[]): PageFilters {
-  try {
-    const parsed: unknown = JSON.parse(sessionStorage.getItem(returnKey) ?? 'null')
-    if (typeof parsed !== 'object' || parsed === null) return {}
-    const entry = parsed as { path?: unknown; filters?: unknown }
-    if (entry.path !== path || typeof entry.filters !== 'object' || entry.filters === null) return {}
-    sessionStorage.removeItem(returnKey)
-    return clean(entry.filters as Record<string, string | undefined>, keys)
-  } catch {
-    return {}
-  }
-}
-
-/** A link that opens a list page with filters applied, without putting them in the address. */
+/**
+ * Build a deep-linkable route location with normalized URL `?query` filters.
+ * Never hides filter state inside `history.state`.
+ */
 export function withFilters(path: string, filters: Record<string, string | undefined>): RouteLocationRaw {
-  return { path, state: { [KEY]: clean(filters, Object.keys(filters)) }, force: true }
+  const query = normalizeQuery(filters)
+  return Object.keys(query).length ? { path, query } : { path }
 }
 
 /**
- * Filters of the current list page. `replace` changes the current history entry;
- * `push` adds an entry, so back returns to the previous filters (used for folders).
+ * Reactive single-parameter URL `?query` binding powered by `@vueuse/router` (`useRouteQuery`).
+ * Omits the parameter from the URL when set to empty string or `defaultValue`.
  */
-export function usePageFilters<K extends string>(keys: readonly K[]) {
+export function useUrlParam(name: string, defaultValue = '', mode: 'replace' | 'push' = 'replace'): WritableComputedRef<string> {
+  const raw = useRouteQuery<string | undefined>(name, undefined, { mode })
+  return computed<string>({
+    get: () => {
+      const value = cleanValue(raw.value)
+      return value || defaultValue
+    },
+    set: (next: string) => {
+      const cleaned = cleanValue(next)
+      raw.value = !cleaned || cleaned === defaultValue ? undefined : cleaned
+    },
+  })
+}
+
+export interface PageFilterOptions<K extends string> {
+  /** Default values omitted from the URL `?query` when active. */
+  defaults?: Partial<Record<K, string>>
+  /** Optional mapping from internal key name to canonical URL query parameter name. */
+  aliases?: Partial<Record<K, string>>
+  /** Debounce duration in milliseconds for `replaceDebounced` (default 250ms). */
+  debounceMs?: number
+}
+
+function readParam(query: LocationQuery, key: string, alias?: string): string {
+  const primary = alias ? query[alias] : query[key]
+  if (typeof primary === 'string') return cleanValue(primary)
+  if (alias && alias !== key) {
+    const legacy = query[key]
+    if (typeof legacy === 'string') return cleanValue(legacy)
+  }
+  return ''
+}
+
+/**
+ * Synchronize page list filters bidirectionally with canonical URL `?query` search parameters.
+ * - Default and empty values are omitted from the URL, and query keys are sorted deterministically.
+ * - `replace` updates the current history entry (tab/filter toggles); `replaceDebounced` debounces
+ *   high-frequency text search (`250ms`) with `router.replace` so typing does not pollute Back history.
+ * - `push` adds a history entry (directory drilldown).
+ * - `#hash` is reserved exclusively for in-page anchors and is never used for filters.
+ */
+export function usePageFilters<K extends string>(keys: readonly K[], options: PageFilterOptions<K> = {}) {
+  const route = useRoute()
   const router = useRouter()
-  const path = router.currentRoute.value.path
-  const version = ref(0)
+  const path = route.path
+  const defaults = options.defaults ?? ({} as Partial<Record<K, string>>)
+  const aliases = options.aliases ?? ({} as Partial<Record<K, string>>)
 
-  // Older links carried filters in ?query or #fragment. Move them into the page
-  // state once and drop them from the address.
-  const route = router.currentRoute.value
-  const fragment = route.hash.includes('=') ? new URLSearchParams(route.hash.slice(1)) : new URLSearchParams()
-  const legacy: Record<string, string> = {}
-  const query = { ...route.query }
+  const paramNames = new Set<string>()
   for (const key of keys) {
-    const value = query[key]
-    if (typeof value === 'string') legacy[key] = value
-    delete query[key]
-    const hashed = fragment.get(key)
-    if (hashed !== null) legacy[key] = hashed
-  }
-  const returned = Object.keys(stored(keys)).length ? {} : takeReturnFilters(path, keys)
-  if (Object.keys(returned).length) writeState(returned)
-  if (Object.keys(legacy).length || fragment.size) {
-    // Write the state first so the first read already sees the migrated values.
-    const merged = clean({ ...stored(keys), ...legacy }, keys)
-    writeState(merged)
-    void router.replace({ path, query, hash: fragment.size ? '' : route.hash, state: { [KEY]: merged } })
+    paramNames.add(key)
+    const canonical = canonicalParam(key, aliases)
+    paramNames.add(canonical)
   }
 
-  let last = {} as Record<K, string>
+  let last = Object.fromEntries(keys.map((key) => [key, defaults[key] ?? ''])) as Record<K, string>
+
   const values = computed<Record<K, string>>(() => {
-    // Re-read on every navigation and local write. While the router is already
-    // leaving for another page, keep the last values so the list does not reload.
-    void version.value
-    if (router.currentRoute.value.path === path) last = { ...Object.fromEntries(keys.map((key) => [key, ''])), ...stored(keys) } as Record<K, string>
+    // While leaving for another page, keep the last snapshot so a KeepAlive list does not reload.
+    if (route.path === path) {
+      const next = {} as Record<K, string>
+      for (const key of keys) {
+        const canonical = canonicalParam(key, aliases)
+        const found = readParam(route.query, key, canonical)
+        next[key] = found || (defaults[key] ?? '')
+      }
+      last = next
+    }
     return last
   })
+
   const signature = computed(() => JSON.stringify(values.value))
 
+  function buildNextQuery(changes: Partial<Record<K, string | undefined>>): LocationQueryRaw {
+    const merged: Record<string, string | undefined> = { ...values.value }
+    for (const [key, val] of Object.entries(changes) as Array<[K, string | undefined]>) {
+      merged[key] = val ?? ''
+    }
+    const controlled = normalizeQuery(merged, defaults, aliases)
+    // Preserve unrelated query parameters (e.g. ?lang=).
+    const preserved: Array<[string, LocationQueryRaw[string]]> = []
+    for (const [k, v] of Object.entries(route.query)) {
+      if (!paramNames.has(k) && v !== undefined) preserved.push([k, v])
+    }
+    for (const [k, v] of Object.entries(controlled)) {
+      preserved.push([k, v])
+    }
+    preserved.sort(([a], [b]) => a.localeCompare(b))
+    const finalQuery: LocationQueryRaw = {}
+    for (const [k, v] of preserved) finalQuery[k] = v
+    return finalQuery
+  }
+
   function replace(changes: Partial<Record<K, string | undefined>>) {
-    // history.state belongs to the current entry; after leaving the page it is another page's.
     if (router.currentRoute.value.path !== path) return
-    writeState(clean({ ...values.value, ...changes }, keys))
-    version.value++
+    const query = buildNextQuery(changes)
+    void router.replace({ path, query, hash: route.hash })
   }
+
+  const replaceDebounced = useDebounceFn((changes: Partial<Record<K, string | undefined>>) => {
+    replace(changes)
+  }, options.debounceMs ?? 250)
+
   function push(changes: Partial<Record<K, string | undefined>>) {
-    void router.push(withFilters(path, clean({ ...values.value, ...changes }, keys)))
+    if (router.currentRoute.value.path !== path) return
+    const query = buildNextQuery(changes)
+    void router.push({ path, query })
   }
-  return { values, signature, replace, push }
+
+  return { values, signature, replace, replaceDebounced, push }
 }

@@ -46,3 +46,21 @@ test('a slower catalogue cannot replace the latest language or direction', async
   expect(new URL(page.url()).hash).toBe('#security-closure');
   expect(await page.evaluate(() => localStorage.getItem('stuhelper.locale'))).toBe('ar-EG');
 });
+
+test('a saved language restores the catalogue and text direction without a lang parameter', async ({ page }, info) => {
+  const target = info.project.metadata.locale;
+  const initial = target === 'en-US' ? 'zh-CN' : 'en-US';
+  await page.goto('/me/privacy?lang=' + initial);
+  await expect(page.locator('html')).toHaveAttribute('lang', initial);
+  await page.locator('.locale-select:visible').first().click();
+  await page.locator(`[role="option"][lang="${target}"]`).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('lang')).toBe(target);
+  await page.goto('/me/privacy?ref=shared#security-closure');
+  await expect(page.locator('main h1')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('main h1')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', target);
+  await expect(page.locator('html')).toHaveAttribute('dir', target === 'ar-EG' ? 'rtl' : 'ltr');
+  expect(await page.evaluate(() => localStorage.getItem('stuhelper.locale'))).toBe(target);
+  expect(new URL(page.url()).searchParams.has('lang')).toBe(false);
+});

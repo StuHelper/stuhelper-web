@@ -62,6 +62,7 @@ test('custody requires consent, clears secrets and preserves the binding on rene
   const original = state.items[0].id;
   await page.locator('article').getByRole('button', { name: m.reauthorize, exact: true }).click();
   await fill(page, m); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: m.submit, exact: true }).click();
+  await expect(page.getByLabel(m.password, { exact: true })).toHaveCount(0);
   await expect(page.locator('article')).toContainText(m.states.ready); expect(state.posts).toHaveLength(2); expect(state.posts[1].body.revision).toBe(1); expect(state.items[0].id).toBe(original);
   expect(errors).toEqual([]);
 });
@@ -116,7 +117,7 @@ test('a missing custody request unlocks re-entry without resending a password', 
 });
 
 async function mockContributionOptions(page, getOptions) {
-  const example = JSON.parse(fs.readFileSync('contracts/contribution.example.json', 'utf8'));
+  const example = JSON.parse(fs.readFileSync('tests/fixtures/contribution.example.json', 'utf8'));
   await page.route('**/api/v1/storage-contributions**', (route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname.split('/').pop();
@@ -214,6 +215,7 @@ test('the owner can update an adopted drive and withdraw a separate incomplete a
   await fill(page, m);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: m.submit, exact: true }).click();
+  await expect(page.getByLabel(m.password, { exact: true })).toHaveCount(0);
   await expect(cards).toContainText(m.states.ready);
   expect(state.items[0].id).toBe(adopted.id);
   expect(state.posts[0].body.revision).toBe(3);

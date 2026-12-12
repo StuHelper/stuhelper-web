@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { useLeaveGuard } from '../../shared/composables/leave'
-import { useAsync, useMutation } from '../../shared/composables/async'
+import { useMutation, useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
@@ -18,8 +19,11 @@ const { t } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
 const closures = useClosureApi()
-const closure = useAsync((signal) => closures.current(signal))
-void closure.reload()
+const closure = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'account', 'closure'],
+  (signal) => closures.current(signal),
+  { staleTime: staleTimes.feed },
+)
 const active = computed(() => {
   const value = closure.data.value
   return value && value.state !== 'cancelled' ? value : undefined
@@ -34,7 +38,7 @@ const working = closureWrite.busy
 async function requestClosure() {
   if (!acknowledged.value || phrase.value.trim() !== confirmPhrase.value || working.value) return
   const result = closureWrite.uncertain.value ? await closureWrite.retry() : await closureWrite.run('closure', {}, (_, key) => closures.request(key))
-  if (!result) { toast(errorText(closureWrite.error.value)); return }
+  if (!result) { if (closureWrite.error.value) toast(errorText(closureWrite.error.value)); return }
   closure.data.value = result as Closure
   requestOpen.value = false
   acknowledged.value = false
@@ -44,7 +48,7 @@ async function requestClosure() {
 const cancelOpen = ref(false)
 async function cancelClosure(value: Closure) {
   const result = closureWrite.uncertain.value ? await closureWrite.retry() : await closureWrite.run(`cancel:${value.id}`, { id: value.id }, (body, key) => closures.cancel(body.id, key))
-  if (!result) { toast(errorText(closureWrite.error.value)); return }
+  if (!result) { if (closureWrite.error.value) toast(errorText(closureWrite.error.value)); return }
   closure.data.value = result as Closure
   cancelOpen.value = false
   toast(t('security.closure.cancelled'))
@@ -140,6 +144,8 @@ const canCancel = (value: Closure) => value.state === 'cooling' && Date.parse(va
       <li>{{ t('security.closure.scope') }}</li>
       <li>{{ t('security.closure.assets') }}</li>
       <li>{{ t('security.closure.content') }}</li>
+      <li>{{ t('security.closure.materials') }}</li>
+      <li>{{ t('security.closure.community') }}</li>
     </ul>
     <label class="check">
       <input

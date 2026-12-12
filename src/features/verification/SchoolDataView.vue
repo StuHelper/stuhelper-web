@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { queryKeys, staleTimes } from '../../shared/query'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import MeLayout from '../account/MeLayout.vue'
 import { useVerification } from './api'
@@ -10,8 +11,11 @@ import SchoolDataCard from './SchoolDataCard.vue'
 // verification summary reports.
 const { t } = useI18n()
 const api = useVerification()
-const summary = useAsync((signal) => api.get('Summary', '/api/v1/verification/summary', signal))
-void summary.reload()
+const summary = useScopedQuery(
+  (scope) => queryKeys.verification.summary(scope),
+  (signal) => api.get('Summary', '/api/v1/verification/summary', signal),
+  { staleTime: staleTimes.sensitive },
+)
 </script>
 
 <template>

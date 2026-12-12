@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
-import { useAsync } from '../../shared/composables/async'
+import { useScopedQuery } from '../../shared/composables/async'
+import { staleTimes } from '../../shared/query'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import MeLayout from '../account/MeLayout.vue'
@@ -15,8 +16,11 @@ const props = defineProps<{ requestId: string }>()
 const { t } = useI18n()
 const format = useFormat()
 const api = useTeacherHomepage()
-const request = useAsync((signal) => api.myRequest(props.requestId, signal))
-watch(() => props.requestId, () => { void request.reload() }, { immediate: true })
+const request = useScopedQuery(
+  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'teacher-homepage', 'receipt', props.requestId],
+  (signal) => api.myRequest(props.requestId, signal),
+  { staleTime: staleTimes.detail },
+)
 const tone = computed(() => (request.data.value?.status === 'approved' ? 'success' : request.data.value?.status === 'rejected' ? 'danger' : 'info'))
 const back = computed(() => (request.data.value ? `/me/teacher-homepage/${encodeURIComponent(request.data.value.teacher_id)}` : '/me/verification/teacher'))
 </script>

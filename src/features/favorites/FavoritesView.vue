@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { BookOpen, FileText, Folder, FolderPlus, Layers, MoreHorizontal, Pencil, Trash2, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode } from '../../shared/api/errors'
-import { useAsync, usePaged } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { usePageFilters } from '../../shared/pageFilters'
+import { formatScopeKey, queryKeys, staleTimes, useQueryScope } from '../../shared/query'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -18,9 +20,12 @@ import { useEdgeFade } from '../../shared/composables/edgeFade'
 import TabBar from '../../shared/ui/TabBar.vue'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
+import { subjectPath } from '../academic/paths'
 import MeLayout from '../account/MeLayout.vue'
 import { useFavoritesApi, type Favorite, type FavoriteKind, type FavoriteSort, type Folder as FolderRow } from './api'
-import { forgetFolderFavorites, rememberFavorite } from './state'
+import { favoriteGeneration, forgetFolderFavorites } from './state'
+import { useFavoriteActions } from './useFavoriteActions'
+import { useFavoriteTitles } from './useFavoriteTitles'
 
 // The caller's favorites and folders. Titles are the snapshots the favorites module keeps,
 // so the page works without content admission; details stay behind the original pages.
@@ -28,6 +33,8 @@ const { t } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
 const api = useFavoritesApi()
+const queryClient = useQueryClient()
+const queryScope = useQueryScope()
 
 const page = usePageFilters(['folder', 'kind', 'q', 'sort'] as const)
 const validKinds = ['all', 'course', 'teacher', 'resource'] as const
@@ -39,8 +46,11 @@ const q = ref(page.values.value.q)
 const query = ref(page.values.value.q)
 const sort = ref<FavoriteSort>(initialSort === 'name' ? 'name' : 'newest')
 
-const folders = useAsync((signal) => api.allFolders(signal), { keepData: true })
-void folders.reload()
+const folders = useScopedQuery(
+  (scope) => queryKeys.favorites.folders(scope),
+  (signal) => api.allFolders(signal),
+  { keepData: true, staleTime: staleTimes.feed },
+)
 const folderRows = computed(() => folders.data.value ?? [])
 const total = computed(() => folderRows.value.reduce((sum, row) => sum + row.item_count, 0))
 const defaultFolder = computed(() => folderRows.value.find((row) => row.is_default))
@@ -48,10 +58,21 @@ const folderName = (row: Pick<FolderRow, 'name' | 'is_default'>) => (row.is_defa
 const selected = computed(() => folderRows.value.find((row) => row.id === folder.value))
 const heading = computed(() => (selected.value ? folderName(selected.value) : t('favorites.all')))
 
-const rows = usePaged<Favorite>(async (after, signal) => {
-  const result = await api.items({ after, folder_id: folder.value || undefined, kind: kind.value === 'all' ? undefined : kind.value, q: query.value || undefined, sort: sort.value }, signal)
-  return { items: result.items, next: result.next ?? '' }
-})
+const rows = useScopedInfiniteQuery<Favorite>(
+  (scope) => queryKeys.favorites.items(scope, {
+    folder: folder.value || undefined,
+    kind: kind.value === 'all' ? undefined : kind.value,
+    q: query.value || undefined,
+    sort: sort.value,
+  }),
+  async (after, signal) => {
+    const result = await api.items({ after, folder_id: folder.value || undefined, kind: kind.value === 'all' ? undefined : kind.value, q: query.value || undefined, sort: sort.value }, signal)
+    return { items: result.items, next: result.next ?? '' }
+  },
+  { keepRows: true, staleTime: staleTimes.feed },
+)
+const resolvedTitles = useFavoriteTitles(() => rows.items.value)
+const { working, move, remove } = useFavoriteActions(rows.reload, folders.reload, folderName)
 watch([folder, kind, query, sort], () => {
   page.replace({
     folder: folder.value || undefined,
@@ -59,8 +80,7 @@ watch([folder, kind, query, sort], () => {
     q: query.value || undefined,
     sort: sort.value === 'newest' ? undefined : sort.value,
   })
-  void rows.reload()
-}, { immediate: true })
+})
 // Searching waits for a short pause in typing so each keystroke does not send a request.
 let typing: ReturnType<typeof setTimeout> | undefined
 watch(q, (value) => {
@@ -70,12 +90,13 @@ watch(q, (value) => {
 onBeforeUnmount(() => clearTimeout(typing))
 
 const tabs = computed(() => ([['all', 'kindAll'], ['course', 'kindCourse'], ['teacher', 'kindTeacher'], ['resource', 'kindResource']] as const).map(([value, label]) => ({ value, label: t(`favorites.${label}`) })))
-const links: Record<FavoriteKind, string> = { course: 'courses', teacher: 'teachers', resource: 'resources/items' }
 const icons = { course: BookOpen, teacher: UserRound, resource: FileText }
 const tiles: Record<FavoriteKind, string> = { course: 'var(--c-blue)', teacher: 'var(--c-purple)', resource: 'var(--c-orange)' }
 const kindLabel = (value: FavoriteKind) => t(`favorites.${value === 'course' ? 'kindCourse' : value === 'teacher' ? 'kindTeacher' : 'kindResource'}`)
-const target = (row: Favorite) => `/${links[row.kind]}/${encodeURIComponent(row.target_id)}`
-const title = (row: Favorite) => row.title || t('favorites.untitled')
+const target = (row: Favorite) => row.kind === 'resource'
+  ? `/resources/items/${encodeURIComponent(row.target_id)}`
+  : subjectPath(row.kind, row.target_id)
+const title = (row: Favorite) => row.title || (row.kind !== 'resource' && resolvedTitles.data.value?.get(row.target_id)) || t('favorites.untitled')
 const folderOf = (id: string) => folderRows.value.find((row) => row.id === id)
 
 // Creating and renaming use the same inline field in the folder list.
@@ -172,16 +193,25 @@ function requestRemoveFolder() {
 async function confirmRemoveFolder() {
   const current = deletingFolder.value
   if (!current || current.is_default || deletingBusy.value) return
+  const originScope = { ...queryScope.value }
+  const originScopeStr = formatScopeKey(originScope)
+  const originGen = favoriteGeneration()
+  const stillSameAccount = () => favoriteGeneration() === originGen && formatScopeKey(queryScope.value) === originScopeStr
   deletingBusy.value = true
   try {
     await api.deleteFolder(current.id, { revision: current.revision }, crypto.randomUUID())
+    if (!stillSameAccount()) return
+    const itemsPrefix = [...queryKeys.scopePrefix(originScope), 'favorites', 'items']
+    await queryClient.cancelQueries({ queryKey: itemsPrefix })
+    if (!stillSameAccount()) return
     forgetFolderFavorites(current.id)
     if (folder.value === current.id) folder.value = ''
     deletingFolder.value = undefined
+    void queryClient.invalidateQueries({ queryKey: itemsPrefix })
     toast(t('favorites.folderDeleted', { p0: folderName(current), p1: defaultFolder.value ? folderName(defaultFolder.value) : t('favorites.defaultFolder') }))
     await folders.reload()
   } catch (failure) {
-    toast(errorText(errorCode(failure)))
+    if (stillSameAccount()) toast(errorText(errorCode(failure)))
   } finally {
     deletingBusy.value = false
   }
@@ -199,48 +229,6 @@ function menuClosed(event: Event) {
   }
 }
 
-const working = shallowRef(new Set<string>())
-async function update(row: Favorite, work: () => Promise<void>) {
-  if (working.value.has(row.id)) return
-  working.value = new Set([...working.value, row.id])
-  try {
-    await work()
-  } catch (failure) {
-    toast(errorText(errorCode(failure)))
-    void rows.reload()
-  } finally {
-    working.value = new Set([...working.value].filter((id) => id !== row.id))
-    void folders.reload()
-  }
-}
-function move(row: Favorite, to: FolderRow) {
-  void update(row, async () => {
-    const moved = await api.move(row.id, { folder_id: to.id, revision: row.revision }, crypto.randomUUID())
-    rememberFavorite(row.kind, row.target_id, moved)
-    replace(row, folder.value && folder.value !== to.id ? undefined : moved)
-    toast(t('favorites.movedTo', { p0: folderName(to) }), () => void update(moved, async () => {
-      const restored = await api.move(moved.id, { folder_id: row.folder_id, revision: moved.revision }, crypto.randomUUID())
-      rememberFavorite(restored.kind, restored.target_id, restored)
-      void rows.reload()
-    }))
-  })
-}
-function remove(row: Favorite) {
-  void update(row, async () => {
-    await api.remove(row.id, { revision: row.revision }, crypto.randomUUID())
-    replace(row, undefined)
-    rememberFavorite(row.kind, row.target_id, null)
-    // Undo saves the target again in its previous folder.
-    toast(t('favorites.removed'), () => void update(row, async () => {
-      const restored = await api.add({ kind: row.kind, target_id: row.target_id, folder_id: row.folder_id }, crypto.randomUUID())
-      rememberFavorite(row.kind, row.target_id, restored)
-      void rows.reload()
-    }))
-  })
-}
-function replace(row: Favorite, next: Favorite | undefined) {
-  rows.items.value = next ? rows.items.value.map((item) => (item.id === row.id ? next : item)) : rows.items.value.filter((item) => item.id !== row.id)
-}
 </script>
 
 <template>
@@ -578,7 +566,7 @@ function replace(row: Favorite, next: Favorite | undefined) {
 .folder[aria-pressed="true"] svg, .folder[aria-pressed="true"] small { color: var(--accent); }
 .add { color: var(--label-2); }
 .error { flex-basis: 100%; color: var(--danger); }
-.main { min-width: 0; }
+.main { min-width: 0; align-self: start; }
 .plain { flex: none; background: transparent; color: var(--label-2); }
 .plain:hover { background: var(--fill); }
 .sort { width: auto; }

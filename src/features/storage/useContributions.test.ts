@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import example from '../../../contracts/contribution.example.json';
-import { ContributionError, parsePage, parsePolicy, parseStatistics } from '../../api/contribution';
+import example from '../../../tests/fixtures/contribution.example.json';
+import { ContributionError, parsePage, parsePolicy, parseStatistics } from '@stuhelper/sdk/domains/storage';
+import { createWebQueryClient } from '../../shared/query';
 import { pollDelays } from './polling';
 import { useContributions } from './useContributions';
 
@@ -14,7 +16,8 @@ function fixture() {
 }
 function mount(api: ReturnType<typeof fixture>, admin = false) {
   let model: ReturnType<typeof useContributions> | undefined;
-  const app = createApp({ setup() { model = useContributions(admin, api); return () => h('div'); } });
+  const app = createApp({ setup() { model = useContributions(admin, api); return () => h('div'); } })
+    .use(VueQueryPlugin, { queryClient: createWebQueryClient() });
   app.mount(document.createElement('div')); disposals.push(() => app.unmount());
   if (!model) throw new Error('fixture failed'); return model;
 }
@@ -139,4 +142,21 @@ describe('contribution status refresh', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(changing.list).toHaveBeenCalledTimes(1);
   });
+});
+
+it('isolates contribution policy and statistics failures without losing the successful read', async () => {
+  const api = fixture();
+  api.statistics.mockRejectedValueOnce(new ContributionError('unavailable'));
+  const model = mount(api);
+  await settle();
+  expect(model.policy.value).toEqual(parsePolicy(example.policy));
+  expect(model.statistics.value).toBeNull();
+  expect(model.publicError.value).toBe('unavailable');
+  api.policy.mockRejectedValueOnce(new ContributionError('network'));
+  await model.reload();
+  expect(model.policy.value).toBeNull();
+  expect(model.statistics.value).toEqual(parseStatistics(example.statistics));
+  expect(model.publicError.value).toBe('network');
+  await model.reload();
+  expect(model.publicError.value).toBeNull();
 });

@@ -1,8 +1,7 @@
 import { httpsUrl } from '../../shared/urls'
-import contract from '../../../contracts/open-platform.openapi.json'
-import type { components } from '../../api/open-platform.gen'
+import type { components } from '@stuhelper/sdk/generated/open-platform'
 import { segment, type Http } from '../../shared/api/http'
-import { schemaOf } from '../../shared/api/schema'
+import { objectValidator } from '../../shared/api/schema'
 import { useHttp } from '../../shared/session'
 
 type Schemas = components['schemas']
@@ -15,17 +14,16 @@ export type ConsentInput = Schemas['ConsentInput']
 export type Grant = Schemas['Grant']
 export type Notice = Schemas['Notice']
 
-const schemas = contract.components.schemas
 const parse = {
-  app: schemaOf<Application>(schemas, 'Application'),
-  apps: schemaOf<Schemas['Applications']>(schemas, 'Applications'),
-  credential: schemaOf<Credential>(schemas, 'Credential'),
-  consent: schemaOf<Consent>(schemas, 'Consent'),
-  result: schemaOf<Schemas['AuthorizationResult']>(schemas, 'AuthorizationResult'),
-  grant: schemaOf<Grant>(schemas, 'Grant'),
-  grants: schemaOf<Schemas['Grants']>(schemas, 'Grants'),
-  notice: schemaOf<Notice>(schemas, 'Notice'),
-  notices: schemaOf<Schemas['Notices']>(schemas, 'Notices'),
+  app: objectValidator<Application>(['id', 'state']),
+  apps: objectValidator<Schemas['Applications']>(['items']),
+  credential: objectValidator<Credential>(['app_id']),
+  consent: objectValidator<Consent>(['application', 'requested_scopes']),
+  result: objectValidator<Schemas['AuthorizationResult']>(['redirect_uri']),
+  grant: objectValidator<Grant>(['id', 'app_id']),
+  grants: objectValidator<Schemas['Grants']>(['items']),
+  notice: objectValidator<Notice>(['id', 'reason']),
+  notices: objectValidator<Schemas['Notices']>(['items']),
 }
 
 /** Scopes in the order the contract lists them; each is requested, approved and consented separately. */
