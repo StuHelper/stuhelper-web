@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { communityByline } from './byline'
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
@@ -424,8 +425,7 @@ const courseAttendance = computed(() => (
               <div class="row-between community-meta-row">
                 <div class="row">
                   <span class="community-author"><AuthorLabel
-                    :name="item.author.display_name"
-                    :signed="!item.author?.anonymous"
+                    v-bind="communityByline(item.author, t('community.anonymousStudent'))"
                   /></span>
                   <span class="subtle small">{{ format.ago(item.created_at) }}</span>
                 </div>

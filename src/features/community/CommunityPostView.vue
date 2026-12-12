@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { communityByline } from './byline'
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Bookmark, CalendarClock, ChevronRight, Flag, Heart, MapPin, Trash2 } from 'lucide-vue-next'
@@ -226,8 +227,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
           <div class="row small">
             <span class="community-tag">{{ t(`community.channels.${post.data.value.channel}`) }}</span>
             <span class="community-author"><AuthorLabel
-              :name="post.data.value.author?.display_name || t('community.anonymousStudent')"
-              :signed="!post.data.value.author?.anonymous"
+              v-bind="communityByline(post.data.value.author, t('community.anonymousStudent'))"
             /></span>
             <span class="subtle">{{ format.dateTime(post.data.value.created_at) }}</span>
           </div>
@@ -467,8 +467,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
                 <div class="row-between community-meta-row">
                   <span class="small community-author">
                     <AuthorLabel
-                      :name="item.author.display_name"
-                      :signed="!item.author?.anonymous"
+                      v-bind="communityByline(item.author, t('community.anonymousStudent'))"
                     />
                     <span class="subtle"> · {{ format.ago(item.created_at) }}</span>
                   </span>

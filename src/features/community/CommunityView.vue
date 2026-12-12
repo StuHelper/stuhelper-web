@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { communityByline } from './byline'
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
@@ -606,8 +607,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
             <footer class="row-between community-card-foot">
               <div class="row small">
                 <span class="community-author"><AuthorLabel
-                  :name="post.author?.display_name || t('community.anonymousStudent')"
-                  :signed="!post.author?.anonymous"
+                  v-bind="communityByline(post.author, t('community.anonymousStudent'))"
                 /></span>
                 <span
                   v-if="post.author?.is_viewer"

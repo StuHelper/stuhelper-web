@@ -152,3 +152,11 @@ describe('Boya attendance aggregation & CommunityApi', () => {
     expect(calls[3]!.headers['Idempotency-Key']).toBe('key-mat-1')
   })
 })
+
+it('keeps anonymous community bylines local and unlinked even when given a closed display name', async () => {
+  const { communityByline } = await import('./byline')
+  const display_name = '已注销用户#012345678912'
+  expect(communityByline({ anonymous: true, display_name }, 'Anonymous')).toEqual({ name: 'Anonymous', signed: false })
+  expect(communityByline(undefined, 'Anonymous')).toEqual({ name: 'Anonymous', signed: false })
+  expect(communityByline({ anonymous: false, display_name }, 'Anonymous')).toEqual({ name: display_name, signed: true })
+})

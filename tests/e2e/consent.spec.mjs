@@ -123,6 +123,9 @@ test('an updated version shows what was accepted before and keeps sign-out, clos
         await closureButton.click();
       }
       await expect(closurePanel).toBeVisible();
+      await expect(closurePanel.getByText(c.security.closure.content, { exact: true })).toBeVisible();
+      await expect(closurePanel.getByText(c.security.closure.materials, { exact: true })).toBeVisible();
+      await expect(closurePanel.getByText(c.security.closure.community, { exact: true })).toBeVisible();
       await expect(page).toHaveURL(favoritesURL);
       await closurePanel.getByRole('button', { name: c.common.close, exact: true }).click();
       await expect(closurePanel).toBeHidden();
