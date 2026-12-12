@@ -119,7 +119,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   const state = await server(page, [
     note('interaction', {
       id: 'n2', type: 'interaction', target: { kind: 'comment', id: 'cMt1aB2cD3eF' }, title_key: 'notifications.interaction.reply',
-      title_params: { ...content('cMt1aB2cD3eF', 'Calculus review'), context_id: 'Root0Review1' }, count: 3,
+      title_params: { ...content('cMt1aB2cD3eF', 'Calculus review'), context_id: 'Root0Review1' }, count: 3, updated_at: '2026-11-15T09:30:00Z',
     }),
     note('review', {
       id: 'n1', target: { kind: 'resource', id: 'res-9' }, title_key: 'notifications.content.removed',
@@ -150,6 +150,7 @@ test('notifications show localized reasons and open a comment’s root review', 
   expect(state.writes).toEqual([]);
 
   await page.goto(`${base}/notifications?box=interaction&lang=${lang}`);
+  await expect(page.locator('main time[datetime="2026-11-15T09:30:00Z"]')).toBeVisible();
   await expect(page.getByText(fill(n.count, { count: number(info, 3) }), { exact: true })).toBeVisible();
   await expect(removed).toHaveCount(0);
   expect(state.lists).toEqual([{ box: 'system', cursor: null }, { box: 'review', cursor: null }, { box: 'interaction', cursor: null }]);

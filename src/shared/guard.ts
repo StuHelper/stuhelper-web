@@ -1,12 +1,13 @@
 import { inject, readonly, ref, shallowRef, type InjectionKey } from 'vue'
-import * as v from 'valibot'
+import { createGuardDomain } from '@stuhelper/sdk/domains/guard'
+import { createBrowserTransport } from '@stuhelper/sdk/transport/browser'
 import {
   createGuardCoordinator,
   type ChallengeProof,
   type GuardChallengeCoordinator,
 } from '@stuhelper/sdk/guard'
-import { guardPassReceiptSchema, type GuardPassReceipt, type GuardVerifyInput } from '@stuhelper/sdk/validators'
-import { ApiError, buildApiError, type GuardChallenge } from './api/errors'
+import type { GuardPassReceipt } from '@stuhelper/sdk/validators'
+import { ApiError, type GuardChallenge } from './api/errors'
 
 export interface PendingGuardChallenge {
   challenge: GuardChallenge
@@ -28,13 +29,9 @@ export const guardKey: InjectionKey<GuardController> = Symbol('guard')
 
 const terminalVerifySubcodes = new Set(['challenge_expired', 'challenge_invalid'])
 
-function isTerminalVerifyError(err: ApiError, body: unknown): boolean {
-  if (err.status === 401 || err.code === 'unauthenticated' || err.code === 'cancelled') return true
-  if (body && typeof body === 'object' && 'subcode' in body) {
-    const sub = (body as { subcode?: unknown }).subcode
-    if (typeof sub === 'string' && terminalVerifySubcodes.has(sub)) return true
-  }
-  return false
+function isTerminalVerifyError(err: ApiError): boolean {
+  return err.status === 401 || err.code === 'unauthenticated' || err.code === 'cancelled'
+    || (err.subcode !== undefined && terminalVerifySubcodes.has(err.subcode))
 }
 
 function combineSignals(a?: AbortSignal, b?: AbortSignal): AbortSignal | undefined {
@@ -104,67 +101,11 @@ export function createGuardController(fetcher: typeof fetch): GuardController {
     resolver?.(null)
   }
 
-  async function postVerify(input: GuardVerifyInput, signal?: AbortSignal): Promise<GuardPassReceipt> {
-    if (signal?.aborted) throw new ApiError('challenge_cancelled', false, 403)
-    const timer = new AbortController()
-    const timeoutId = setTimeout(() => timer.abort(), 15_000)
-    const requestSignal = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal
-    let response: Response
-    try {
-      const fetchPromise = fetcher('/api/v1/guard/challenges/verify', {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-StuHelper-Client': 'web',
-        },
-        body: JSON.stringify(input),
-        credentials: 'same-origin',
-        redirect: 'error',
-        signal: requestSignal,
-      })
-      let onAbort: (() => void) | undefined
-      const abortPromise = new Promise<never>((_, reject) => {
-        onAbort = () => {
-          if (signal?.aborted) reject(new ApiError('challenge_cancelled', false, 403))
-          else reject(new ApiError('timeout', true))
-        }
-        if (requestSignal.aborted) onAbort()
-        else requestSignal.addEventListener('abort', onAbort, { once: true })
-      })
-      try {
-        response = await Promise.race([fetchPromise, abortPromise])
-      } finally {
-        if (onAbort) requestSignal.removeEventListener('abort', onAbort)
-      }
-    } catch (failure) {
-      if (failure instanceof ApiError) throw failure
-      if (signal?.aborted) throw new ApiError('challenge_cancelled', false, 403)
-      if (timer.signal.aborted) throw new ApiError('timeout', true)
-      throw new ApiError('network', true)
-    } finally {
-      clearTimeout(timeoutId)
-    }
-    let body: unknown = null
-    try {
-      body = await response.json()
-    } catch {
-      // Non-JSON error bodies fall back to HTTP status mapping.
-    }
-    if (!response.ok) {
-      const err = buildApiError(response.status, body, {
-        write: true,
-        retryAfterHeader: response.headers.get('Retry-After') ?? undefined,
-      })
-      if (isTerminalVerifyError(err, body)) {
-        ;(err as ApiError & { terminal?: boolean }).terminal = true
-      }
-      throw err
-    }
-    const parsed = v.safeParse(guardPassReceiptSchema, body)
-    if (!parsed.success) throw new ApiError('incompatible', true, response.status)
-    return parsed.output
-  }
+  const guard = createGuardDomain({
+    transport: createBrowserTransport(fetcher),
+    client: 'web',
+    timeoutMs: 15_000,
+  })
 
   const coordinator = createGuardCoordinator({
     onChallenge(challenge, signal) {
@@ -186,7 +127,7 @@ export function createGuardController(fetcher: typeof fetch): GuardController {
         verifyAbort = attemptController
         const combined = combineSignals(signal, attemptController.signal)
         try {
-          const receipt = await postVerify(currentInput, combined)
+          const receipt = await guard.verifyChallenge(currentInput, combined)
           if (verifyAbort === attemptController) verifyAbort = null
           // If the user cancelled or cleared the pass while the HTTP response was in flight, never install it.
           if (epoch !== challengeEpoch || attemptController.signal.aborted || signal?.aborted) {
@@ -202,9 +143,8 @@ export function createGuardController(fetcher: typeof fetch): GuardController {
             throw new ApiError('challenge_cancelled', false, 403)
           }
           const err = failure instanceof ApiError ? failure : new ApiError('network', true)
-          const terminal = (err as ApiError & { terminal?: boolean }).terminal === true
           const challenge = activeChallenge
-          if (terminal || !challenge) {
+          if (isTerminalVerifyError(err) || !challenge) {
             lastError.value = err.code
             closeDialog(false)
             throw err

@@ -313,3 +313,19 @@ test('a guest opens a shared profile using only its published facts and current 
   await expect.poll(() => page.locator(`img[src="/api/v1/profiles/${id}/avatar"]`).evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   expect(reads).toEqual([`/api/v1/profiles/${id}`, `/api/v1/profiles/${id}/avatar`]);
 });
+
+test('closed profile links show a tombstone and no personal data or content list', async ({ page }, info) => {
+  const { id } = member.profile;
+  const messages = catalogue(info);
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: { api_version: 1, capabilities: ['profiles.public'] } }));
+  await page.route('**/api/v1/profiles/' + id, route => route.fulfill({ json: {
+    id, nickname: '已注销用户', bio: 'Should never be shown', visibility: {}, affiliations: [], facts_state: 'hidden',
+  } }));
+  for (const target of [id, 'closed']) {
+    await page.goto(`${base}/profiles/${target}?lang=${info.project.metadata.locale}`);
+    await expect(page.locator('main h1')).toHaveText(messages.profile.closedTitle);
+    await expect(page.locator('main')).toContainText(messages.profile.closedNotice);
+    await expect(page.getByText('Should never be shown')).toHaveCount(0);
+    await expect(page.locator('main img')).toHaveCount(0);
+  }
+});

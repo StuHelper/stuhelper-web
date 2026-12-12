@@ -39,6 +39,22 @@ export default defineConfig(({ mode }) => {
   const proxy = { '/api': { target, changeOrigin: false } }
   return {
     plugins: [vue(), mswDevWorkerPlugin()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // Group only the static entry graph. Route code and other languages stay on demand.
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              { name: 'default-locale', tags: ['$initial'], test: /[\\/]src[\\/]locales[\\/]/, priority: 2 },
+              { name: 'vue', tags: ['$initial'], test: /[\\/]node_modules[\\/](@vue|vue)[\\/]/, priority: 2 },
+              { name: 'vendor', tags: ['$initial'], test: /[\\/]node_modules[\\/]/, priority: 1 },
+              { name: 'app', tags: ['$initial'] },
+            ],
+          },
+        },
+      },
+    },
     server: { host: '127.0.0.1', strictPort: true, proxy },
     preview: { host: '127.0.0.1', strictPort: true, proxy },
   }

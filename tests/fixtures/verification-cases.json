@@ -285,11 +285,25 @@
       "name": "problem includes retry_after_seconds and remaining_attempts",
       "kind": "Problem",
       "body": {
+        "type": "about:blank",
+        "title": "Too Many Requests",
+        "status": 429,
+        "request_id": "fixture-rate-limit",
         "code": "rate_limited",
         "retry_after_seconds": 45,
         "remaining_attempts": 0
       },
       "accepted": true
+    },
+    {
+      "name": "problem requires standard metadata in addition to the domain code",
+      "kind": "Problem",
+      "body": {
+        "code": "rate_limited",
+        "retry_after_seconds": 45,
+        "remaining_attempts": 0
+      },
+      "accepted": false
     },
     {
       "name": "admin overview counts",

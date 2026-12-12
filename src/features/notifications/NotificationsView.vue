@@ -234,7 +234,10 @@ const description = computed(() => (unreadCount.value ? t('notifications.unread'
                 v-if="item.target_status !== 'accessible' || !targetAvailable(item)"
                 class="group-detail"
               >{{ t(`notifications.status.${targetAvailable(item) ? item.target_status : 'unavailable'}`) }}</span>
-              <span class="subtle">{{ stamp(item.created_at) }}</span>
+              <time
+                class="subtle"
+                :datetime="item.updated_at ?? item.created_at"
+              >{{ stamp(item.updated_at ?? item.created_at) }}</time>
             </span>
             <span
               v-if="!item.read_at"
@@ -323,10 +326,11 @@ const description = computed(() => (unreadCount.value ? t('notifications.unread'
               <span class="thread-body">
                 <span class="thread-head">
                   <span class="thread-name truncate">{{ t(`notifications.boxes.${thread.box}`) }}</span>
-                  <span
+                  <time
                     v-if="thread.latest"
+                    :datetime="thread.latest.updated_at ?? thread.latest.created_at"
                     class="subtle thread-time"
-                  >{{ stamp(thread.latest.created_at) }}</span>
+                  >{{ stamp(thread.latest.updated_at ?? thread.latest.created_at) }}</time>
                 </span>
                 <span class="thread-foot">
                   <span class="thread-preview truncate">{{ thread.latest ? title(thread.latest) : t('notifications.boxes.system') }}</span>

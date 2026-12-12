@@ -144,6 +144,8 @@ const canCancel = (value: Closure) => value.state === 'cooling' && Date.parse(va
       <li>{{ t('security.closure.scope') }}</li>
       <li>{{ t('security.closure.assets') }}</li>
       <li>{{ t('security.closure.content') }}</li>
+      <li>{{ t('security.closure.materials') }}</li>
+      <li>{{ t('security.closure.community') }}</li>
     </ul>
     <label class="check">
       <input

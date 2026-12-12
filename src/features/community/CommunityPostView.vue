@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { communityByline } from './byline'
+import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Bookmark, CalendarClock, ChevronRight, Flag, Heart, MapPin, Trash2 } from 'lucide-vue-next'
 import { computed, reactive, ref } from 'vue'
@@ -50,6 +52,7 @@ const post = useScopedQuery(
     enabled: () => Boolean(campusId.value && props.id),
     keepData: true,
     staleTime: staleTimes.feed,
+    refetchOnMount: 'always',
   },
 )
 
@@ -223,7 +226,9 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
         <div class="row-between community-meta-row">
           <div class="row small">
             <span class="community-tag">{{ t(`community.channels.${post.data.value.channel}`) }}</span>
-            <span class="community-author">{{ post.data.value.author?.display_name || t('community.anonymousStudent') }}</span>
+            <span class="community-author"><AuthorLabel
+              v-bind="communityByline(post.data.value.author, t('community.anonymousStudent'))"
+            /></span>
             <span class="subtle">{{ format.dateTime(post.data.value.created_at) }}</span>
           </div>
           <span
@@ -448,8 +453,8 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
         >
           <template #empty>
             <EmptyState
-              :title="t('community.detail.noCommentsTitle')"
-              :text="t('community.detail.noCommentsText')"
+              :text="t('community.detail.noCommentsTitle')"
+              :hint="t('community.detail.noCommentsText')"
             />
           </template>
           <ul class="group">
@@ -461,7 +466,9 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
               <div class="group-body">
                 <div class="row-between community-meta-row">
                   <span class="small community-author">
-                    {{ item.author.display_name }}
+                    <AuthorLabel
+                      v-bind="communityByline(item.author, t('community.anonymousStudent'))"
+                    />
                     <span class="subtle"> · {{ format.ago(item.created_at) }}</span>
                   </span>
                   <div class="row">

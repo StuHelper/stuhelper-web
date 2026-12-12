@@ -143,3 +143,20 @@ describe('contribution status refresh', () => {
     expect(changing.list).toHaveBeenCalledTimes(1);
   });
 });
+
+it('isolates contribution policy and statistics failures without losing the successful read', async () => {
+  const api = fixture();
+  api.statistics.mockRejectedValueOnce(new ContributionError('unavailable'));
+  const model = mount(api);
+  await settle();
+  expect(model.policy.value).toEqual(parsePolicy(example.policy));
+  expect(model.statistics.value).toBeNull();
+  expect(model.publicError.value).toBe('unavailable');
+  api.policy.mockRejectedValueOnce(new ContributionError('network'));
+  await model.reload();
+  expect(model.policy.value).toBeNull();
+  expect(model.statistics.value).toEqual(parseStatistics(example.statistics));
+  expect(model.publicError.value).toBe('network');
+  await model.reload();
+  expect(model.publicError.value).toBeNull();
+});

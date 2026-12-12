@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useFormat } from '../../app/i18n'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useScopedQuery } from '../../shared/composables/async'
@@ -14,8 +15,10 @@ import { latestEnrollment, loadOwnCourses, type OwnCourse } from '../academic/ow
 import { useVerification } from '../verification/api'
 
 const props = defineProps<{ creating: boolean; disabled: boolean }>()
+const emit = defineEmits<{ enrollment: [row: OwnCourse] }>()
 const metadata = defineModel<Metadata>({ required: true })
 const { t } = useI18n()
+const format = useFormat()
 // A new resource opened from a course page arrives bound to that course: the course part
 // shows as a summary until the person chooses to change it.
 const bound = ref(props.creating && !!metadata.value.associations.course_id)
@@ -43,26 +46,26 @@ const ownShown = computed(() => (ownExpanded.value ? ownGroups.value : ownGroups
 
 // Fill term and teacher from the person's own enrollment of the chosen course. Values
 // the person already chose are kept, and a teacher of another course is cleared.
-function fillFromEnrollment(row: OwnCourse | undefined, replace: boolean) {
+function changeEnrollment(row: OwnCourse | undefined) {
   const associations = metadata.value.associations
   if (!row) {
-    if (replace) associations.teacher_id = ''
+    associations.teacher_id = ''
     return
   }
-  if (replace || !associations.term_id) associations.term_id = row.termId
-  if (associations.term_id === row.termId && (replace || !associations.teacher_id)) associations.teacher_id = row.teacherIds.length === 1 ? row.teacherIds[0] : ''
+  associations.term_id = row.termId
+  associations.teacher_id = row.teacherIds.length === 1 ? row.teacherIds[0] : ''
 }
 function chooseOwn(row: OwnCourse) {
   metadata.value.associations.course_id = row.courseId
-  fillFromEnrollment(row, true)
+  changeEnrollment(row)
 }
 function changeCourse(id: string | undefined) {
   metadata.value.associations.course_id = id
-  fillFromEnrollment(id ? latestEnrollment(ownGroups.value, id) : undefined, true)
+  changeEnrollment(id ? latestEnrollment(ownGroups.value, id) : undefined)
 }
 // The bound course of a new resource is filled once its own enrollment is known.
-watch(ownGroups, () => {
-  if (props.creating) fillFromEnrollment(enrollment.value, false)
+watch(enrollment, (row) => {
+  if (row && bound.value && props.creating && !props.disabled) emit('enrollment', row)
 }, { immediate: true })
 
 // Names for the bound summary.
@@ -141,7 +144,7 @@ watch(() => [bound.value, metadata.value.associations.course_id, metadata.value.
               @click="chooseOwn(row)"
             >
               <strong class="truncate">{{ row.name }}</strong>
-              <span class="subtle small truncate">{{ row.teacherNames.filter(Boolean).join('、') || row.code }}</span>
+              <span class="subtle small truncate">{{ format.list(row.teacherNames.filter(Boolean)) || row.code }}</span>
             </button>
           </div>
         </div>

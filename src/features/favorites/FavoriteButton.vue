@@ -89,9 +89,12 @@ async function toggle() {
   try {
     const saved = await change(before)
     if (saved === undefined || !active()) return
+    let consumed = false
     const undo = () => {
+      if (consumed) return
       const latest = favoriteOf(kind, id)
       if (!active() || latest === undefined || latest?.id !== saved?.id || latest?.revision !== saved?.revision) return
+      consumed = true
       void change(saved, before?.folder_id)
     }
     if (!saved) {

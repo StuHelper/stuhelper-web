@@ -1,3 +1,4 @@
+import { collectPages } from '@stuhelper/sdk/transport'
 import * as v from 'valibot'
 import type { components as Resources } from '@stuhelper/sdk/generated/resources'
 import { httpsUrl } from '../../shared/urls'
@@ -153,14 +154,9 @@ export class ResourcesApi extends MediaUploadApi {
 
   /** Enabled categories in their configured order. */
   async categories(signal?: AbortSignal): Promise<Category[]> {
-    const items: Category[] = []
-    let after = ''
-    for (let page = 0; page < 10; page++) {
-      const result = await this.http.json('/api/v1/resources/categories', parse.categories, { query: { limit: 100, after }, signal })
-      items.push(...result.items)
-      if (!result.next_cursor || result.next_cursor === after) break
-      after = result.next_cursor
-    }
+    const items = await collectPages(after => this.http.json('/api/v1/resources/categories', parse.categories, {
+      query: { limit: 100, after }, signal,
+    }), signal)
     return items.sort((a, b) => a.order - b.order)
   }
 

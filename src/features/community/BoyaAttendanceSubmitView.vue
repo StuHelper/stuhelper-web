@@ -1,34 +1,27 @@
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
-import { CheckCircle2, CircleHelp, Trash2, Upload } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { CheckCircle2, CircleHelp } from 'lucide-vue-next'
+import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { errorCode } from '../../shared/api/errors'
-import { MediaUploadApi } from '../../shared/api/media-upload'
 import { useMutation, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes, useQueryScope } from '../../shared/query'
-import { useHttp } from '../../shared/session'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
-import { useErrorText } from '../../shared/ui/messages'
 import { toast } from '../../shared/ui/toast'
 import { useCampusId } from '../account/access'
 import mpCodeExampleUrl from './assets/mp-code-example.png'
 import qrExampleUrl from './assets/qr-example.png'
-import QrCodeImage from './QrCodeImage.vue'
+import BoyaAttachmentSlot from './BoyaAttachmentSlot.vue'
+import { toRequestAttachment, useBoyaAttachments } from './boyaAttachments'
 import {
-  allowedCommunityImageTypes,
-  boyaMaterialPurpose,
-  uploadCommunityImage,
   useCommunityApi,
   type BoyaAttendanceMethod,
   type BoyaAttendanceStage,
   type BoyaAttendanceTag,
   type BoyaMaterial,
-  type BoyaQrAttachment,
   type CreateBoyaMaterial,
 } from './api'
 import {
@@ -40,17 +33,13 @@ import {
   formatCourseAttendance,
   normalizeAttendanceStages,
 } from './attendance'
-import { processBoyaAttachment } from './qrMedia'
 
 const props = defineProps<{ id: string }>()
 
 const { t } = useI18n()
 const router = useRouter()
-const errorText = useErrorText()
-const http = useHttp()
 const campusId = useCampusId()
 const api = useCommunityApi()
-const mediaApi = new MediaUploadApi(http)
 const queryClient = useQueryClient()
 const queryScope = useQueryScope()
 
@@ -75,12 +64,6 @@ const materials = useScopedInfiniteQuery<BoyaMaterial>(
 )
 
 type LocationChoice = 'unknown' | 'yes' | 'no'
-type QrCodeType = 'qr' | 'miniprogram'
-type SlotName = 'check_in' | 'check_out'
-type SlotAttachment =
-  | { kind: 'qr'; qrPayload: string }
-  | { kind: 'image'; id: string; preview: string; name: string; fromMiniProgram?: boolean }
-
 const selectedMethods = reactive<Record<BoyaAttendanceMethod, boolean>>({
   self: false,
   qr: false,
@@ -96,38 +79,18 @@ const stagesByMethod = reactive<Record<BoyaAttendanceMethod, BoyaAttendanceStage
 })
 
 const qrLocation = ref<LocationChoice>('unknown')
-const qrCodeType = ref<QrCodeType>('qr')
 const anonymous = ref(false)
-const checkInSlot = ref<SlotAttachment | null>(null)
-const checkOutSlot = ref<SlotAttachment | null>(null)
-const uploadingSlot = ref<'' | SlotName>('')
-const uploadError = ref('')
 const codeGuideOpen = ref(false)
 const submitMutation = useMutation()
 
-onBeforeUnmount(() => {
-  if (checkInSlot.value?.kind === 'image') URL.revokeObjectURL(checkInSlot.value.preview)
-  if (checkOutSlot.value?.kind === 'image') URL.revokeObjectURL(checkOutSlot.value.preview)
-})
-
-type SlotInputKey = 'check_in' | 'check_out'
-const slotInputs: Record<SlotInputKey, HTMLInputElement | null> = {
-  check_in: null,
-  check_out: null,
-}
-
-function bindSlotInput(key: SlotInputKey, el: unknown) {
-  slotInputs[key] = el instanceof HTMLInputElement ? el : null
-}
-
-function triggerSlotInput(key: SlotInputKey) {
-  slotInputs[key]?.click()
-}
+const {
+  checkInSlot, checkOutSlot, uploadingSlot, uploadError, qrCodeType, hasDecodedQr,
+  clearSlot, selectQrCodeType, onSelectSlotFile,
+} = useBoyaAttachments()
 
 const activeMethods = computed(() => attendanceMethods.filter((method) => selectedMethods[method]))
 const canUploadCheckIn = computed(() => selectedMethods.qr && stagesByMethod.qr.includes('check_in'))
 const canUploadCheckOut = computed(() => selectedMethods.qr && stagesByMethod.qr.includes('check_out'))
-const hasDecodedQr = computed(() => checkInSlot.value?.kind === 'qr' || checkOutSlot.value?.kind === 'qr')
 
 const draftTags = computed<BoyaAttendanceTag[]>(() => activeMethods.value.map((method) => ({
   method,
@@ -153,29 +116,6 @@ const projectedSummary = computed(() => {
   ])
   return formatAttendanceSummary(merged, t)
 })
-
-function selectQrCodeType(next: QrCodeType) {
-  if (next === 'miniprogram' && hasDecodedQr.value) return
-  qrCodeType.value = next
-}
-
-function clearSlot(slot: SlotName) {
-  const target = slot === 'check_in' ? checkInSlot : checkOutSlot
-  if (target.value?.kind === 'image') {
-    URL.revokeObjectURL(target.value.preview)
-  }
-  target.value = null
-}
-
-async function copyQrPayload(payload: string) {
-  if (!payload) return
-  try {
-    await navigator.clipboard?.writeText(payload)
-    toast(t('community.boya.copiedToast'))
-  } catch {
-    toast(t('community.boya.copiedToast'))
-  }
-}
 
 function toggleMethod(method: BoyaAttendanceMethod) {
   uploadError.value = ''
@@ -206,68 +146,6 @@ function toggleMethodStage(method: BoyaAttendanceMethod, stage: BoyaAttendanceSt
   } else {
     stagesByMethod[method] = normalizeAttendanceStages([...list, stage])
   }
-}
-
-async function onSelectSlotFile(slot: SlotName, event: Event) {
-  const input = event.currentTarget as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  if (slot === 'check_in' && !canUploadCheckIn.value) return
-  if (slot === 'check_out' && !canUploadCheckOut.value) return
-  uploadError.value = ''
-  uploadingSlot.value = slot
-  try {
-    const startedAsMiniProgram = qrCodeType.value === 'miniprogram'
-    const processed = startedAsMiniProgram
-      ? await processBoyaAttachment(file)
-      : await processBoyaAttachment(file, {
-        serverDecode: async (blob) => {
-          try {
-            const res = await api.decodeBoyaQrCode(campusId.value, blob)
-            return res.matched && res.qr_payload ? res.qr_payload : null
-          } catch {
-            return null
-          }
-        },
-      })
-    if (processed.kind === 'qr') {
-      if (startedAsMiniProgram) {
-        qrCodeType.value = 'qr'
-      }
-      clearSlot(slot)
-      const val: SlotAttachment = { kind: 'qr', qrPayload: processed.qrPayload }
-      if (slot === 'check_in') checkInSlot.value = val
-      else checkOutSlot.value = val
-      toast(t(startedAsMiniProgram ? 'community.boya.switchedToQrToast' : 'community.boya.qrAutoDecodedBadge'))
-      return
-    }
-    if (!allowedCommunityImageTypes.includes(processed.file.type as (typeof allowedCommunityImageTypes)[number])) {
-      URL.revokeObjectURL(processed.previewUrl)
-      uploadError.value = t('community.composer.imageType')
-      return
-    }
-    const versionId = await uploadCommunityImage(mediaApi, processed.file, boyaMaterialPurpose)
-    clearSlot(slot)
-    const val: SlotAttachment = {
-      kind: 'image',
-      id: versionId,
-      preview: processed.previewUrl,
-      name: processed.file.name,
-      ...(startedAsMiniProgram ? { fromMiniProgram: true } : {}),
-    }
-    if (slot === 'check_in') checkInSlot.value = val
-    else checkOutSlot.value = val
-  } catch (error) {
-    uploadError.value = errorText(errorCode(error))
-  } finally {
-    uploadingSlot.value = ''
-  }
-}
-
-function toRequestAttachment(slot: SlotAttachment | null): BoyaQrAttachment | undefined {
-  if (!slot) return undefined
-  return slot.kind === 'qr' ? { qr_payload: slot.qrPayload } : { image: slot.id }
 }
 
 async function submitMaterial() {
@@ -447,175 +325,24 @@ async function submitMaterial() {
               {{ t('community.boya.unlockStageHint') }}
             </p>
 
-            <div
+            <BoyaAttachmentSlot
               v-if="canUploadCheckIn"
-              class="boya-slot-box stack-sm"
-              data-slot="check_in"
-            >
-              <div class="row-between">
-                <span class="boya-slot-title">{{ t('community.boya.checkInSlotTitle') }}</span>
-                <button
-                  v-if="checkInSlot"
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  data-clear-slot="check_in"
-                  @click="clearSlot('check_in')"
-                >
-                  <Trash2
-                    class="inline-ico"
-                    aria-hidden="true"
-                  />
-                </button>
-              </div>
-              <input
-                :ref="(el) => bindSlotInput('check_in', el)"
-                data-slot-input="check_in"
-                type="file"
-                accept="image/*"
-                hidden
-                @change="onSelectSlotFile('check_in', $event)"
-              >
-              <div
-                v-if="!checkInSlot"
-                class="boya-upload-row"
-              >
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  :disabled="uploadingSlot === 'check_in'"
-                  @click="triggerSlotInput('check_in')"
-                >
-                  <Upload
-                    class="inline-ico"
-                    aria-hidden="true"
-                  /> {{ t('community.boya.uploadSlotAction') }}
-                </button>
-              </div>
-              <div
-                v-else-if="checkInSlot.kind === 'qr'"
-                class="boya-slot-preview stack-sm"
-              >
-                <span class="community-tag community-tag-attendance">{{ t('community.boya.qrAutoDecodedBadge') }}</span>
-                <QrCodeImage
-                  :payload="checkInSlot.qrPayload"
-                  :alt="t('community.boya.checkInSlotTitle')"
-                  compact
-                />
-                <div class="boya-qr-payload-row">
-                  <span class="subtle small">{{ t('community.boya.qrPayloadLabel') }}</span>
-                  <button
-                    type="button"
-                    class="boya-qr-payload-link"
-                    data-copy-qr-payload
-                    @click="copyQrPayload(checkInSlot.qrPayload)"
-                  >
-                    {{ checkInSlot.qrPayload }}
-                  </button>
-                </div>
-              </div>
-              <div
-                v-else
-                class="boya-slot-preview stack-sm"
-              >
-                <div class="boya-preview-item">
-                  <img
-                    :src="checkInSlot.preview"
-                    :alt="checkInSlot.name"
-                  >
-                </div>
-                <p
-                  v-if="!checkInSlot.fromMiniProgram"
-                  class="boya-not-qr-hint"
-                >
-                  {{ t('community.boya.qrNotDetectedHint') }}
-                </p>
-              </div>
-            </div>
-
-            <div
+              stage="check_in"
+              :title="t('community.boya.checkInSlotTitle')"
+              :attachment="checkInSlot"
+              :busy="Boolean(uploadingSlot)"
+              @clear="clearSlot('check_in')"
+              @select="onSelectSlotFile('check_in', $event)"
+            />
+            <BoyaAttachmentSlot
               v-if="canUploadCheckOut"
-              class="boya-slot-box stack-sm"
-              data-slot="check_out"
-            >
-              <div class="row-between">
-                <span class="boya-slot-title">{{ t('community.boya.checkOutSlotTitle') }}</span>
-                <button
-                  v-if="checkOutSlot"
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  data-clear-slot="check_out"
-                  @click="clearSlot('check_out')"
-                >
-                  <Trash2
-                    class="inline-ico"
-                    aria-hidden="true"
-                  />
-                </button>
-              </div>
-              <input
-                :ref="(el) => bindSlotInput('check_out', el)"
-                data-slot-input="check_out"
-                type="file"
-                accept="image/*"
-                hidden
-                @change="onSelectSlotFile('check_out', $event)"
-              >
-              <div
-                v-if="!checkOutSlot"
-                class="boya-upload-row"
-              >
-                <button
-                  type="button"
-                  class="btn btn-sm btn-primary"
-                  :disabled="uploadingSlot === 'check_out'"
-                  @click="triggerSlotInput('check_out')"
-                >
-                  <Upload
-                    class="inline-ico"
-                    aria-hidden="true"
-                  /> {{ t('community.boya.uploadSlotAction') }}
-                </button>
-              </div>
-              <div
-                v-else-if="checkOutSlot.kind === 'qr'"
-                class="boya-slot-preview stack-sm"
-              >
-                <span class="community-tag community-tag-attendance">{{ t('community.boya.qrAutoDecodedBadge') }}</span>
-                <QrCodeImage
-                  :payload="checkOutSlot.qrPayload"
-                  :alt="t('community.boya.checkOutSlotTitle')"
-                  compact
-                />
-                <div class="boya-qr-payload-row">
-                  <span class="subtle small">{{ t('community.boya.qrPayloadLabel') }}</span>
-                  <button
-                    type="button"
-                    class="boya-qr-payload-link"
-                    data-copy-qr-payload
-                    @click="copyQrPayload(checkOutSlot.qrPayload)"
-                  >
-                    {{ checkOutSlot.qrPayload }}
-                  </button>
-                </div>
-              </div>
-              <div
-                v-else
-                class="boya-slot-preview stack-sm"
-              >
-                <div class="boya-preview-item">
-                  <img
-                    :src="checkOutSlot.preview"
-                    :alt="checkOutSlot.name"
-                  >
-                </div>
-                <p
-                  v-if="!checkOutSlot.fromMiniProgram"
-                  class="boya-not-qr-hint"
-                >
-                  {{ t('community.boya.qrNotDetectedHint') }}
-                </p>
-              </div>
-            </div>
+              stage="check_out"
+              :title="t('community.boya.checkOutSlotTitle')"
+              :attachment="checkOutSlot"
+              :busy="Boolean(uploadingSlot)"
+              @clear="clearSlot('check_out')"
+              @select="onSelectSlotFile('check_out', $event)"
+            />
           </template>
         </section>
       </div>
@@ -747,12 +474,6 @@ async function submitMaterial() {
 .boya-method-name { font-size: .9375rem; font-weight: 650; color: var(--label); }
 .boya-method-sub { display: grid; gap: .375rem; }
 .boya-unlock-hint { margin: 0; padding: .375rem .5rem; border-radius: var(--radius-sm); background: var(--surface); }
-.boya-slot-box { padding: .5rem 0 0; border-block-start: .5px solid var(--separator); background: transparent; border-radius: 0; }
-.boya-slot-title { font-size: .8125rem; font-weight: 620; }
-.boya-upload-row { display: flex; flex-wrap: wrap; gap: .5rem; }
-.boya-slot-preview { align-items: flex-start; }
-.boya-preview-item { inline-size: 7rem; block-size: 7rem; overflow: hidden; border-radius: var(--radius-sm); background: var(--fill); }
-.boya-preview-item img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
 .boya-preview-box {
   display: grid;
   gap: .375rem;
@@ -782,19 +503,6 @@ async function submitMaterial() {
   cursor: pointer;
 }
 .boya-help-ico { inline-size: .875rem; block-size: .875rem; display: block; flex: none; }
-.boya-qr-payload-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem; line-height: 1.45; }
-.boya-qr-payload-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: .8125rem;
-  text-decoration: underline;
-  word-break: break-all;
-  text-align: start;
-  cursor: pointer;
-}
-.boya-not-qr-hint { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--label-2); }
 .boya-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .boya-guide-card { display: flex; flex-direction: column; align-items: center; gap: .375rem; }
 .boya-guide-img {

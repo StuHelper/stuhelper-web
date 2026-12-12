@@ -44,3 +44,13 @@ export function forgetTrails() {
     }
   } catch { /* Storage can be unavailable. */ }
 }
+
+/** Course labels are supplementary. A failed lookup must not hide sibling results. */
+export async function lookupCourseNames(
+  values: (string | undefined)[], lookup: (id: string) => Promise<{ name: string } | null>,
+): Promise<Record<string, string>> {
+  const ids = [...new Set(values.filter((id): id is string => !!id))]
+  const names = await Promise.allSettled(ids.map(async id => [id, (await lookup(id))?.name] as const))
+  return Object.fromEntries(names.flatMap(result =>
+    result.status === 'fulfilled' && result.value[1] ? [[result.value[0], result.value[1]]] : []))
+}

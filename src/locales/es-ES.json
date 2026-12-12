@@ -2006,10 +2006,10 @@
       "title": "Cerrar la cuenta",
       "hint": "El cierre solo afecta a la cuenta de StuHelper. Tu cuenta de inicio de sesión único y otras aplicaciones siguen funcionando.",
       "request": "Solicitar el cierre",
-      "cooling": "Tras enviarla hay un periodo de reflexión de 7 días en el que puedes cancelarla. Después la procesa un administrador.",
+      "cooling": "Puedes cancelar durante 7 días. Después, el cierre comienza automáticamente. Un administrador gestiona los saldos pendientes.",
       "scope": "Solo se cierra la cuenta de StuHelper. Tu cuenta de inicio de sesión único se conserva y otras aplicaciones siguen funcionando.",
       "assets": "Antes del cierre, el saldo de Ivory debe ser cero y los reembolsos deben haber terminado; si no, la solicitud espera la liquidación.",
-      "content": "Las reseñas firmadas pasan a ser anónimas y los recursos públicos conservan su contenido sin vincularse a tu cuenta. Se eliminan los favoritos y la vinculación de QQ.",
+      "content": "Las reseñas, los debates y las subidas con firma comparten un número aleatorio de cuenta cerrada. El contenido anónimo sigue siendo anónimo. El perfil deja de listar contenido.",
       "points": "Entiendo que el cierre definitivo borra los puntos a largo plazo, los puntos temporales y las deducciones pendientes, sin convertirlos en dinero ni en Ivory.",
       "phrase": "cerrar mi cuenta",
       "typeToConfirm": "Escribe «{phrase}» para continuar",
@@ -2021,7 +2021,7 @@
       "states": {
         "cooling": "Periodo de reflexión hasta el {date}. Puedes cancelarla hasta entonces.",
         "awaiting_assets": "Esperando la liquidación de activos para continuar con el cierre.",
-        "processing": "Un administrador está procesando el cierre.",
+        "processing": "El cierre terminará cuando cada módulo lo confirme.",
         "closed": "La cuenta está cerrada."
       },
       "blockers": {
@@ -2037,11 +2037,17 @@
         "ivory_balance_remaining": "Saldo de Ivory pendiente",
         "refund_in_progress": "Reembolso en curso",
         "payment_pending_reconciliation": "Pago pendiente de conciliación"
-      }
+      },
+      "materials": "Las obras propias ocultan autor y fuente. Las republicaciones los conservan. Las firmas dentro de los archivos permanecen.",
+      "community": "Los anuncios de venta y ayuda, los datos de contacto y las imágenes personales dejan de ser públicos. Se eliminan los favoritos y los vínculos de QQ."
     },
     "phoneBoundMasked": "Vinculado {phone}"
   },
   "profile": {
+    "closedTitle": "Cuenta cerrada",
+    "closedNotice": "Esta persona cerró su cuenta. Su contenido ya no se muestra aquí.",
+    "closedLabel": "Cuenta cerrada n.º {number}",
+    "uploader": "Subido por",
     "nicknameReview": {
       "applied": "Apodo actualizado.",
       "pending": "Se ha enviado el nuevo apodo a revisión. Se mostrará cuando se apruebe.",
@@ -2860,8 +2866,6 @@
     "reviews": "Reseñas",
     "searchCourseHint": "Busca nombre o código",
     "searchCourses": "Buscar cursos",
-    "searchHomeHint": "Busca cursos, códigos o profesores",
-    "searchHomeLabel": "Buscar cursos o profesores",
     "searchResourcesHint": "Busca títulos o descripciones",
     "searchResourcesLabel": "Buscar materiales",
     "searchTeacherName": "Buscar por nombre de profesor",

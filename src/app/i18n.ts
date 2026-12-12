@@ -3,7 +3,7 @@ import { createI18n, useI18n } from 'vue-i18n'
 import policy from '../../locale-policy.json'
 import zhCN from '../locales/zh-CN.json'
 import { createFormatters, pluralIndex } from '../shared/format'
-import { createRequestScope } from '../shared/composables/async'
+import { createRequestScope } from '../shared/composables/requestScope'
 
 export type Messages = typeof zhCN
 export type Locale = keyof typeof policy.languages

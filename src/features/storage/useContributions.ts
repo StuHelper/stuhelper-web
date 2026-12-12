@@ -2,8 +2,8 @@ import { computed, nextTick, onScopeDispose, readonly, ref, shallowRef, watch } 
 import { useMutation as useTanstackMutation, useQueryClient } from '@tanstack/vue-query';
 import { ContributionError, type Candidates, type Contribution, type ContributionClient, type Operation, type Page, type Policy, type Statistics } from '@stuhelper/sdk/domains/storage';
 import { queryKeys, staleTimes } from '@stuhelper/sdk/query-keys';
-import { UNDEFINED_DATA, useScopedQuery } from '../../shared/composables/async';
-import { useQueryScope } from '../../shared/query';
+import { useScopedQuery } from '../../shared/composables/async';
+import { UNDEFINED_DATA, useQueryScope } from '../../shared/query';
 import { useSdk } from '../../shared/session';
 import { pollDelays } from './polling';
 
@@ -55,20 +55,17 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
   const uncertain = shallowRef(false);
   const completed = shallowRef<'accepted' | 'labelSaved' | null>(null);
   const error = shallowRef<ContributionError['code'] | null>(null);
-  const publicError = shallowRef<ContributionError['code'] | null>(null);
   // The server's specific reason for a rejected write, e.g. a limit above the provider's free space.
   const errorDetail = shallowRef<ContributionError['detailCode'] | null>(null);
   const denied = ref(false);
   const disposed = ref(false);
   const foregroundLoading = ref(false);
   const pollStep = ref(0);
-  const lastPublic = shallowRef<{ policy: Policy; statistics: Statistics } | null>(null);
   let listHasData = false;
   let writeController: AbortController | undefined;
 
   const listKey = computed(() => queryKeys.storage.contributions(scope.value, { admin, cursor: cursor.value }));
   const optionsKey = computed(() => queryKeys.storage.contributions(scope.value, { kind: 'options', cursor: optionCursor.value }));
-  const publicKey = computed(() => queryKeys.storage.contributions(scope.value, { kind: 'public' }));
 
   const executeMutation = useTanstackMutation<void, unknown, Operation>({
     mutationFn: async (operation) => {
@@ -167,30 +164,22 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     },
   );
 
-  const publicQuery = useScopedQuery<{ policy: Policy; statistics: Statistics }>(
-    (s) => queryKeys.storage.contributions(s, { kind: 'public' }),
-    async (signal) => {
-      try {
-        const [p, s] = await withTimeout(signal, 10_000, false, (sig) => Promise.all([api.policy(sig), api.statistics(sig)]));
-        const value = { policy: p, statistics: s };
-        if (!signal.aborted && !disposed.value) {
-          publicError.value = null;
-          lastPublic.value = value;
-        }
-        return value;
-      } catch (failure) {
-        if (!signal.aborted && !disposed.value) {
-          publicError.value = failure instanceof ContributionError ? failure.code : 'network';
-          lastPublic.value = null;
-        }
-        throw failure;
-      }
-    },
-    {
-      enabled: () => !admin,
-      staleTime: staleTimes.feed,
-    },
+  const policyQuery = useScopedQuery<Policy>(
+    (s) => queryKeys.storage.contributions(s, { kind: 'policy' }),
+    (signal) => withTimeout(signal, 10_000, false, (sig) => api.policy(sig)),
+    { enabled: () => !admin, staleTime: staleTimes.feed },
   );
+  const statisticsQuery = useScopedQuery<Statistics>(
+    (s) => queryKeys.storage.contributions(s, { kind: 'statistics' }),
+    (signal) => withTimeout(signal, 10_000, false, (sig) => api.statistics(sig)),
+    { enabled: () => !admin, staleTime: staleTimes.feed },
+  );
+  const publicError = computed(() => {
+    if (admin || disposed.value || foregroundLoading.value) return null;
+    const failure = policyQuery.query.error.value ?? statisticsQuery.query.error.value;
+    if (!failure) return null;
+    return failure instanceof ContributionError ? failure.code : 'network';
+  });
 
   watch(pending, (value) => {
     if (value) {
@@ -213,12 +202,12 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
 
   const policy = computed<Policy | null>(() => {
     if (admin || disposed.value || foregroundLoading.value) return null;
-    return publicQuery.data.value?.policy ?? lastPublic.value?.policy ?? null;
+    return policyQuery.data.value ?? null;
   });
 
   const statistics = computed<Statistics | null>(() => {
     if (admin || disposed.value || foregroundLoading.value) return null;
-    return publicQuery.data.value?.statistics ?? lastPublic.value?.statistics ?? null;
+    return statisticsQuery.data.value ?? null;
   });
 
   const loading = computed(() => {
@@ -228,7 +217,8 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
       (listQuery.status.value === 'loading' && listQuery.isFetching.value)
       || (!admin
         && ((optionsQuery.status.value === 'loading' && optionsQuery.isFetching.value)
-          || (publicQuery.status.value === 'loading' && publicQuery.isFetching.value)))
+          || (policyQuery.status.value === 'loading' && policyQuery.isFetching.value)
+          || (statisticsQuery.status.value === 'loading' && statisticsQuery.isFetching.value)))
     );
   });
 
@@ -260,7 +250,6 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     void queryClient.cancelQueries({ queryKey: prevListKey, exact: true });
     if (!admin) {
       void queryClient.cancelQueries({ queryKey: prevOptionsKey, exact: true });
-      void queryClient.cancelQueries({ queryKey: publicKey.value, exact: true });
     }
 
     foregroundLoading.value = true;
@@ -268,7 +257,6 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     pollStep.value = 0;
     denied.value = false;
     error.value = null;
-    publicError.value = null;
     cursor.value = after;
     optionCursor.value = candidatesAfter;
 
@@ -276,7 +264,8 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
       await Promise.all([
         waitOrReloadQuery(listChanged, () => listKey.value, listQuery),
         admin ? Promise.resolve() : waitOrReloadQuery(optionsChanged, () => optionsKey.value, optionsQuery),
-        admin ? Promise.resolve() : publicQuery.reload(),
+        admin ? Promise.resolve() : policyQuery.reload(),
+        admin ? Promise.resolve() : statisticsQuery.reload(),
       ]);
     } finally {
       if (!disposed.value) foregroundLoading.value = false;
@@ -331,10 +320,8 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     disposed.value = true;
     writeController?.abort();
     pending.value = null;
-    lastPublic.value = null;
     void queryClient.cancelQueries({ queryKey: listKey.value, exact: true });
     void queryClient.cancelQueries({ queryKey: optionsKey.value, exact: true });
-    void queryClient.cancelQueries({ queryKey: publicKey.value, exact: true });
   });
 
   return {

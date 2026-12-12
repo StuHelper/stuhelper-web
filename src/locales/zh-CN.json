@@ -2006,10 +2006,10 @@
       "title": "注销账号",
       "hint": "注销只处理 StuHelper 业务账号，统一身份账号和其他应用照常使用。",
       "request": "申请注销",
-      "cooling": "提交后有 7 天冷静期，期间可以撤销申请。冷静期结束后由管理员处理。",
+      "cooling": "提交后有 7 天冷静期，期间可撤销。期满后系统自动办理，未结清的资产由管理员处理。",
       "scope": "只注销 StuHelper 业务账号。统一身份账号保留，其他应用照常使用。",
       "assets": "注销前 Ivory 余额必须为零、退款处理完成；否则申请会等待资产处置。",
-      "content": "署名评价改为匿名显示，公开资料保留正文但不再关联你的账号；收藏和 QQ 绑定将被删除。",
+      "content": "署名评价、讨论和资料上传者将显示同一个“已注销用户”随机数字编号。匿名内容仍匿名。主页不再展示内容。",
       "points": "我知道正式注销时会清零长期积分、限时积分和待抵扣记录，不兑换现金或 Ivory。",
       "phrase": "确认注销",
       "typeToConfirm": "输入“{phrase}”继续",
@@ -2021,7 +2021,7 @@
       "states": {
         "cooling": "注销申请冷静期至 {date}，期间可以撤销。",
         "awaiting_assets": "正在等待资产处置，完成后继续注销。",
-        "processing": "管理员正在处理注销。",
+        "processing": "系统正在办理注销，各模块确认后完成。",
         "closed": "账号已注销。"
       },
       "blockers": {
@@ -2037,11 +2037,17 @@
         "ivory_balance_remaining": "Ivory 余额未结清",
         "refund_in_progress": "退款处理中",
         "payment_pending_reconciliation": "支付结果待核对"
-      }
+      },
+      "materials": "原创资料隐藏作者和来源，转载保留原作者和来源。文件内的署名不会自动删除。",
+      "community": "交易、互助信息、联系方式字段和个人图片将停止公开。收藏和 QQ 绑定将删除。"
     },
     "phoneBoundMasked": "已绑定 {phone}"
   },
   "profile": {
+    "closedTitle": "账号已经注销",
+    "closedNotice": "用户已将自己账号注销，所属内容已无法查看。",
+    "closedLabel": "已注销用户#{number}",
+    "uploader": "上传者",
     "nicknameReview": {
       "applied": "昵称已更新。",
       "pending": "新昵称已提交审核，通过后才会显示。",
@@ -2860,8 +2866,6 @@
     "reviews": "评价",
     "searchCourseHint": "搜索课程名或课程代码",
     "searchCourses": "搜索课程",
-    "searchHomeHint": "搜索课程、课程代码或教师",
-    "searchHomeLabel": "搜索课程或教师",
     "searchResourcesHint": "搜索资料标题或描述",
     "searchResourcesLabel": "搜索资料",
     "searchTeacherName": "搜索教师姓名",

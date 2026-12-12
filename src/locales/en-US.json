@@ -2006,10 +2006,10 @@
       "title": "Close account",
       "hint": "Closing covers only the StuHelper account. Your single sign-on account and other applications keep working.",
       "request": "Request closure",
-      "cooling": "After you submit, there is a 7-day cooling period during which you can cancel. Administrators process the request afterwards.",
+      "cooling": "You can cancel for 7 days. Processing then starts automatically. An administrator handles unsettled assets.",
       "scope": "Only the StuHelper account is closed. Your single sign-on account is kept and other applications keep working.",
       "assets": "Your Ivory balance must be zero and refunds finished before closure; otherwise the request waits for asset settlement.",
-      "content": "Signed reviews become anonymous, and public resources keep their content but no longer link to your account. Favorites and QQ binding are deleted.",
+      "content": "Signed reviews, discussions and uploads share one random closed-account number. Anonymous posts stay anonymous. Your profile no longer lists content.",
       "points": "I understand that final closure clears long-term points, time-limited points and pending deductions without converting them to cash or Ivory.",
       "phrase": "close my account",
       "typeToConfirm": "Type “{phrase}” to continue",
@@ -2021,7 +2021,7 @@
       "states": {
         "cooling": "Cooling period until {date}. You can cancel until then.",
         "awaiting_assets": "Waiting for asset settlement before closure can continue.",
-        "processing": "An administrator is processing the closure.",
+        "processing": "Closure is in progress and will finish once each module confirms.",
         "closed": "The account is closed."
       },
       "blockers": {
@@ -2037,11 +2037,17 @@
         "ivory_balance_remaining": "Outstanding Ivory balance",
         "refund_in_progress": "Refund in progress",
         "payment_pending_reconciliation": "Payment awaiting reconciliation"
-      }
+      },
+      "materials": "Original uploads hide author and source. Reposts keep their original credits and source. Names inside files remain.",
+      "community": "Marketplace and help posts, contact fields and personal images become private. Favorites and QQ links are removed."
     },
     "phoneBoundMasked": "Linked {phone}"
   },
   "profile": {
+    "closedTitle": "Account closed",
+    "closedNotice": "This user has closed their account. Their content is no longer listed here.",
+    "closedLabel": "Closed account #{number}",
+    "uploader": "Uploaded by",
     "nicknameReview": {
       "applied": "Nickname updated.",
       "pending": "The new nickname was submitted for review. It will appear once approved.",
@@ -2860,8 +2866,6 @@
     "reviews": "Reviews",
     "searchCourseHint": "Search course name or code",
     "searchCourses": "Search courses",
-    "searchHomeHint": "Search courses, course codes or teachers",
-    "searchHomeLabel": "Search courses or teachers",
     "searchResourcesHint": "Search titles or descriptions",
     "searchResourcesLabel": "Search resources",
     "searchTeacherName": "Search teacher names",

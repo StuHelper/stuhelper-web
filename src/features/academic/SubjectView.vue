@@ -3,40 +3,36 @@ import { TabsContent } from 'reka-ui'
 import { hue } from '../../shared/hue'
 import FavoriteButton from '../favorites/FavoriteButton.vue'
 import CompareButton from '../search/CompareButton.vue'
-import { ChevronDown, Folder, FolderOpen, Package as PackageIcon, PenLine, Upload } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ChevronDown, PenLine } from 'lucide-vue-next'
+import CourseResourcesPanel from './CourseResourcesPanel.vue'
+import RelatedSubjectsPanel from './RelatedSubjectsPanel.vue'
+import { useRelatedSubjects } from './relatedSubjects'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { useUrlParam, withFilters } from '../../shared/pageFilters'
-import { ApiError, errorCode } from '../../shared/api/errors'
-import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
-import { peekSummaryPreview, queryKeys, staleTimes, useBatchers, useQueryScope } from '../../shared/query'
+import { ApiError } from '../../shared/api/errors'
+import { useScopedQuery } from '../../shared/composables/async'
+import { peekSummaryPreview, queryKeys, staleTimes, useQueryScope } from '../../shared/query'
 import { rememberPage } from '../../shared/recent'
 import AsyncState from '../../shared/ui/AsyncState.vue'
-import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
-import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
-import PagedState from '../../shared/ui/PagedState.vue'
-import { knownCredits, listSize, useAcademic, type ObjectSummary, type Result, type ReviewSummary } from './api'
+import { knownCredits, useAcademic, type ObjectSummary, type Result } from './api'
 import { useCourseResources } from './courseResources'
 import { subjectPath } from './paths'
-import { dimensionLabelKeys, dimensionNames, recommendationLevel } from './ratings/levels'
-import RatingLevel from './ratings/RatingLevel.vue'
 import ReviewEditor from './ReviewEditor.vue'
 import ReviewFeed from './ReviewFeed.vue'
 import StatisticsPanel from './StatisticsPanel.vue'
 import SubjectNotFound from './SubjectNotFound.vue'
 import TeacherHomepagePanel from './TeacherHomepagePanel.vue'
 import TeacherNotesPanel from './TeacherNotesPanel.vue'
-import PackagePanel from '../resources/PackagePanel.vue'
-import { localName } from '../resources/api'
 import { feature, useCapabilities } from '../../shared/capabilities'
 import TabBar from '../../shared/ui/TabBar.vue'
 
 // Course home (课程评价 · 教师对比 · 课程资料) or teacher home (授课评价 · 导师评价 · 主讲课程).
 const props = defineProps<{ kind: 'course' | 'teacher'; id: string }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const capabilities = useCapabilities()
 const canReadReviews = computed(() => capabilities.has(feature.reviews))
 const canWriteReviews = computed(() => capabilities.has(feature.reviewsWrite))
@@ -44,7 +40,6 @@ const canReadResources = computed(() => capabilities.has(feature.resources))
 const canWriteResources = computed(() => capabilities.has(feature.resourcesWrite))
 const format = useFormat()
 const api = useAcademic()
-const batchers = useBatchers()
 const queryScope = useQueryScope()
 const route = useRoute()
 const router = useRouter()
@@ -144,73 +139,8 @@ const subject = computed(() => entryData.value?.object)
 const credits = computed(() => (subject.value ? knownCredits(subject.value) : undefined))
 const factsSummary = computed(() => [subject.value?.code, entryData.value?.department?.name].filter((piece): piece is string => !!piece))
 
-// Related teachers (on course page) or related courses (on teacher page).
-const related = useScopedInfiniteQuery(
-  (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'catalog', 'related', props.kind, props.id],
-  async (after, signal) => {
-    const page = await api.objects(
-      props.kind === 'course'
-        ? { kind: 'teacher', course_id: props.id, after, limit: listSize }
-        : { kind: 'course', teacher_id: props.id, after, limit: listSize },
-      signal,
-    )
-    return { items: page.items, next: page.next }
-  },
-  { staleTime: staleTimes.directory },
-)
-
-// Batched 5-dimension summaries for teacher comparison matrix or teacher's course list (BATCH-LOOKUP-01).
-const relatedSummaries = shallowRef<Record<string, ReviewSummary>>({})
-const relatedSummariesError = ref('')
-let summaryBatchGeneration = 0
-
-async function loadRelatedSummaries(forceRetry = false) {
-  const items = related.items.value
-  if (!canReadReviews.value || !items.length) return
-  if (props.kind === 'course' && tab.value !== 'teachers') return
-  if (props.kind === 'teacher' && tab.value !== 'courses') return
-  const missing = forceRetry ? items : items.filter((item) => !(item.id in relatedSummaries.value))
-  if (!missing.length) return
-  const currentGen = ++summaryBatchGeneration
-  relatedSummariesError.value = ''
-  const fetcher = props.kind === 'course' ? batchers.teacherSummary : batchers.courseSummary
-  const settled = await Promise.allSettled(missing.map((item) => fetcher(item.id)))
-  if (currentGen !== summaryBatchGeneration) return
-  const next: Record<string, ReviewSummary> = { ...relatedSummaries.value }
-  let firstError = ''
-  for (let i = 0; i < missing.length; i++) {
-    const outcome = settled[i]
-    if (outcome?.status === 'fulfilled' && outcome.value) {
-      next[missing[i]!.id] = outcome.value
-    } else if (outcome?.status === 'rejected' && !firstError) {
-      firstError = errorCode(outcome.reason)
-    }
-  }
-  relatedSummaries.value = next
-  relatedSummariesError.value = firstError
-}
-
-watch(
-  () => [related.items.value, props.kind, canReadReviews.value, tab.value] as const,
-  () => { void loadRelatedSummaries(false) },
-  { immediate: true },
-)
-
-const {
-  resourceDir, resourceTrail, sharedBranchError, selectedResourceIds,
-  coursePackage, coursePacking, resourceCapabilitiesQuery, courseDirectoriesQuery,
-  courseResourcesQuery, courseResourceItems, courseResourcesStatus, courseResourcesError,
-  courseDirectoriesError, resourceCapabilitiesError, visibleCourseDirectories, enterResourceDir,
-  leaveResourceDir, toggleResourceSelection, loadSharedBranchRoots, createCoursePackage,
-  uploadResourceLocation,
-} = useCourseResources(props, tab, subject, canReadResources)
-
-// Jump from Teacher Comparison matrix straight into that teacher's filtered reviews tab.
-function filterReviewsByTeacher(teacherId: string) {
-  const query: Record<string, string | null | (string | null)[]> = { ...route.query, teacher: teacherId }
-  delete query.tab
-  void router.replace({ path: route.path, query })
-}
+const comparison = useRelatedSubjects(props, tab, canReadReviews)
+const resources = useCourseResources(props, tab, subject, canReadResources)
 
 // The review launcher opens a course with `write=1` and, for an own course, its term and teachers.
 const launchTerm = ref<string>()
@@ -237,10 +167,6 @@ const focusReply = computed(() => (typeof route.query.reply === 'string' ? route
 watch(() => [props.kind, props.id], () => {
   if (route.query.write !== '1') composing.value = false
   published.value = ''
-  summaryBatchGeneration++
-  relatedSummaries.value = {}
-  relatedSummariesError.value = ''
-  void related.reload()
 }, { immediate: true })
 
 watch(subject, (value) => {
@@ -426,295 +352,22 @@ function submitted(result: Result) {
                   value="resources"
                   class="tab-panel stack"
                 >
-                  <div class="row course-resources-bar">
-                    <RouterLink
-                      class="btn btn-sm"
-                      :to="sharedBranchError && !resourceDir ? '/resources' : withFilters('/resources', { course: subject.id, dir: resourceDir || undefined })"
-                    >
-                      <FolderOpen aria-hidden="true" />{{ t('academic.subject.browseAllResources') }}
-                    </RouterLink>
-                    <RouterLink
-                      v-if="canWriteResources"
-                      class="btn btn-sm btn-primary"
-                      :to="uploadResourceLocation"
-                    >
-                      <Upload aria-hidden="true" />{{ t('resources.upload') }}
-                    </RouterLink>
-                    <button
-                      v-if="selectedResourceIds.length"
-                      class="btn btn-sm"
-                      type="button"
-                      :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
-                      @click="createCoursePackage({ resource_ids: selectedResourceIds })"
-                    >
-                      <PackageIcon aria-hidden="true" />{{ `${t('resources.browse.downloadSelected')} (${format.number(selectedResourceIds.length)})` }}
-                    </button>
-                  </div>
-                  <nav
-                    v-if="resourceDir || resourceTrail.length"
-                    class="row small muted"
-                    :aria-label="t('resources.browse.folderPath')"
-                  >
-                    <button
-                      class="btn btn-sm btn-quiet"
-                      type="button"
-                      :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
-                      @click="leaveResourceDir(0)"
-                    >
-                      {{ t('resources.browse.root') }}
-                    </button>
-                    <template
-                      v-for="(crumb, idx) in resourceTrail"
-                      :key="crumb.id"
-                    >
-                      <span aria-hidden="true">/</span>
-                      <button
-                        class="btn btn-sm btn-quiet"
-                        type="button"
-                        :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
-                        @click="leaveResourceDir(idx + 1)"
-                      >
-                        {{ localName(crumb.names, locale) || t('resources.browse.currentFolder') }}
-                      </button>
-                    </template>
-                  </nav>
-                  <ErrorNotice
-                    v-if="resourceCapabilitiesQuery.status.value === 'error'"
-                    :code="resourceCapabilitiesError"
-                    @retry="() => resourceCapabilitiesQuery.reload()"
+                  <CourseResourcesPanel
+                    :resources="resources"
+                    :course-id="subject.id"
+                    :school-id="subject.school_id || queryScope.schoolId || ''"
+                    :can-write-resources="canWriteResources"
                   />
-                  <MutationNotice
-                    :busy="coursePacking.busy.value"
-                    :error="coursePacking.error.value"
-                    :uncertain="coursePacking.uncertain.value"
-                    @retry="coursePacking.retry()"
-                  />
-                  <PackagePanel
-                    v-if="coursePackage && resourceCapabilitiesQuery.data.value"
-                    :pack="coursePackage.result"
-                    :limit="resourceCapabilitiesQuery.data.value.max_package_bytes"
-                    :busy="coursePacking.busy.value || coursePacking.uncertain.value"
-                    @recreate="createCoursePackage(coursePackage.request)"
-                  />
-                  <ErrorNotice
-                    v-if="courseDirectoriesQuery.status.value === 'error'"
-                    :code="courseDirectoriesError"
-                    @retry="() => courseDirectoriesQuery.reload()"
-                  />
-                  <ErrorNotice
-                    v-else-if="sharedBranchError && !resourceDir"
-                    :code="sharedBranchError"
-                    @retry="loadSharedBranchRoots(subject.school_id || queryScope.schoolId || '')"
-                  />
-                  <div
-                    v-if="visibleCourseDirectories.length"
-                    class="stack-sm"
-                  >
-                    <ul class="grid related">
-                      <li
-                        v-for="dir in visibleCourseDirectories"
-                        :key="dir.id"
-                      >
-                        <button
-                          class="card card-link row"
-                          type="button"
-                          :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
-                          @click="enterResourceDir(dir)"
-                        >
-                          <Folder aria-hidden="true" />
-                          <span class="truncate">{{ localName(dir.names, locale) }}</span>
-                        </button>
-                      </li>
-                    </ul>
-                    <button
-                      v-if="Boolean(courseDirectoriesQuery.next.value)"
-                      class="btn btn-sm"
-                      type="button"
-                      :disabled="courseDirectoriesQuery.appending.value"
-                      @click="() => courseDirectoriesQuery.loadMore()"
-                    >
-                      {{ t('common.loadMore') }}
-                    </button>
-                  </div>
-                  <PagedState
-                    :status="courseResourcesStatus"
-                    :error="courseResourcesError"
-                    :count="courseResourceItems.length + visibleCourseDirectories.length"
-                    :next="courseResourcesQuery.next.value"
-                    :appending="courseResourcesQuery.appending.value"
-                    :empty-text="t('academic.subject.noResources')"
-                    @retry="() => courseResourcesQuery.reload()"
-                    @more="() => courseResourcesQuery.loadMore()"
-                  >
-                    <ul class="list">
-                      <li
-                        v-for="item in courseResourceItems"
-                        :key="item.id"
-                        class="card row course-resource-row"
-                      >
-                        <input
-                          type="checkbox"
-                          :checked="selectedResourceIds.includes(item.id)"
-                          :disabled="coursePacking.busy.value || coursePacking.uncertain.value"
-                          :aria-label="item.current?.metadata.title || item.id"
-                          @change="toggleResourceSelection(item.id)"
-                        >
-                        <RouterLink
-                          class="course-resource-link stack-sm"
-                          :to="`/resources/items/${encodeURIComponent(item.id)}`"
-                        >
-                          <span class="card-title">{{ item.current?.metadata.title || item.id }}</span>
-                          <span
-                            v-if="item.current?.metadata.description"
-                            class="small muted truncate"
-                          >{{ item.current.metadata.description }}</span>
-                        </RouterLink>
-                      </li>
-                    </ul>
-                  </PagedState>
                 </TabsContent>
                 <TabsContent
                   :value="kind === 'course' ? 'teachers' : 'courses'"
                   class="tab-panel stack"
                 >
-                  <p
-                    v-if="kind === 'course' && canReadReviews && related.items.value.length"
-                    class="small muted"
-                  >
-                    {{ t('academic.subject.teacherCompareScope') }}
-                  </p>
-                  <ErrorNotice
-                    v-if="relatedSummariesError"
-                    :code="relatedSummariesError"
-                    @retry="loadRelatedSummaries(true)"
+                  <RelatedSubjectsPanel
+                    :kind="kind"
+                    :comparison="comparison"
+                    :can-read-reviews="canReadReviews"
                   />
-                  <PagedState
-                    :status="related.status.value"
-                    :error="related.error.value"
-                    :count="related.items.value.length"
-                    :next="related.next.value"
-                    :appending="related.appending.value"
-                    :empty-text="t(kind === 'course' ? 'academic.subject.noTeachers' : 'academic.subject.noCourses')"
-                    @retry="related.reload"
-                    @more="related.loadMore"
-                  >
-                    <!-- Course page: Teacher Comparison Matrix (教师对比) -->
-                    <ul
-                      v-if="kind === 'course'"
-                      class="grid related teacher-compare-grid"
-                    >
-                      <li
-                        v-for="item in related.items.value"
-                        :key="item.id"
-                        class="card stack-sm teacher-compare-card"
-                      >
-                        <div class="row teacher-compare-head">
-                          <RouterLink
-                            class="card-title"
-                            :to="subjectPath('teacher', item)"
-                          >
-                            {{ item.name }}
-                          </RouterLink>
-                          <CompareButton
-                            v-if="canReadReviews"
-                            :id="item.id"
-                            kind="teacher"
-                          />
-                        </div>
-                        <template v-if="relatedSummaries[item.id]">
-                          <div class="row small muted teacher-compare-meta">
-                            <span>{{ t('browse.reviewCount', { p0: format.number(relatedSummaries[item.id]!.review_count) }) }}</span>
-                            <RatingLevel
-                              v-if="recommendationLevel[relatedSummaries[item.id]!.recommendation]"
-                              :level="recommendationLevel[relatedSummaries[item.id]!.recommendation]"
-                            />
-                          </div>
-                          <dl class="teacher-compare-dims">
-                            <div
-                              v-for="(dim, idx) in dimensionNames"
-                              :key="dim"
-                              class="teacher-compare-dim"
-                            >
-                              <dt class="subtle">
-                                {{ t(dimensionLabelKeys[dim]) }}
-                              </dt>
-                              <dd>
-                                <RatingLevel
-                                  v-if="relatedSummaries[item.id]!.dimensions[idx]?.level"
-                                  :level="relatedSummaries[item.id]!.dimensions[idx]!.level"
-                                  :dimension="dim"
-                                />
-                                <span
-                                  v-else
-                                  class="subtle"
-                                >{{ t('browse.levelNone') }}</span>
-                              </dd>
-                            </div>
-                          </dl>
-                        </template>
-                        <div class="row teacher-compare-actions">
-                          <button
-                            v-if="canReadReviews"
-                            class="btn btn-sm"
-                            type="button"
-                            @click="filterReviewsByTeacher(item.id)"
-                          >
-                            {{ t('academic.subject.filterByTeacher') }}
-                          </button>
-                        </div>
-                      </li>
-                    </ul>
-                    <!-- Teacher page: Courses Taught (主讲课程) -->
-                    <ul
-                      v-else
-                      class="grid related teacher-compare-grid"
-                    >
-                      <li
-                        v-for="item in related.items.value"
-                        :key="item.id"
-                        class="card stack-sm teacher-compare-card"
-                      >
-                        <RouterLink
-                          class="card-title"
-                          :to="subjectPath('course', item)"
-                        >
-                          {{ item.name }}
-                        </RouterLink>
-                        <span class="small muted">{{ knownCredits(item) === undefined ? t('academic.subject.creditsUnknown') : t('academic.subject.credits', { credits: format.number(knownCredits(item) ?? 0) }) }}</span>
-                        <template v-if="relatedSummaries[item.id]">
-                          <div class="row small muted teacher-compare-meta">
-                            <span>{{ t('browse.reviewCount', { p0: format.number(relatedSummaries[item.id]!.review_count) }) }}</span>
-                            <RatingLevel
-                              v-if="recommendationLevel[relatedSummaries[item.id]!.recommendation]"
-                              :level="recommendationLevel[relatedSummaries[item.id]!.recommendation]"
-                            />
-                          </div>
-                          <dl class="teacher-compare-dims">
-                            <div
-                              v-for="(dim, idx) in dimensionNames"
-                              :key="dim"
-                              class="teacher-compare-dim"
-                            >
-                              <dt class="subtle">
-                                {{ t(dimensionLabelKeys[dim]) }}
-                              </dt>
-                              <dd>
-                                <RatingLevel
-                                  v-if="relatedSummaries[item.id]!.dimensions[idx]?.level"
-                                  :level="relatedSummaries[item.id]!.dimensions[idx]!.level"
-                                  :dimension="dim"
-                                />
-                                <span
-                                  v-else
-                                  class="subtle"
-                                >{{ t('browse.levelNone') }}</span>
-                              </dd>
-                            </div>
-                          </dl>
-                        </template>
-                      </li>
-                    </ul>
-                  </PagedState>
                 </TabsContent>
               </TabBar>
             </section>
@@ -855,7 +508,6 @@ function submitted(result: Result) {
   .subject-head :deep(.page-actions .btn) { flex: 1 1 auto; min-height: 40px; padding-block: .25rem; padding-inline: .875rem; font-size: .875rem; }
   .subject-head :deep(.page-actions .write) { order: -1; flex-basis: 100%; min-height: 44px; font-size: .9375rem; }
 }
-.related { list-style: none; }
 .subject-layout { display: grid; gap: 1rem; }
 .facts-card { order: -1; padding-block: 1rem; }
 .facts-card h2 { font-size: .9375rem; color: var(--label-2); }
@@ -872,15 +524,6 @@ function submitted(result: Result) {
 .facts-summary > :not(:last-child)::after { content: " ·"; }
 .facts-chevron { flex: none; width: 1.125rem; height: 1.125rem; color: var(--label-3); transition: transform .2s; }
 .facts-toggle[aria-expanded="true"] .facts-chevron { transform: rotate(180deg); }
-.teacher-compare-head { justify-content: space-between; align-items: center; gap: .5rem; }
-.teacher-compare-meta { justify-content: space-between; align-items: center; }
-.teacher-compare-dims { display: grid; gap: .375rem; margin: 0; }
-.teacher-compare-dim { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .875rem; }
-.teacher-compare-dim dt, .teacher-compare-dim dd { margin: 0; }
-.teacher-compare-actions { justify-content: flex-start; margin-top: .25rem; }
-.course-resources-bar { justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
-.course-resource-row { align-items: center; gap: .75rem; }
-.course-resource-link { flex: 1; min-width: 0; text-decoration: none; color: inherit; }
 .tab-panel { min-width: 0; }
 .tab-panel[hidden] { display: none; }
 @media (max-width: 760px) {

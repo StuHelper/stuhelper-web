@@ -253,3 +253,28 @@ describe('Guard 403 challenge_required suspension and replay (GUARD-REPLAY-01)',
     expect(summaryCalls).toBe(1)
   })
 })
+
+it('closes expired Guard verification with the SDK problem identifier', async () => {
+  state.guardChallengeActive = true
+  let body: unknown
+  server.use(mswHttp.post('/api/v1/guard/challenges/verify', async ({ request }) => {
+    body = await request.json()
+    return HttpResponse.json({
+      type: 'https://example.test/problems/forbidden',
+      title: 'Expired challenge',
+      status: 403,
+      code: 'forbidden',
+      subcode: 'challenge_expired',
+    }, { status: 403, headers: { 'Content-Type': 'application/problem+json', 'X-Request-ID': 'trace-expired' } })
+  }))
+  const guard = createGuardController(fetch)
+  const client = new Http(fetch, { guard: guard.coordinator })
+  const request = client.json('/api/v1/reviews/summaries', value => value, { query: { kind: 'course', ids: 'c-1' } })
+  await vi.waitFor(() => expect(guard.pending.value).not.toBeNull())
+  guard.submitProof({ ticket: 'expired', randstr: '@fixture' })
+  await expect(request).rejects.toMatchObject({
+    code: 'forbidden', subcode: 'challenge_expired', requestId: 'trace-expired',
+  })
+  expect(guard.pending.value).toBeNull()
+  expect(body).toMatchObject({ client_type: 'web' })
+})

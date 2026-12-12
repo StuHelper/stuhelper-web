@@ -37,3 +37,15 @@ describe('Catalog image transport', () => {
     expect(fetcher.mock.calls[0]?.[1]?.headers).toBeUndefined()
   })
 })
+
+it('refreshes an expired thumbnail link exactly once without sending application headers', async () => {
+  vi.stubEnv('VITE_MEDIA_ORIGIN', 'https://media.example.org')
+  const fetcher = setup('https://media.example.org/fresh')
+  const expired = new Response(null, { status: 403 })
+  Object.defineProperty(expired, 'url', { value: 'https://media.example.org/expired' })
+  fetcher.mockResolvedValueOnce(expired)
+  const response = await mediaFetch(path + '/thumbnail', { headers: { 'X-Test': 'app' } })
+  expect(response.ok).toBe(true)
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  expect(fetcher.mock.calls.every(([, init]) => !init?.headers)).toBe(true)
+})

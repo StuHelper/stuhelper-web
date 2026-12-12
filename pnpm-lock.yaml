@@ -20,8 +20,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@stuhelper/sdk':
-        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#d829372c15100da5de6417765bad0202758f080c
-        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/d829372c15100da5de6417765bad0202758f080c(typescript@5.9.3)
+        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#832bea170d2b4efe8be5c0f6114d46a1245fa2c3
+        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3(typescript@5.9.3)
       '@tanstack/vue-query':
         specifier: 5.108.7
         version: 5.108.7(vue@3.5.44(typescript@5.9.3))
@@ -69,8 +69,8 @@ importers:
         specifier: 4.5.1
         version: 4.5.1(eslint@10.13.0)(jsonc-eslint-parser@3.3.0)(vue-eslint-parser@10.4.1(eslint@10.13.0))(yaml-eslint-parser@2.1.0)
       '@stuhelper/engineering-tools':
-        specifier: git+https://github.com/StuHelper/stuhelper-tooling.git#cd7c723da31e5f70454f40a34c6edc4997252a8c
-        version: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c
+        specifier: git+https://github.com/StuHelper/stuhelper-tooling.git#4d07e45b8afb78490244548c99fe2225f4076905
+        version: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/4d07e45b8afb78490244548c99fe2225f4076905
       '@tsconfig/node24':
         specifier: 24.0.5
         version: 24.0.5
@@ -483,14 +483,14 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c':
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c}
-    version: 0.1.19
+  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/4d07e45b8afb78490244548c99fe2225f4076905':
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/4d07e45b8afb78490244548c99fe2225f4076905}
+    version: 0.1.20
     engines: {node: 24.22.1, pnpm: 10.33.4}
     hasBin: true
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/d829372c15100da5de6417765bad0202758f080c':
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/d829372c15100da5de6417765bad0202758f080c}
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3':
+    resolution: {gitHosted: true, integrity: sha512-jw5zIN4JOclOrlnMteXchrN0GabmJ1i7jwqdONNBVSGvti7jH/5IsKsuofZtIuwijth6BVLngpoGw6LewHNoIA==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3}
     version: 0.2.0
     engines: {node: 24.22.1, pnpm: 10.33.4}
 
@@ -2610,7 +2610,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c':
+  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/4d07e45b8afb78490244548c99fe2225f4076905':
     dependencies:
       '@babel/parser': 7.29.9
       '@vue/compiler-dom': 3.5.44
@@ -2622,7 +2622,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/d829372c15100da5de6417765bad0202758f080c(typescript@5.9.3)':
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/832bea170d2b4efe8be5c0f6114d46a1245fa2c3(typescript@5.9.3)':
     dependencies:
       '@tanstack/query-core': 5.108.7
       '@yornaath/batshit': 0.14.0

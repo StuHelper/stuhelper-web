@@ -2006,10 +2006,10 @@
       "title": "계정 해지",
       "hint": "해지는 StuHelper 계정에만 적용됩니다. 통합 로그인 계정과 다른 앱은 계속 사용할 수 있습니다.",
       "request": "해지 신청",
-      "cooling": "신청 후 7일의 유예 기간이 있으며 그동안 취소할 수 있습니다. 유예 기간이 끝나면 관리자가 처리합니다.",
+      "cooling": "신청 후 7일 동안 취소할 수 있습니다. 이후 자동으로 처리가 시작되며 미정산 자산은 관리자가 처리합니다.",
       "scope": "StuHelper 계정만 해지됩니다. 통합 로그인 계정은 유지되고 다른 앱은 계속 사용할 수 있습니다.",
       "assets": "해지 전에 Ivory 잔액이 0이고 환불이 끝나 있어야 합니다. 그렇지 않으면 신청이 자산 정리를 기다립니다.",
-      "content": "서명한 평가는 익명으로 바뀌고, 공개 자료는 본문을 유지하되 계정과의 연결이 해제됩니다. 즐겨찾기와 QQ 연동은 삭제됩니다.",
+      "content": "기명 평가, 토론 및 자료 업로더에는 동일한 무작위 탈퇴 번호가 표시됩니다. 익명 글은 익명으로 유지되며 프로필에는 게시물이 표시되지 않습니다.",
       "points": "정식 해지 시 장기 포인트, 기간 한정 포인트와 차감 예정 기록이 모두 사라지며 현금이나 Ivory로 바뀌지 않는다는 것을 이해했습니다.",
       "phrase": "계정 해지",
       "typeToConfirm": "계속하려면 \"{phrase}\"를 입력하세요",
@@ -2021,7 +2021,7 @@
       "states": {
         "cooling": "{date}까지 유예 기간입니다. 그때까지 취소할 수 있습니다.",
         "awaiting_assets": "자산 정리가 끝나야 해지를 계속할 수 있습니다.",
-        "processing": "관리자가 해지를 처리하는 중입니다.",
+        "processing": "탈퇴 처리 중입니다. 각 모듈에서 확인하면 완료됩니다.",
         "closed": "계정이 해지되었습니다."
       },
       "blockers": {
@@ -2037,11 +2037,17 @@
         "ivory_balance_remaining": "Ivory 잔액 미정산",
         "refund_in_progress": "환불 처리 중",
         "payment_pending_reconciliation": "결제 결과 대조 대기"
-      }
+      },
+      "materials": "창작 자료의 저자와 출처는 숨겨지고 전재 자료의 원저자와 출처는 유지됩니다. 파일 안의 서명은 그대로 남습니다.",
+      "community": "거래 및 도움 요청 게시물, 연락처 항목과 개인 사진은 비공개로 전환됩니다. 즐겨찾기와 QQ 연동은 삭제됩니다."
     },
     "phoneBoundMasked": "연결됨 {phone}"
   },
   "profile": {
+    "closedTitle": "탈퇴한 계정",
+    "closedNotice": "사용자가 탈퇴하여 이 페이지에서는 게시물을 볼 수 없습니다.",
+    "closedLabel": "탈퇴한 사용자 #{number}",
+    "uploader": "업로더",
     "nicknameReview": {
       "applied": "닉네임이 업데이트되었습니다.",
       "pending": "새 닉네임을 검토에 제출했습니다. 승인되면 표시됩니다.",
@@ -2860,8 +2866,6 @@
     "reviews": "평가",
     "searchCourseHint": "강의명 또는 코드 검색",
     "searchCourses": "강의 검색",
-    "searchHomeHint": "강의, 강의 코드, 교수 검색",
-    "searchHomeLabel": "강의 또는 교수 검색",
     "searchResourcesHint": "제목 또는 설명 검색",
     "searchResourcesLabel": "자료 검색",
     "searchTeacherName": "교수 이름 검색",

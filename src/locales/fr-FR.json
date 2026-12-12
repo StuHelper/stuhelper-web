@@ -2006,10 +2006,10 @@
       "title": "Fermer le compte",
       "hint": "La fermeture ne concerne que le compte StuHelper. Votre compte d’authentification unique et les autres applications continuent de fonctionner.",
       "request": "Demander la fermeture",
-      "cooling": "Après l’envoi, un délai de réflexion de 7 jours permet d’annuler. Un administrateur traite ensuite la demande.",
+      "cooling": "Vous pouvez annuler pendant 7 jours. La clôture démarre ensuite automatiquement. Un administrateur traite les avoirs en attente.",
       "scope": "Seul le compte StuHelper est fermé. Votre compte d’authentification unique est conservé et les autres applications continuent de fonctionner.",
       "assets": "Avant la fermeture, le solde Ivory doit être nul et les remboursements terminés ; sinon la demande attend le règlement des avoirs.",
-      "content": "Les avis signés deviennent anonymes et les ressources publiques gardent leur contenu sans lien avec votre compte. Les favoris et la liaison QQ sont supprimés.",
+      "content": "Les avis, discussions et dépôts signés partagent un numéro aléatoire de compte fermé. Les contenus anonymes le restent. Le profil ne liste plus de contenus.",
       "points": "Je comprends que la fermeture définitive efface les points durables, les points temporaires et les déductions en attente, sans conversion en argent ni en Ivory.",
       "phrase": "fermer mon compte",
       "typeToConfirm": "Saisissez « {phrase} » pour continuer",
@@ -2021,7 +2021,7 @@
       "states": {
         "cooling": "Délai de réflexion jusqu’au {date}. Vous pouvez annuler d’ici là.",
         "awaiting_assets": "En attente du règlement des avoirs avant de poursuivre la fermeture.",
-        "processing": "Un administrateur traite la fermeture.",
+        "processing": "Clôture en cours, en attente de la confirmation de chaque module.",
         "closed": "Le compte est fermé."
       },
       "blockers": {
@@ -2037,11 +2037,17 @@
         "ivory_balance_remaining": "Solde Ivory non réglé",
         "refund_in_progress": "Remboursement en cours",
         "payment_pending_reconciliation": "Paiement à rapprocher"
-      }
+      },
+      "materials": "Les créations originales masquent l’auteur et la source. Les republications les conservent. Les signatures dans les fichiers restent visibles.",
+      "community": "Les annonces, demandes d’aide, coordonnées et images personnelles cessent d’être publiques. Les favoris et liens QQ sont supprimés."
     },
     "phoneBoundMasked": "Associé {phone}"
   },
   "profile": {
+    "closedTitle": "Compte fermé",
+    "closedNotice": "Cette personne a fermé son compte. Ses publications ne sont plus affichées ici.",
+    "closedLabel": "Compte fermé nº {number}",
+    "uploader": "Mis en ligne par",
     "nicknameReview": {
       "applied": "Pseudo mis à jour.",
       "pending": "Le nouveau pseudo a été soumis. Il s’affichera après validation.",
@@ -2860,8 +2866,6 @@
     "reviews": "Avis",
     "searchCourseHint": "Nom ou code du cours",
     "searchCourses": "Rechercher des cours",
-    "searchHomeHint": "Recherchez cours, codes ou enseignants",
-    "searchHomeLabel": "Rechercher cours ou enseignants",
     "searchResourcesHint": "Titre ou description",
     "searchResourcesLabel": "Rechercher des ressources",
     "searchTeacherName": "Rechercher par nom d’enseignant",

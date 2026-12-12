@@ -255,3 +255,15 @@ it('cancels during hashing without creating a media session', async () => {
   await stopped
   expect(send).not.toHaveBeenCalled()
 })
+
+it('reads resource categories beyond ten cursor pages and rejects repeated cursors', async () => {
+  let page = 0
+  const api = new ResourcesApi(new Http(async () => {
+    page++
+    return Response.json({ items: [], next_cursor: page < 11 ? String(page) : '' })
+  }))
+  await expect(api.categories()).resolves.toEqual([])
+  expect(page).toBe(11)
+  const cycle = new ResourcesApi(new Http(async () => Response.json({ items: [], next_cursor: 'same' })))
+  await expect(cycle.categories()).rejects.toMatchObject({ code: 'incompatible' })
+})

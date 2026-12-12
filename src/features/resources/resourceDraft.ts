@@ -5,6 +5,7 @@ import { snapshot } from '../../shared/api/mutation'
 import { useMutation, useScopedQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes } from '../../shared/query'
 import { useCampusId } from '../account/access'
+import type { OwnCourse } from '../academic/ownCourses'
 import type { Metadata, Resource, ResourcesApi } from './api'
 
 export function draftPayload(metadata: Metadata, tags: string[], consent: boolean,
@@ -12,8 +13,12 @@ export function draftPayload(metadata: Metadata, tags: string[], consent: boolea
   const body = snapshot(metadata)
   body.category_revision = categoryRevision
   body.tags = [...tags]
-  if (body.origin.kind === 'original') body.origin.consent = { accepted: consent, version: terms.version, digest: terms.digest }
-  else delete body.origin.consent
+  if (body.origin.kind === 'original') {
+    body.origin = { kind: 'original', consent: { accepted: consent, version: terms.version, digest: terms.digest } }
+  } else {
+    delete body.origin.consent
+    if (body.origin.kind === 'unknown') delete body.origin.source
+  }
   return { revision, metadata: body }
 }
 
@@ -80,7 +85,7 @@ export function useResourceDraft(props: { id?: string }, api: ResourcesApi) {
       }
       if (!metadata.value.category_id) metadata.value.category_id = categories[0]?.id ?? ''
       await nextTick()
-      baseline.value = fingerprint()
+      baseline.value = snapshot(draft())
       return { capabilities, categories, canBrowse: listed !== undefined }
     },
     { immediate: false, staleTime: staleTimes.sensitive },
@@ -88,11 +93,21 @@ export function useResourceDraft(props: { id?: string }, api: ResourcesApi) {
 
   const capabilities = computed(() => setup.data.value?.capabilities)
   const category = computed(() => setup.data.value?.categories.find((item) => item.id === metadata.value.category_id))
-  const fingerprint = () => JSON.stringify([metadata.value, tags.value, consent.value])
-  const baseline = ref('')
-  const dirty = computed(() => baseline.value !== '' && fingerprint() !== baseline.value)
+  const draft = () => ({ metadata: metadata.value, tags: tags.value, consent: consent.value })
+  const baseline = ref<ReturnType<typeof draft>>()
+  const dirty = computed(() => !!baseline.value && JSON.stringify(draft()) !== JSON.stringify(baseline.value))
+  function applyEnrollment(row: OwnCourse) {
+    const initial = baseline.value?.metadata.associations
+    const current = metadata.value.associations
+    if (!initial || entry.value || props.id || initial.course_id !== row.courseId ||
+      current.course_id !== row.courseId || current.term_id !== initial.term_id || current.teacher_id !== initial.teacher_id) return
+    if (!current.term_id) initial.term_id = current.term_id = row.termId
+    if (!current.teacher_id && current.term_id === row.termId && row.teacherIds.length === 1) {
+      initial.teacher_id = current.teacher_id = row.teacherIds[0]
+    }
+  }
   watch(() => metadata.value.associations.course_id, (next, previous) => {
-    if (baseline.value !== '' && next !== previous) metadata.value.directory_id = undefined
+    if (baseline.value && next !== previous) metadata.value.directory_id = undefined
   })
   const courseMissing = computed(() => !!setup.data.value?.canBrowse && !metadata.value.associations.course_id)
   function changeCategory() {
@@ -116,12 +131,12 @@ export function useResourceDraft(props: { id?: string }, api: ResourcesApi) {
   }
   function saved(result: Resource) {
     entry.value = result
-    baseline.value = fingerprint()
+    baseline.value = snapshot(draft())
     if (!props.id) void router.replace(`/resources/items/${encodeURIComponent(result.id)}/edit`)
   }
 
   return {
     entry, metadata, tags, tagsInvalid, consent, dirty, saving, setup, capabilities,
-    category, courseMissing, changeCategory, save, retrySave,
+    category, courseMissing, changeCategory, applyEnrollment, save, retrySave,
   }
 }

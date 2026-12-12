@@ -1061,3 +1061,22 @@ test('on a 320px screen a long request state and its action stay inside the requ
   await expect(page.getByText('Processed decision')).toBeVisible();
   await layout(page, errors, locale);
 });
+
+test('late enrollment defaults do not count as edits to a bound resource', async ({ page }, info) => {
+  await page.route('**/api/v1/verification/me/school-data', route => route.fulfill({ json: { state: 'active' } }));
+  const { m } = await setup(page, info);
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/catalog/me/enrollments**', async route => {
+    await blocked;
+    await route.fulfill({ json: [{ id: 'own', term_id: 'spring', teacher_ids: ['first'], school_id: 'school', subject: 'synthetic', course_id: 'course', active: true }] });
+  });
+  await page.getByRole('link', { name: m.upload, exact: true }).click();
+  await expect(page.locator('.bound-course')).toContainText('Fixture course');
+  release();
+  await expect(page.locator('.bound-course')).toContainText('Course spring');
+  const guarded = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  expect(await guarded()).toBe(false);
+  await page.getByLabel(m.editor.title, { exact: true }).fill('Notes');
+  expect(await guarded()).toBe(true);
+});
