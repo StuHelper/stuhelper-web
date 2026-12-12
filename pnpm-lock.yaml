@@ -69,8 +69,8 @@ importers:
         specifier: 4.5.1
         version: 4.5.1(eslint@10.13.0)(jsonc-eslint-parser@3.3.0)(vue-eslint-parser@10.4.1(eslint@10.13.0))(yaml-eslint-parser@2.1.0)
       '@stuhelper/engineering-tools':
-        specifier: git+https://github.com/StuHelper/stuhelper-tooling.git#0647278b104ba0c3a53e0795d78625d7a73248ab
-        version: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/0647278b104ba0c3a53e0795d78625d7a73248ab
+        specifier: git+https://github.com/StuHelper/stuhelper-tooling.git#cd7c723da31e5f70454f40a34c6edc4997252a8c
+        version: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c
       '@tsconfig/node24':
         specifier: 24.0.5
         version: 24.0.5
@@ -483,8 +483,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/0647278b104ba0c3a53e0795d78625d7a73248ab':
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/0647278b104ba0c3a53e0795d78625d7a73248ab}
+  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c':
+    resolution: {gitHosted: true, integrity: sha512-I5T3yJp6AKKUOeTJqVV1VnMrUxQ7w31GzJP7CvYZ4HDXPnCyRiShOwJAM3+U3rsq3BqR2w5UpE6iUM7kORtBsQ==, tarball: https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c}
     version: 0.1.19
     engines: {node: 24.22.1, pnpm: 10.33.4}
     hasBin: true
@@ -2610,7 +2610,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/0647278b104ba0c3a53e0795d78625d7a73248ab':
+  '@stuhelper/engineering-tools@https://codeload.github.com/StuHelper/stuhelper-tooling/tar.gz/cd7c723da31e5f70454f40a34c6edc4997252a8c':
     dependencies:
       '@babel/parser': 7.29.9
       '@vue/compiler-dom': 3.5.44
