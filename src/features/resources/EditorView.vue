@@ -1,29 +1,22 @@
 <script setup lang="ts">
 import AppSelect from '../../shared/ui/AppSelect.vue'
-import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
 import { ApiError, errorCode, isUncertain, normalizeCode } from '../../shared/api/errors'
-import { snapshot } from '../../shared/api/mutation'
-import { useMutation, useScopedQuery } from '../../shared/composables/async'
-import { queryKeys, staleTimes } from '../../shared/query'
+import { useResourceDraft } from './resourceDraft'
+import { useMutation } from '../../shared/composables/async'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import AsyncState from '../../shared/ui/AsyncState.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import PageHeader from '../../shared/ui/PageHeader.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { useErrorText } from '../../shared/ui/messages'
-import { readyStates, finishedStates, type MediaVersion, localName, resourceFiles, typeLabel, Upload, useResourcesApi, type Metadata, type Resource } from './api'
-import { useCampusId } from '../account/access'
-import CatalogPicker from './CatalogPicker.vue'
-import DirectoryPicker from './DirectoryPicker.vue'
+import { readyStates, finishedStates, type MediaVersion, localName, resourceFiles, typeLabel, Upload, useResourcesApi, type Resource } from './api'
+import CourseAssociations from './CourseAssociations.vue'
 import FieldInput from './FieldInput.vue'
 import TagInput from '../../shared/ui/TagInput.vue'
-import { BookOpen } from 'lucide-vue-next'
-import { useAcademic } from '../academic/api'
-import { latestEnrollment, loadOwnCourses, type OwnCourse } from '../academic/ownCourses'
-import { useVerification } from '../verification/api'
 
 /**
  * Create or correct a resource in three steps: save the description, transfer
@@ -34,17 +27,13 @@ const props = withDefaults(defineProps<{ id?: string }>(), { id: undefined })
 const { t, locale } = useI18n()
 const format = useFormat()
 const errorText = useErrorText()
-const route = useRoute()
-const campus = useCampusId()
-const router = useRouter()
 const api = useResourcesApi()
-const saving = useMutation()
+const {
+  entry, metadata, tags, tagsInvalid, consent, dirty, saving, setup, capabilities,
+  category, courseMissing, changeCategory, save, retrySave,
+} = useResourceDraft(props, api)
 const attaching = useMutation()
 const submitting = useMutation()
-const entry = shallowRef<Resource>()
-const tags = ref<string[]>([])
-const tagsInvalid = computed(() => tags.value.length > 20 || tags.value.some(tag => [...tag].length > 64))
-const consent = ref(false)
 interface QueuedFile {
   id: string
   file: File
@@ -68,68 +57,6 @@ const reused = ref(false)
 const submitted = ref(false)
 let uploadAttempt = 0
 
-function queryId(...names: string[]) {
-  for (const name of names) {
-    const raw = route.query[name]
-    if (typeof raw === 'string' && raw.length > 0 && raw.length <= 128) return raw
-  }
-  return ''
-}
-
-function initialDirectory() {
-  if (props.id) return undefined
-  const raw = queryId('dir', 'directory_id')
-  return raw && raw.length <= 128 ? raw : undefined
-}
-
-const metadata = ref<Metadata>({
-  title: '',
-  description: '',
-  tags: [],
-  category_id: '',
-  category_revision: 1,
-  attributes: {},
-  associations: { school_id: campus.value, course_id: queryId('course_id', 'course'), term_id: queryId('term_id', 'term'), teacher_id: queryId('teacher_id', 'teacher') },
-  directory_id: initialDirectory(),
-  access: 'public',
-  origin: { kind: 'unknown' },
-})
-
-const initialSetupId = props.id ?? 'new'
-const setup = useScopedQuery(
-  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'editor-setup', initialSetupId],
-  async (signal) => {
-    const [capabilities, listed, item] = await Promise.all([
-      api.capabilities(signal),
-      api.categories(signal).catch(failure => {
-        if (props.id && failure instanceof ApiError && failure.status === 403) return undefined
-        throw failure
-      }),
-      props.id ? api.item(props.id, signal) : undefined,
-    ])
-    const version = item?.proposal ?? item?.current
-    // An owner may read the category stored with their version after directory access expires.
-    const categories = listed ?? (item?.owned && version ? [version.category] : undefined)
-    if (!categories) throw new ApiError('forbidden', false, 403)
-    entry.value = item
-    if (version) {
-      metadata.value = snapshot(version.metadata)
-      tags.value = [...version.metadata.tags]
-      // A consent given to an older version of the terms does not carry over: the author
-      // has to read and accept the current terms again before this version is submitted.
-      const given = version.metadata.origin.consent
-      consent.value = !!given?.accepted && given.version === capabilities.terms.version && given.digest === capabilities.terms.digest
-    }
-    if (!metadata.value.category_id) metadata.value.category_id = categories[0]?.id ?? ''
-    await nextTick()
-    baseline.value = fingerprint()
-    return { capabilities, categories, canBrowse: listed !== undefined }
-  },
-  { immediate: false, staleTime: staleTimes.sensitive },
-)
-
-const capabilities = computed(() => setup.data.value?.capabilities)
-const category = computed(() => setup.data.value?.categories.find((item) => item.id === metadata.value.category_id))
 const profile = computed(() => capabilities.value?.upload_profiles.find((item) => item.school_id === metadata.value.associations.school_id && item.access === metadata.value.access))
 const attachmentMode = computed(() => capabilities.value?.max_resource_files !== undefined)
 const attachmentLimit = computed(() => capabilities.value?.max_resource_files ?? 1)
@@ -155,9 +82,6 @@ watch([queued, profile, intakeRefresh], async ([files, purpose], _, onCleanup) =
     if (!controller.signal.aborted) intakeLoading.value = false
   }
 })
-const fingerprint = () => JSON.stringify([metadata.value, tags.value, consent.value])
-const baseline = ref('')
-const dirty = computed(() => baseline.value !== '' && fingerprint() !== baseline.value)
 const proposal = computed(() => entry.value?.proposal)
 const attachedFiles = computed(() => resourceFiles(proposal.value ?? entry.value?.current))
 const keptFiles = computed(() => attachedFiles.value.filter((item) => !removals.value.includes(item.version_id)))
@@ -169,79 +93,8 @@ const step = computed(() => !entry.value || dirty.value || (!attachmentMode.valu
 // 一次只显示当前步骤。上传完成后文件状态仍和提交审核一起显示。已完成的步骤可以点回去修改。
 const viewStep = ref(step.value)
 watch(step, (value) => { viewStep.value = value })
-watch(() => metadata.value.associations.course_id, (next, previous) => {
-  if (baseline.value !== '' && next !== previous) metadata.value.directory_id = undefined
-})
-// A new resource opened from a course page arrives bound to that course: the course part
-// shows as a summary until the person chooses to change it.
-const bound = ref(!props.id && !!metadata.value.associations.course_id)
-const academic = useAcademic()
-const verification = useVerification()
-// Own courses fill in term and teacher. They need school data authorization; when they
-// cannot be read the form works as before, with the person choosing by hand.
-const own = useScopedQuery(
-  (scope) => [...queryKeys.scopePrefix(scope), 'academic', 'own-courses'],
-  async (signal) => (await loadOwnCourses(academic, verification, t('academic.launcher.missingCourse'), signal)).groups,
-  { immediate: false, staleTime: staleTimes.feed },
-)
-const ownGroups = computed(() => own.data.value ?? [])
-const enrollment = computed(() => latestEnrollment(ownGroups.value, metadata.value.associations.course_id ?? ''))
-// A course taught by several teachers in that term offers them as quick choices, since a
-// resource names one teacher at most.
-const teacherChoices = computed(() => {
-  const { course_id, term_id } = metadata.value.associations
-  const row = ownGroups.value.find(group => group.termId === term_id)?.rows.find(course => course.courseId === course_id)
-  if (!row || row.teacherIds.length < 2) return []
-  return row.teacherIds.map((id, index) => ({ id, name: row.teacherNames[index] || t('common.unknown') }))
-})
-const ownExpanded = ref(false)
-const ownShown = computed(() => (ownExpanded.value ? ownGroups.value : ownGroups.value.slice(0, 1)))
-
-// Fill term and teacher from the person's own enrollment of the chosen course. Values
-// the person already chose are kept, and a teacher of another course is cleared.
-function fillFromEnrollment(row: OwnCourse | undefined, replace: boolean) {
-  const associations = metadata.value.associations
-  if (!row) {
-    if (replace) associations.teacher_id = ''
-    return
-  }
-  if (replace || !associations.term_id) associations.term_id = row.termId
-  if (associations.term_id === row.termId && (replace || !associations.teacher_id)) associations.teacher_id = row.teacherIds.length === 1 ? row.teacherIds[0] : ''
-}
-function chooseOwn(row: OwnCourse) {
-  metadata.value.associations.course_id = row.courseId
-  fillFromEnrollment(row, true)
-}
-function changeCourse(id: string | undefined) {
-  metadata.value.associations.course_id = id
-  fillFromEnrollment(id ? latestEnrollment(ownGroups.value, id) : undefined, true)
-}
-// The bound course of a new resource is filled once its own enrollment is known.
-watch(ownGroups, () => {
-  if (!props.id && !entry.value) fillFromEnrollment(enrollment.value, false)
-})
-
-// Names for the bound summary.
-const boundNames = useScopedQuery(
-  (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'bound-names', metadata.value.associations.course_id ?? '', metadata.value.associations.term_id ?? '', metadata.value.associations.teacher_id ?? ''],
-  async (signal) => {
-    const { course_id, term_id, teacher_id } = metadata.value.associations
-    const names = await academic.lookup([course_id, term_id, teacher_id], signal)
-    const course = names.get(course_id ?? '')
-    return {
-      course: course?.name ?? t('common.unknown'),
-      code: typeof course?.code === 'string' ? course.code : '',
-      detail: [term_id && names.get(term_id)?.name, teacher_id && names.get(teacher_id)?.name].filter(Boolean).join(' · '),
-    }
-  },
-  { immediate: false, staleTime: staleTimes.dictionaries },
-)
-watch(() => [bound.value, metadata.value.associations.course_id, metadata.value.associations.term_id, metadata.value.associations.teacher_id], () => {
-  if (bound.value) void boundNames.reload()
-}, { immediate: true })
 
 // 课程必选：能浏览目录时，资料必须关联一门课程才能保存。
-const courseMissing = computed(() => !!setup.data.value?.canBrowse && !metadata.value.associations.course_id)
 const fileDisabled = computed(() => !entry.value?.owned || entry.value.state === 'blocked' || dirty.value || anyBusy.value || anyUncertain.value ||
   !profile.value || (metadata.value.origin.kind === 'original' && !consent.value) || (!attachmentMode.value && proposal.value?.state !== 'draft'))
 const canSubmit = computed(() => !!proposal.value?.file && proposal.value.state === 'draft' && !dirty.value && !hasFileChanges.value)
@@ -251,38 +104,7 @@ const anyUncertain = computed(() => saving.uncertain.value || attaching.uncertai
 useLeaveGuard(() => (anyUncertain.value ? t('common.leaveUncertain') : dirty.value || anyBusy.value || hasFileChanges.value ? t('common.leaveUnsaved') : ''))
 onMounted(() => {
   void setup.reload()
-  void own.reload()
 })
-
-function changeCategory() {
-  metadata.value.attributes = {}
-  metadata.value.category_revision = category.value?.revision ?? 1
-}
-
-async function save() {
-  const current = category.value
-  const terms = capabilities.value?.terms
-  if (!current || !terms || tagsInvalid.value || courseMissing.value) return
-  const body = snapshot(metadata.value)
-  body.category_revision = current.revision
-  body.tags = [...tags.value]
-  if (body.origin.kind === 'original') body.origin.consent = { accepted: consent.value, version: terms.version, digest: terms.digest }
-  else delete body.origin.consent
-  const id = entry.value?.id
-  const write = { revision: entry.value?.revision ?? 0, metadata: body }
-  const result = await saving.run(id ? `update:${id}` : 'create', write, (value, key) => (id ? api.updateDraft(id, value, key) : api.createDraft(value, key)))
-  if (result) saved(result)
-}
-async function retrySave() {
-  const result = await saving.retry()
-  // The retried write is the original create or update of this resource.
-  if (result) saved(result as Resource)
-}
-function saved(result: Resource) {
-  entry.value = result
-  baseline.value = fingerprint()
-  if (!props.id) void router.replace(`/resources/items/${encodeURIComponent(result.id)}/edit`)
-}
 
 function pickFiles(chosen: File[], replaces?: string) {
   if (fileDisabled.value || !chosen.length) return
@@ -539,150 +361,12 @@ function uploadMessage(state: string) {
             class="stack"
             :disabled="saving.busy.value || saving.uncertain.value"
           >
-            <fieldset
+            <CourseAssociations
               v-if="setup.data.value.canBrowse"
-              class="stack-sm"
-            >
-              <legend>{{ t('resources.editor.associations') }}</legend>
-              <div
-                v-if="bound && metadata.associations.course_id"
-                class="bound-course"
-              >
-                <BookOpen
-                  class="bound-icon"
-                  aria-hidden="true"
-                />
-                <div class="bound-main">
-                  <strong>{{ boundNames.data.value?.course ?? '…' }}<span
-                    v-if="boundNames.data.value?.code"
-                    class="subtle bound-code"
-                  >{{ boundNames.data.value.code }}</span></strong>
-                  <span class="subtle small">{{ boundNames.data.value?.detail || t('resources.editor.boundNoTerm') }}</span>
-                  <div
-                    v-if="teacherChoices.length"
-                    class="row teacher-choices"
-                    role="group"
-                    :aria-label="t('resources.editor.ownTeachers')"
-                  >
-                    <span class="subtle small">{{ t('resources.editor.ownTeachers') }}</span>
-                    <button
-                      v-for="choice in teacherChoices"
-                      :key="choice.id"
-                      class="chip"
-                      type="button"
-                      :aria-pressed="metadata.associations.teacher_id === choice.id"
-                      @click="metadata.associations.teacher_id = metadata.associations.teacher_id === choice.id ? '' : choice.id"
-                    >
-                      {{ choice.name }}
-                    </button>
-                  </div>
-                </div>
-                <button
-                  class="btn btn-sm btn-ghost"
-                  type="button"
-                  @click="bound = false"
-                >
-                  {{ t('resources.editor.changeCourse') }}
-                </button>
-              </div>
-              <template v-else>
-                <p class="field-hint">
-                  {{ t('resources.editor.associationsHint') }}
-                </p>
-                <div
-                  v-if="!metadata.associations.course_id && ownGroups.length"
-                  class="own-courses stack-sm"
-                >
-                  <div
-                    v-for="group in ownShown"
-                    :key="group.termId"
-                    class="stack-sm"
-                  >
-                    <span class="field-label">{{ t('resources.editor.ownCourses', { term: group.name }) }}</span>
-                    <div class="own-list">
-                      <button
-                        v-for="row in group.rows"
-                        :key="`${row.courseId}:${row.termId}`"
-                        class="own-course"
-                        type="button"
-                        @click="chooseOwn(row)"
-                      >
-                        <strong class="truncate">{{ row.name }}</strong>
-                        <span class="subtle small truncate">{{ row.teacherNames.filter(Boolean).join('、') || row.code }}</span>
-                      </button>
-                    </div>
-                  </div>
-                  <button
-                    v-if="ownGroups.length > 1"
-                    class="btn btn-sm btn-ghost own-more"
-                    type="button"
-                    :aria-expanded="ownExpanded"
-                    @click="ownExpanded = !ownExpanded"
-                  >
-                    {{ ownExpanded ? t('resources.editor.ownFewer') : t('resources.editor.ownMore', { count: ownGroups.length - 1 }) }}
-                  </button>
-                </div>
-                <p
-                  v-else-if="!metadata.associations.course_id && own.data.value !== undefined && !ownGroups.length"
-                  class="field-hint"
-                >
-                  {{ t('resources.editor.ownHint') }}
-                  <RouterLink to="/me/verification/school-data">
-                    {{ t('resources.editor.ownEnable') }}
-                  </RouterLink>
-                </p>
-                <div class="form-grid">
-                  <CatalogPicker
-                    :model-value="metadata.associations.course_id"
-                    class="picker-wide"
-                    kind="course"
-                    :label="t('academic.course')"
-                    :empty-label="t('resources.editor.chooseCourse')"
-                    :school="metadata.associations.school_id || undefined"
-                    @update:model-value="changeCourse"
-                  />
-                  <CatalogPicker
-                    v-model="metadata.associations.term_id"
-                    kind="term"
-                    :label="t('resources.editor.term')"
-                    :school="metadata.associations.school_id || undefined"
-                  />
-                  <div class="stack-sm">
-                    <CatalogPicker
-                      v-model="metadata.associations.teacher_id"
-                      kind="teacher"
-                      :label="t('academic.teacher')"
-                      :school="metadata.associations.school_id || undefined"
-                      :course="metadata.associations.course_id || undefined"
-                    />
-                    <div
-                      v-if="teacherChoices.length"
-                      class="row teacher-choices"
-                      role="group"
-                      :aria-label="t('resources.editor.ownTeachers')"
-                    >
-                      <span class="subtle small">{{ t('resources.editor.ownTeachers') }}</span>
-                      <button
-                        v-for="choice in teacherChoices"
-                        :key="choice.id"
-                        class="chip"
-                        type="button"
-                        :aria-pressed="metadata.associations.teacher_id === choice.id"
-                        @click="metadata.associations.teacher_id = metadata.associations.teacher_id === choice.id ? '' : choice.id"
-                      >
-                        {{ choice.name }}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </template>
-              <DirectoryPicker
-                v-model="metadata.directory_id"
-                :school="metadata.associations.school_id || undefined"
-                :course="metadata.associations.course_id || undefined"
-                :disabled="saving.busy.value || saving.uncertain.value"
-              />
-            </fieldset>
+              v-model="metadata"
+              :creating="!id && !entry"
+              :disabled="saving.busy.value || saving.uncertain.value"
+            />
             <label class="field">
               <span class="field-label">{{ t('resources.editor.title') }}</span>
               <input
@@ -1096,22 +780,8 @@ function uploadMessage(state: string) {
 </template>
 
 <style scoped>
-.bound-course { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-radius: var(--radius-lg); background: var(--fill); }
 .attachment-row { overflow-wrap: anywhere; }
 .removed-attachment { text-decoration: line-through; }
-.bound-icon { flex: none; width: 1.25rem; height: 1.25rem; color: var(--accent); }
-.bound-main { display: grid; flex: 1; min-width: 0; gap: .125rem; }
-.bound-code { margin-inline-start: .5rem; font-weight: 400; }
-.bound-main .teacher-choices { margin-top: .375rem; }
-.own-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .5rem; }
-.own-course { display: grid; gap: .125rem; min-width: 0; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--separator); border-radius: var(--radius-lg); background: var(--surface); color: var(--label); font: inherit; text-align: start; cursor: pointer; }
-.own-course:hover, .own-course:focus-visible { border-color: var(--accent); }
-.own-more { justify-self: start; }
-.teacher-choices { flex-wrap: wrap; gap: .375rem; }
-/* The course field takes the whole row: course names are long and the choices show their facts. */
-.picker-wide { grid-column: 1 / -1; }
-.chip { min-height: 32px; padding: .25rem .75rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font: inherit; font-size: .8125rem; cursor: pointer; }
-.chip[aria-pressed="true"] { background: var(--button-fill); color: var(--on-accent); font-weight: 550; }
 .stepper { display: flex; flex-wrap: wrap; gap: .375rem; }
 .stepper-item { min-height: 36px; padding: .25rem .875rem; border: 0; border-radius: var(--pill); background: var(--fill); color: var(--label-2); font: inherit; font-size: .875rem; cursor: pointer; }
 .stepper-item[aria-current="step"] { background: var(--button-fill); color: var(--on-accent); font-weight: 550; }

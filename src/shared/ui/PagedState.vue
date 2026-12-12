@@ -37,7 +37,7 @@ watch(() => near.value && !!props.next && !props.appending && props.status === '
 
 <template>
   <AsyncState
-    v-if="count === 0"
+    v-if="count === 0 && !next"
     :status="status"
     :error="error"
     :empty="true"
@@ -55,30 +55,14 @@ watch(() => near.value && !!props.next && !props.appending && props.status === '
       </slot>
     </template>
   </AsyncState>
-  <!-- A view that filters loaded rows can be empty while later pages still
-       hold matching rows, so an empty page keeps the way to load more. -->
-  <div
-    v-if="count === 0 && status === 'ready' && next"
-    class="paged-more"
-  >
-    <button
-      class="btn"
-      type="button"
-      :disabled="appending"
-      :aria-busy="appending"
-      @click="emit('more')"
-    >
-      {{ t('common.loadMore') }}
-    </button>
-  </div>
-  <template v-else-if="count !== 0">
-    <slot />
+  <template v-else>
+    <slot v-if="count" />
     <ErrorNotice
       v-if="status === 'error'"
       :code="error"
       :retry-label="retryLabel"
       :not-found-retry-message="notFoundRetryMessage"
-      @retry="emit('more')"
+      @retry="next ? emit('more') : emit('retry')"
     />
     <div
       v-else-if="next && auto && canObserve"

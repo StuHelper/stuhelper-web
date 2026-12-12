@@ -1,10 +1,11 @@
 import type { useVerification } from '../verification/api'
 import type { useAcademic } from './api'
+import type { Addressable } from './paths'
 
 export interface OwnCourse {
   courseId: string
-  /** Address of the visible course, empty when the public catalog omits it. */
-  address: string
+  /** Only public catalog results can open a course. Owner-only names have no link. */
+  target?: Addressable
   termId: string
   termName: string
   teacherIds: string[]
@@ -46,7 +47,7 @@ export async function loadOwnCourses(api: ReturnType<typeof useAcademic>, verifi
     }
     const item: OwnCourse = {
       courseId: row.course_id,
-      address: course ? course.address_id || course.id : '',
+      target: course && { id: course.id, address_id: course.address_id },
       termId: row.term_id,
       termName,
       teacherIds: row.teacher_ids.slice(),

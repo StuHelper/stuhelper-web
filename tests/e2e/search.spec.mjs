@@ -110,18 +110,32 @@ memberTest('full search combines school, course, teacher and newest filters', as
   await page.goto(`${base}/search?lang=${info.project.metadata.locale}`);
   await page.getByText(all.common.filters, { exact: true }).click();
   const input = page.locator('input[role=combobox]');
+  async function selectFilter(name, key, value, urlKey = key) {
+    const result = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/v1/search' && url.searchParams.get(key) === value;
+    });
+    await page.getByRole('option', { name }).click();
+    expect((await result).status()).toBe(200);
+    await expect(page).toHaveURL(url => url.searchParams.get(urlKey) === value);
+  }
   await input.and(page.getByRole('combobox', { name: all.verification.school, exact: true })).click();
-  await page.getByRole('option', { name: 'Test University' }).click();
+  await selectFilter('Test University', 'school_id', 'school');
   await input.and(page.getByRole('combobox', { name: all.search.kinds.course, exact: true })).click();
-  await page.getByRole('option', { name: /Test Course/ }).click();
+  await selectFilter(/Test Course/, 'course_id', 'course', 'course');
   await input.and(page.getByRole('combobox', { name: all.search.kinds.teacher, exact: true })).click();
-  await page.getByRole('option', { name: 'Teacher A' }).click();
+  await selectFilter('Teacher A', 'teacher_id', 'teacher-a');
   await page.getByRole('combobox', { name: all.browse.sort, exact: true }).click();
   await page.getByRole('option', { name: all.search.sort.recent, exact: true }).click();
   const expected = { school_id: 'school', course_id: 'course', teacher_id: 'teacher-a', sort: 'recent', limit: '20' };
   await expect.poll(() => Object.fromEntries(new URL(seen.at(-1), base).searchParams)).toEqual(expected);
+  const beforeReload = seen.length;
   await page.reload();
-  await expect.poll(() => Object.fromEntries(new URL(seen.at(-1), base).searchParams)).toEqual(expected);
+  await expect.poll(() => seen.slice(beforeReload).some(entry => {
+    const query = new URL(entry, base).searchParams;
+    return Object.entries(expected).every(([key, value]) => query.get(key) === value);
+  })).toBe(true);
+  expect(Object.fromEntries(new URL(seen.at(-1), base).searchParams)).toEqual(expected);
 });
 
 memberTest('school results open distinct directories and keep server school authorization', async ({ page }, info) => {
@@ -136,8 +150,17 @@ memberTest('school results open distinct directories and keep server school auth
     schools.push(school);
     return school === 'other' ? route.fulfill({ status: 403, json: { code: 'forbidden' } }) : route.fallback();
   });
-  const search = `${base}/search?q=university&lang=${info.project.metadata.locale}`;
-  await page.goto(search);
+  async function openResults() {
+    const [response] = await Promise.all([
+      page.waitForResponse(candidate => {
+        const url = new URL(candidate.url());
+        return url.pathname === '/api/v1/search' && url.searchParams.get('q') === 'university';
+      }),
+      page.goto(`${base}/search?q=university&lang=${info.project.metadata.locale}`),
+    ]);
+    expect(response.status()).toBe(200);
+  }
+  await openResults();
   const first = page.getByRole('link', { name: /Test University/ });
   const second = page.getByRole('link', { name: /Another University/ });
   await expect(first).toHaveAttribute('href', '/schools/school/courses');
@@ -145,7 +168,7 @@ memberTest('school results open distinct directories and keep server school auth
   await first.click();
   await expect(page.locator('.page-eyebrow')).toHaveText('Test University');
   await expect(page.getByRole('link', { name: 'Test Course', exact: true }).first()).toBeVisible();
-  await page.goto(search);
+  await openResults();
   await second.click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(all.errors.forbidden);
   await expect(page.getByRole('link', { name: 'Test Course', exact: true })).toHaveCount(0);

@@ -232,6 +232,7 @@ test('a processed resource report opens the exact receipt outside the loaded lis
 });
 
 test('a report about the member’s content opens the decision with an author-specific title', async ({ page }, info) => {
+  await page.route('**/api/v1/moderation/tasks/task-17', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
   const n = catalogue(info).notifications;
   await server(page, [note('review', {
     id: 'author-notice', source_module: 'moderation', target: { kind: 'report', id: 'task-17' },
@@ -262,6 +263,7 @@ test('a receipt deep link shows a current access denial without revealing its co
 });
 
 test('student and teacher supplement notices open the corresponding application', async ({ page }, info) => {
+  await page.route('**/api/v1/verification/applications/student-4', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
   const n = catalogue(info).notifications;
   const applications = [
     { kind: 'verification_application', id: 'student-4', group: 'student_verification', url: '/me/verification' },

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CatalogObject, Enrollment } from './api'
+import { coursePath } from './paths'
 import { latestEnrollment, loadOwnCourses } from './ownCourses'
 
 const enrollment = (course: string, term: string, order: number, teachers: string[], active = true) =>
@@ -32,7 +33,9 @@ describe('own courses', () => {
     const own = await loadOwnCourses(api, verification, '课程信息暂缺')
     expect(own.state).toBe('ready')
     expect(own.groups.map((group) => [group.termId, group.rows.map((row) => row.courseId)])).toEqual([['t2', ['c2']], ['t1', ['c1']]])
-    expect(own.groups[1]?.rows[0]).toMatchObject({ address: 'B3I06302', code: 'B3I06302', termName: '2025 秋季学期', teacherIds: ['p1', 'p2'], teacherNames: ['陈老师', '许老师'] })
+    expect(own.groups[0]?.rows[0]?.target).toBeDefined()
+    expect(coursePath(own.groups[0]!.rows[0]!.target!)).toBe('/courses/id/c2')
+    expect(own.groups[1]?.rows[0]).toMatchObject({ target: { address_id: 'B3I06302' }, code: 'B3I06302', termName: '2025 秋季学期', teacherIds: ['p1', 'p2'], teacherNames: ['陈老师', '许老师'] })
   })
 
   it('uses owner references for omitted courses and never labels an unknown course with its id', async () => {
@@ -53,8 +56,8 @@ describe('own courses', () => {
     const { groups } = await loadOwnCourses(api, verification, '课程信息暂缺', undefined, true)
     expect(spies.api.myEnrollments).toHaveBeenCalledWith(undefined, true)
     expect(groups[0]?.rows[0]?.teacherIds).toEqual(['p1', 'p2'])
-    expect(groups[0]?.rows.map(row => [row.name, row.address])).toEqual([
-      ['操作系统', 'B3I06302'], ['体育来源课程', ''],
+    expect(groups[0]?.rows.map(row => [row.name, row.target?.address_id])).toEqual([
+      ['操作系统', 'B3I06302'], ['体育来源课程', undefined],
     ])
   })
 

@@ -12,6 +12,7 @@ import FavoritesView from './FavoritesView.vue'
 const activeScope = ref<{ principalId: string; schoolId: string }>({ principalId: 'acct-a', schoolId: 'school-1' })
 
 const api = vi.hoisted(() => ({
+  catalogObject: vi.fn(),
   allFolders: vi.fn(),
   folders: vi.fn(),
   items: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock('../../shared/query', async (importOriginal) => {
     ...actual,
     useQueryScope: () => activeScope,
     useBatchers: () => ({
+      catalogObject: api.catalogObject,
       favorites: { fetch: vi.fn(async () => null) },
       catalogSummary: { fetch: vi.fn(async () => null) },
       resourceDetail: { fetch: vi.fn(async () => null) },
@@ -127,7 +129,7 @@ it('does not overwrite account B favorite state when account switches during rem
     history: createMemoryHistory(),
     routes: [
       { path: '/me/favorites', component: FavoritesView },
-      { path: '/courses/:id', component: { render: () => h('div') } },
+      { path: '/courses/id/:id', component: { render: () => h('div') } },
       { path: '/courses', component: { render: () => h('div') } },
     ],
   })
@@ -209,7 +211,7 @@ it('does not overwrite account B favorite state when account switches after remo
     history: createMemoryHistory(),
     routes: [
       { path: '/me/favorites', component: FavoritesView },
-      { path: '/courses/:id', component: { render: () => h('div') } },
+      { path: '/courses/id/:id', component: { render: () => h('div') } },
       { path: '/courses', component: { render: () => h('div') } },
     ],
   })
@@ -232,4 +234,31 @@ it('does not overwrite account B favorite state when account switches after remo
 
   expect(switched).toBe(true)
   expect(favoriteOf('course', 'course-2')).toEqual(favB)
+})
+
+it('resolves missing titles in the current school even when the target id is reused', async () => {
+  api.allFolders.mockResolvedValue([])
+  api.items.mockResolvedValue({ items: [{
+    id: 'fav-1', kind: 'course', title: '', target_id: 'course-1',
+    folder_id: 'main', revision: 1, created_at: '2026-12-01T00:00:00Z',
+  }] })
+  api.catalogObject.mockResolvedValueOnce({ name: 'First school' }).mockResolvedValueOnce({ name: 'Second school' })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/me/favorites', component: FavoritesView },
+      { path: '/courses/id/:id', component: { render: () => h('div') } },
+      { path: '/courses', component: { render: () => h('div') } },
+    ],
+  })
+  await router.push('/me/favorites')
+  app = createApp(FavoritesView).use(i18n).use(router).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
+  app.mount(host)
+  await flush()
+  expect(host.textContent).toContain('First school')
+  activeScope.value = { principalId: 'acct-a', schoolId: 'school-2' }
+  await flush()
+  expect(host.textContent).not.toContain('First school')
+  expect(host.textContent).toContain('Second school')
+  expect(host.querySelector('a.row-title')?.getAttribute('href')).toBe('/courses/id/course-1')
 })

@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useQueryClient } from '@tanstack/vue-query'
 import { Bookmark, BookmarkCheck } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
 import { feature, useCapabilities } from '../../shared/capabilities'
+import { queryKeys, useQueryScope } from '../../shared/query'
 import { useSession } from '../../shared/session'
 import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
@@ -20,6 +22,8 @@ const emit = defineEmits<{ moving: [] }>()
 const { t } = useI18n()
 const errorText = useErrorText()
 const api = useFavoritesApi()
+const queryClient = useQueryClient()
+const scope = useQueryScope()
 const session = useSession()
 const capabilities = useCapabilities()
 const enabled = computed(() => capabilities.has(feature.favorites))
@@ -34,14 +38,6 @@ watch(() => [props.kind, props.id, signedIn.value && enabled.value] as const, ([
   if (member) requestFavorite(api, kind, id)
 }, { immediate: true })
 
-async function add(folder?: string) {
-  const currentGeneration = favoriteGeneration()
-  const item = await api.add({ kind: props.kind, target_id: props.id, ...(folder ? { folder_id: folder } : {}) }, crypto.randomUUID())
-  if (currentGeneration !== favoriteGeneration()) return
-  rememberFavorite(item.kind, item.target_id, item)
-  return item
-}
-
 function openFolderPicker(item: Favorite, profileId?: string) {
   if (!profileId || session.session.value?.profile.id !== profileId) return
   moveTarget.value = { item, profileId }
@@ -53,40 +49,60 @@ async function toggle() {
     void session.signIn()
     return
   }
+  const { kind, id } = props
   if (failed.value) {
-    requestFavorite(api, props.kind, props.id, true)
+    requestFavorite(api, kind, id, true)
     return
   }
-  const currentGeneration = favoriteGeneration()
-  const item = current.value
-  if (item === undefined) return
+  const before = current.value
+  if (before === undefined) return
+
+  // A toast can outlive the card or its route. Both directions use the
+  // original target and the exact receipt that the user just changed.
   const profileId = session.session.value?.profile.id
+  const generation = favoriteGeneration()
+  const filters = { queryKey: queryKeys.favorites.all(scope.value) }
+  const active = () => generation === favoriteGeneration()
+
+  async function change(previous: Favorite | null, folder?: string) {
+    try {
+      let result: Favorite | null = null
+      if (previous) {
+        await api.remove(previous.id, { revision: previous.revision }, crypto.randomUUID())
+      } else {
+        result = await api.add({ kind, target_id: id, ...(folder ? { folder_id: folder } : {}) }, crypto.randomUUID())
+      }
+      if (!active()) return
+      rememberFavorite(kind, id, result)
+      await queryClient.cancelQueries(filters)
+      if (!active()) return
+      void queryClient.invalidateQueries(filters)
+      return result
+    } catch (failure) {
+      if (!active()) return
+      toast(errorText(errorCode(failure)))
+      requestFavorite(api, kind, id, true)
+    }
+  }
+
   busy.value = true
   try {
-    if (item) {
-      await api.remove(item.id, { revision: item.revision }, crypto.randomUUID())
-      if (currentGeneration !== favoriteGeneration()) return
-      rememberFavorite(item.kind, item.target_id, null)
-      // Undo restores the favorite in the folder it was in.
-      toast(t('favorites.removed'), () => currentGeneration === favoriteGeneration() && void add(item.folder_id).catch((failure) => toast(errorText(errorCode(failure)))))
-    } else {
-      const added = await add()
-      if (!added) return
-      pop.value = true
-      toast(
-        t('favorites.saved'),
-        () => {
-          const saved = current.value
-          if (saved && currentGeneration === favoriteGeneration()) void api.remove(saved.id, { revision: saved.revision }, crypto.randomUUID()).then(() => { if (currentGeneration === favoriteGeneration()) rememberFavorite(saved.kind, saved.target_id, null) }).catch((failure) => toast(errorText(errorCode(failure))))
-        },
-        { label: t('favorites.moveTo'), run: () => openFolderPicker(added, profileId) },
-      )
+    const saved = await change(before)
+    if (saved === undefined || !active()) return
+    const undo = () => {
+      const latest = favoriteOf(kind, id)
+      if (!active() || latest === undefined || latest?.id !== saved?.id || latest?.revision !== saved?.revision) return
+      void change(saved, before?.folder_id)
     }
-  } catch (failure) {
-    // The outcome may be unknown; read the server state again instead of assuming.
-    if (currentGeneration !== favoriteGeneration()) return
-    toast(errorText(errorCode(failure)))
-    requestFavorite(api, props.kind, props.id, true)
+    if (!saved) {
+      toast(t('favorites.removed'), undo)
+    } else {
+      if (props.id === id && props.kind === kind) pop.value = true
+      toast(t('favorites.saved'), undo, {
+        label: t('favorites.moveTo'),
+        run: () => { if (active()) openFolderPicker(saved, profileId) },
+      })
+    }
   } finally {
     busy.value = false
   }
