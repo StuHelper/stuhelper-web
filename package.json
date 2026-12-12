@@ -44,7 +44,7 @@
     "@intlify/eslint-plugin-vue-i18n": "4.5.1",
     "@stuhelper/engineering-tools": "git+https://github.com/StuHelper/stuhelper-tooling.git#4d07e45b8afb78490244548c99fe2225f4076905",
     "@tsconfig/node24": "24.0.5",
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "@types/qrcode": "1.5.6",
     "@vitejs/plugin-vue": "6.0.10",
     "@vue/eslint-config-typescript": "14.9.0",
