@@ -15,7 +15,7 @@ import { queryKeys, staleTimes } from '../../shared/query'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { isolate } from '../../shared/format'
 import { useSession } from '../../shared/session'
-import CollapseSection from '../../shared/ui/CollapseSection.vue'
+import VerificationRecords from './VerificationRecords.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
 import { toast } from '../../shared/ui/toast'
@@ -30,8 +30,9 @@ import SchoolPicker from './SchoolPicker.vue'
 import VerificationRoles from './VerificationRoles.vue'
 import VerificationStatus from './VerificationStatus.vue'
 import { useVerificationFlow } from './flow'
+import { useIdentityChoice } from './identityChoice'
+import IdentityVerification from './IdentityVerification.vue'
 import { useMarketConsent } from './market-consent'
-import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 
 // 学生认证和实名认证是两个页面，共用同一套流程。实名认证放在账号与安全下面。
 // 学生认证页从上到下回答三件事：现在是什么状态、可以选哪种方式、下一步做什么。
@@ -53,7 +54,7 @@ function changeToManual() {
   flow.backToMethod()
   flow.chooseMethod('manual_material_review')
 }
-const { form, removal } = flow
+const { form } = flow
 const session = useSession()
 watch(() => session.state.value, state => { if (state === 'member') void flow.reload() }, { immediate: true })
 const applicationLink = computed(() => {
@@ -81,33 +82,10 @@ if (props.scope === 'identity') flow.selectMode('identity')
 // 实名认证通过后不再需要表单。实名提交只更新状态，不产生认证申请，所以申请和学习经历只在学生认证页显示。
 // 状态确认前不显示实名表单，否则已实名的用户会先看到待实名的页面。
 const showIdentityForm = computed(() => props.scope === 'identity' && flow.summary.value?.identity_verified === false)
-const outsideRoster = ref(false)
-const confirmMarketWithdrawal = ref(false)
-const rosterMissing = ref(false)
 const market = useMarketConsent(locale, computed(() => props.scope === 'identity' && !!flow.summary.value && session.state.value === 'member'))
+const { outsideRoster, rosterMissing } = useIdentityChoice(flow.selectedSchool, form, market.accepted)
 const external = computed(() => outsideRoster.value || (!!flow.school.value && !flow.availableMethods.value.includes('real_name_identity_check')))
 const needsMarket = computed(() => external.value || rosterMissing.value)
-watch([outsideRoster, flow.selectedSchool, () => form.student_id, () => form.name, () => form.document_number], () => {
-  market.accepted.value = false
-  rosterMissing.value = false
-}, { flush: 'sync' })
-async function submitIdentity() {
-  const choice = needsMarket.value ? market.choice() : undefined
-  if (needsMarket.value && !choice) return
-  await flow.submitIdentity(external.value, choice)
-  if (['real_name_no_record', 'market_consent_required', 'market_consent_changed'].includes(flow.error.value)) {
-    rosterMissing.value = !external.value
-    await market.refresh()
-  } else if (choice && (flow.notice.value === 'identityDone' || flow.error.value.startsWith('market_'))) {
-    await market.refresh()
-  }
-}
-async function withdrawMarket() {
-  if (await market.withdraw()) {
-    confirmMarketWithdrawal.value = false
-    toast(t('verification.marketWithdrawn'))
-  }
-}
 const methodDescription = computed(() => {
   const method = flow.mode.value === 'identity' ? 'real_name_identity_check' : flow.selectedMethod.value
   const configured = flow.school.value?.method_description_keys?.[method]
@@ -125,25 +103,6 @@ const stepNames = ['choose', 'fill', 'finish'] as const
 // Someone already verified, or waiting for review, sees the outcome first and opens the steps on request.
 const adding = ref(false)
 const pickingSchool = ref(false)
-// Applications and requests still waiting on someone are shown; finished ones are folded into the history.
-const openApplicationStates = ['in_progress', 'pending_review', 'supplement_required']
-const openApplications = computed(() => {
-  const rows = flow.applications.value.filter(item => openApplicationStates.includes(item.state))
-  const target = linkedApplication.value
-  return target && !rows.some(item => item.id === target.id) ? [target, ...rows] : rows
-})
-const pastApplications = computed(() => flow.applications.value.filter(item => !openApplicationStates.includes(item.state) && item.id !== linkedApplication.value?.id))
-const applicationCardID = (id: string) => `student-application-${id}`
-watch(() => linkedApplication.value?.id, async (id) => {
-  if (!id) return
-  await nextTick()
-  const card = document.getElementById(applicationCardID(id))
-  card?.focus({ preventScroll: true })
-  card?.scrollIntoView({ block: 'nearest' })
-})
-const openRequests = computed(() => flow.requests.value.filter((item) => item.state === 'pending'))
-const pastRequests = computed(() => flow.requests.value.filter((item) => item.state !== 'pending'))
-const applicationTone = (state: string) => (state === 'approved' ? 'success' : state === 'rejected' ? 'danger' : openApplicationStates.includes(state) ? 'warning' : 'neutral')
 const showSteps = computed(() => props.scope === 'student' && !!flow.summary.value && (adding.value || !!flow.active.value || !['verified', 'review'].includes(flow.standing.value)))
 // 认证方式切换后保留可复用的输入。离页时只检查当前步骤实际显示的字段。
 const hasVisibleInput = computed(() => {
@@ -217,14 +176,6 @@ function label(prefix: string, code: string, fallback = '') {
   return te(key) ? t(key) : fallback || t('common.unknown')
 }
 
-// Older school profiles call the college field department.
-const profileRows = computed(() => {
-  const fields = flow.profile.value?.fields ?? {}
-  const college = fields.college_name ? 'college_name' : 'department'
-  return ['student_id', 'name', college].filter(key => Object.hasOwn(fields, key))
-    .map(key => [key, typeof fields[key] === 'string' && fields[key] ? fields[key] : t('common.notProvided')] as const)
-})
-const credentialLine = (credential: { kind: string; stage: string; student_display: string }) => [credential.kind === 'unknown' ? '' : label('verification.kinds', credential.kind), credential.stage === 'unknown' ? '' : label('verification.stages', credential.stage), credential.student_display ? isolate(credential.student_display) : undefined].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -841,487 +792,27 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
         {{ t('verification.status.startAnother') }}
       </button>
 
-      <!-- Real-name verification keeps its single form. -->
-      <section
-        v-if="showIdentityForm"
-        class="card stack"
-      >
-        <h2>{{ t('verification.start') }}</h2>
-        <label class="check">
-          <input
-            v-model="outsideRoster"
-            type="checkbox"
-            :disabled="flow.busy.value"
-          >
-          <span>{{ t('verification.outsideRoster') }}</span>
-        </label>
-        <p
-          v-if="!outsideRoster && !flow.loading.value && !flow.schools.value.length"
-          class="empty"
-        >
-          {{ t('verification.noSchools') }}
-        </p>
-        <form
-          v-else
-          class="stack verification-form"
-          @submit.prevent="submitIdentity"
-        >
-          <SchoolPicker
-            v-if="!outsideRoster"
-            :model-value="flow.selectedSchool.value"
-            :schools="flow.schools.value"
-            :disabled="flow.busy.value"
-            @select="flow.selectSchool"
-          />
-          <p
-            v-if="!external && !flow.availableMethods.value.includes('real_name_identity_check')"
-            class="notice notice-warning small"
-          >
-            {{ t('errors.method_unavailable') }}
-          </p>
-          <p
-            v-if="methodDescription && !external"
-            class="small muted"
-          >
-            {{ t(methodDescription) }}
-          </p>
-          <p class="small muted">
-            {{ t('verification.privacy') }}
-          </p>
-          <label
-            v-if="!external"
-            class="check"
-          >
-            <input
-              v-model="flow.consent.value"
-              type="checkbox"
-              :disabled="flow.busy.value"
-              required
-            >
-            <span>{{ t('verification.consent') }}</span>
-          </label>
-          <div class="form-grid">
-            <label
-              v-if="!external"
-              class="field"
-            >
-              <span class="field-label">{{ t('verification.studentId') }}</span>
-              <input
-                v-model.trim="form.student_id"
-                class="input"
-                autocomplete="off"
-                maxlength="64"
-                required
-                :disabled="flow.busy.value"
-              >
-            </label>
-            <label class="field">
-              <span class="field-label">{{ t('verification.name') }}</span>
-              <input
-                v-model.trim="form.name"
-                class="input"
-                autocomplete="name"
-                maxlength="100"
-                required
-                :disabled="flow.busy.value"
-              >
-            </label>
-            <label class="field">
-              <span class="field-label">{{ t('verification.document') }}</span>
-              <input
-                v-model.trim="form.document_number"
-                class="input"
-                autocomplete="off"
-                maxlength="32"
-                required
-                :disabled="flow.busy.value"
-              >
-            </label>
-          </div>
-          <div
-            v-if="needsMarket"
-            class="stack-sm"
-            aria-live="polite"
-          >
-            <p v-if="market.notice.status.value === 'loading'">
-              {{ t('common.loading') }}
-            </p>
-            <template v-else-if="market.notice.status.value === 'error'">
-              <ActionError :code="market.notice.error.value" />
-              <button
-                class="btn"
-                type="button"
-                @click="market.refresh"
-              >
-                {{ t('common.retry') }}
-              </button>
-            </template>
-            <template v-else-if="market.notice.data.value?.available">
-              <p
-                class="market-notice"
-                :lang="market.notice.data.value.locale"
-              >
-                {{ market.notice.data.value.text }}
-              </p>
-              <label class="check">
-                <input
-                  v-model="market.accepted.value"
-                  type="checkbox"
-                  required
-                  :disabled="flow.busy.value || market.withdrawing.value"
-                >
-                <span>{{ t('verification.agreeMarket') }}</span>
-              </label>
-            </template>
-            <p v-else-if="market.notice.status.value === 'ready'">
-              {{ t('errors.online_identity_unsupported') }}
-            </p>
-          </div>
-          <CheckGate
-            :checking="flow.checking.value"
-            :remaining="cooldownSeconds"
-          />
-          <ActionError :code="flow.errorTarget.value === 'form' ? (rosterMissing && shownError === 'market_consent_required' ? 'real_name_no_record' : shownError) : ''">
-            <span v-if="flow.marketRetryAt.value"> {{ t('verification.marketRetryAt', { time: format.dateTime(flow.marketRetryAt.value) }) }}</span>
-          </ActionError>
-          <div class="form-actions">
-            <button
-              class="btn btn-primary"
-              type="submit"
-              :disabled="flow.busy.value || cooldownSeconds > 0 || (!external && (!flow.consent.value || !flow.availableMethods.value.includes('real_name_identity_check'))) || (needsMarket && !market.choice())"
-              :aria-busy="flow.busy.value || undefined"
-            >
-              {{ t('verification.submit') }}
-            </button>
-          </div>
-        </form>
-      </section>
-      <section
-        v-if="scope === 'identity' && market.notice.data.value?.state.active"
-        class="card stack-sm"
-      >
-        <p
-          v-if="market.notice.data.value.state.consented_at"
-          class="muted small"
-        >
-          {{ t('verification.marketAccepted', { version: market.notice.data.value.version, time: format.dateTime(market.notice.data.value.state.consented_at) }) }}
-        </p>
-        <button
-          type="button"
-          class="btn btn-sm"
-          :disabled="market.withdrawing.value || flow.busy.value"
-          @click="confirmMarketWithdrawal = true"
-        >
-          {{ t('verification.withdrawMarket') }}
-        </button>
-        <ConfirmDialog
-          :open="confirmMarketWithdrawal"
-          :title="t('verification.withdrawMarket')"
-          :message="t('verification.marketWithdrawConfirm')"
-          :confirm-label="t('verification.withdrawMarket')"
-          :busy="market.withdrawing.value"
-          :error="market.withdrawalError.value"
-          @confirm="withdrawMarket"
-          @retry="withdrawMarket"
-          @cancel="confirmMarketWithdrawal = false"
-        />
-      </section>
-      <div
-        v-if="scope === 'identity' && flow.summary.value?.identity_verified && market.notice.status.value === 'error'"
-        class="stack-sm"
-      >
-        <ActionError :code="market.notice.error.value" />
-        <button
-          type="button"
-          class="btn"
-          @click="market.refresh"
-        >
-          {{ t('common.retry') }}
-        </button>
-      </div>
+      <IdentityVerification
+        v-if="scope === 'identity'"
+        v-model:outside-roster="outsideRoster"
+        v-model:roster-missing="rosterMissing"
+        :flow="flow"
+        :market="market"
+        :external="external"
+        :show-identity-form="showIdentityForm"
+        :needs-market="needsMarket"
+        :method-description="methodDescription"
+        :shown-error="shownError"
+        :cooldown-seconds="cooldownSeconds"
+      />
       <!-- School data authorization has its own page; this row shows whether it is on. -->
       <SchoolDataEntry v-if="scope === 'student' && flow.summary.value" />
-      <!-- 3. Records: what has been verified, and what was asked for. Empty lists are left out. -->
-      <section
-        v-if="scope === 'student' && flow.credentials.value.length"
-        class="section"
-        aria-labelledby="verification-experiences"
-      >
-        <div class="section-head">
-          <h2
-            id="verification-experiences"
-            class="d-title"
-          >
-            {{ t('verification.experiences') }}
-          </h2>
-        </div>
-        <p class="small muted">
-          {{ t('verification.validityHelp') }}
-        </p>
-        <ul class="list">
-          <li
-            v-for="credential in flow.credentials.value"
-            :key="credential.id"
-            class="card stack-sm"
-          >
-            <div class="row-between">
-              <h3>{{ flow.schoolName(credential.school_id) || t('common.unknown') }}</h3>
-              <StatusTag :tone="credential.state === 'active' ? 'success' : 'neutral'">
-                {{ label('verification.states', credential.state) }}
-              </StatusTag>
-            </div>
-            <p class="small">
-              {{ credentialLine(credential) }}
-            </p>
-            <p class="subtle">
-              {{ credential.expires_at ? t('verification.expiresAt', { time: format.dateTime(credential.expires_at) }) : t('verification.permanent') }}
-            </p>
-            <div
-              v-if="credential.state !== 'deleted'"
-              class="row"
-            >
-              <button
-                class="btn btn-sm"
-                type="button"
-                :disabled="flow.busy.value"
-                @click="flow.showProfile(credential.id)"
-              >
-                {{ t('verification.viewProfile') }}
-              </button>
-              <button
-                v-if="credential.state === 'active'"
-                class="btn btn-sm btn-ghost"
-                type="button"
-                @click="removal.id = credential.id; removal.kind = 'revoke'"
-              >
-                {{ t('verification.requestRevoke') }}
-              </button>
-              <button
-                class="btn btn-sm btn-ghost"
-                type="button"
-                @click="removal.id = credential.id; removal.kind = 'delete'"
-              >
-                {{ t('verification.requestDelete') }}
-              </button>
-            </div>
-            <form
-              v-if="removal.id === credential.id"
-              class="stack-sm"
-              @submit.prevent="flow.requestRemoval"
-            >
-              <p class="small muted">
-                {{ t('verification.removalHelp') }}
-              </p>
-              <label class="field">
-                <span class="field-label">{{ t(removal.kind === 'revoke' ? 'verification.revokeReason' : 'verification.deleteReason') }}</span>
-                <textarea
-                  v-model.trim="removal.reason"
-                  class="textarea"
-                  maxlength="500"
-                  required
-                />
-              </label>
-              <ActionError :code="flow.errorTarget.value === 'removal' ? flow.error.value : ''" />
-              <div class="row">
-                <button
-                  class="btn btn-sm btn-primary"
-                  :disabled="flow.busy.value"
-                >
-                  {{ t('common.submit') }}
-                </button>
-                <button
-                  class="btn btn-sm"
-                  type="button"
-                  @click="removal.id = ''"
-                >
-                  {{ t('common.cancel') }}
-                </button>
-              </div>
-            </form>
-            <!-- A failed profile request is reported under the credential it was asked for, and nowhere else. -->
-            <ActionError :code="flow.errorTarget.value === 'profile' && flow.profileRequestId.value === credential.id ? flow.error.value : ''" />
-            <!-- The school profile opens under the credential it belongs to. -->
-            <section
-              v-if="flow.profile.value && flow.profileCredential.value?.id === credential.id"
-              class="profile"
-              :aria-labelledby="`verification-profile-${credential.id}`"
-            >
-              <div class="row-between">
-                <h3
-                  :id="`verification-profile-${credential.id}`"
-                  class="d-title"
-                >
-                  {{ t('verification.profileTitle') }}
-                </h3>
-                <button
-                  class="btn btn-sm btn-ghost"
-                  type="button"
-                  @click="flow.profile.value = undefined"
-                >
-                  {{ t('common.close') }}
-                </button>
-              </div>
-              <p
-                v-if="flow.profile.value.data_status === 'unavailable' || !profileRows.length"
-                class="small"
-              >
-                {{ t('verification.profileStatus.unavailable') }}
-              </p>
-              <dl class="facts">
-                <div
-                  v-for="[field, value] in profileRows"
-                  :key="field"
-                  :data-profile-field="field"
-                >
-                  <dt>
-                    {{ label('verification.profileFields', field) }}
-                  </dt>
-                  <dd>{{ value }}</dd>
-                </div>
-              </dl>
-              <p class="subtle">
-                <time :datetime="credential.verified_at">{{ t('verification.verifiedAt', { time: format.dateTime(credential.verified_at) }) }}</time>
-              </p>
-            </section>
-          </li>
-        </ul>
-        <ActionError :code="flow.errorTarget.value === 'credentials' ? flow.error.value : ''" />
-        <button
-          v-if="flow.cursors.credentials"
-          class="btn"
-          type="button"
-          :disabled="flow.busy.value"
-          @click="flow.loadMore('credentials')"
-        >
-          {{ t('common.loadMore') }}
-        </button>
-      </section>
-
-      <section
-        v-if="scope === 'student' && openApplications.length"
-        class="section"
-        aria-labelledby="verification-applications"
-      >
-        <h2
-          id="verification-applications"
-          class="d-title"
-        >
-          {{ t('verification.applications') }}
-        </h2>
-        <ul class="list applications">
-          <li
-            v-for="application in openApplications"
-            :id="applicationCardID(application.id)"
-            :key="application.id"
-            class="card row-between"
-            tabindex="-1"
-          >
-            <div class="stack-sm">
-              <span class="row"><strong>{{ flow.schoolName(application.school_id) || t('common.unknown') }}</strong><StatusTag :tone="applicationTone(application.state)">{{ label('verification.states', application.state) }}</StatusTag></span>
-              <span class="small">{{ t(`verification.methods.${application.method}`) }}</span>
-              <span
-                v-if="application.review_note"
-                class="small muted"
-              >{{ application.review_note }}</span>
-              <span class="subtle">{{ format.dateTime(application.updated_at) }}</span>
-            </div>
-            <button
-              v-if="flow.isStudentApplication(application) && ['in_progress', 'supplement_required'].includes(application.state) && flow.active.value?.id !== application.id"
-              class="btn btn-sm"
-              type="button"
-              :disabled="flow.busy.value"
-              @click="flow.isStudentApplication(application) && flow.resume(application)"
-            >
-              {{ t('verification.continue') }}
-            </button>
-          </li>
-        </ul>
-      </section>
-
-      <section
-        v-if="scope === 'student' && openRequests.length"
-        class="section"
-        aria-labelledby="verification-requests"
-      >
-        <h2
-          id="verification-requests"
-          class="d-title"
-        >
-          {{ t('verification.requests') }}
-        </h2>
-        <ul class="list">
-          <li
-            v-for="request in openRequests"
-            :key="request.id"
-            class="card stack-sm"
-          >
-            <div class="row-between">
-              <strong>{{ flow.schoolName(request.school_id) || t('common.unknown') }} · {{ t(request.kind === 'revoke' ? 'verification.requestRevoke' : 'verification.requestDelete') }}</strong>
-              <StatusTag tone="warning">
-                {{ label('verification.states', request.state) }}
-              </StatusTag>
-            </div>
-            <p class="small">
-              {{ request.reason }}
-            </p>
-          </li>
-        </ul>
-      </section>
-
-      <!-- Finished applications and requests stay available but folded, one line each. -->
-      <CollapseSection
-        v-if="scope === 'student' && (pastApplications.length || pastRequests.length || flow.cursors.applications || flow.cursors.requests)"
-        :label="t('verification.history', { count: format.number(pastApplications.length + pastRequests.length) })"
-      >
-        <ul class="card history">
-          <li
-            v-for="application in pastApplications"
-            :key="application.id"
-          >
-            <span class="history-main">
-              <strong>{{ t(`verification.methods.${application.method}`) }}</strong>
-              <span class="subtle">{{ flow.schoolName(application.school_id) || t('common.unknown') }} · {{ format.dateTime(application.updated_at) }}</span>
-              <span
-                v-if="application.review_note"
-                class="small muted"
-              >{{ application.review_note }}</span>
-            </span>
-            <StatusTag :tone="applicationTone(application.state)">
-              {{ label('verification.states', application.state) }}
-            </StatusTag>
-          </li>
-          <li
-            v-for="request in pastRequests"
-            :key="request.id"
-          >
-            <span class="history-main">
-              <strong>{{ t(request.kind === 'revoke' ? 'verification.requestRevoke' : 'verification.requestDelete') }}</strong>
-              <span class="subtle">{{ flow.schoolName(request.school_id) || t('common.unknown') }} · {{ request.reason }}</span>
-              <span
-                v-if="request.note"
-                class="small muted"
-              >{{ request.note }}</span>
-            </span>
-            <StatusTag :tone="request.state === 'approved' ? 'success' : request.state === 'rejected' ? 'danger' : 'neutral'">
-              {{ label('verification.states', request.state) }}
-            </StatusTag>
-          </li>
-        </ul>
-        <ActionError :code="['applications', 'requests'].includes(flow.errorTarget.value) ? flow.error.value : ''" />
-        <div
-          v-if="flow.cursors.applications || flow.cursors.requests"
-          class="row"
-        >
-          <button
-            class="btn btn-sm"
-            type="button"
-            :disabled="flow.busy.value"
-            @click="flow.cursors.applications ? flow.loadMore('applications') : flow.loadMore('requests')"
-          >
-            {{ t('common.loadMore') }}
-          </button>
-        </div>
-      </CollapseSection>
+      <VerificationRecords
+        v-if="scope === 'student'"
+        :flow="flow"
+        :linked-application="linkedApplication"
+        :label="label"
+      />
     </div>
   </MeLayout>
 </template>
@@ -1353,20 +844,9 @@ const credentialLine = (credential: { kind: string; stage: string; student_displ
 .terms .check { margin-block-start: .25rem; font-weight: 500; }
 .chosen { justify-self: start; padding: .25rem .75rem; border-radius: var(--pill); background: var(--accent-soft); color: var(--accent); font-size: .875rem; font-weight: 550; overflow-wrap: anywhere; }
 .another { justify-self: start; }
-.profile { display: grid; gap: .75rem; margin-block-start: .25rem; padding: 1rem; border-radius: var(--radius); background: var(--fill); animation: panel-in .2s var(--ease-out); }
-.profile .facts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); }
-.applications .card { padding-block: .875rem; }
-.history { display: grid; padding: 0; overflow: hidden; }
-.history li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1rem; }
-.history li + li { border-block-start: 1px solid var(--separator); }
-.history-main { display: grid; gap: .125rem; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .step-name { display: none; }
   .steps .current .step-name { display: inline; }
   .form-actions .btn { flex: 1 1 auto; }
 }
-</style>
-
-<style scoped>
-.market-notice { white-space: pre-line; overflow-wrap: anywhere; }
 </style>

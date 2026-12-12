@@ -42,6 +42,8 @@
       "tests/e2e/review-reading-access.spec.mjs#a script-client rejection shows the browser guidance without offering an account appeal"
     ],
     "SV-IDV2-02": [
+      "tests/e2e/verification-ux.spec.mjs#switching credentials or cancelling a removal clears the previous reason",
+      "src/features/verification/identityChoice.test.ts#invalidates external consent when the identity, school or verification path changes",
       "tests/e2e/verification-ux.spec.mjs#independent identity requires separate market consent and allows withdrawal after a match",
       "tests/e2e/verification-ux.spec.mjs#independent identity never offers a disabled market check",
       "tests/e2e/verification-ux.spec.mjs#a roster miss offers a fresh unchecked notice and recovers from a failed notice load",
@@ -100,10 +102,12 @@
       "tests/e2e/personal-center.spec.mjs#a required nickname has a visible prompt and accepts at most twenty code points"
     ],
     "DIRECTORY-NAVIGATION-01": [
+      "src/features/academic/subjectAddress.test.ts#resolves an opaque subject once and never redirects a superseded navigation",
       "tests/e2e/academic.spec.mjs#a nature filter in URL query reaches the directory and keeps history state clean",
       "tests/e2e/academic.spec.mjs#course and teacher directories keep filters independent across navigation"
     ],
     "RES-CLIENT-01": [
+      "src/features/resources/resourceDraft.test.ts#freezes the original draft revision and terms and drops consent when the origin changes",
       "src/features/resources/api.test.ts#hashes a file incrementally and submits the digest of all its bytes",
       "src/shared/api/http.test.ts#keeps a progressing download alive beyond a single timeout interval",
       "src/features/resources/api.test.ts#waits for server verification without resending file content",
@@ -508,6 +512,9 @@
       "tests/e2e/profile.spec.mjs#a rejected nickname stays editable while the last active name remains in use",
       "tests/e2e/profile.spec.mjs#the overview acknowledges a first nickname in review and lets the owner edit again",
       "tests/e2e/account-security.spec.mjs#retrying adoption of both QQ fields reuses only the original request"
+    ],
+    "FAV-02": [
+      "src/features/favorites/api.test.ts#does not report a partial favorite total for a repeated folder cursor"
     ],
     "FAV-01": [
       "src/features/favorites/FavoriteButton.test.ts#undo restores the original course and folder after the same button opens another course",

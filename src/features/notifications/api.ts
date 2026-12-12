@@ -1,22 +1,11 @@
 import type { components } from '@stuhelper/sdk/generated/notifications'
-import { segment, type Http } from '../../shared/api/http'
-import { objectValidator } from '../../shared/api/schema'
-import { useHttp } from '../../shared/session'
+import { NotificationsClient, notificationBoxes, type NotificationItem as Notification } from '@stuhelper/sdk/notifications'
+import { useSdk } from '../../shared/session'
 
+export type { NotificationItem as Notification, UnreadSummary as Unread } from '@stuhelper/sdk/notifications'
 type Schemas = components['schemas']
-export type Notification = Schemas['Notification']
 export type TitleKey = Schemas['TitleKey']
-export type Preferences = Schemas['Preferences']
-export type PreferencesUpdate = Schemas['PreferencesUpdate']
-export type Unread = Schemas['Unread']
 export type ReasonCode = Schemas['ReasonCode']
-
-const parse = {
-  page: objectValidator<Schemas['Page']>(['items']),
-  unread: objectValidator<Schemas['Unread']>(['count', 'by_box', 'by_type']),
-  preferences: objectValidator<Preferences>([]),
-}
-export const pageSize = 30
 
 /**
  * Use the server-verified target, or its root review for a comment with a known parent.
@@ -70,50 +59,12 @@ export function targetRoute(item: Pick<Notification, 'target' | 'title_params'>)
 }
 
 /** Boxes of the message center, in display order. */
-export const boxes = ['interaction', 'review', 'verification', 'system'] as const
+export const boxes = notificationBoxes
 export type Box = (typeof boxes)[number]
 
 /** Message key of a title. The contract keys are already namespaced under `notifications.`. */
 export const titleMessage = (key: TitleKey) => `notifications.titles.${key.slice('notifications.'.length)}`
 
-/** The caller's in-site notifications. Marking as read needs no idempotency key: it is idempotent by nature. */
-export class NotificationsApi {
-  constructor(private readonly http: Http) {}
-
-  /** Notifications newest first, all of them or one box. A cursor belongs to the list it was read from. */
-  async list(box: Box | undefined, cursor: string, signal?: AbortSignal) {
-    const page = await this.http.json('/api/v1/notifications', parse.page, { query: { box, cursor: cursor || undefined, limit: pageSize }, signal })
-    return { items: page.items, next: page.next_cursor }
-  }
-
-  /** Unread totals: overall, per box and per type, all counted by the server. */
-  summary(signal?: AbortSignal) {
-    return this.http.json('/api/v1/notifications/unread-count', parse.unread, { signal })
-  }
-
-  read(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/notifications/${segment(id)}/read`, parse.unread, { method: 'POST', signal })
-  }
-
-  /** Mark everything read, or only one box when given. */
-  readAll(box: Box | undefined, signal?: AbortSignal) {
-    return this.http.json('/api/v1/notifications/read-all', parse.unread, { method: 'POST', query: box ? { box } : undefined, signal })
-  }
-
-  remove(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/notifications/${segment(id)}`, parse.unread, { method: 'DELETE', signal })
-  }
-
-  preferences(signal?: AbortSignal) {
-    return this.http.json('/api/v1/notifications/preferences', parse.preferences, { signal })
-  }
-
-  /** Send only the switch that changed; the server keeps the other one. */
-  savePreferences(body: PreferencesUpdate, signal?: AbortSignal) {
-    return this.http.json('/api/v1/notifications/preferences', parse.preferences, { method: 'PUT', body, signal })
-  }
-}
-
 export function useNotificationsApi() {
-  return new NotificationsApi(useHttp())
+  return new NotificationsClient(useSdk().http)
 }

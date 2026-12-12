@@ -1,6 +1,6 @@
 import { reactive, shallowRef } from 'vue'
 import { errorCode } from '../../shared/api/errors'
-import type { FavoritesApi, Favorite, FavoriteKind } from './api'
+import type { FavoritesClient, Favorite, FavoriteKind } from '@stuhelper/sdk/favorites'
 
 /** Known favorite of a target: the record, null when not saved, undefined while unknown. */
 type Entry = Favorite | null | undefined
@@ -39,7 +39,7 @@ export function rememberFavorite(kind: FavoriteKind, target: string, value: Favo
  * Queue a state lookup. Buttons rendered in the same tick share one request per kind,
  * so a list of 30 courses costs one call instead of 30.
  */
-export function requestFavorite(api: FavoritesApi, kind: FavoriteKind, target: string, refresh = false) {
+export function requestFavorite(api: FavoritesClient, kind: FavoriteKind, target: string, refresh = false) {
   const key = keyOf(kind, target)
   if (!refresh && (known.has(key) || failed.has(key) || lookups.has(key))) return
   failed.delete(key)
@@ -58,7 +58,7 @@ export function requestFavorite(api: FavoritesApi, kind: FavoriteKind, target: s
   })
 }
 
-async function load(api: FavoritesApi, kind: FavoriteKind, targets: string[]) {
+async function load(api: FavoritesClient, kind: FavoriteKind, targets: string[]) {
   if (!targets.length) return
   // One confirmed write supersedes just that target in a pending batch.
   const batch = Symbol()

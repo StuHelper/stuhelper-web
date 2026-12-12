@@ -558,6 +558,23 @@ test('restored email resend collects identity again before submitting', async ({
   }]);
 });
 
+test('switching credentials or cancelling a removal clears the previous reason', async ({ page }, info) => {
+  await fixture(page);
+  await open(page, info);
+  const m = messages(info);
+  const cards = experiences(page, info).getByRole('listitem');
+  const remove = (index) => cards.nth(index).getByRole('button', { name: m.verification.requestDelete, exact: true }).click();
+  await remove(0);
+  await cards.nth(0).getByRole('textbox').fill('Reason for the first record');
+  await remove(1);
+  const reason = cards.nth(1).getByRole('textbox');
+  await expect(reason).toHaveValue('');
+  await reason.fill('Cancelled reason');
+  await cards.nth(1).getByRole('button', { name: m.common.cancel, exact: true }).click();
+  await remove(1);
+  await expect(reason).toHaveValue('');
+});
+
 test('a failed school profile is reported once, under the credential that asked for it', async ({ page }, info) => {
   await fixture(page, { profileFailure: endpoint => endpoint.startsWith('credentials/second/') });
   await open(page, info);

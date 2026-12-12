@@ -1706,25 +1706,34 @@ test('opaque course and teacher references navigate to their published page addr
   });
   page.on('request', (request) => { const path = new URL(request.url()).pathname; if (path.endsWith('/summary')) summaries.push(path); });
 
-  await page.goto(`http://127.0.0.1:18787/courses/id/${encodeURIComponent(courseReference)}?lang=${locale}&tab=reviews`);
+  async function navigate(path, expectedRead, status = 200) {
+    const [response] = await Promise.all([
+      page.waitForResponse(candidate => decodeURIComponent(new URL(candidate.url()).pathname) === '/api/v1/catalog/' + expectedRead),
+      page.goto('http://127.0.0.1:18787' + path),
+    ]);
+    expect(response.status()).toBe(status);
+  }
+
+  await navigate(`/courses/id/${encodeURIComponent(courseReference)}?lang=${locale}&tab=reviews`, `objects/${courseReference}/resolution`);
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\/B240012012\?lang=[^&]+&tab=reviews$/);
   expect(summaries).toContain('/api/v1/catalog/objects/course/summary');
 
   // The current address opens the page directly.
-  await page.goto(`http://127.0.0.1:18787/courses/B240012012?lang=${locale}`);
+  await navigate(`/courses/B240012012?lang=${locale}`, 'addresses/course/B240012012');
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/courses\/B240012012\?/);
 
-  await page.goto(`http://127.0.0.1:18787/teachers/id/teacher-a?lang=${locale}`);
+  await navigate(`/teachers/id/teacher-a?lang=${locale}`, 'objects/teacher-a/resolution');
   await expect(page.getByRole('heading', { name: 'Teacher A', level: 1 })).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === `/teachers/${teacherAddress}`);
 
-  await page.goto(`http://127.0.0.1:18787/teachers/38271?lang=${locale}`);
+  await navigate(`/teachers/38271?lang=${locale}`, 'addresses/teacher/38271', 404);
   await expect(page.getByRole('heading', { name: catalogue(info).academic.subject.teacherMissing })).toBeVisible();
 
   // An unknown address shows the not-found state.
-  await page.goto(`http://127.0.0.1:18787/courses/NOPE?lang=${locale}`);
+  await navigate(`/courses/NOPE?lang=${locale}`, 'addresses/course/NOPE', 404);
+  await expect(page.getByRole('heading', { name: catalogue(info).academic.subject.courseMissing })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Test Course', level: 1 })).toHaveCount(0);
   expect(errors.filter((line) => !/404/.test(line))).toEqual([]);
 });
