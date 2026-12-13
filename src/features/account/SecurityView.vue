@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import { Fingerprint, LogOut } from 'lucide-vue-next'
-import { ref } from 'vue'
+import { Fingerprint } from 'lucide-vue-next'
+import LoginDevices from './LoginDevices.vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { errorCode } from '../../shared/api/errors'
 import { useScopedQuery } from '../../shared/composables/async'
 import { staleTimes } from '../../shared/query'
-import { useSession } from '../../shared/session'
-import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
-import { toast } from '../../shared/ui/toast'
 import { useErrorText } from '../../shared/ui/messages'
 import QqBinding from '../qq/QqBinding.vue'
 import { useVerification } from '../verification/api'
@@ -22,9 +18,7 @@ const capabilities = useCapabilities()
 // Account and security: identity facts, QQ binding, signing out everywhere and closing
 // the StuHelper account. Each section loads and fails on its own.
 const { t } = useI18n()
-// The shared account centre where third-party sign-in such as QQ is linked or unlinked.
 const errorText = useErrorText()
-const session = useSession()
 const verification = useVerification()
 
 const identity = useScopedQuery(
@@ -32,19 +26,6 @@ const identity = useScopedQuery(
   (signal) => verification.get('Summary', '/api/v1/verification/summary', signal),
   { staleTime: staleTimes.feed },
 )
-
-const signingOut = ref(false)
-const signOutOpen = ref(false)
-async function signOutAll() {
-  signingOut.value = true
-  try {
-    await session.signOut(true)
-  } catch (failure) {
-    toast(errorText(errorCode(failure)))
-    signingOut.value = false
-  }
-}
-
 </script>
 
 <template>
@@ -113,45 +94,7 @@ async function signOutAll() {
       :code-available="capabilities.has(feature.qqBot)"
     />
 
-    <section
-      class="section"
-      aria-labelledby="security-devices"
-    >
-      <h2
-        id="security-devices"
-        class="d-title"
-      >
-        {{ t('security.devices') }}
-      </h2>
-      <div class="card row-between">
-        <p class="muted small grow">
-          {{ t('security.signOutAllHint') }}
-        </p>
-        <button
-          class="btn btn-sm"
-          type="button"
-          :disabled="signingOut"
-          @click="signOutOpen = true"
-        >
-          <LogOut aria-hidden="true" />{{ t('security.signOutAll') }}
-        </button>
-      </div>
-    </section>
-
+    <LoginDevices />
     <AccountClosure />
-
-    <ConfirmDialog
-      :open="signOutOpen"
-      :title="t('security.signOutAll')"
-      :message="t('security.signOutAllConfirm')"
-      :confirm-label="t('security.signOutAll')"
-      :busy="signingOut"
-      @confirm="signOutAll"
-      @cancel="signOutOpen = false"
-    />
   </MeLayout>
 </template>
-
-<style scoped>
-.grow { flex: 1 1 14rem; }
-</style>

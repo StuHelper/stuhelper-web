@@ -145,8 +145,6 @@
     "phone_code_invalid": "코드가 올바르지 않습니다. 확인 후 다시 입력하세요.",
     "phone_code_expired": "코드가 만료되었습니다. 새 코드를 받으세요.",
     "phone_code_attempts_exceeded": "잘못된 코드 입력이 너무 많습니다. 새 코드를 받으세요.",
-    "phone_last_sign_in_method": "전화번호가 이 계정의 유일한 로그인 방법입니다. 먼저 비밀번호를 설정한 뒤 해제하세요.",
-    "phone_sms_mfa_enabled": "SMS 2단계 인증이 켜져 있습니다. 해제하기 전에 꺼 주세요.",
     "phone_binding_changed": "번호가 방금 다른 곳에서 변경되었습니다. 최신 상태를 표시했으니 다시 시도하세요.",
     "phone_change_in_progress": "이전 변경을 처리하는 중입니다. 잠시 후 원래 요청을 다시 시도하세요.",
     "phone_write_unconfirmed": "변경 결과를 확인하지 못했습니다. 원래 요청을 다시 시도해 확인하세요.",
@@ -1704,7 +1702,7 @@
       "capacity_unknown": "드라이브 용량을 아직 읽지 않았습니다.",
       "exit_overdue": "종료 목표 시각을 지났으며 이전 처리가 계속되고 있습니다.",
       "capacity_read_failed": "드라이브 용량을 읽지 못했습니다.",
-      "capacity_expired": "드라이브 용량 정보가 만료되었습니다. 자동으로 새로 고칩니다."
+      "capacity_expired": "용량 정보가 만료되었습니다. 갱신될 때까지 새 파일 저장이 중지됩니다."
     },
     "displayLabel": "메모 이름(선택)",
     "displayLabelHint": "예: 주 드라이브",
@@ -1722,7 +1720,7 @@
       "status": {
         "not_read": "드라이브 용량을 아직 읽지 않았습니다.",
         "read_failed": "드라이브 용량을 읽지 못했습니다.",
-        "expired": "드라이브 용량 정보가 만료되었습니다. 자동으로 새로 고칩니다."
+        "expired": "용량 정보가 만료되었습니다. 갱신될 때까지 새 파일 저장이 중지됩니다."
       },
       "errors": {
         "limit_exceeds_provider_capacity": "공유 용량이 드라이브 남은 공간보다 큽니다. 줄인 뒤 다시 시도하세요.",
@@ -1734,7 +1732,8 @@
         "credentials_required": "저장소 계정 페이지에서 인증을 갱신하세요."
       }
     },
-    "neverObserved": "아직 용량을 읽지 않음"
+    "neverObserved": "아직 용량을 읽지 않음",
+    "pendingCapacity": "용량 갱신 대기 중"
   },
   "custody": {
     "disabled": "스토리지 계정 위탁 기능은 활성화되지 않았습니다.",
@@ -1999,9 +1998,6 @@
     "view": "보기",
     "verify": "인증하기",
     "devices": "로그인한 기기",
-    "signOutAll": "모든 기기에서 로그아웃",
-    "signOutAllHint": "모든 기기에서 StuHelper 로그아웃합니다.",
-    "signOutAllConfirm": "모든 기기의 StuHelper 로그인이 해제되어 다시 로그인해야 합니다.",
     "closure": {
       "title": "계정 해지",
       "hint": "해지는 StuHelper 계정에만 적용됩니다. 통합 로그인 계정과 다른 앱은 계속 사용할 수 있습니다.",
@@ -2041,7 +2037,14 @@
       "materials": "창작 자료의 저자와 출처는 숨겨지고 전재 자료의 원저자와 출처는 유지됩니다. 파일 안의 서명은 그대로 남습니다.",
       "community": "거래 및 도움 요청 게시물, 연락처 항목과 개인 사진은 비공개로 전환됩니다. 즐겨찾기와 QQ 연동은 삭제됩니다."
     },
-    "phoneBoundMasked": "연결됨 {phone}"
+    "phoneBoundMasked": "연결됨 {phone}",
+    "currentDevice": "현재 기기",
+    "otherSession": "세션 {number}",
+    "times": {
+      "created_at": "로그인 시간",
+      "confirmed_at": "마지막 확인",
+      "expires_at": "만료 시간"
+    }
   },
   "profile": {
     "closedTitle": "탈퇴한 계정",
@@ -2098,19 +2101,6 @@
     "badge": {
       "student": "학생",
       "teacher": "교원"
-    },
-    "card": {
-      "title": "그룹 명함에 쓸 수 있는 정보",
-      "hint": "켠 항목은 StuHelper가 관리하는 QQ 그룹에서 그룹 명함을 설정할 때 사용됩니다. 처음에는 모두 꺼져 있으며, 끄면 해당 항목은 더 이상 사용되지 않습니다.",
-      "fields": {
-        "nickname": "닉네임",
-        "name": "실명",
-        "school": "학교",
-        "department": "단과대학",
-        "grade": "학년",
-        "student_id": "학번",
-        "gender": "성별"
-      }
     }
   },
   "wallet": {
@@ -2729,7 +2719,8 @@
       "verify_student": "학생 인증하기"
     },
     "passwordMode": "가입 방식",
-    "passwordRequired": "그룹 암호 필요"
+    "passwordRequired": "그룹 암호 필요",
+    "cardNotice": "StuHelper에서 관리하는 QQ 그룹에 가입하면 그룹 템플릿에 따라 명함이 자동으로 설정될 수 있습니다. 명함의 정보는 그룹 멤버에게 표시됩니다."
   },
   "membership": {
     "title": "멤버십",
@@ -2904,8 +2895,6 @@
   "phone": {
     "bind": "등록",
     "change": "변경",
-    "unbind": "해제",
-    "unbindLabel": "전화번호 연결 해제",
     "bindTitle": "전화번호 등록",
     "changeTitle": "전화번호 변경",
     "newNumber": "새 전화번호",
@@ -2917,9 +2906,7 @@
     "code": "인증 코드",
     "confirm": "확인",
     "changed": "전화번호를 변경했습니다",
-    "unbound": "전화번호 연결을 해제했습니다",
-    "unbindTitle": "전화번호 연결 해제",
-    "unbindWarning": "해제하면 이 번호로 로그인하거나 비밀번호를 찾을 수 없습니다."
+    "ssoHint": "변경 후 통합 로그인(SSO)에도 새 번호가 사용됩니다."
   },
   "violation": {
     "label": "위반 유형",
@@ -3255,6 +3242,10 @@
       "shareImage": "자료 이미지 공유",
       "askAid": "보야 품앗이 작성",
       "postsTitle": "보야 품앗이 글",
+      "xueyuanlu": "쉐위안루 캠퍼스",
+      "shahe": "사허 캠퍼스",
+      "hangzhou": "항저우 캠퍼스",
+      "allCampuses": "모든 캠퍼스",
       "campusLabel": "캠퍼스",
       "collegeLabel": "주관 단과대",
       "teacherLabel": "담당 교수",

@@ -63,6 +63,9 @@ const links = (group: MyGroup) => group.next_actions.flatMap((action) => {
         <RefreshCw aria-hidden="true" />{{ t('groups.refresh') }}
       </button>
     </template>
+    <p class="subtle small">
+      {{ t('groups.cardNotice') }}
+    </p>
     <PagedState
       :status="list.status.value"
       :error="list.error.value"

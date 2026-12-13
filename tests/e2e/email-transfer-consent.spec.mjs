@@ -409,7 +409,11 @@ test('the privacy page enables delivery after reviewing the current notice and r
   state.sendUnavailable = false;
   await button(dialog, v.transfer.agreeEnable).press('Enter');
   await expect(button(section, v.transfer.withdraw)).toBeVisible();
-  await expect(section.getByText(v.transfer.accepted, { exact: true })).toBeVisible();
+  await expect(section.locator('.tag-success')).toHaveText(v.transfer.accepted);
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: v.transfer.accepted });
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveCSS('border-radius', '18px');
+  await expect(toast).toContainText(v.transfer.title);
   expect(state.grants.map(({ body }) => body)).toEqual([acceptance(first), acceptance(updated), acceptance(updated)]);
   expect(state.grants.every(({ key }) => Boolean(key))).toBe(true);
   expect(state.sends).toEqual([]);

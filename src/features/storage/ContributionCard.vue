@@ -38,7 +38,16 @@ const mutable = (item: Contribution) => item.desired_state === 'active' || item.
           <bdi>{{ account }}</bdi>
         </p>
       </div>
-      <StatusTag :tone="item.state === 'active' ? 'success' : item.state === 'blocked' ? 'danger' : 'warning'">
+      <StatusTag
+        v-if="item.state === 'active' && (item.reason === 'capacity_expired' || capacityOf(item)?.status === 'expired')"
+        tone="warning"
+      >
+        {{ t('contribution.pendingCapacity') }}
+      </StatusTag>
+      <StatusTag
+        v-else
+        :tone="item.state === 'active' ? 'success' : item.state === 'blocked' ? 'danger' : 'warning'"
+      >
         {{ label('contribution.states', item.state) }}
       </StatusTag>
     </div>

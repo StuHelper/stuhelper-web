@@ -22,7 +22,6 @@ const manageAvatar = computed(() => capabilities.status.value === 'ready' && cap
 // The owner's profile: nickname, bio and which academic facts the public profile shows.
 // Lengths count Unicode code points, as the server does.
 type Visibility = Profile['visibility']
-type CardConsent = Profile['group_card_consent']
 
 const { t } = useI18n()
 const errorText = useErrorText()
@@ -33,12 +32,12 @@ const profile = useScopedQuery(
   (signal) => session.currentProfile(signal),
   { staleTime: staleTimes.detail },
 )
-const form = reactive({ nickname: '', bio: '', visibility: { school: true, badge: true, department: true, grade: false, reviews: true, resources: true } as Visibility, card: { school: false, grade: false, department: false, name: false, student_id: false, gender: false, nickname: false } as CardConsent })
+const form = reactive({ nickname: '', bio: '', visibility: { school: true, badge: true, department: true, grade: false, reviews: true, resources: true } as Visibility })
 const baseline = ref('')
 const snapshot = () => JSON.stringify(form)
 watch(() => profile.data.value, (value) => {
   if (!value) return
-  Object.assign(form, { nickname: value.nickname, bio: value.bio, visibility: { ...value.visibility }, card: { ...value.group_card_consent } })
+  Object.assign(form, { nickname: value.nickname, bio: value.bio, visibility: { ...value.visibility } })
   baseline.value = snapshot()
 }, { immediate: true })
 const dirty = computed(() => !!baseline.value && snapshot() !== baseline.value)
@@ -53,14 +52,11 @@ const saveError = ref('')
 useLeaveGuard(() => (write.uncertain.value || avatarBusy.value ? t('common.leaveUncertain') : dirty.value || saving.value ? t('common.leaveUnsaved') : ''))
 
 const switches: (keyof Visibility)[] = ['school', 'badge', 'department', 'grade', 'reviews', 'resources']
-// Fields a QQ group may put on the member's group card. Each is off until the owner allows it.
-const cardFields: (keyof CardConsent)[] = ['nickname', 'name', 'school', 'department', 'grade', 'student_id', 'gender']
-
 async function save() {
   const current = profile.data.value
   if (!current || nicknameError.value || bioError.value || saving.value || avatarBusy.value) return
   saveError.value = ''
-  const body = { nickname: nickname.value, bio: form.bio.trim(), visibility: { ...form.visibility }, group_card_consent: { ...(capabilities.has(feature.groups) ? form.card : current.group_card_consent) }, revision: current.revision }
+  const body = { nickname: nickname.value, bio: form.bio.trim(), visibility: { ...form.visibility }, revision: current.revision }
   const saved = await write.run('profile', body, (input, key) => session.saveProfile(input, key))
   if (saved) await applySave(saved)
   else saveError.value = write.error.value === 'conflict' ? t('profile.conflict') : errorText(write.error.value)
@@ -95,7 +91,6 @@ async function restoreInput(typed: typeof form, previous: typeof form) {
   if (typed.nickname !== previous.nickname) form.nickname = typed.nickname
   if (typed.bio !== previous.bio) form.bio = typed.bio
   for (const key of switches) if (typed.visibility[key] !== previous.visibility[key]) form.visibility[key] = typed.visibility[key]
-  for (const key of cardFields) if (typed.card[key] !== previous.card[key]) form.card[key] = typed.card[key]
 }
 async function saveAvatar(saved: Profile) {
   const typed = JSON.parse(snapshot()) as typeof form
@@ -235,34 +230,6 @@ const previewOpen = ref(false)
                   type="checkbox"
                 >
                 <span>{{ t(`profile.visibility.${key}`) }}</span>
-              </label>
-            </div>
-          </section>
-          <section
-            v-if="capabilities.has(feature.groups)"
-            class="section"
-            aria-labelledby="profile-card"
-          >
-            <h2
-              id="profile-card"
-              class="d-title"
-            >
-              {{ t('profile.card.title') }}
-            </h2>
-            <p class="muted small">
-              {{ t('profile.card.hint') }}
-            </p>
-            <div class="card stack">
-              <label
-                v-for="key in cardFields"
-                :key="key"
-                class="check switch"
-              >
-                <input
-                  v-model="form.card[key]"
-                  type="checkbox"
-                >
-                <span>{{ t(`profile.card.fields.${key}`) }}</span>
               </label>
             </div>
           </section>

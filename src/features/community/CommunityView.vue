@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { singleCampus } from './boyaCampuses'
 import { communityByline } from './byline'
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
@@ -63,7 +64,7 @@ const channel = computed(() => {
   }
   return (squareChannels as readonly string[]).includes(raw) ? (raw as Channel) : ''
 })
-const boyaCampus = computed(() => filters.values.value.boya_campus.trim())
+const boyaCampus = computed(() => singleCampus(filters.values.value.boya_campus))
 const searchQuery = computed(() => filters.values.value.q.trim())
 const queryText = ref(filters.values.value.q)
 

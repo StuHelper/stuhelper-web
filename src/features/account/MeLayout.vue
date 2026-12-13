@@ -40,7 +40,7 @@ const links = meLinks.filter((link) => !link.phoneOnly)
           :is="link.icon"
           aria-hidden="true"
         /></span>
-        <span class="truncate">{{ t(link.label) }}</span>
+        <span class="nav-label">{{ t(link.label) }}</span>
       </RouterLink>
     </nav>
     <div class="stack-lg me-content">
@@ -67,9 +67,10 @@ const links = meLinks.filter((link) => !link.phoneOnly)
 
 <style scoped>
 .me { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
-.me-nav { position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); display: grid; gap: 2px; }
+.me-nav { grid-template-columns: minmax(0, 1fr); position: sticky; inset-block-start: calc(var(--nav-height) + 1.5rem); display: grid; gap: 2px; }
 .me-nav-title { padding: 0 .625rem .625rem; color: var(--label-3); font-size: .8125rem; font-weight: 550; }
 .me-nav a { display: flex; align-items: center; gap: .625rem; min-height: 42px; padding: .375rem .625rem; border-radius: var(--pill); color: var(--label); font-size: .9375rem; transition: background-color .15s; }
+.me-nav .nav-label { overflow-wrap: anywhere; }
 .me-nav a:hover { background: var(--fill); text-decoration: none; }
 /* Navigation items share one selected style across the site: the soft accent wash with accent text. */
 .me-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

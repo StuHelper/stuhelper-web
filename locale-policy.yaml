@@ -98,9 +98,6 @@ same_text_exceptions:
         profile.badge.student:
           value: 学生
           reason: 日语在此处使用同形汉字词。
-        profile.card.fields.school:
-          value: 学校
-          reason: 日语在此处使用同形汉字词。
         platform.scopes.schools.title:
           value: 所属学校
           reason: 日语在此处使用同形汉字词。

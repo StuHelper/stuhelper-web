@@ -67,3 +67,31 @@ test('Boya course details show an empty materials list and separate attendance s
   expect(writes[1]).toEqual(writes[0]);
   await expect.poll(() => refreshes).toBeGreaterThan(0);
 });
+
+test('Boya offers individual campuses even when only a shared course is loaded', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const labels = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8')).community.boya;
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: { api_version: 1, capabilities: ['community.posts.read', 'catalog.read'] } }));
+  await page.route('**/api/v1/community/boya/courses?**', route => {
+    const selected = new URL(route.request().url()).searchParams.get('campus');
+    const items = ['全部校区', '沙河校区、学院路校区'].filter((_, i) => i === 0 || selected && selected !== '杭州校区').map((campus, i) => ({
+      id: 'shared-' + i, school_id: 'school', external_id: String(i), course_name: 'Shared ' + i, campus_name: campus,
+      max_count: 10, material_image_count: 0, post_count: 0, report_count: 0, attendance_tags: [], synced_at: '2026-12-13T00:00:00Z',
+    }));
+    return route.fulfill({ json: { items } });
+  });
+  await page.goto('/community?zone=mutual_aid&lang=' + locale + '&boya_campus=' + encodeURIComponent('学院路校区、沙河校区'));
+  const chip = name => page.getByRole('button', { name, exact: true });
+  await expect(page.getByRole('link', { name: 'Shared 0' })).toBeVisible();
+  await expect(chip('全部校区')).toHaveCount(0);
+  await expect(chip('学院路校区、沙河校区')).toHaveCount(0);
+  await chip(labels.xueyuanlu).click();
+  await expect(page.getByRole('link', { name: 'Shared 1' })).toBeVisible();
+  await expect(chip('沙河校区、学院路校区')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('boya_campus')).toBe('学院路校区');
+  await chip(labels.shahe).click();
+  await expect(chip(labels.shahe)).toHaveAttribute('aria-pressed', 'true');
+  await chip(labels.hangzhou).click();
+  await expect(page.getByRole('link', { name: 'Shared 1' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Shared 0' })).toBeVisible();
+});

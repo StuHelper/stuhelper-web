@@ -5,6 +5,7 @@ import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
 import { useScopedQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes } from '../../shared/query'
+import StatusTag from '../../shared/ui/StatusTag.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import EmailTransferFacts from './EmailTransferFacts.vue'
@@ -42,7 +43,7 @@ async function confirm() {
     if (dialog.value === 'enable') {
       const { document_id, version, digest } = current.document
       await api.write('EmailTransferConsentStatus', path, { document_id, version, digest, accepted: true }, 'PUT')
-      toast(t('verification.transfer.accepted'))
+      toast([t('verification.transfer.title'), t('verification.transfer.accepted')].join(' · '))
     } else {
       await api.write('EmailTransferWithdrawal', path, undefined, 'DELETE')
       toast(t('verification.transfer.withdrawn'))
@@ -78,12 +79,12 @@ async function confirm() {
       >
         {{ t('verification.transfer.title') }}
       </h2>
-      <span
+      <StatusTag
         v-if="status.data.value"
-        class="badge"
+        :tone="status.data.value.accepted ? 'success' : 'neutral'"
       >
         {{ t(status.data.value.accepted ? 'verification.transfer.accepted' : 'verification.transfer.notAccepted') }}
-      </span>
+      </StatusTag>
     </div>
     <p
       v-if="status.status.value === 'loading'"
