@@ -10,13 +10,12 @@ import { useNow } from '../../shared/composables/clock'
 import { useLeaveGuard } from '../../shared/composables/leave'
 import { isolate } from '../../shared/format'
 import { phoneReauthenticationPath, useSession, type OwnPhone, type PhoneCodeChallenge } from '../../shared/session'
-import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { useErrorText } from '../../shared/ui/messages'
 import { toast } from '../../shared/ui/toast'
 
-// The account's phone number lives in the shared sign-in account. Changing or removing it
+// The account's phone number lives in the shared sign-in account. Changing it
 // needs a fresh sign-in; the server answers 428 and the page goes to sign in again, then
 // comes back here with the same dialog open. Codes stay in this form only.
 const { t } = useI18n()
@@ -32,7 +31,6 @@ const phone = useScopedQuery(
 
 const numberId = useId()
 const editing = ref(false)
-const removing = ref(false)
 const form = reactive({ phone: '', code: '' })
 const challenge = ref<PhoneCodeChallenge & { phone: string }>()
 const sending = ref(false)
@@ -41,17 +39,16 @@ const resendAt = ref(0)
 const now = useNow(1000, () => resendAt.value > now.value)
 const resendIn = computed(() => Math.max(0, Math.ceil((resendAt.value - now.value) / 1000)))
 const change = useMutation()
-const unbind = useMutation()
-useLeaveGuard(() => (change.uncertain.value || unbind.uncertain.value ? t('common.leaveUncertain') : change.busy.value || unbind.busy.value ? t('common.leaveUnsaved') : ''))
+useLeaveGuard(() => (change.uncertain.value ? t('common.leaveUncertain') : change.busy.value ? t('common.leaveUnsaved') : ''))
 
 const validPhone = computed(() => /^(\+86)?1[3-9]\d{9}$/.test(form.phone.trim()))
 const validCode = computed(() => /^\d{6}$/.test(form.code))
 // A code belongs to the number it was sent to.
 const codeFor = computed(() => (challenge.value && challenge.value.phone === form.phone.trim() ? challenge.value : undefined))
 
-function reauthenticate(action: 'change' | 'unbind') {
+function reauthenticate() {
   const back = new URL(window.location.href)
-  back.searchParams.set('phone', action)
+  back.searchParams.set('phone', 'change')
   window.location.assign(`${phoneReauthenticationPath}?return_to=${encodeURIComponent(back.toString())}`)
 }
 const needsSignIn = (failure: unknown) => errorCode(failure) === 'recent_authentication_required'
@@ -75,7 +72,7 @@ async function sendCode() {
     form.code = ''
     resendAt.value = Date.now() + 60_000
   } catch (failure) {
-    if (needsSignIn(failure)) return reauthenticate('change')
+    if (needsSignIn(failure)) return reauthenticate()
     sendError.value = errorCode(failure)
     if (failure instanceof ApiError && failure.retryAfter) resendAt.value = Date.now() + failure.retryAfter * 1000
   } finally {
@@ -85,7 +82,6 @@ async function sendCode() {
 function settled(value: OwnPhone, message: string) {
   phone.data.value = value
   editing.value = false
-  removing.value = false
   toast(message)
 }
 async function submitChange() {
@@ -95,15 +91,9 @@ async function submitChange() {
   const saved = change.uncertain.value ? await change.retry() : await change.run(`phone:${current.challenge_id}:${form.code}`, body, (b, key) => session.changePhone(b, key))
   // retry() replays the original request, whose response was parsed as OwnPhone.
   if (saved) return settled(saved as OwnPhone, t('phone.changed'))
-  if (change.error.value === 'recent_authentication_required') return reauthenticate('change')
+  if (change.error.value === 'recent_authentication_required') return reauthenticate()
   if (['phone_code_expired', 'phone_code_attempts_exceeded'].includes(change.error.value)) { challenge.value = undefined; form.code = '' }
   if (change.error.value === 'phone_binding_changed') void phone.reload()
-}
-async function submitUnbind() {
-  const saved = unbind.uncertain.value ? await unbind.retry() : await unbind.run('phone:unbind', null, (_b, key) => session.unbindPhone(key))
-  if (saved) return settled(saved as OwnPhone, t('phone.unbound'))
-  if (unbind.error.value === 'recent_authentication_required') return reauthenticate('unbind')
-  if (unbind.error.value === 'phone_binding_changed') void phone.reload()
 }
 watch(() => form.phone, () => { sendError.value = '' })
 
@@ -115,7 +105,6 @@ onMounted(() => {
   delete query.phone
   void router.replace({ query })
   if (action === 'change') openChange()
-  else removing.value = true
 })
 </script>
 
@@ -147,15 +136,6 @@ onMounted(() => {
     </span>
     <template v-if="phone.status.value === 'ready'">
       <button
-        v-if="phone.data.value?.bound"
-        class="btn btn-sm"
-        type="button"
-        :aria-label="t('phone.unbindLabel')"
-        @click="unbind.dismiss(); removing = true"
-      >
-        {{ t('phone.unbind') }}
-      </button>
-      <button
         class="btn btn-sm"
         :class="{ 'btn-primary': !phone.data.value?.bound }"
         type="button"
@@ -183,6 +163,9 @@ onMounted(() => {
       class="stack"
       @submit.prevent="submitChange"
     >
+      <p class="muted small">
+        {{ t('phone.ssoHint') }}
+      </p>
       <div class="field">
         <label
           class="field-label"
@@ -266,20 +249,6 @@ onMounted(() => {
       </div>
     </form>
   </SheetDialog>
-
-  <ConfirmDialog
-    :open="removing"
-    :title="t('phone.unbindTitle')"
-    :message="t('phone.unbindWarning')"
-    :confirm-label="t('phone.unbind')"
-    :busy="unbind.busy.value"
-    :uncertain="unbind.uncertain.value"
-    :error="unbind.error.value === 'recent_authentication_required' ? '' : unbind.error.value"
-    danger
-    @confirm="submitUnbind"
-    @retry="submitUnbind"
-    @cancel="removing = false"
-  />
 </template>
 
 <style scoped>

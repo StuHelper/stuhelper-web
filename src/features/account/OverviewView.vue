@@ -5,14 +5,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { feature, useCapabilities, useLinkAvailable } from '../../shared/capabilities'
 import { RouterLink } from 'vue-router'
-import { errorCode } from '../../shared/api/errors'
 import { useMutation, useScopedQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes } from '../../shared/query'
 import { useSession, type Profile, type ProfileUpdate } from '../../shared/session'
-import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import StatusTag from '../../shared/ui/StatusTag.vue'
-import { useErrorText } from '../../shared/ui/messages'
 import { useFormat } from '../../app/i18n'
 import { useAcademic } from '../academic/api'
 import { useFavoritesApi } from '../favorites/api'
@@ -28,7 +25,6 @@ import ProfileSubmissionNotice from './ProfileSubmissionNotice.vue'
 // Personal center overview. Campus eligibility, independent identity and phone
 // binding are separate states and are shown separately.
 const { t } = useI18n()
-const errorText = useErrorText()
 const session = useSession()
 const save = useMutation()
 const editing = ref(false)
@@ -37,17 +33,6 @@ const nicknameValid = computed(() => !!nickname.value.trim() && [...nickname.val
 const saved = ref('')
 const nicknameReview = ref<Profile['nickname_submission_state']>()
 const current = ref<Profile>()
-// The dialog keeps showing the chosen scope while it closes, so its text does not
-// switch to the other scope during the closing animation.
-const signOutScope = ref<'device' | 'all'>('device')
-const signOutOpen = ref(false)
-function askSignOut(scope: 'device' | 'all') {
-  signOutScope.value = scope
-  signOutError.value = ''
-  signOutOpen.value = true
-}
-const signOutError = ref('')
-const signOutBusy = ref(false)
 const available = useLinkAvailable()
 
 const format = useFormat()
@@ -172,19 +157,6 @@ async function keepMine() {
   current.value = undefined
   const result = await save.run('profile', body, (value, key) => session.saveProfile(value, key))
   if (result) nicknameSaved(result)
-}
-
-async function signOut() {
-  if (!signOutOpen.value) return
-  signOutBusy.value = true
-  signOutError.value = ''
-  try {
-    await session.signOut(signOutScope.value === 'all')
-  } catch (failure) {
-    signOutError.value = errorCode(failure)
-  } finally {
-    signOutBusy.value = false
-  }
 }
 </script>
 
@@ -459,51 +431,7 @@ async function signOut() {
           </li>
         </ul>
       </section>
-
-      <section class="section">
-        <!-- Two sign-out scopes and no device list, so the group is named for what it does. -->
-        <h2 class="d-title">
-          {{ t('me.sessions.title') }}
-        </h2>
-        <div class="group">
-          <button
-            class="group-row sign-out"
-            type="button"
-            @click="askSignOut('device')"
-          >
-            {{ t('account.signOut') }}
-          </button>
-          <button
-            class="group-row sign-out danger"
-            type="button"
-            @click="askSignOut('all')"
-          >
-            {{ t('account.signOutAll') }}
-          </button>
-        </div>
-        <p class="subtle">
-          {{ t('me.sessions.hint') }}
-        </p>
-      </section>
     </div>
-
-    <ConfirmDialog
-      :open="signOutOpen"
-      :title="t(signOutScope === 'all' ? 'account.signOutAll' : 'account.signOut')"
-      :message="t(signOutScope === 'all' ? 'me.sessions.allConfirm' : 'me.sessions.deviceConfirm')"
-      :danger="signOutScope === 'all'"
-      :busy="signOutBusy"
-      @confirm="signOut"
-      @cancel="signOutOpen = false"
-    >
-      <p
-        v-if="signOutError"
-        class="notice notice-error"
-        role="alert"
-      >
-        {{ errorText(signOutError) }}
-      </p>
-    </ConfirmDialog>
   </MeLayout>
 </template>
 
@@ -513,8 +441,6 @@ async function signOut() {
 .profile-avatar { --avatar: 64px; }
 .profile-copy { display: grid; flex: 1 1 12rem; justify-items: start; gap: .25rem; min-width: 0; }
 .profile-copy h2 { max-width: 100%; }
-.sign-out { justify-content: flex-start; min-height: 44px; color: var(--accent); font-weight: 500; }
-.sign-out.danger { color: var(--danger); }
 .badge { gap: .25rem; margin: 0; }
 .badge svg { width: 1rem; height: 1rem; color: var(--accent); }
 /* Four compact figures in one row, also on a phone. */

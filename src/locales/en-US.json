@@ -145,8 +145,6 @@
     "phone_code_invalid": "The code is incorrect. Check it and enter it again.",
     "phone_code_expired": "The code has expired. Request a new one.",
     "phone_code_attempts_exceeded": "Too many incorrect codes. Request a new one.",
-    "phone_last_sign_in_method": "The phone number is the only way to sign in to this account. Set a password first, then remove the number.",
-    "phone_sms_mfa_enabled": "SMS two-step verification is on. Turn it off before removing the number.",
     "phone_binding_changed": "The number was just changed elsewhere. The page shows the current state; try again.",
     "phone_change_in_progress": "The previous change is still being processed. Retry the original request shortly.",
     "phone_write_unconfirmed": "The result of the change could not be confirmed. Retry the original request to check.",
@@ -1704,7 +1702,7 @@
       "capacity_unknown": "The drive capacity has not been read yet.",
       "exit_overdue": "Exit target passed; migration is still pending.",
       "capacity_read_failed": "Could not read drive capacity.",
-      "capacity_expired": "The drive capacity reading has expired. StuHelper will refresh it automatically."
+      "capacity_expired": "The storage reading has expired. New files are paused until it is updated."
     },
     "displayLabel": "Nickname (optional)",
     "displayLabelHint": "For example: main drive",
@@ -1722,7 +1720,7 @@
       "status": {
         "not_read": "The drive capacity has not been read yet.",
         "read_failed": "Could not read drive capacity.",
-        "expired": "The drive capacity reading has expired. StuHelper will refresh it automatically."
+        "expired": "The storage reading has expired. New files are paused until it is updated."
       },
       "errors": {
         "limit_exceeds_provider_capacity": "The shared quota is more than the space left on the drive. Lower it and try again.",
@@ -1734,7 +1732,8 @@
         "credentials_required": "Update authorization on the storage accounts page."
       }
     },
-    "neverObserved": "Capacity not read yet"
+    "neverObserved": "Capacity not read yet",
+    "pendingCapacity": "Capacity pending"
   },
   "custody": {
     "disabled": "Storage account custody is not enabled.",
@@ -1999,9 +1998,6 @@
     "view": "View",
     "verify": "Verify",
     "devices": "Signed-in devices",
-    "signOutAll": "Sign out everywhere",
-    "signOutAllHint": "Sign out of StuHelper on all devices.",
-    "signOutAllConfirm": "StuHelper sign-ins on all devices will end, and you will need to sign in again.",
     "closure": {
       "title": "Close account",
       "hint": "Closing covers only the StuHelper account. Your single sign-on account and other applications keep working.",
@@ -2041,7 +2037,14 @@
       "materials": "Original uploads hide author and source. Reposts keep their original credits and source. Names inside files remain.",
       "community": "Marketplace and help posts, contact fields and personal images become private. Favorites and QQ links are removed."
     },
-    "phoneBoundMasked": "Linked {phone}"
+    "phoneBoundMasked": "Linked {phone}",
+    "currentDevice": "This device",
+    "otherSession": "Session {number}",
+    "times": {
+      "created_at": "Signed in",
+      "confirmed_at": "Last verified",
+      "expires_at": "Expires"
+    }
   },
   "profile": {
     "closedTitle": "Account closed",
@@ -2098,19 +2101,6 @@
     "badge": {
       "student": "Student",
       "teacher": "Teacher"
-    },
-    "card": {
-      "title": "Group card information",
-      "hint": "QQ groups managed by StuHelper may use the items you turn on to set your group card. All items start off; turning one off stops groups from using it.",
-      "fields": {
-        "nickname": "Nickname",
-        "name": "Legal name",
-        "school": "School",
-        "department": "Department",
-        "grade": "Year",
-        "student_id": "Student ID",
-        "gender": "Gender"
-      }
     }
   },
   "wallet": {
@@ -2729,7 +2719,8 @@
       "verify_student": "Verify as a student"
     },
     "passwordMode": "Join mode",
-    "passwordRequired": "Requires group passcode"
+    "passwordRequired": "Requires group passcode",
+    "cardNotice": "Once you join a QQ group managed by StuHelper, its template can set your group card automatically. Group members can see the information on it."
   },
   "membership": {
     "title": "Membership",
@@ -2904,8 +2895,6 @@
   "phone": {
     "bind": "Add",
     "change": "Change",
-    "unbind": "Remove",
-    "unbindLabel": "Remove phone number",
     "bindTitle": "Add phone number",
     "changeTitle": "Change phone number",
     "newNumber": "New phone number",
@@ -2917,9 +2906,7 @@
     "code": "Verification code",
     "confirm": "Confirm",
     "changed": "Phone number updated",
-    "unbound": "Phone number removed",
-    "unbindTitle": "Remove phone number",
-    "unbindWarning": "After removal, this number can no longer be used to sign in or recover your password."
+    "ssoHint": "Your new number will also be used for single sign-on (SSO)."
   },
   "violation": {
     "label": "Violation type",
@@ -3255,6 +3242,10 @@
       "shareImage": "Share material images",
       "askAid": "Post Boya aid",
       "postsTitle": "Boya Mutual Aid Posts",
+      "xueyuanlu": "Xueyuanlu Campus",
+      "shahe": "Shahe Campus",
+      "hangzhou": "Hangzhou Campus",
+      "allCampuses": "All campuses",
       "campusLabel": "Campus",
       "collegeLabel": "Host department",
       "teacherLabel": "Instructor",

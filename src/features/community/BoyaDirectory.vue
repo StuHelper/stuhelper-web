@@ -11,6 +11,7 @@ import EmptyState from '../../shared/ui/EmptyState.vue'
 import PagedState from '../../shared/ui/PagedState.vue'
 import { useCampusId } from '../account/access'
 import type { BoyaCourse } from './api'
+import { campusChoices } from './boyaCampuses'
 import { formatCourseAttendance } from './attendance'
 
 const props = defineProps<{
@@ -41,7 +42,12 @@ const boyaCampusOptions = computed(() => {
     names.add(props.boyaCampus)
   }
   for (const course of props.boyaCourses.items.value) if (course.campus_name) names.add(course.campus_name)
-  return [...names]
+  const labels = {
+    xueyuanlu: t('community.boya.xueyuanlu'),
+    shahe: t('community.boya.shahe'),
+    hangzhou: t('community.boya.hangzhou'),
+  }
+  return campusChoices(names, campusId.value).map(({ name, key }) => ({ name, label: key ? labels[key] : name }))
 })
 
 function seedBoyaCourse(course: BoyaCourse) {
@@ -82,14 +88,14 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
           {{ t('common.all') }}
         </button>
         <button
-          v-for="name in boyaCampusOptions"
+          v-for="{ name, label } in boyaCampusOptions"
           :key="name"
           type="button"
           class="d-chip"
           :aria-pressed="boyaCampus === name"
           @click="emit('select', name)"
         >
-          {{ name }}
+          {{ label }}
         </button>
       </div>
     </div>

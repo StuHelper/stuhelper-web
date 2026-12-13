@@ -38,15 +38,18 @@ const onCoursePage = computed(() => route.meta.title === 'academic.course')
 // typed query in their dialogs; another account gets fresh ones.
 const accountScope = inject(accountScopeKey, ref(0))
 const promotional = computed(() => ['portal', 'api', 'store'].includes(product.value))
-const productLinks = [
+const allProducts = [
   { to: '/campus', label: 'nav.campus', product: 'campus' },
   { to: products.api.path, name: products.api.name, product: 'api' },
   { to: '/store', name: products.store.name, product: 'store' },
+  { to: '/#platform', label: 'nav.platform', product: 'platform' },
 ] as const
+const productLinks = computed(() => allProducts.filter(link => link.product !== 'platform' || linkAvailable('/me/developer')))
+const activeProduct = computed(() => product.value === 'portal' && route.hash === '#platform' ? 'platform' : product.value)
 // On a phone the bar keeps one product link and moves the rest into the menu: the current
 // product, or the campus when the page (portal, account) belongs to no product link.
-const inBar = (link: (typeof productLinks)[number]) =>
-  link.product === product.value || (link.product === 'campus' && !productLinks.some((item) => item.product === product.value))
+const inBar = (link: (typeof allProducts)[number]) =>
+  link.product === activeProduct.value || (link.product === 'campus' && !productLinks.value.some((item) => item.product === activeProduct.value))
 // Comparing sits beside courses in the sub-navigation, so the courses entry
 // yields to it on the comparison page.
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
@@ -104,7 +107,7 @@ async function measure() {
   place(linksRow.value, pill)
   place(subnavRow.value, line)
 }
-watch([() => route.path, locale, product, visibleSubnav], measure, { flush: 'post' })
+watch([() => route.path, locale, activeProduct, productLinks, visibleSubnav], measure, { flush: 'post' })
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 4 }
 let resizes: ResizeObserver | undefined
@@ -182,7 +185,7 @@ watch(() => route.path, async (_path, previous) => {
               :key="link.to"
               :to="link.to"
               :class="{ 'other-product': !inBar(link) }"
-              :aria-current="product === link.product ? 'page' : undefined"
+              :aria-current="activeProduct === link.product ? 'page' : undefined"
             >
               {{ 'label' in link ? t(link.label) : link.name }}
             </RouterLink>
@@ -213,7 +216,7 @@ watch(() => route.path, async (_path, previous) => {
                     <RouterLink
                       class="menu-item"
                       :to="link.to"
-                      :aria-current="product === link.product ? 'page' : undefined"
+                      :aria-current="activeProduct === link.product ? 'page' : undefined"
                     >
                       {{ 'label' in link ? t(link.label) : link.name }}
                     </RouterLink>
@@ -408,6 +411,12 @@ watch(() => route.path, async (_path, previous) => {
 .footer-note { margin-inline-start: auto; }
 .footer-settings { display: none; }
 .tabbar { display: none; view-transition-name: shell-tabbar; }
+
+@media (min-width: 761px) and (max-width: 940px) {
+  .nav-bar { gap: .625rem; }
+  .nav-links a { padding-inline: .5rem; font-size: .875rem; }
+  .nav-tools { gap: .25rem; }
+}
 
 /* 最窄的手机上只保留品牌图标，给产品入口和工具按钮留出位置。 */
 @media (max-width: 480px) {

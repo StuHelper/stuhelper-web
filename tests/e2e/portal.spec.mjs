@@ -72,3 +72,19 @@ test('the portal does not advertise the open platform when that module is off', 
   await expect(page.getByRole('navigation', { name: all.nav.products, exact: true }).getByRole('link', { name: all.nav.platform })).toHaveCount(0);
   await expect(page.getByRole('contentinfo').getByRole('link', { name: all.nav.platform, exact: true })).toHaveCount(0);
 });
+
+test('the top navigation opens the platform on desktop and in the mobile product menu', async ({ page }, info) => {
+  const c = catalogue(info);
+  await page.goto(`${base}/campus?lang=${info.project.metadata.locale}`);
+  const nav = page.getByRole('navigation', { name: c.nav.primary, exact: true });
+  const menu = nav.getByRole('button', { name: c.nav.products });
+  if (info.project.name.startsWith('mobile')) {
+    await menu.click();
+    await page.getByRole('menuitem', { name: c.nav.platform, exact: true }).click();
+  } else {
+    await nav.getByRole('link', { name: c.nav.platform, exact: true }).click();
+  }
+  await expect(page).toHaveURL(/\/#platform$/);
+  await expect(page.locator('#platform')).toBeInViewport();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});

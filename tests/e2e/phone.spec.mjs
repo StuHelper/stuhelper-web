@@ -74,21 +74,16 @@ test('a change that needs a fresh sign-in goes to sign in and reopens the dialog
   await expect.poll(() => new URL(page.url()).searchParams.has('phone')).toBe(false);
 });
 
-test('removing the number explains why it is refused and removes it once allowed', async ({ page }, info) => {
-  const c = catalogue(info), p = c.phone;
-  const state = await phoneServer(page, { 'DELETE /api/v1/auth/phone': [{ status: 409, json: { code: 'phone_last_sign_in_method' } }] });
-  await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);
+test('a bound phone only offers a verified change even after an obsolete return link', async ({ page }, info) => {
+  const c = catalogue(info);
+  const state = await phoneServer(page);
+  await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}&phone=unbind`);
   const row = page.locator('.group-row').filter({ hasText: c.security.phone });
-  await row.getByRole('button', { name: p.unbindLabel }).click();
-  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
-  await expect(dialog).toContainText(p.unbindWarning);
-  await dialog.getByRole('button', { name: p.unbind, exact: true }).click();
-  await expect(dialog.getByText(c.errors.phone_last_sign_in_method)).toBeVisible();
-  await dialog.getByRole('button', { name: p.unbind, exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(row.getByText(c.security.phoneMissing)).toBeVisible();
-  await expect(row.getByRole('button', { name: p.bind, exact: true })).toBeVisible();
-  expect(state.calls.filter((call) => call.method === 'DELETE')).toHaveLength(2);
+  await expect(row.getByRole('button', { name: c.phone.change, exact: true })).toBeVisible();
+  await expect(row.getByRole('button')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/phone=unbind/);
+  expect(state.calls.every(call => call.method === 'GET')).toBe(true);
 });
 
 test('a bound number the server cannot recognise shows no digits', async ({ page }, info) => {

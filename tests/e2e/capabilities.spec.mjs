@@ -74,7 +74,7 @@ test('disabled groups preserve card consent and disabled QQ lists both parts as 
   await page.locator('#profile-nickname').fill('Updated');
   await page.getByRole('button', { name: messages.profile.save, exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0].group_card_consent).toEqual(profile.group_card_consent);
+  expect(writes[0]).not.toHaveProperty('group_card_consent');
   const requests = [];
   page.on('request', request => { if (request.url().includes('/api/v1/qq-binding/')) requests.push(request.url()); });
   await page.goto(`${base}/me/account?lang=${info.project.metadata.locale}`);

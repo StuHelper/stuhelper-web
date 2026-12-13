@@ -145,8 +145,6 @@
     "phone_code_invalid": "コードが正しくありません。確認して入力し直してください。",
     "phone_code_expired": "コードの有効期限が切れました。新しいコードを取得してください。",
     "phone_code_attempts_exceeded": "誤ったコードの入力が多すぎます。新しいコードを取得してください。",
-    "phone_last_sign_in_method": "電話番号がこのアカウントの唯一のログイン方法です。先にパスワードを設定してから解除してください。",
-    "phone_sms_mfa_enabled": "SMS による二段階認証が有効です。解除する前にオフにしてください。",
     "phone_binding_changed": "番号がほかの場所で変更されました。最新の状態を表示しています。もう一度操作してください。",
     "phone_change_in_progress": "前回の変更を処理中です。少し待ってから元のリクエストを再試行してください。",
     "phone_write_unconfirmed": "変更結果を確認できませんでした。元のリクエストを再試行して確認してください。",
@@ -1704,7 +1702,7 @@
       "capacity_unknown": "ドライブ容量はまだ読み取られていません。",
       "exit_overdue": "終了目標日時を過ぎていますが、移行は処理中です。",
       "capacity_read_failed": "ドライブ容量を取得できませんでした。",
-      "capacity_expired": "ドライブ容量のデータが古くなりました。自動的に更新します。"
+      "capacity_expired": "容量データの有効期限が切れました。更新まで新しいファイルの保存を停止します。"
     },
     "displayLabel": "メモ名（任意）",
     "displayLabelHint": "例：メインのドライブ",
@@ -1722,7 +1720,7 @@
       "status": {
         "not_read": "ドライブ容量はまだ読み取られていません。",
         "read_failed": "ドライブ容量を取得できませんでした。",
-        "expired": "ドライブ容量のデータが古くなりました。自動的に更新します。"
+        "expired": "容量データの有効期限が切れました。更新まで新しいファイルの保存を停止します。"
       },
       "errors": {
         "limit_exceeds_provider_capacity": "共有容量がドライブの残り容量を超えています。減らしてからもう一度お試しください。",
@@ -1734,7 +1732,8 @@
         "credentials_required": "ストレージアカウント画面で認証を更新してください。"
       }
     },
-    "neverObserved": "容量はまだ読み取られていません"
+    "neverObserved": "容量はまだ読み取られていません",
+    "pendingCapacity": "容量の更新待ち"
   },
   "custody": {
     "disabled": "ストレージアカウントの管理機能は有効になっていません。",
@@ -1999,9 +1998,6 @@
     "view": "表示",
     "verify": "確認する",
     "devices": "ログイン中の端末",
-    "signOutAll": "すべての端末からログアウト",
-    "signOutAllHint": "すべてのデバイスで StuHelper からログアウトします。",
-    "signOutAllConfirm": "すべての端末の StuHelper ログインが無効になり、再ログインが必要になります。",
     "closure": {
       "title": "アカウントの削除",
       "hint": "削除の対象は StuHelper のアカウントだけです。共通ログインのアカウントと他のアプリは引き続き利用できます。",
@@ -2041,7 +2037,14 @@
       "materials": "オリジナル資料の著者と出典は非表示になり、転載資料の原著者と出典は残ります。ファイル内の署名は消えません。",
       "community": "売買や助け合いの投稿、連絡先欄、個人画像は非公開になります。お気に入りとQQ連携は削除されます。"
     },
-    "phoneBoundMasked": "連携済み {phone}"
+    "phoneBoundMasked": "連携済み {phone}",
+    "currentDevice": "この端末",
+    "otherSession": "セッション {number}",
+    "times": {
+      "created_at": "ログイン日時",
+      "confirmed_at": "最終確認",
+      "expires_at": "有効期限"
+    }
   },
   "profile": {
     "closedTitle": "退会済みのアカウント",
@@ -2098,19 +2101,6 @@
     "badge": {
       "student": "学生",
       "teacher": "教員"
-    },
-    "card": {
-      "title": "グループ名刺に使える情報",
-      "hint": "オンにした項目は、StuHelper が管理する QQ グループであなたのグループ名刺を設定するときに使われます。初期状態はすべてオフで、オフにするとその項目は使われなくなります。",
-      "fields": {
-        "nickname": "ニックネーム",
-        "name": "氏名",
-        "school": "学校",
-        "department": "学部",
-        "grade": "学年",
-        "student_id": "学籍番号",
-        "gender": "性別"
-      }
     }
   },
   "wallet": {
@@ -2729,7 +2719,8 @@
       "verify_student": "学生認証へ"
     },
     "passwordMode": "参加方式",
-    "passwordRequired": "グループ合言葉が必要"
+    "passwordRequired": "グループ合言葉が必要",
+    "cardNotice": "StuHelper が管理する QQ グループに参加すると、そのグループのテンプレートで名刺が自動設定されることがあります。名刺の情報はグループのメンバーに表示されます。"
   },
   "membership": {
     "title": "メンバーシップ",
@@ -2904,8 +2895,6 @@
   "phone": {
     "bind": "登録",
     "change": "変更",
-    "unbind": "解除",
-    "unbindLabel": "電話番号の連携を解除",
     "bindTitle": "電話番号を登録",
     "changeTitle": "電話番号を変更",
     "newNumber": "新しい電話番号",
@@ -2917,9 +2906,7 @@
     "code": "確認コード",
     "confirm": "確定",
     "changed": "電話番号を更新しました",
-    "unbound": "電話番号の連携を解除しました",
-    "unbindTitle": "電話番号の連携を解除",
-    "unbindWarning": "解除後は、この番号でログインやパスワード再設定ができなくなります。"
+    "ssoHint": "変更後はシングルサインオン（SSO）でも新しい番号を使用します。"
   },
   "violation": {
     "label": "違反の種類",
@@ -3255,6 +3242,10 @@
       "shareImage": "資料画像を共有",
       "askAid": "博雅助け合いを投稿",
       "postsTitle": "博雅助け合い投稿",
+      "xueyuanlu": "学院路キャンパス",
+      "shahe": "沙河キャンパス",
+      "hangzhou": "杭州キャンパス",
+      "allCampuses": "全キャンパス",
       "campusLabel": "キャンパス",
       "collegeLabel": "主催学部",
       "teacherLabel": "担当教員",
