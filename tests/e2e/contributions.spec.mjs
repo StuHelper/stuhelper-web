@@ -298,3 +298,16 @@ test('a quota the server finds above the drive space names that reason and can b
   await expect(notice).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('expired provider capacity is distinct from the contribution term', async ({ page }, info) => {
+  const item = structuredClone(example.page.items[0]);
+  item.state = item.desired_state = 'active';
+  item.reason = 'capacity_expired';
+  item.provider_capacity = { status: 'expired', observed_at: item.provider_capacity.observed_at, total_bytes: null, used_bytes: null, remaining_bytes: null };
+  item.observation.available_bytes = 0;
+  const { m } = await setup(page, info, false, item);
+  const card = page.locator('article').filter({ hasText: m.untilLabel });
+  await expect(card.locator('.tag-warning')).toHaveText(m.pendingCapacity);
+  await expect(card).toContainText(m.reasons.capacity_expired);
+  await expect(card.locator('.tag-success')).toHaveCount(0);
+});

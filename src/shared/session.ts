@@ -15,7 +15,8 @@ import { clearCompare } from '../features/search/compare'
 import { forgetTrails } from '../features/resources/browseState'
 import { clearRequestDrafts } from '../features/resources/requestDraftStore'
 import { forgetPages } from './recent'
-import { objectValidator } from './api/schema'
+import * as v from 'valibot'
+import { objectValidator, rfc3339Schema, validatorOf } from './api/schema'
 import { sessionFetch, useHostFetch } from './api/transport'
 import { mediaFetch } from './api/media'
 import { guardKey, type GuardController } from './guard'
@@ -49,6 +50,15 @@ const parseSession = objectValidator<SessionResponse>(['authenticated'], (s) => 
   }
 })
 const parseConsent = objectValidator<LegalConsentStatus>(['required', 'documents'])
+const parseActiveSessions = validatorOf<components['schemas']['ActiveSessionList']>(v.object({
+  items: v.array(v.object({
+    id: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/)),
+    current: v.boolean(),
+    created_at: rfc3339Schema,
+    confirmed_at: rfc3339Schema,
+    expires_at: rfc3339Schema,
+  })),
+}))
 export type OwnPhone = components['schemas']['OwnPhone']
 const parseOwnPhone = objectValidator<OwnPhone>(['bound'])
 export type PhoneCodeChallenge = components['schemas']['PhoneCodeChallenge']
@@ -203,8 +213,8 @@ export function createSessionStore(fetcher: typeof fetch, options: SessionStoreO
   async function changePhone(body: components['schemas']['PhoneChangeRequest'], key: string) {
     return http.json('/api/v1/auth/phone/change', parseOwnPhone, { method: 'POST', body, key, timeout: 20_000 })
   }
-  async function unbindPhone(key: string) {
-    return http.json('/api/v1/auth/phone', parseOwnPhone, { method: 'DELETE', key, timeout: 20_000 })
+  async function activeSessions(signal?: AbortSignal) {
+    return http.json('/api/v1/auth/sessions', parseActiveSessions, { signal })
   }
 
   /** The current user agreement and privacy policy, and which of them this account still has to accept. */
@@ -250,7 +260,7 @@ export function createSessionStore(fetcher: typeof fetch, options: SessionStoreO
     return writeProfile('/api/v1/profiles/me/avatar', 'PATCH', selection, key)
   }
 
-  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), epoch: () => generation, reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, unbindPhone, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
+  return { unavailable: readonly(unavailable), state: readonly(state), session: readonly(session), epoch: () => generation, reload, revalidate, invalidate, signIn, signInWithQq, signOut, consentStatus, acceptDocument, ownPhone, sendPhoneCode, changePhone, activeSessions, currentProfile, saveProfile, adoptQqProfile, changeProfileAvatar }
 }
 
 export type SessionStore = ReturnType<typeof createSessionStore>

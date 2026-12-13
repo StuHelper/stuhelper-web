@@ -145,8 +145,6 @@
     "phone_code_invalid": "El código no es correcto. Revísalo y vuelve a escribirlo.",
     "phone_code_expired": "El código ha caducado. Pide uno nuevo.",
     "phone_code_attempts_exceeded": "Demasiados códigos incorrectos. Pide uno nuevo.",
-    "phone_last_sign_in_method": "El teléfono es la única forma de iniciar sesión en esta cuenta. Crea primero una contraseña y luego quita el número.",
-    "phone_sms_mfa_enabled": "La verificación en dos pasos por SMS está activada. Desactívala antes de quitar el número.",
     "phone_binding_changed": "El número se acaba de cambiar en otro sitio. La página muestra el estado actual; inténtalo de nuevo.",
     "phone_change_in_progress": "El cambio anterior aún se está procesando. Reintenta la solicitud original en breve.",
     "phone_write_unconfirmed": "No se pudo confirmar el resultado del cambio. Reintenta la solicitud original para comprobarlo.",
@@ -1704,7 +1702,7 @@
       "capacity_unknown": "Todavía no se ha leído la capacidad del disco.",
       "exit_overdue": "Plazo de salida superado; la migración sigue pendiente.",
       "capacity_read_failed": "No se pudo leer la capacidad.",
-      "capacity_expired": "La lectura de la capacidad del disco ha caducado. StuHelper la actualizará automáticamente."
+      "capacity_expired": "La medición ha caducado. No se guardarán archivos nuevos hasta que se actualice."
     },
     "displayLabel": "Apodo (opcional)",
     "displayLabelHint": "Por ejemplo: disco principal",
@@ -1722,7 +1720,7 @@
       "status": {
         "not_read": "Todavía no se ha leído la capacidad del disco.",
         "read_failed": "No se pudo leer la capacidad.",
-        "expired": "La lectura de la capacidad del disco ha caducado. StuHelper la actualizará automáticamente."
+        "expired": "La medición ha caducado. No se guardarán archivos nuevos hasta que se actualice."
       },
       "errors": {
         "limit_exceeds_provider_capacity": "La cuota compartida supera el espacio libre del disco. Redúcela e inténtalo de nuevo.",
@@ -1734,7 +1732,8 @@
         "credentials_required": "Actualiza la autorización en la página de cuentas de almacenamiento."
       }
     },
-    "neverObserved": "Capacidad aún no leída"
+    "neverObserved": "Capacidad aún no leída",
+    "pendingCapacity": "Capacidad pendiente"
   },
   "custody": {
     "disabled": "La custodia de cuentas de almacenamiento no está habilitada.",
@@ -1999,9 +1998,6 @@
     "view": "Ver",
     "verify": "Verificar",
     "devices": "Dispositivos con sesión",
-    "signOutAll": "Cerrar sesión en todos",
-    "signOutAllHint": "Cerrar sesión de StuHelper en todos los dispositivos.",
-    "signOutAllConfirm": "Las sesiones de StuHelper de todos los dispositivos terminarán y tendrás que volver a iniciar sesión.",
     "closure": {
       "title": "Cerrar la cuenta",
       "hint": "El cierre solo afecta a la cuenta de StuHelper. Tu cuenta de inicio de sesión único y otras aplicaciones siguen funcionando.",
@@ -2041,7 +2037,14 @@
       "materials": "Las obras propias ocultan autor y fuente. Las republicaciones los conservan. Las firmas dentro de los archivos permanecen.",
       "community": "Los anuncios de venta y ayuda, los datos de contacto y las imágenes personales dejan de ser públicos. Se eliminan los favoritos y los vínculos de QQ."
     },
-    "phoneBoundMasked": "Vinculado {phone}"
+    "phoneBoundMasked": "Vinculado {phone}",
+    "currentDevice": "Este dispositivo",
+    "otherSession": "Sesión {number}",
+    "times": {
+      "created_at": "Inicio de sesión",
+      "confirmed_at": "Última verificación",
+      "expires_at": "Caducidad"
+    }
   },
   "profile": {
     "closedTitle": "Cuenta cerrada",
@@ -2098,19 +2101,6 @@
     "badge": {
       "student": "Estudiante",
       "teacher": "Docente"
-    },
-    "card": {
-      "title": "Datos para la tarjeta de grupo",
-      "hint": "Los grupos de QQ gestionados por StuHelper pueden usar los datos que actives para configurar tu tarjeta de grupo. Todo empieza desactivado; al desactivar un dato, deja de usarse.",
-      "fields": {
-        "nickname": "Apodo",
-        "name": "Nombre real",
-        "school": "Centro",
-        "department": "Facultad",
-        "grade": "Curso",
-        "student_id": "Número de estudiante",
-        "gender": "Género"
-      }
     }
   },
   "wallet": {
@@ -2729,7 +2719,8 @@
       "verify_student": "Verificarme como estudiante"
     },
     "passwordMode": "Modo de ingreso",
-    "passwordRequired": "Requiere contraseña del grupo"
+    "passwordRequired": "Requiere contraseña del grupo",
+    "cardNotice": "Al unirte a un grupo de QQ gestionado por StuHelper, la plantilla del grupo puede configurar tu tarjeta automáticamente. Los miembros del grupo pueden ver la información de la tarjeta."
   },
   "membership": {
     "title": "Membresía",
@@ -2904,8 +2895,6 @@
   "phone": {
     "bind": "Añadir",
     "change": "Cambiar",
-    "unbind": "Quitar",
-    "unbindLabel": "Quitar número de teléfono",
     "bindTitle": "Añadir número de teléfono",
     "changeTitle": "Cambiar número de teléfono",
     "newNumber": "Número nuevo",
@@ -2917,9 +2906,7 @@
     "code": "Código de verificación",
     "confirm": "Confirmar",
     "changed": "Número de teléfono actualizado",
-    "unbound": "Número de teléfono quitado",
-    "unbindTitle": "Quitar número de teléfono",
-    "unbindWarning": "Después ya no podrás usar este número para iniciar sesión ni recuperar la contraseña."
+    "ssoHint": "El nuevo número también se usará para el inicio de sesión único (SSO)."
   },
   "violation": {
     "label": "Tipo de infracción",

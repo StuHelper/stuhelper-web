@@ -76,17 +76,15 @@ memberTest('profile counts code points, saves visibility and keeps input after a
   expect(state.writes.at(-1)).toMatchObject({ nickname: '😀'.repeat(20), revision: 2, visibility: { grade: true, school: false } });
 });
 
-memberTest('group card fields start off and only the allowed ones are saved', async ({ page }, info) => {
+memberTest('group card settings are independent of editing a public profile', async ({ page }, info) => {
   const p = catalogue(info).profile, state = profiles(page);
   await page.goto(`${base}/me/profile?lang=${info.project.metadata.locale}`);
-  const card = page.getByRole('region', { name: p.card.title });
-  for (const key of ['nickname', 'name', 'school', 'department', 'grade', 'student_id', 'gender']) await expect(card.getByRole('checkbox', { name: p.card.fields[key], exact: true })).not.toBeChecked();
-  await card.getByRole('checkbox', { name: p.card.fields.nickname, exact: true }).check();
-  await card.getByRole('checkbox', { name: p.card.fields.grade, exact: true }).check();
+  await expect(page.locator('#profile-nickname')).toBeVisible();
+  await expect(page.locator('[aria-labelledby="profile-card"]')).toHaveCount(0);
+  await page.locator('#profile-nickname').fill('New profile');
   await page.getByRole('button', { name: p.save, exact: true }).click();
   await expect(page.getByText(p.saved)).toBeVisible();
-  expect(state.writes.at(-1).group_card_consent).toEqual({ school: false, grade: true, department: false, name: false, student_id: false, gender: false, nickname: true });
-  // The public profile switches are separate; the same-named grade switch there is unchanged.
+  expect(state.writes.at(-1)).not.toHaveProperty('group_card_consent');
   expect(state.writes.at(-1).visibility.grade).toBe(false);
 });
 
@@ -120,22 +118,18 @@ memberTest('saving a profile locks every submitted field until the server replie
   await page.goto(`${base}/me/profile?lang=${info.project.metadata.locale}`);
   const name = page.getByRole('textbox', { name: p.nickname, exact: true });
   const visibility = page.getByRole('region', { name: p.publicShows }).getByRole('checkbox', { name: p.visibility.school, exact: true });
-  const groupCard = page.getByRole('region', { name: p.card.title }).getByRole('checkbox', { name: p.card.fields.grade, exact: true });
   await name.fill('Example profile');
   await visibility.uncheck();
-  await groupCard.check();
   const write = page.waitForRequest(request => request.url().endsWith('/api/v1/profiles/me') && request.method() === 'PUT');
   await page.getByRole('button', { name: p.save, exact: true }).click();
   await write;
   try {
     await expect(name).toBeDisabled();
     await expect(visibility).toBeDisabled();
-    await expect(groupCard).toBeDisabled();
   } finally { release(); }
   await expect(page.getByText(p.saved, { exact: true })).toBeVisible();
   await expect(visibility).toBeEnabled();
-  await expect(groupCard).toBeEnabled();
-  expect(state.writes).toEqual([expect.objectContaining({ visibility: expect.objectContaining({ school: false }), group_card_consent: expect.objectContaining({ grade: true }) })]);
+  expect(state.writes).toEqual([expect.objectContaining({ visibility: expect.objectContaining({ school: false }) })]);
 });
 
 memberTest('the personal profile shows its confirmed avatar without advertising unavailable writes', async ({ page }, info) => {

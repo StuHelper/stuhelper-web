@@ -81,6 +81,9 @@ export const test = base.extend({
 export const memberTest = base.extend({
   page: async ({ page }, use) => {
     await page.route('**/api/v1/auth/session', route => route.fulfill({ json: member }));
+    await page.route('**/api/v1/auth/sessions', route => route.fulfill({ json: { items: [{
+      id: 'a'.repeat(64), current: true, created_at: '2026-01-01T00:00:00Z', confirmed_at: '2026-01-01T00:00:00Z', expires_at: '2030-01-01T00:00:00Z',
+    }] } }));
     await page.route('**/api/v1/auth/phone', route => route.fulfill({ json: { bound: true, masked_phone: '138****1234' } }));
     await page.route('**/api/v1/verification/summary{,?*}', route => route.fulfill({ json: verifiedSummary }));
     await page.route('**/api/v1/verification/email-transfer-consent', route => route.fulfill({ json: {
