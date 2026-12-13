@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "Cursos públicos Boya",
-      "directoryHint": "Cursos Boya sincronizados. Abre un curso para añadir formas de asistencia o imágenes.",
+      "directoryTitle": "Cursos Boya",
       "emptyTitle": "No hay cursos Boya",
       "emptyText": "Prueba con otras palabras clave o campus.",
       "selectEnd": "Cierre de inscripción: {time}",

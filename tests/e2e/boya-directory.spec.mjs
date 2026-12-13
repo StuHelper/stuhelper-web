@@ -15,6 +15,9 @@ test('Boya campus filters remain selectable after narrowing and clear an empty d
   });
   const path = '/community?zone=mutual_aid&lang=' + locale;
   await page.goto(path);
+  const header = page.getByRole('heading', { name: locale === 'zh-CN' ? '博雅课程' : all.community.boya.directoryTitle, exact: true });
+  await expect(header).toBeVisible();
+  await expect(header.locator('..').locator('p')).toHaveCount(0);
   await page.getByRole('button', { name: 'North' }).click();
   await expect(page.getByRole('link', { name: 'South course' })).toHaveCount(0);
   await page.getByRole('button', { name: 'South' }).click({ timeout: 5000 });

@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "博雅公开课程",
-      "directoryHint": "校内博雅课程增量同步，点进可查看或多次补充考勤方式、签到签退状态与学习资料图。",
+      "directoryTitle": "博雅课程",
       "emptyTitle": "暂无匹配的博雅课程",
       "emptyText": "试试调整关键词或校区筛选。",
       "selectEnd": "选课截止：{time}",

@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "Открытые курсы Boya",
-      "directoryHint": "Синхронизированные курсы Boya. Откройте курс для отметки способа посещаемости и фото.",
+      "directoryTitle": "Курсы Boya",
       "emptyTitle": "Курсы Boya не найдены",
       "emptyText": "Измените запрос или фильтр кампуса.",
       "selectEnd": "Запись до: {time}",

@@ -64,18 +64,13 @@ const formatDateTime = (iso?: string) => formatBoyaTime(format.value, iso)
     aria-labelledby="community-boya-heading"
   >
     <div class="row-between">
-      <div class="stack-xs">
-        <h2
-          id="community-boya-heading"
-          class="d-title row"
-        >
-          <GraduationCap aria-hidden="true" />
-          <span>{{ t('community.boya.directoryTitle') }}</span>
-        </h2>
-        <p class="subtle small">
-          {{ t('community.boya.directoryHint') }}
-        </p>
-      </div>
+      <h2
+        id="community-boya-heading"
+        class="d-title row"
+      >
+        <GraduationCap aria-hidden="true" />
+        <span>{{ t('community.boya.directoryTitle') }}</span>
+      </h2>
       <div
         v-if="boyaCampusOptions.length"
         class="community-chip-row"
