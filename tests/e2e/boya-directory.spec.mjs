@@ -95,3 +95,23 @@ test('Boya offers individual campuses even when only a shared course is loaded',
   await expect(page.getByRole('link', { name: 'Shared 1' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Shared 0' })).toBeVisible();
 });
+
+test('Boya keeps a cross-year date unambiguous and labels the entire preselection period', async ({ page }, info) => {
+  const locale = info.project.metadata.locale;
+  const copy = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8')).community.boya;
+  const item = { id: 'spring', school_id: 'school', external_id: '4', course_name: 'Spring talk', campus_name: 'South', max_count: 30, material_image_count: 0, post_count: 0, report_count: 0, attendance_tags: [], synced_at: '2026-12-13T00:00:00Z', start_at: '2027-03-31T19:00:00+08:00', end_at: '2027-03-31T21:00:00+08:00', select_start_at: '2027-03-24T19:00:00+08:00', select_end_at: '2027-03-27T19:00:00+08:00' };
+  await page.clock.setFixedTime(new Date('2026-12-13T12:00:00+08:00'));
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: { api_version: 1, capabilities: ['community.posts.read', 'catalog.read'] } }));
+  await page.route('**/api/v1/community/boya/courses?**', route => route.fulfill({ json: { items: [item] } }));
+  await page.route('**/api/v1/community/boya/courses/spring?**', route => route.fulfill({ json: item }));
+  await page.route('**/api/v1/community/boya/courses/spring/materials?**', route => route.fulfill({ json: { items: [] } }));
+  const year = new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Shanghai', year: 'numeric', calendar: 'gregory' }).format(new Date(item.start_at));
+  await page.goto('/community?zone=mutual_aid&lang=' + locale);
+  await expect(page.getByText(year, { exact: false }).first()).toBeVisible();
+  await page.getByRole('link', { name: item.course_name }).click();
+  const label = locale === 'zh-CN' ? '预选时间' : copy.selectWindow;
+  await expect(page.getByText(label, { exact: true })).toBeVisible();
+  const period = page.locator('dt').filter({ hasText: label }).locator('..').locator('dd');
+  await expect(period).toContainText(year);
+  await expect(period).toContainText(' – ');
+});

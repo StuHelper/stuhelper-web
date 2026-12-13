@@ -12,6 +12,7 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import { useCampusId } from '../account/access'
 import type { BoyaCourse } from './api'
 import { campusChoices } from './boyaCampuses'
+import { formatBoyaTime } from './boyaTime'
 import { formatCourseAttendance } from './attendance'
 
 const props = defineProps<{
@@ -54,7 +55,7 @@ function seedBoyaCourse(course: BoyaCourse) {
   queryClient.setQueryData(queryKeys.community.boyaCourse(queryScope.value, course.id), course)
 }
 
-const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+const formatDateTime = (iso?: string) => formatBoyaTime(format.value, iso)
 </script>
 
 <template>

@@ -5,12 +5,13 @@ import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import BoyaRichDescription from './BoyaRichDescription.vue'
 import type { BoyaCourse } from './api'
+import { formatBoyaTime } from './boyaTime'
 import { formatCourseAttendance } from './attendance'
 
 const props = defineProps<{ course: BoyaCourse }>()
 const { t } = useI18n()
 const format = useFormat()
-const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+const formatDateTime = (iso?: string) => formatBoyaTime(format.value, iso)
 const isDialablePhone = (phone?: string) => Boolean(phone && /^[+\d][\d\s-]{4,}$/.test(phone.trim()))
 const courseAttendance = computed(() => formatCourseAttendance(props.course, t))
 </script>
@@ -48,7 +49,9 @@ const courseAttendance = computed(() => formatCourseAttendance(props.course, t))
           <Clock
             class="inline-ico"
             aria-hidden="true"
-          /> {{ t('community.boya.selectWindow') }}
+          /> {{ course.select_start_at && course.select_end_at
+            ? t('community.boya.selectWindow')
+            : course.select_start_at ? t('community.boya.selectStartOnly') : t('community.boya.selectEndOnly') }}
         </dt>
         <dd>
           {{ course.select_start_at && course.select_end_at
