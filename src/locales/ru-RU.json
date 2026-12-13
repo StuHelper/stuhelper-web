@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "Открытые курсы Boya",
-      "directoryHint": "Синхронизированные курсы Boya. Откройте курс для отметки способа посещаемости и фото.",
+      "directoryTitle": "Курсы Boya",
       "emptyTitle": "Курсы Boya не найдены",
       "emptyText": "Измените запрос или фильтр кампуса.",
       "selectEnd": "Запись до: {time}",
@@ -3250,7 +3249,9 @@
       "collegeLabel": "Факультет",
       "teacherLabel": "Преподаватель",
       "courseTime": "Время занятий",
-      "selectWindow": "Конец записи",
+      "selectWindow": "Период предварительной записи",
+      "selectStartOnly": "Начало предварительной записи",
+      "selectEndOnly": "Конец предварительной записи",
       "cancelDeadline": "Конец отмены",
       "capacityLabel": "Лимит мест",
       "materialsTitle": "Журнал посещаемости и фото",

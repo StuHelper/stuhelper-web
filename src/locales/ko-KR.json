@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "보야 공개 강좌",
-      "directoryHint": "동기화된 보야 강좌 목록입니다. 강좌를 눌러 출석 방식과 자료 이미지를 추가하세요.",
+      "directoryTitle": "보야 강좌",
       "emptyTitle": "일치하는 보야 강좌가 없습니다",
       "emptyText": "검색어나 캠퍼스 필터를 바꿔 보세요.",
       "selectEnd": "신청 마감: {time}",
@@ -3250,7 +3249,9 @@
       "collegeLabel": "주관 단과대",
       "teacherLabel": "담당 교수",
       "courseTime": "수업 시간",
-      "selectWindow": "신청 마감",
+      "selectWindow": "사전 신청 기간",
+      "selectStartOnly": "사전 신청 시작",
+      "selectEndOnly": "사전 신청 마감",
       "cancelDeadline": "취소 마감",
       "capacityLabel": "정원",
       "materialsTitle": "출석 방식 및 자료 기록",

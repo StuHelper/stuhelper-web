@@ -12,6 +12,7 @@ import PagedState from '../../shared/ui/PagedState.vue'
 import { useCampusId } from '../account/access'
 import type { BoyaCourse } from './api'
 import { campusChoices } from './boyaCampuses'
+import { formatBoyaTime } from './boyaTime'
 import { formatCourseAttendance } from './attendance'
 
 const props = defineProps<{
@@ -54,7 +55,7 @@ function seedBoyaCourse(course: BoyaCourse) {
   queryClient.setQueryData(queryKeys.community.boyaCourse(queryScope.value, course.id), course)
 }
 
-const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+const formatDateTime = (iso?: string) => formatBoyaTime(format.value, iso)
 </script>
 
 <template>
@@ -63,18 +64,13 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
     aria-labelledby="community-boya-heading"
   >
     <div class="row-between">
-      <div class="stack-xs">
-        <h2
-          id="community-boya-heading"
-          class="d-title row"
-        >
-          <GraduationCap aria-hidden="true" />
-          <span>{{ t('community.boya.directoryTitle') }}</span>
-        </h2>
-        <p class="subtle small">
-          {{ t('community.boya.directoryHint') }}
-        </p>
-      </div>
+      <h2
+        id="community-boya-heading"
+        class="d-title row"
+      >
+        <GraduationCap aria-hidden="true" />
+        <span>{{ t('community.boya.directoryTitle') }}</span>
+      </h2>
       <div
         v-if="boyaCampusOptions.length"
         class="community-chip-row"
