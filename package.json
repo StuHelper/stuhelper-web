@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
-    "@stuhelper/sdk": "git+https://github.com/StuHelper/stuhelper-sdk-ts.git#4c3ea7affd0b914c8276bd364acd5dab77545e0b",
+    "@stuhelper/sdk": "github:StuHelper/stuhelper-sdk-ts#eb844445495c5aac12a112a8d6a26d58e184321f",
     "@tanstack/vue-query": "5.108.7",
     "@vueuse/core": "15.1.0",
     "@vueuse/router": "15.1.0",
