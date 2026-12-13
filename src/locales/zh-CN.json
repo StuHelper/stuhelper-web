@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "博雅公开课程",
-      "directoryHint": "校内博雅课程增量同步，点进可查看或多次补充考勤方式、签到签退状态与学习资料图。",
+      "directoryTitle": "博雅课程",
       "emptyTitle": "暂无匹配的博雅课程",
       "emptyText": "试试调整关键词或校区筛选。",
       "selectEnd": "选课截止：{time}",
@@ -3250,7 +3249,9 @@
       "collegeLabel": "主办院系",
       "teacherLabel": "授课教师",
       "courseTime": "上课时间",
-      "selectWindow": "预选截止",
+      "selectWindow": "预选时间",
+      "selectStartOnly": "预选开始",
+      "selectEndOnly": "预选截止",
       "cancelDeadline": "退选截止",
       "capacityLabel": "人数上限",
       "materialsTitle": "考勤与资料记录",

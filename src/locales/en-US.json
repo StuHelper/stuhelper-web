@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "Public Boya Courses",
-      "directoryHint": "Synced Boya courses. Open any course to report attendance methods or share study images.",
+      "directoryTitle": "Boya Courses",
       "emptyTitle": "No matching Boya courses",
       "emptyText": "Try adjusting your keywords or campus filter.",
       "selectEnd": "Enrollment closes: {time}",
@@ -3250,7 +3249,9 @@
       "collegeLabel": "Host department",
       "teacherLabel": "Instructor",
       "courseTime": "Class time",
-      "selectWindow": "Enrollment closes",
+      "selectWindow": "Preselection period",
+      "selectStartOnly": "Preselection opens",
+      "selectEndOnly": "Preselection closes",
       "cancelDeadline": "Drop deadline",
       "capacityLabel": "Capacity",
       "materialsTitle": "Attendance & Material Timeline",

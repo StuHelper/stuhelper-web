@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "博雅公開講座",
-      "directoryHint": "同期された博雅講座一覧です。開いて出席方式や資料画像を何度でも追記できます。",
+      "directoryTitle": "博雅講座",
       "emptyTitle": "該当する博雅講座がありません",
       "emptyText": "検索語やキャンパス条件を変更してみてください。",
       "selectEnd": "申込締切: {time}",
@@ -3250,7 +3249,9 @@
       "collegeLabel": "主催学部",
       "teacherLabel": "担当教員",
       "courseTime": "授業時間",
-      "selectWindow": "申込締切",
+      "selectWindow": "事前申込期間",
+      "selectStartOnly": "事前申込開始",
+      "selectEndOnly": "事前申込締切",
       "cancelDeadline": "取消締切",
       "capacityLabel": "定員",
       "materialsTitle": "出席方式・資料の記録",

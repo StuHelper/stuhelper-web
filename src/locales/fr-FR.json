@@ -3232,8 +3232,7 @@
       }
     },
     "boya": {
-      "directoryTitle": "Cours publics Boya",
-      "directoryHint": "Cours Boya synchronisés. Ouvrez un cours pour signaler la présence ou partager des images.",
+      "directoryTitle": "Cours Boya",
       "emptyTitle": "Aucun cours Boya correspondant",
       "emptyText": "Modifiez vos mots-clés ou le filtre de campus.",
       "selectEnd": "Fin d'inscription : {time}",
@@ -3250,7 +3249,9 @@
       "collegeLabel": "Département",
       "teacherLabel": "Enseignant",
       "courseTime": "Horaire du cours",
-      "selectWindow": "Fin d'inscription",
+      "selectWindow": "Période de préinscription",
+      "selectStartOnly": "Début des préinscriptions",
+      "selectEndOnly": "Fin des préinscriptions",
       "cancelDeadline": "Fin de retrait",
       "capacityLabel": "Capacité",
       "materialsTitle": "Historique présence et supports",
