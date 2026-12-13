@@ -755,6 +755,7 @@
     ],
     "WEB-BOYA-01": [
       "tests/e2e/boya-directory.spec.mjs#Boya campus filters remain selectable after narrowing and clear an empty deep link",
+      "tests/e2e/boya-directory.spec.mjs#Boya offers individual campuses even when only a shared course is loaded",
       "tests/e2e/boya-directory.spec.mjs#Boya course details show an empty materials list and separate attendance stages"
     ],
     "I18N-09": [
