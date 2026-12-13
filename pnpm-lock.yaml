@@ -20,7 +20,7 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@stuhelper/sdk':
-        specifier: github:StuHelper/stuhelper-sdk-ts#eb844445495c5aac12a112a8d6a26d58e184321f
+        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#eb844445495c5aac12a112a8d6a26d58e184321f
         version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/eb844445495c5aac12a112a8d6a26d58e184321f(typescript@5.9.3)
       '@tanstack/vue-query':
         specifier: 5.108.7
