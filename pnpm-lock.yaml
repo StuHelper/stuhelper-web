@@ -20,8 +20,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@stuhelper/sdk':
-        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#a48ad4967e2e4cce10c3437be48c1275bd932012
-        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/a48ad4967e2e4cce10c3437be48c1275bd932012(typescript@5.9.3)
+        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#b8b677ab895f9310b0bca12dc1acc74d6f2f7813
+        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/b8b677ab895f9310b0bca12dc1acc74d6f2f7813(typescript@5.9.3)
       '@tanstack/vue-query':
         specifier: 5.108.7
         version: 5.108.7(vue@3.5.44(typescript@5.9.3))
@@ -489,8 +489,8 @@ packages:
     engines: {node: 24.22.1, pnpm: 10.33.4}
     hasBin: true
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/a48ad4967e2e4cce10c3437be48c1275bd932012':
-    resolution: {gitHosted: true, integrity: sha512-7xWsacGNqhTenMwLRUl+ZQCcmqcjnM/JD7OJGe2GIexIZuUkXvJVLlb8mFVYYIbUlXTw3a8JEgj7BI3Ve3HdVQ==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/a48ad4967e2e4cce10c3437be48c1275bd932012}
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/b8b677ab895f9310b0bca12dc1acc74d6f2f7813':
+    resolution: {gitHosted: true, integrity: sha512-+a0vZAsUNYeYhUp+Zy4cQtkWX+l5qGw4UQ7p56QzZMQBc9bbU44mScsxwkBTEQTs4A7qMK9vhaOVmFfZnEeOpg==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/b8b677ab895f9310b0bca12dc1acc74d6f2f7813}
     version: 0.2.0
     engines: {node: 24.22.1, pnpm: 10.33.4}
 
@@ -2622,7 +2622,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/a48ad4967e2e4cce10c3437be48c1275bd932012(typescript@5.9.3)':
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/b8b677ab895f9310b0bca12dc1acc74d6f2f7813(typescript@5.9.3)':
     dependencies:
       '@tanstack/query-core': 5.108.7
       '@yornaath/batshit': 0.14.0
