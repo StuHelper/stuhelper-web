@@ -31,6 +31,7 @@ const media = useScopedQuery<Blob>(
   {
     enabled: () => Boolean(seen.value && props.refId),
     staleTime: staleTimes.feed,
+    gcTime: staleTimes.feed,
   },
 )
 
@@ -40,6 +41,14 @@ function releaseObjectUrl() {
     objectUrl.value = ''
   }
 }
+
+watch(
+  () => props.refId,
+  () => {
+    open.value = false
+    decodeFailed.value = false
+  },
+)
 
 watch(
   () => media.data.value,

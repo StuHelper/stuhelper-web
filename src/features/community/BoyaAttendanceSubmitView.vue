@@ -84,13 +84,13 @@ const codeGuideOpen = ref(false)
 const submitMutation = useMutation()
 
 const {
-  checkInSlot, checkOutSlot, uploadingSlot, uploadError, qrCodeType, hasDecodedQr,
+  checkInSlot, checkOutSlot, uploadingSlot, uploadError, qrCodeType, hasDecodedQr, canUploadMedia,
   clearSlot, selectQrCodeType, onSelectSlotFile,
 } = useBoyaAttachments()
 
 const activeMethods = computed(() => attendanceMethods.filter((method) => selectedMethods[method]))
-const canUploadCheckIn = computed(() => selectedMethods.qr && stagesByMethod.qr.includes('check_in'))
-const canUploadCheckOut = computed(() => selectedMethods.qr && stagesByMethod.qr.includes('check_out'))
+const canUploadCheckIn = computed(() => canUploadMedia.value && selectedMethods.qr && stagesByMethod.qr.includes('check_in'))
+const canUploadCheckOut = computed(() => canUploadMedia.value && selectedMethods.qr && stagesByMethod.qr.includes('check_out'))
 
 const draftTags = computed<BoyaAttendanceTag[]>(() => activeMethods.value.map((method) => ({
   method,
@@ -327,7 +327,7 @@ async function completeSubmission(receipt: { state: unknown }) {
             </div>
 
             <p
-              v-if="!canUploadCheckIn && !canUploadCheckOut"
+              v-if="canUploadMedia && !canUploadCheckIn && !canUploadCheckOut"
               class="subtle small boya-unlock-hint"
             >
               {{ t('community.boya.unlockStageHint') }}

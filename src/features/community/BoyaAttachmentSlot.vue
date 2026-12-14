@@ -17,7 +17,7 @@ async function copyQrPayload(payload: string) {
     await navigator.clipboard.writeText(payload)
     toast(t('community.boya.copiedToast'))
   } catch {
-    toast(t('platform.developer.copyFailed'))
+    toast(t('community.boya.copyFailed'))
   }
 }
 </script>

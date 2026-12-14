@@ -102,14 +102,19 @@ function handleReportSubmitted(receipt: unknown) {
 }
 
 async function submitReport() {
-  if (!reportMaterialId.value || !reportReason.value.trim()) return
-  const receipt = await reportMutation.run('boya-material-report', { reason: reportReason.value.trim(), category: 'other' }, (data, key) =>
-    api.reportBoyaMaterial(campusId.value, reportMaterialId.value, data, key),
+  const targetId = reportMaterialId.value
+  const reason = reportReason.value.trim()
+  if (!targetId || !reason || reportMutation.busy.value || reportMutation.uncertain.value) return
+  const receipt = await reportMutation.run(
+    'boya-material-report',
+    { id: targetId, reason, category: 'other' as const },
+    ({ id, ...data }, key) => api.reportBoyaMaterial(campusId.value, id, data, key),
   )
   handleReportSubmitted(receipt)
 }
 
 async function retryReport() {
+  if (reportMutation.busy.value) return
   handleReportSubmitted(await reportMutation.retry())
 }
 
@@ -327,7 +332,7 @@ async function retryReport() {
           <button
             type="submit"
             class="btn btn-primary"
-            :disabled="reportMutation.busy.value"
+            :disabled="reportMutation.busy.value || reportMutation.uncertain.value"
           >
             {{ t('common.submit') }}
           </button>

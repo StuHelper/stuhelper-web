@@ -24,8 +24,8 @@ export class MediaUploadApi {
     return this.http.json(`/api/v1/media/profiles/${segment(purpose)}/intake`, parse.intake, { query: { size }, signal })
   }
 
-  createUpload(body: Media['UploadRequest'], key: string) {
-    return this.http.json('/api/v1/media/uploads', parse.mediaVersion, { method: 'POST', body, key })
+  createUpload(body: Media['UploadRequest'], key: string, signal?: AbortSignal) {
+    return this.http.json('/api/v1/media/uploads', parse.mediaVersion, { method: 'POST', body, key, signal })
   }
 
   upload(id: string, signal?: AbortSignal) {
@@ -36,8 +36,8 @@ export class MediaUploadApi {
     return this.http.json(`/api/v1/media/uploads/${segment(id)}/content`, parse.mediaVersion, { method: 'PUT', bytes: file, headers: { 'Content-Type': 'application/octet-stream' }, key, signal, timeout: transferTimeout, onUploadProgress: onProgress })
   }
 
-  cancelUpload(id: string, key: string) {
-    return this.http.json(`/api/v1/media/uploads/${segment(id)}`, parse.mediaVersion, { method: 'DELETE', key })
+  cancelUpload(id: string, key: string, signal?: AbortSignal) {
+    return this.http.json(`/api/v1/media/uploads/${segment(id)}`, parse.mediaVersion, { method: 'DELETE', key, signal })
   }
 }
 
@@ -65,10 +65,15 @@ export const finishedStates = ['cancelled', 'expired', 'rejected', 'deleting', '
  * When the server already holds identical content owned by the user, no bytes
  * are sent and the new submission still goes through its own review.
  */
+export interface UploadKeys {
+  createKey?: string
+  contentKey?: string
+}
+
 export class Upload {
   version?: MediaVersion
-  private readonly createKey = crypto.randomUUID()
-  private readonly contentKey = crypto.randomUUID()
+  readonly createKey: string
+  readonly contentKey: string
   private readonly cancelKey = crypto.randomUUID()
   private request?: Media['UploadRequest']
   private creating = false
@@ -79,24 +84,39 @@ export class Upload {
     private readonly api: MediaUploadApi,
     readonly file: File,
     readonly purpose: string,
-  ) {}
+    keys?: UploadKeys,
+  ) {
+    this.createKey = keys?.createKey || crypto.randomUUID()
+    this.contentKey = keys?.contentKey || crypto.randomUUID()
+  }
 
-  async run(onProgress?: (loaded: number, total: number) => void): Promise<MediaVersion> {
-    this.stop = new AbortController()
-    this.request ??= { reuse_existing: true, purpose: this.purpose, filename: this.file.name, content_type: this.file.type || 'application/octet-stream', size: this.file.size, sha256: await sha256(this.file, this.stop.signal) }
-    // Keep a pending creation receipt so concurrent cancellation can name the session.
-    if (!this.creating && this.cancelled) throw new ApiError('cancelled')
-    this.creating = true
-    this.version ??= await this.api.createUpload(this.request, this.createKey)
-    if (this.cancelled) return this.cancel()
-    // Ask for the current state first: a previous attempt may already have stored the bytes.
-    this.version = await this.api.upload(this.version.upload_id, this.stop.signal)
-    if (readyStates.includes(this.version.state)) return this.version
-    if (finishedStates.includes(this.version.state)) return this.version
-    if (this.version.reused) throw new ApiError('reuse_pending')
-    if (this.version.state === 'verifying') return this.version
-    this.version = await this.api.sendContent(this.version.upload_id, this.file, this.contentKey, this.stop.signal, onProgress)
-    return this.version
+  async run(onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<MediaVersion> {
+    if (signal?.aborted) throw new ApiError('cancelled')
+    const stop = new AbortController()
+    this.stop = stop
+    const onAbort = () => stop.abort(new ApiError('cancelled'))
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      this.request ??= { reuse_existing: true, purpose: this.purpose, filename: this.file.name, content_type: this.file.type || 'application/octet-stream', size: this.file.size, sha256: await sha256(this.file, stop.signal) }
+      // Keep a pending creation receipt so concurrent cancellation can name the session.
+      if (!this.creating && this.cancelled) throw new ApiError('cancelled')
+      if (signal?.aborted) throw new ApiError('cancelled')
+      this.creating = true
+      this.version ??= await this.api.createUpload(this.request, this.createKey, stop.signal)
+      if (this.cancelled) return this.cancel()
+      if (signal?.aborted) throw new ApiError('cancelled')
+      // Ask for the current state first: a previous attempt may already have stored the bytes.
+      this.version = await this.api.upload(this.version.upload_id, stop.signal)
+      if (readyStates.includes(this.version.state)) return this.version
+      if (finishedStates.includes(this.version.state)) return this.version
+      if (this.version.reused) throw new ApiError('reuse_pending')
+      if (this.version.state === 'verifying') return this.version
+      this.version = await this.api.sendContent(this.version.upload_id, this.file, this.contentKey, stop.signal, onProgress)
+      return this.version
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+      if (this.stop === stop) this.stop = undefined
+    }
   }
 
   /** Request cancellation. Only a confirmed server state counts as cancelled. */

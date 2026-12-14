@@ -114,7 +114,7 @@ async function handleAidStatusUpdated(receipt: unknown) {
 
 async function updateAidStatus(nextStatus: string) {
   const row = post.data.value
-  if (!row || !row.mutual_aid || !mutualAidStatuses.includes(nextStatus as MutualAidStatus)) return
+  if (!row || !row.mutual_aid || statusMutation.busy.value || statusMutation.uncertain.value || !mutualAidStatuses.includes(nextStatus as MutualAidStatus)) return
   if (nextStatus === row.mutual_aid.status) return
   const receipt = await statusMutation.run('community-aid-status', nextStatus, (status, key) =>
     api.updatePost(campusId.value, row.id, { revision: row.revision, mutual_aid: { ...row.mutual_aid!, status: status as MutualAidStatus } }, key),
@@ -155,7 +155,7 @@ async function handleCommentCreated(receipt: { state?: string } | undefined) {
 
 async function submitComment() {
   const text = commentBody.value.trim()
-  if (!text || commentMutation.busy.value) return
+  if (!text || commentMutation.busy.value || commentMutation.uncertain.value) return
   const receipt = await commentMutation.run('community-comment', { body: text, anonymous: commentAnon.value }, (data, key) =>
     api.createComment(campusId.value, props.id, data, key),
   )
@@ -202,11 +202,11 @@ function handleReportSubmitted(receipt: unknown) {
 
 async function submitReport() {
   const target = reportTarget.value
-  if (!target || !reportForm.reason.trim()) return
-  const receipt = await reportMutation.run('community-report', { ...reportForm, reason: reportForm.reason.trim() }, (data, key) =>
-    target.kind === 'post'
-      ? api.reportPost(campusId.value, target.id, data, key)
-      : api.reportComment(campusId.value, target.id, data, key),
+  if (!target || !reportForm.reason.trim() || reportMutation.busy.value || reportMutation.uncertain.value) return
+  const receipt = await reportMutation.run('community-report', { target, ...reportForm, reason: reportForm.reason.trim() }, ({ target: snapTarget, ...data }, key) =>
+    snapTarget.kind === 'post'
+      ? api.reportPost(campusId.value, snapTarget.id, data, key)
+      : api.reportComment(campusId.value, snapTarget.id, data, key),
   )
   handleReportSubmitted(receipt)
 }
@@ -291,7 +291,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
                 :model-value="post.data.value.mutual_aid.status"
                 class="community-status-select"
                 :aria-label="t('community.aid.statusLabel')"
-                :disabled="statusMutation.busy.value"
+                :disabled="statusMutation.busy.value || statusMutation.uncertain.value"
                 @update:model-value="updateAidStatus"
               >
                 <option
@@ -464,7 +464,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
             <button
               type="submit"
               class="btn btn-primary btn-sm"
-              :disabled="commentMutation.busy.value"
+              :disabled="commentMutation.busy.value || commentMutation.uncertain.value"
             >
               {{ t('common.submit') }}
             </button>
@@ -585,7 +585,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
           <button
             type="submit"
             class="btn btn-primary"
-            :disabled="reportMutation.busy.value"
+            :disabled="reportMutation.busy.value || reportMutation.uncertain.value"
           >
             {{ t('common.submit') }}
           </button>

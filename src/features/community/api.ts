@@ -1,14 +1,23 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import {
   CommunityClient,
   communityMediaUrl,
   type BoyaMaterialInput,
   type BoyaQrAttachment,
 } from '@stuhelper/sdk/community'
+import {
+  uploadImageBytes,
+  UploadMediaSession,
+  type UploadImageBytesOptions,
+  type UploadMediaKeys,
+} from '@stuhelper/sdk/domains/media'
 import type { components, operations } from '@stuhelper/sdk/generated/community'
 import type { HttpClient } from '@stuhelper/sdk/transport'
-import { ApiError } from '../../shared/api/errors'
-import { MediaUploadApi, readyStates, Upload } from '../../shared/api/media-upload'
+import { ApiError, normalizeCode } from '../../shared/api/errors'
 import { useSdk } from '../../shared/session'
+
+export { UploadMediaSession, type UploadImageBytesOptions, type UploadMediaKeys }
 
 type Schemas = components['schemas']
 export type Zone = Schemas['Zone']
@@ -62,20 +71,29 @@ export function mediaReferenceUrl(refId: string) {
 }
 
 export async function uploadCommunityImage(
-  media: MediaUploadApi,
+  http: HttpClient,
   file: File,
   purpose: typeof communityPostPurpose | typeof boyaMaterialPurpose,
+  options: UploadImageBytesOptions = {},
 ): Promise<string> {
   if (!allowedCommunityImageTypes.includes(file.type as (typeof allowedCommunityImageTypes)[number]) || file.size <= 0) {
-    throw new ApiError('media_type_not_allowed')
+    throw new ApiError(normalizeCode('media_type_not_allowed'))
   }
-  const intake = await media.checkIntake(purpose, file.size)
-  if (intake.mode === 'paused') throw new ApiError(intake.reason ?? 'unavailable')
-  const version = await new Upload(media, file, purpose).run()
-  if (!readyStates.includes(version.state) && version.state !== 'verifying') {
-    throw new ApiError(version.error_code || 'unavailable')
-  }
-  return version.id
+  if (options.signal?.aborted) throw new ApiError('cancelled')
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (options.signal?.aborted) throw new ApiError('cancelled')
+  const digest = bytesToHex(sha256(bytes))
+  return uploadImageBytes(
+    http,
+    {
+      purpose,
+      filename: file.name,
+      content_type: file.type || 'application/octet-stream',
+      sha256: digest,
+    },
+    bytes,
+    options,
+  )
 }
 
 export class CommunityApi {
@@ -161,7 +179,9 @@ export class CommunityApi {
   }
 
   async decodeBoyaQrCode(schoolId: string, image: Blob, signal?: AbortSignal) {
+    if (signal?.aborted) throw new ApiError('cancelled')
     const bytes = new Uint8Array(await image.arrayBuffer())
+    if (signal?.aborted) throw new ApiError('cancelled')
     return this.client(schoolId).decodeBoyaQrCode(bytes, image.type || 'application/octet-stream', signal)
   }
 

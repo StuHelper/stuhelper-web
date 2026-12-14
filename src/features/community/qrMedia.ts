@@ -1,6 +1,9 @@
+import { sanitizeQrPayload } from '@stuhelper/sdk/community'
 import jsQR from 'jsqr'
 import QRCode from 'qrcode'
 import { ApiError } from '../../shared/api/errors'
+
+export { sanitizeQrPayload }
 
 export const MAX_BOYA_RAW_FILE_BYTES = 25 * 1024 * 1024
 export const MAX_BOYA_PASSTHROUGH_BYTES = 250 * 1024
@@ -15,7 +18,8 @@ export type BoyaProcessedAttachment =
   | { kind: 'image'; file: File; previewUrl: string }
 
 export interface ProcessBoyaAttachmentOptions {
-  serverDecode?: (image: Blob) => Promise<string | null>
+  signal?: AbortSignal
+  serverDecode?: (image: Blob, signal?: AbortSignal) => Promise<string | null>
 }
 
 interface BarcodeDetectorHit {
@@ -27,20 +31,6 @@ interface BarcodeDetectorLike {
 }
 
 type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike
-
-export function sanitizeQrPayload(raw: string): string | null {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed.length > 2048) return null
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const code = trimmed.charCodeAt(i)
-    if (code <= 0x1f || code === 0x7f) return null
-  }
-  const lower = trimmed.toLowerCase()
-  if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:')) {
-    return null
-  }
-  return trimmed
-}
 
 export function decodeQrFromImageData(
   data: Uint8ClampedArray,
@@ -81,9 +71,15 @@ export async function renderQrDataUrl(payload: string): Promise<string> {
   })
 }
 
+interface PendingWorkerDecode {
+  resolve: (result: string | null) => void
+  reject: (error: unknown) => void
+  fallback: () => void
+}
+
 let decodeWorker: Worker | null = null
 let workerSeq = 0
-const workerPending = new Map<number, (result: string | null) => void>()
+const workerPending = new Map<number, PendingWorkerDecode>()
 
 function getDecodeWorker(): Worker | null {
   if (typeof Worker === 'undefined') return null
@@ -92,16 +88,17 @@ function getDecodeWorker(): Worker | null {
     // Same-origin ESM module worker (satisfies script-src 'self' CSP without blob: URLs).
     const w = new Worker(new URL('./qrDecode.worker.ts', import.meta.url), { type: 'module' })
     w.addEventListener('message', (event: MessageEvent<{ id: number; data: string | null }>) => {
-      const resolve = workerPending.get(event.data.id)
-      if (!resolve) return
+      const entry = workerPending.get(event.data.id)
+      if (!entry) return
       workerPending.delete(event.data.id)
-      resolve(event.data.data ? sanitizeQrPayload(event.data.data) : null)
+      entry.resolve(event.data.data ? sanitizeQrPayload(event.data.data) : null)
     })
     w.addEventListener('error', () => {
-      for (const [, resolve] of workerPending) resolve(null)
+      const pending = Array.from(workerPending.values())
       workerPending.clear()
       w.terminate()
       if (decodeWorker === w) decodeWorker = null
+      for (const entry of pending) entry.fallback()
     })
     decodeWorker = w
     return w
@@ -110,31 +107,77 @@ function getDecodeWorker(): Worker | null {
   }
 }
 
-async function decodeQrAsync(
+export async function decodeQrAsync(
   data: Uint8ClampedArray,
   width: number,
   height: number,
+  signal?: AbortSignal,
 ): Promise<string | null> {
+  if (signal?.aborted) throw new ApiError('cancelled')
   const w = getDecodeWorker()
   if (!w) {
     return decodeQrFromImageData(data, width, height)
   }
   const id = ++workerSeq
   const copy = new Uint8ClampedArray(data)
-  return new Promise<string | null>((resolve) => {
-    const timer = setTimeout(() => {
-      if (workerPending.delete(id)) resolve(null)
-    }, 8000)
-    workerPending.set(id, (result) => {
+  return new Promise<string | null>((resolve, reject) => {
+    let settled = false
+    const cleanup = () => {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      workerPending.delete(id)
+    }
+    const finishResolve = (result: string | null) => {
+      if (settled) return
+      settled = true
+      cleanup()
       resolve(result)
+    }
+    const finishReject = (err: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(err)
+    }
+    const runFallback = () => {
+      if (settled) return
+      if (signal?.aborted) {
+        finishReject(new ApiError('cancelled'))
+        return
+      }
+      finishResolve(decodeQrFromImageData(data, width, height))
+    }
+    const onAbort = () => {
+      finishReject(new ApiError('cancelled'))
+    }
+    const timer = setTimeout(() => {
+      if (settled) return
+      const others = Array.from(workerPending.entries()).filter(([pendingId]) => pendingId !== id)
+      workerPending.clear()
+      w.terminate()
+      if (decodeWorker === w) decodeWorker = null
+      runFallback()
+      for (const [, other] of others) {
+        other.fallback()
+      }
+    }, 8000)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    workerPending.set(id, {
+      resolve: finishResolve,
+      reject: finishReject,
+      fallback: runFallback,
     })
     try {
       w.postMessage({ id, buffer: copy.buffer, width, height }, [copy.buffer])
     } catch {
-      clearTimeout(timer)
-      workerPending.delete(id)
-      resolve(decodeQrFromImageData(data, width, height))
+      const others = Array.from(workerPending.entries()).filter(([pendingId]) => pendingId !== id)
+      workerPending.clear()
+      w.terminate()
+      if (decodeWorker === w) decodeWorker = null
+      runFallback()
+      for (const [, other] of others) {
+        other.fallback()
+      }
     }
   })
 }
@@ -221,7 +264,9 @@ async function tryJsQrScaled(
   srcWidth: number,
   srcHeight: number,
   maxSide: number,
+  signal?: AbortSignal,
 ): Promise<string | null> {
+  if (signal?.aborted) throw new ApiError('cancelled')
   const dims = computeTargetDimensions(srcWidth, srcHeight, maxSide)
   const canvas = document.createElement('canvas')
   canvas.width = dims.width
@@ -231,7 +276,7 @@ async function tryJsQrScaled(
     if (!ctx) return null
     ctx.drawImage(source, 0, 0, dims.width, dims.height)
     const imgData = ctx.getImageData(0, 0, dims.width, dims.height)
-    return await decodeQrAsync(imgData.data, dims.width, dims.height)
+    return await decodeQrAsync(imgData.data, dims.width, dims.height, signal)
   } finally {
     canvas.width = 0
     canvas.height = 0
@@ -302,23 +347,29 @@ export async function processBoyaAttachment(
   file: File,
   options?: ProcessBoyaAttachmentOptions,
 ): Promise<BoyaProcessedAttachment> {
+  if (options?.signal?.aborted) {
+    throw new ApiError('cancelled')
+  }
   if (file.size > MAX_BOYA_RAW_FILE_BYTES) {
     throw new ApiError('capacity_exceeded')
   }
   const { source, width, height, release } = await loadBoundedSource(file, MAX_BOYA_DECODE_SIDE)
   try {
+    if (options?.signal?.aborted) throw new ApiError('cancelled')
     const nativeHit = await tryNativeBarcodeDetector(source)
     if (nativeHit) return { kind: 'qr', qrPayload: nativeHit }
 
-    const directHit = await tryJsQrScaled(source, width, height, Math.min(Math.max(width, height), 1600))
+    const directHit = await tryJsQrScaled(source, width, height, Math.min(Math.max(width, height), 1600), options?.signal)
     if (directHit) return { kind: 'qr', qrPayload: directHit }
 
     if (Math.max(width, height) > 900) {
-      const compactHit = await tryJsQrScaled(source, width, height, 900)
+      const compactHit = await tryJsQrScaled(source, width, height, 900, options?.signal)
       if (compactHit) return { kind: 'qr', qrPayload: compactHit }
     }
 
+    if (options?.signal?.aborted) throw new ApiError('cancelled')
     const compressed = await compressFallbackImage(source, file, width, height)
+    if (options?.signal?.aborted) throw new ApiError('cancelled')
     if (options?.serverDecode) {
       try {
         let candidate: Blob = file.size > 0 && file.size <= MAX_BOYA_SERVER_DECODE_BYTES ? file : compressed
@@ -329,16 +380,22 @@ export async function processBoyaAttachment(
             candidate = highRes
           }
         }
+        if (options.signal?.aborted) throw new ApiError('cancelled')
         if (candidate.size > 0 && candidate.size <= 2 * 1024 * 1024) {
-          const decoded = await options.serverDecode(candidate)
+          const decoded = await options.serverDecode(candidate, options.signal)
+          if (options.signal?.aborted) throw new ApiError('cancelled')
           const clean = decoded ? sanitizeQrPayload(decoded) : null
           if (clean) return { kind: 'qr', qrPayload: clean }
         }
-      } catch {
+      } catch (err) {
+        if (options.signal?.aborted || (err instanceof ApiError && err.code === 'cancelled')) {
+          throw new ApiError('cancelled')
+        }
         // Server decode is best-effort; fall back to uploading the compressed image.
       }
     }
 
+    if (options?.signal?.aborted) throw new ApiError('cancelled')
     return {
       kind: 'image',
       file: compressed,

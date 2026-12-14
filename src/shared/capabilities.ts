@@ -54,6 +54,7 @@ export const feature = {
   communityPosts: 'community.posts.read',
   communityPostsWrite: 'community.posts.write',
   guard: 'guard.read',
+  mediaFiles: 'media.files',
   reviews: 'reviews.read',
   reviewsWrite: 'reviews.write',
   resources: 'resources.read',
