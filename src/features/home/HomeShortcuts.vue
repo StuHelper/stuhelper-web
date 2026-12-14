@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bookmark, Flame, MessagesSquare, Scale } from 'lucide-vue-next'
+import { Bookmark, Flame, MessagesSquare } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -13,7 +13,6 @@ const shortcutFade = useEdgeFade(shortcutRow)
 const shortcuts = [
   { to: '/community', title: 'nav.community', icon: MessagesSquare, tile: 'var(--c-indigo)' },
   { to: '/popular', title: 'search.popular.title', icon: Flame, tile: 'var(--c-orange)' },
-  { to: '/compare', title: 'search.compare.title', icon: Scale, tile: 'var(--c-indigo)' },
   { to: '/me/favorites', title: 'browse.favorites', icon: Bookmark, tile: 'var(--c-pink)' },
 ] as const
 const visible = computed(() => shortcuts.filter(entry => available(entry.to)))
@@ -33,7 +32,7 @@ const visible = computed(() => shortcuts.filter(entry => available(entry.to)))
       :key="s.to"
       :to="s.to"
       class="shortcut"
-      :class="{ 'phone-only': s.to === '/community' || s.to === '/compare' }"
+      :class="{ 'phone-only': s.to === '/community' }"
     >
       <span
         class="icon-tile"

@@ -310,6 +310,7 @@
       "tests/e2e/academic.spec.mjs#the course page term filter lists only the terms the course was offered in, and long filters are searchable"
     ],
     "BROWSE-DIRECTORY-01": [
+      "tests/e2e/academic.spec.mjs#course details keep the original category label and link to the grouped filter",
       "tests/e2e/academic.spec.mjs#the course directory shows category tabs, grouping and a quick view with rating charts"
     ],
     "BROWSE-RESOURCES-01": [
@@ -684,6 +685,7 @@
       "tests/e2e/search.spec.mjs#full search sends supplementary code points and clearing restores readable votes",
       "tests/e2e/search.spec.mjs#full search combines school, course, teacher and newest filters",
       "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization",
+      "tests/e2e/search.spec.mjs#campus todo heading aligns with other sections and stays outside the content card",
       "tests/e2e/search.spec.mjs#campus shortcuts complement the visible navigation and the palette is the only site search"
     ],
     "CACHE-SCOPE-01": [
