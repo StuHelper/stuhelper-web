@@ -6,7 +6,7 @@ import { toast } from '../../shared/ui/toast'
 import QrCodeImage from './QrCodeImage.vue'
 import type { SlotAttachment, SlotName } from './boyaAttachments'
 
-defineProps<{ stage: SlotName; title: string; attachment: SlotAttachment | null; busy: boolean }>()
+withDefaults(defineProps<{ stage: SlotName; title: string; attachment: SlotAttachment | null; busy: boolean; canUploadMedia?: boolean }>(), { canUploadMedia: true })
 const emit = defineEmits<{ clear: []; select: [event: Event] }>()
 const { t } = useI18n()
 const input = ref<HTMLInputElement>()
@@ -100,7 +100,7 @@ async function copyQrPayload(payload: string) {
         >
       </div>
       <p
-        v-if="!attachment.fromMiniProgram"
+        v-if="!attachment.fromMiniProgram && canUploadMedia"
         class="boya-not-qr-hint"
       >
         {{ t('community.boya.qrNotDetectedHint') }}

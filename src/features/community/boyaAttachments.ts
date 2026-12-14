@@ -83,7 +83,7 @@ export function useBoyaAttachments() {
     const input = event.currentTarget as HTMLInputElement
     const file = input.files?.[0]
     input.value = ''
-    if (!canUploadMedia.value || !file || uploadingSlot.value) return
+    if (!file || uploadingSlot.value) return
     if (file.size > MAX_BOYA_RAW_FILE_BYTES) {
       uploadError.value = t('community.imageTooLarge')
       return
@@ -125,6 +125,11 @@ export function useBoyaAttachments() {
         if (slot === 'check_in') checkInSlot.value = val
         else checkOutSlot.value = val
         toast(t(startedAsMiniProgram ? 'community.boya.switchedToQrToast' : 'community.boya.qrAutoDecodedBadge'))
+        return
+      }
+      if (!canUploadMedia.value) {
+        slotSessions[slot] = null
+        uploadError.value = errorText('unavailable')
         return
       }
       if (!allowedCommunityImageTypes.includes(processed.file.type as (typeof allowedCommunityImageTypes)[number])) {

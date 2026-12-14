@@ -308,7 +308,7 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     expect(schoolSignal.aborted).toBe(true)
   })
 
-  it('BoyaAttendanceSubmitView hides image slots without media.files and useBoyaAttachments aborts + reuses keys', async () => {
+  it('BoyaAttendanceSubmitView keeps QR slot visible without media.files, blocks raw photo upload without media.files, and aborts + reuses keys', async () => {
     capabilitySet.value = new Set(['community.posts.read', 'community.posts.write'])
     mocks.communityApi.getBoyaCourse.mockResolvedValue({
       id: 'b1',
@@ -331,19 +331,14 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     host.querySelector<HTMLButtonElement>('[data-stage-toggle="qr:check_in"]')!.click()
     await flush()
 
-    // Slot hidden when media.files is unavailable
-    expect(host.querySelector('[data-slot="check_in"]')).toBeNull()
-
-    // Enable media.files -> slot becomes visible
-    capabilitySet.value = new Set(['community.posts.read', 'community.posts.write', 'media.files'])
-    await flush()
+    // QR slot stays visible without media.files so local/server QR decode still works
     expect(host.querySelector('[data-slot="check_in"]')).toBeTruthy()
 
     app!.unmount()
     app = undefined
     host.remove()
 
-    // Test useBoyaAttachments directly for signal propagation, clearSlot abort, school-switch abort, and key reuse
+    // Test useBoyaAttachments without media.files: QR decode succeeds, raw image fallback does not call uploadCommunityImage
     let api!: ReturnType<typeof useBoyaAttachments>
     mountWithRouter({
       setup() {
@@ -356,7 +351,21 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     const file = new File([new Uint8Array([4, 5, 6])], 'qr.png', { type: 'image/png', lastModified: 2000 })
     const makeEvent = (f: File) => ({ currentTarget: { files: [f], value: 'x' } }) as unknown as Event
 
-    // Reuse keys on upload failure retry
+    mocks.processBoyaAttachment.mockResolvedValueOnce({ kind: 'qr', qrPayload: 'https://boya.example/qr' })
+    await api.onSelectSlotFile('check_in', makeEvent(file))
+    expect(api.checkInSlot.value).toEqual({ kind: 'qr', qrPayload: 'https://boya.example/qr' })
+    expect(mocks.uploadCommunityImage).not.toHaveBeenCalled()
+
+    mocks.processBoyaAttachment.mockResolvedValueOnce({ kind: 'image', file, previewUrl: 'blob:p-no-media' })
+    await api.onSelectSlotFile('check_out', makeEvent(file))
+    expect(api.checkOutSlot.value).toBeNull()
+    expect(api.uploadError.value).toBeTruthy()
+    expect(mocks.uploadCommunityImage).not.toHaveBeenCalled()
+
+    // Enable media.files and test signal propagation, clearSlot abort, school-switch abort, and key reuse
+    capabilitySet.value = new Set(['community.posts.read', 'community.posts.write', 'media.files'])
+    await flush()
+
     const seenOpts: Array<{ createKey?: string; contentKey?: string; signal?: AbortSignal }> = []
     mocks.processBoyaAttachment.mockResolvedValue({ kind: 'image', file, previewUrl: 'blob:p1' })
     mocks.uploadCommunityImage
@@ -369,6 +378,7 @@ describe('Community components & composables H4/R3.4 hardening', () => {
         return 'media-boya-1'
       })
 
+    api.clearSlot('check_in')
     await api.onSelectSlotFile('check_in', makeEvent(file))
     expect(api.checkInSlot.value).toBeNull()
     await api.onSelectSlotFile('check_in', makeEvent(file))

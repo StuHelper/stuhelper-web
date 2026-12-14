@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HttpClient, type TransportRequest } from '@stuhelper/sdk/transport'
+import { Http } from '../../shared/api/http'
+import { MediaUploadApi, Upload } from '../../shared/api/media-upload'
 import zhCN from '../../locales/zh-CN.json'
 import {
   boyaMaterialPurpose,
@@ -235,4 +237,49 @@ it('uploads community images without checkIntake, reuses idempotency keys on ret
   await expect(communityApi.decodeBoyaQrCode('school-a', file, controller.signal)).rejects.toMatchObject({
     code: 'cancelled',
   })
+})
+
+it('Upload.cancel() during in-flight createUpload completes server DELETE cancellation, while external AbortSignal aborts createUpload', async () => {
+  let resolveCreate!: (res: Response) => void
+  const methods: string[] = []
+  const mediaApi = new MediaUploadApi(new Http(async (_url, init) => {
+    methods.push(init?.method ?? 'GET')
+    if (init?.method === 'POST') {
+      return new Promise<Response>((resolve) => {
+        resolveCreate = resolve
+      })
+    }
+    if (init?.method === 'DELETE') {
+      return Response.json({ id: 'v1', upload_id: 'u1', state: 'cancelled' })
+    }
+    throw new Error('unexpected request')
+  }))
+
+  const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' })
+  const upload = new Upload(mediaApi, file, 'profile_avatar')
+  const running = upload.run()
+  await vi.waitFor(() => expect(resolveCreate).toBeTruthy())
+
+  // Calling cancel() while createUpload is in flight throws cancel_pending on the caller,
+  // but createUpload still resolves and run() performs DELETE cancellation on the server.
+  await expect(upload.cancel()).rejects.toMatchObject({ code: 'cancel_pending' })
+  resolveCreate(Response.json({ id: 'v1', upload_id: 'u1', state: 'created' }))
+  await expect(running).resolves.toMatchObject({ state: 'cancelled' })
+  expect(methods).toEqual(['POST', 'DELETE'])
+
+  // External AbortSignal aborts createUpload immediately.
+  const externalController = new AbortController()
+  let createSignal: AbortSignal | undefined
+  const abortingApi = new MediaUploadApi(new Http(async (_url, init) => {
+    createSignal = init?.signal ?? undefined
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+    })
+  }))
+  const upload2 = new Upload(abortingApi, file, 'profile_avatar')
+  const running2 = upload2.run(undefined, externalController.signal)
+  await vi.waitFor(() => expect(createSignal).toBeTruthy())
+  externalController.abort()
+  await expect(running2).rejects.toMatchObject({ code: 'cancelled' })
+  expect(createSignal?.aborted).toBe(true)
 })

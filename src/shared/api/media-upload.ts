@@ -102,7 +102,7 @@ export class Upload {
       if (!this.creating && this.cancelled) throw new ApiError('cancelled')
       if (signal?.aborted) throw new ApiError('cancelled')
       this.creating = true
-      this.version ??= await this.api.createUpload(this.request, this.createKey, stop.signal)
+      this.version ??= await this.api.createUpload(this.request, this.createKey, signal)
       if (this.cancelled) return this.cancel()
       if (signal?.aborted) throw new ApiError('cancelled')
       // Ask for the current state first: a previous attempt may already have stored the bytes.
