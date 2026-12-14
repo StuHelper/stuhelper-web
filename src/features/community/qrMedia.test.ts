@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import QRCode from 'qrcode'
 import {
+  processBoyaAttachment,
+  MAX_BOYA_RAW_FILE_BYTES,
   computeTargetDimensions,
   decodeQrFromImageData,
   renderQrDataUrl,
@@ -60,4 +62,9 @@ describe('Boya QR media helper', () => {
     expect(computeTargetDimensions(4000, 3000, 1280)).toEqual({ width: 1280, height: 960 })
     expect(computeTargetDimensions(960, 720, 1280)).toEqual({ width: 960, height: 720 })
   })
+})
+
+it('rejects oversized uploads before using a decoder', async () => {
+  await expect(processBoyaAttachment({ size: MAX_BOYA_RAW_FILE_BYTES + 1 } as File))
+    .rejects.toMatchObject({ code: 'capacity_exceeded' })
 })

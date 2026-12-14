@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import QRCode from 'qrcode';
 import { expect, memberTest as test } from '../session-fixture.mjs';
 
 test('Boya campus filters remain selectable after narrowing and clear an empty deep link', async ({ page }, info) => {
@@ -61,12 +62,31 @@ test('Boya course details show an empty materials list and separate attendance s
   await page.locator('[data-stage-toggle="qr:check_in"]').click();
   await expect(page.locator('[data-slot="check_in"]')).toHaveCount(0);
   await expect(page.locator('[data-slot="check_out"]')).toBeVisible();
+  const payload = 'https://example.invalid/attendance/checkout';
+  const qr = { name: 'checkout.png', mimeType: 'image/png', buffer: await QRCode.toBuffer(payload) };
+  let remoteScans = 0;
+  await page.route('**/api/v1/community/boya/qr-decode**', route => {
+    remoteScans++;
+    return route.fulfill({ json: { matched: false } });
+  });
+  await page.locator('[data-qr-code-type="miniprogram"]').click();
+  const slot = page.locator('[data-slot-input="check_out"]');
+  await slot.setInputFiles(qr);
+  await expect(page.locator('[data-copy-qr-payload]')).toHaveText(payload);
+  await expect(page.locator('[data-qr-code-type="miniprogram"]')).toBeDisabled();
+  await page.locator('[data-clear-slot="check_out"]').click();
+  await expect(page.locator('[data-qr-code-type="miniprogram"]')).toBeEnabled();
+  await slot.setInputFiles(qr);
+  await expect(page.locator('[data-copy-qr-payload]')).toHaveText(payload);
+  expect(remoteScans).toBe(0);
   const { common } = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
   await page.locator('#boya-attendance-submit-form button[type="submit"]').click();
   await page.getByRole('button', { name: common.retryOriginal }).click();
   await expect(page).toHaveURL(/\/community\/boya\/North(?:\?|$)/);
   expect(writes).toHaveLength(2);
   expect(writes[0][0]).toBeTruthy();
+  expect(JSON.parse(writes[0][1])).toMatchObject({ check_out_attachment: { qr_payload: payload } });
+  expect(JSON.parse(writes[0][1])).not.toHaveProperty('check_in_attachment');
   expect(writes[1]).toEqual(writes[0]);
   await expect.poll(() => refreshes).toBeGreaterThan(0);
 });
@@ -117,4 +137,33 @@ test('Boya keeps a cross-year date unambiguous and labels the entire preselectio
   const period = page.locator('dt').filter({ hasText: label }).locator('..').locator('dd');
   await expect(period).toContainText(year);
   await expect(period).toContainText(' – ');
+});
+
+test('community post loads a protected image and marks only replies with the author flag', async ({ page }, info) => {
+  const { locale } = info.project.metadata;
+  const { community } = JSON.parse(fs.readFileSync(`src/locales/${locale}.json`, 'utf8'));
+  const stamp = '2026-12-01T10:00:00Z';
+  const author = { anonymous: false, display_name: 'Sample writer', is_viewer: false };
+  const common = { author, school_id: 'school', anonymous: false, state: 'published', revision: 1, created_at: stamp };
+  await page.route('**/api/v1/system/capabilities', route => route.fulfill({
+    json: { api_version: 1, capabilities: ['community.posts.read', 'catalog.read'] },
+  }));
+  await page.route('**/api/v1/community/posts/p-sample?**', route => route.fulfill({ json: {
+    ...common, id: 'p-sample', title: 'Sample picture', body: 'Post body', channel: 'campus',
+    zone: 'square', images: ['ref-sample'], updated_at: stamp, comment_count: 2, like_count: 0, collect_count: 0,
+  } }));
+  await page.route('**/api/v1/community/posts/p-sample/comments?**', route => route.fulfill({ json: { items: [
+    { ...common, id: 'c-signed', post_id: 'p-sample', body: 'Named comment', is_post_author: true },
+    { ...common, id: 'c-anon', post_id: 'p-sample', body: 'Anonymous comment', anonymous: true,
+      author: { ...author, anonymous: true, display_name: 'Hidden name' }, is_post_author: false },
+  ] } }));
+  const image = await QRCode.toBuffer('sample');
+  await page.route('**/api/v1/community/media/ref-sample', route => route.fulfill({ body: image, contentType: 'image/png' }));
+  await page.goto('/community/posts/p-sample?lang=' + locale);
+  await expect(page.getByText('Anonymous comment', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hidden name')).toHaveCount(0);
+  await expect(page.locator('.community-op-badge')).toHaveText(community.detail.opBadge);
+  await expect(page.locator('.community-thumb img')).toHaveAttribute('src', /^blob:/);
+  await page.locator('.community-thumb').click();
+  await expect(page.locator('.community-lightbox img')).toBeVisible();
 });

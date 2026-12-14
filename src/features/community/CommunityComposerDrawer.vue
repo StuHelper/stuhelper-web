@@ -82,6 +82,8 @@ const uploading = ref(false)
 const uploadError = ref('')
 const validationError = ref('')
 const fileInput = ref<HTMLInputElement>()
+let sessionSeq = 0
+let unmounted = false
 
 const channelChoices = computed(() => squareChannels)
 
@@ -89,9 +91,15 @@ function revokeAllPreviews() {
   images.value.forEach((item) => URL.revokeObjectURL(item.preview))
 }
 
-onBeforeUnmount(() => revokeAllPreviews())
+onBeforeUnmount(() => {
+  unmounted = true
+  sessionSeq += 1
+  revokeAllPreviews()
+})
 
 function resetForm() {
+  sessionSeq += 1
+  uploading.value = false
   form.zone = 'square'
   const validInitial = (squareChannels as readonly string[]).includes(props.initialChannel)
   form.channel = validInitial ? props.initialChannel : 'course'
@@ -116,7 +124,14 @@ function resetForm() {
 }
 
 watch(() => props.open, (isOpen) => {
-  if (isOpen) resetForm()
+  if (isOpen) {
+    resetForm()
+  } else {
+    sessionSeq += 1
+    uploading.value = false
+    revokeAllPreviews()
+    images.value = []
+  }
 }, { immediate: true })
 
 async function onSelectImages(event: Event) {
@@ -131,20 +146,27 @@ async function onSelectImages(event: Event) {
     uploadError.value = t('community.composer.imageLimit')
     return
   }
+  const seq = sessionSeq
   uploading.value = true
   try {
     for (const file of batch) {
+      if (unmounted || seq !== sessionSeq) return
       if (!allowedCommunityImageTypes.includes(file.type as (typeof allowedCommunityImageTypes)[number])) {
         uploadError.value = t('community.composer.imageType')
         continue
       }
       const versionId = await uploadCommunityImage(mediaApi, file, communityPostPurpose)
+      if (unmounted || seq !== sessionSeq) return
       images.value.push({ id: versionId, preview: URL.createObjectURL(file), name: file.name })
     }
   } catch (error) {
-    uploadError.value = errorText(errorCode(error))
+    if (!unmounted && seq === sessionSeq) {
+      uploadError.value = errorText(errorCode(error))
+    }
   } finally {
-    uploading.value = false
+    if (seq === sessionSeq) {
+      uploading.value = false
+    }
   }
 }
 

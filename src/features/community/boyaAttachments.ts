@@ -8,7 +8,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import { toast } from '../../shared/ui/toast'
 import { useCampusId } from '../account/access'
 import { allowedCommunityImageTypes, boyaMaterialPurpose, uploadCommunityImage, useCommunityApi, type BoyaQrAttachment } from './api'
-import { processBoyaAttachment } from './qrMedia'
+import { MAX_BOYA_RAW_FILE_BYTES, processBoyaAttachment } from './qrMedia'
 
 type QrCodeType = 'qr' | 'miniprogram'
 export type SlotName = 'check_in' | 'check_out'
@@ -56,6 +56,10 @@ export function useBoyaAttachments() {
     const file = input.files?.[0]
     input.value = ''
     if (!file || uploadingSlot.value) return
+    if (file.size > MAX_BOYA_RAW_FILE_BYTES) {
+      uploadError.value = t('community.imageTooLarge')
+      return
+    }
     const signal = work.start()
     let preview = ''
     uploadError.value = ''
