@@ -37,7 +37,7 @@ import { createSessionStore, createWebSdk, deniedKey, sdkKey, sessionKey } from 
 const state = createMockState()
 const server = createMockServer(state)
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   clearSummaryPreviews()
