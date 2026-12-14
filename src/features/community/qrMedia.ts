@@ -1,10 +1,14 @@
 import jsQR from 'jsqr'
 import QRCode from 'qrcode'
+import { ApiError } from '../../shared/api/errors'
 
+export const MAX_BOYA_RAW_FILE_BYTES = 25 * 1024 * 1024
 export const MAX_BOYA_PASSTHROUGH_BYTES = 250 * 1024
 export const MAX_BOYA_SERVER_DECODE_BYTES = 1900 * 1024
+export const MAX_BOYA_DECODE_SIDE = 2560
 export const MAX_BOYA_IMAGE_SIDE = 1280
 export const BOYA_JPEG_QUALITY = 0.86
+export const BOYA_SERVER_DECODE_JPEG_QUALITY = 0.88
 
 export type BoyaProcessedAttachment =
   | { kind: 'qr'; qrPayload: string }
@@ -77,6 +81,64 @@ export async function renderQrDataUrl(payload: string): Promise<string> {
   })
 }
 
+let decodeWorker: Worker | null = null
+let workerSeq = 0
+const workerPending = new Map<number, (result: string | null) => void>()
+
+function getDecodeWorker(): Worker | null {
+  if (typeof Worker === 'undefined') return null
+  if (decodeWorker) return decodeWorker
+  try {
+    // Same-origin ESM module worker (satisfies script-src 'self' CSP without blob: URLs).
+    const w = new Worker(new URL('./qrDecode.worker.ts', import.meta.url), { type: 'module' })
+    w.addEventListener('message', (event: MessageEvent<{ id: number; data: string | null }>) => {
+      const resolve = workerPending.get(event.data.id)
+      if (!resolve) return
+      workerPending.delete(event.data.id)
+      resolve(event.data.data ? sanitizeQrPayload(event.data.data) : null)
+    })
+    w.addEventListener('error', () => {
+      for (const [, resolve] of workerPending) resolve(null)
+      workerPending.clear()
+      w.terminate()
+      if (decodeWorker === w) decodeWorker = null
+    })
+    decodeWorker = w
+    return w
+  } catch {
+    return null
+  }
+}
+
+async function decodeQrAsync(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Promise<string | null> {
+  const w = getDecodeWorker()
+  if (!w) {
+    return decodeQrFromImageData(data, width, height)
+  }
+  const id = ++workerSeq
+  const copy = new Uint8ClampedArray(data)
+  return new Promise<string | null>((resolve) => {
+    const timer = setTimeout(() => {
+      if (workerPending.delete(id)) resolve(null)
+    }, 8000)
+    workerPending.set(id, (result) => {
+      clearTimeout(timer)
+      resolve(result)
+    })
+    try {
+      w.postMessage({ id, buffer: copy.buffer, width, height }, [copy.buffer])
+    } catch {
+      clearTimeout(timer)
+      workerPending.delete(id)
+      resolve(decodeQrFromImageData(data, width, height))
+    }
+  })
+}
+
 async function tryNativeBarcodeDetector(bitmap: ImageBitmap | HTMLImageElement): Promise<string | null> {
   const Ctor = (globalThis as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
   if (!Ctor) return null
@@ -110,21 +172,96 @@ async function loadImageElement(file: File): Promise<{ img: HTMLImageElement; re
   }
 }
 
-function tryJsQrScaled(
+async function loadBoundedSource(file: File, maxSide = MAX_BOYA_DECODE_SIDE): Promise<{
+  source: ImageBitmap | HTMLImageElement
+  width: number
+  height: number
+  release: () => void
+}> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const probe = await createImageBitmap(file)
+      const longest = Math.max(probe.width, probe.height)
+      if (longest <= maxSide) {
+        return {
+          source: probe,
+          width: probe.width,
+          height: probe.height,
+          release: () => probe.close(),
+        }
+      }
+      const dims = computeTargetDimensions(probe.width, probe.height, maxSide)
+      probe.close()
+      const scaled = await createImageBitmap(file, {
+        resizeWidth: dims.width,
+        resizeHeight: dims.height,
+        resizeQuality: 'high',
+      })
+      return {
+        source: scaled,
+        width: scaled.width,
+        height: scaled.height,
+        release: () => scaled.close(),
+      }
+    } catch {
+      // Fall back to HTMLImageElement if createImageBitmap rejects or lacks resize options.
+    }
+  }
+  const { img, revoke } = await loadImageElement(file)
+  return {
+    source: img,
+    width: img.naturalWidth || img.width,
+    height: img.naturalHeight || img.height,
+    release: revoke,
+  }
+}
+
+async function tryJsQrScaled(
   source: CanvasImageSource,
   srcWidth: number,
   srcHeight: number,
   maxSide: number,
-): string | null {
+): Promise<string | null> {
   const dims = computeTargetDimensions(srcWidth, srcHeight, maxSide)
   const canvas = document.createElement('canvas')
   canvas.width = dims.width
   canvas.height = dims.height
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  if (!ctx) return null
-  ctx.drawImage(source, 0, 0, dims.width, dims.height)
-  const imgData = ctx.getImageData(0, 0, dims.width, dims.height)
-  return decodeQrFromImageData(imgData.data, dims.width, dims.height)
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return null
+    ctx.drawImage(source, 0, 0, dims.width, dims.height)
+    const imgData = ctx.getImageData(0, 0, dims.width, dims.height)
+    return await decodeQrAsync(imgData.data, dims.width, dims.height)
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+async function exportScaledJpeg(
+  source: CanvasImageSource,
+  srcWidth: number,
+  srcHeight: number,
+  maxSide: number,
+  quality: number,
+): Promise<Blob | null> {
+  const dims = computeTargetDimensions(srcWidth, srcHeight, maxSide)
+  const canvas = document.createElement('canvas')
+  canvas.width = dims.width
+  canvas.height = dims.height
+  try {
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, dims.width, dims.height)
+    ctx.drawImage(source, 0, 0, dims.width, dims.height)
+    return await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/jpeg', quality)
+    })
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
 }
 
 async function compressFallbackImage(
@@ -136,18 +273,7 @@ async function compressFallbackImage(
   if (shouldPassThroughImage(original.size, srcWidth, srcHeight)) {
     return original
   }
-  const dims = computeTargetDimensions(srcWidth, srcHeight, MAX_BOYA_IMAGE_SIDE)
-  const canvas = document.createElement('canvas')
-  canvas.width = dims.width
-  canvas.height = dims.height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return original
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, dims.width, dims.height)
-  ctx.drawImage(source, 0, 0, dims.width, dims.height)
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/jpeg', BOYA_JPEG_QUALITY)
-  })
+  const blob = await exportScaledJpeg(source, srcWidth, srcHeight, MAX_BOYA_IMAGE_SIDE, BOYA_JPEG_QUALITY)
   if (!blob || blob.size >= original.size) return original
   const nextName = original.name.replace(/\.[^.]+$/, '') || 'boya-attachment'
   return new File([blob], `${nextName}.jpg`, { type: 'image/jpeg', lastModified: Date.now() })
@@ -156,18 +282,19 @@ async function compressFallbackImage(
 export async function prepareFallbackImageOnly(
   file: File,
 ): Promise<Extract<BoyaProcessedAttachment, { kind: 'image' }>> {
-  const { img, revoke } = await loadImageElement(file)
+  if (file.size > MAX_BOYA_RAW_FILE_BYTES) {
+    throw new ApiError('capacity_exceeded')
+  }
+  const { source, width, height, release } = await loadBoundedSource(file, MAX_BOYA_IMAGE_SIDE)
   try {
-    const width = img.naturalWidth || img.width
-    const height = img.naturalHeight || img.height
-    const compressed = await compressFallbackImage(img, file, width, height)
+    const compressed = await compressFallbackImage(source, file, width, height)
     return {
       kind: 'image',
       file: compressed,
       previewUrl: URL.createObjectURL(compressed),
     }
   } finally {
-    revoke()
+    release()
   }
 }
 
@@ -175,32 +302,40 @@ export async function processBoyaAttachment(
   file: File,
   options?: ProcessBoyaAttachmentOptions,
 ): Promise<BoyaProcessedAttachment> {
-  const { img, revoke } = await loadImageElement(file)
+  if (file.size > MAX_BOYA_RAW_FILE_BYTES) {
+    throw new ApiError('capacity_exceeded')
+  }
+  const { source, width, height, release } = await loadBoundedSource(file, MAX_BOYA_DECODE_SIDE)
   try {
-    const width = img.naturalWidth || img.width
-    const height = img.naturalHeight || img.height
-    const nativeHit = await tryNativeBarcodeDetector(img)
+    const nativeHit = await tryNativeBarcodeDetector(source)
     if (nativeHit) return { kind: 'qr', qrPayload: nativeHit }
 
-    const directHit = tryJsQrScaled(img, width, height, Math.min(Math.max(width, height), 1600))
+    const directHit = await tryJsQrScaled(source, width, height, Math.min(Math.max(width, height), 1600))
     if (directHit) return { kind: 'qr', qrPayload: directHit }
 
     if (Math.max(width, height) > 900) {
-      const compactHit = tryJsQrScaled(img, width, height, 900)
+      const compactHit = await tryJsQrScaled(source, width, height, 900)
       if (compactHit) return { kind: 'qr', qrPayload: compactHit }
     }
 
-    const compressed = await compressFallbackImage(img, file, width, height)
+    const compressed = await compressFallbackImage(source, file, width, height)
     if (options?.serverDecode) {
       try {
-        const candidate: Blob = file.size > 0 && file.size <= MAX_BOYA_SERVER_DECODE_BYTES ? file : compressed
+        let candidate: Blob = file.size > 0 && file.size <= MAX_BOYA_SERVER_DECODE_BYTES ? file : compressed
+        // For >1.9 MiB original photos, send a higher-res (up to 2560px) JPEG under 2 MiB to preserve small QR details.
+        if (file.size > MAX_BOYA_SERVER_DECODE_BYTES) {
+          const highRes = await exportScaledJpeg(source, width, height, MAX_BOYA_DECODE_SIDE, BOYA_SERVER_DECODE_JPEG_QUALITY)
+          if (highRes && highRes.size > 0 && highRes.size <= 2 * 1024 * 1024) {
+            candidate = highRes
+          }
+        }
         if (candidate.size > 0 && candidate.size <= 2 * 1024 * 1024) {
           const decoded = await options.serverDecode(candidate)
           const clean = decoded ? sanitizeQrPayload(decoded) : null
           if (clean) return { kind: 'qr', qrPayload: clean }
         }
       } catch {
-        // Ignore transient decode failures and fall back to image upload.
+        // Server decode is best-effort; fall back to uploading the compressed image.
       }
     }
 
@@ -210,6 +345,6 @@ export async function processBoyaAttachment(
       previewUrl: URL.createObjectURL(compressed),
     }
   } finally {
-    revoke()
+    release()
   }
 }

@@ -21,7 +21,7 @@ describe('Boya attendance aggregation & CommunityApi', () => {
     expect(mutualAidChannels).toEqual(['boya'])
     expect(communityPostPurpose).toBe('community_post_image')
     expect(boyaMaterialPurpose).toBe('boya_material_image')
-    expect(mediaReferenceUrl('ref/1')).toBe('/api/v1/media/references/ref%2F1/content')
+    expect(mediaReferenceUrl('ref/1')).toBe('/api/v1/community/media/ref%2F1')
   })
 
   it('aggregates progressive Boya attendance uploads into combined summary', () => {

@@ -1,12 +1,12 @@
 import {
   CommunityClient,
+  communityMediaUrl,
   type BoyaMaterialInput,
   type BoyaQrAttachment,
 } from '@stuhelper/sdk/community'
 import type { components, operations } from '@stuhelper/sdk/generated/community'
 import type { HttpClient } from '@stuhelper/sdk/transport'
 import { ApiError } from '../../shared/api/errors'
-import { segment } from '../../shared/api/http'
 import { MediaUploadApi, readyStates, Upload } from '../../shared/api/media-upload'
 import { useSdk } from '../../shared/session'
 
@@ -58,7 +58,7 @@ export const boyaMaterialPurpose = 'boya_material_image'
 export const allowedCommunityImageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
 
 export function mediaReferenceUrl(refId: string) {
-  return `/api/v1/media/references/${segment(refId)}/content`
+  return communityMediaUrl(refId)
 }
 
 export async function uploadCommunityImage(
@@ -79,10 +79,17 @@ export async function uploadCommunityImage(
 }
 
 export class CommunityApi {
+  private readonly clients = new Map<string, CommunityClient>()
+
   constructor(private readonly http: HttpClient) {}
 
   private client(schoolId: string) {
-    return new CommunityClient(this.http, schoolId)
+    let instance = this.clients.get(schoolId)
+    if (!instance) {
+      instance = new CommunityClient(this.http, schoolId)
+      this.clients.set(schoolId, instance)
+    }
+    return instance
   }
 
   async listPosts(schoolId: string, query: ListPostsQuery = {}, signal?: AbortSignal) {

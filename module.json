@@ -725,6 +725,7 @@
       "tests/e2e/batch4-architecture.spec.mjs#course and teacher homepages render three localized tabs with URL query sync and batched teacher comparison"
     ],
     "WEB-FULL-QUERY-01": [
+      "tests/e2e/boya-directory.spec.mjs#community post loads a protected image and marks only replies with the author flag",
       "src/shared/query.test.ts#ignores a delayed 401 from a previous account write without signing out the newly active account",
       "src/shared/query.test.ts#mounts real App.vue and clears cached queries, in-flight requests, and batchers on school switch, revocation, account switch, and sign-out",
       "tests/e2e/batch4-architecture.spec.mjs#full app navigation reuses cached views, syncs compare range URL, and batch-refreshes recent home titles",

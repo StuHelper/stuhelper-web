@@ -13,7 +13,7 @@ import {
   PenSquare,
   Sparkles,
 } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -122,6 +122,10 @@ watch(() => filters.values.value.q, (next) => {
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => clearTimeout(searchTimer))
+onDeactivated(() => {
+  composerOpen.value = false
+  clearTimeout(searchTimer)
+})
 watch(queryText, (value) => {
   clearTimeout(searchTimer)
   if (value.trim() === filters.values.value.q.trim()) return
@@ -160,11 +164,22 @@ function openComposer(targetZone: Zone = 'square', targetChannel: Channel = 'cou
 
 function onPostCreated(_receipt: unknown, createdZone: Zone, createdChannel: Channel) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
-  if (createdZone !== zone.value || (channel.value && channel.value !== createdChannel)) {
-    filters.replace({ zone: createdZone === 'square' ? undefined : createdZone, channel: createdChannel })
-    return
+  clearTimeout(searchTimer)
+  queryText.value = ''
+  if (
+    createdZone !== zone.value ||
+    (channel.value && channel.value !== createdChannel) ||
+    searchQuery.value
+  ) {
+    filters.replace({
+      zone: createdZone === 'square' ? undefined : createdZone,
+      channel: createdChannel,
+      q: undefined,
+    })
+  } else {
+    void posts.reload()
   }
-  void posts.reload()
+  window.scrollTo?.({ top: 0, behavior: 'smooth' })
 }
 
 function seedPost(post: Post) {
