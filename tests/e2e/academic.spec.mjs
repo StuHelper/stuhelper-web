@@ -835,6 +835,19 @@ test('course and teacher directories keep filters independent across navigation'
   expect(new URL(page.url()).searchParams.get('q')).toBe('Course');
 });
 
+test('course details keep the original category label and link to the grouped filter', async ({ page }, info) => {
+  const categoryGroup = { id: 'combined', name: 'Combined category' };
+  await academicFixture(page, { categoryGroup });
+  await page.goto('/courses/course?lang=' + info.project.metadata.locale);
+  const source = page.locator('#subject-facts').getByRole('link', { name: 'Test Seminar', exact: true });
+  await expect(source).toHaveAttribute('href', /[?&]category=combined(?:&|$)/);
+  await source.click();
+  const tabs = page.getByRole('group', { name: catalogue(info).browse.courseCategory });
+  await expect(tabs.getByRole('button', { name: /Combined category/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tabs.getByRole('button', { name: /Test Seminar/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Test Course', exact: true }).first()).toBeVisible();
+});
+
 test('the course directory shows category tabs, grouping and a quick view with rating charts', async ({ page }, info) => {
   await academicFixture(page);
   const b = catalogue(info).browse;

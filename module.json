@@ -310,6 +310,7 @@
       "tests/e2e/academic.spec.mjs#the course page term filter lists only the terms the course was offered in, and long filters are searchable"
     ],
     "BROWSE-DIRECTORY-01": [
+      "tests/e2e/academic.spec.mjs#course details keep the original category label and link to the grouped filter",
       "tests/e2e/academic.spec.mjs#the course directory shows category tabs, grouping and a quick view with rating charts"
     ],
     "BROWSE-RESOURCES-01": [

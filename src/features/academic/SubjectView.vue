@@ -432,7 +432,7 @@ function submitted(result: Result) {
                     :key="category.id"
                     class="tag tag-hue"
                     :style="{ '--hue': hue(category.id) }"
-                    :to="withFilters('/courses', { category: category.id })"
+                    :to="withFilters('/courses', { category: category.canonical_id || category.id })"
                   >
                     {{ category.name }}
                   </RouterLink>
