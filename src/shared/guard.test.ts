@@ -11,7 +11,7 @@ import { createGuardController } from './guard'
 const state = createMockState()
 const server = createMockServer(state)
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   state.guardChallengeActive = false

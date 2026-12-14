@@ -9,7 +9,7 @@ export async function startBrowserMocks() {
       url: '/__msw__/mockServiceWorker.js',
       options: { scope: '/' },
     },
-    onUnhandledRequest: 'bypass',
+    onUnhandledFrame: 'bypass',
   })
   return worker
 }
