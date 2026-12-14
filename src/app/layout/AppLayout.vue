@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, MessagesSquare, Scale, UserRound } from 'lucide-vue-next'
+import { BookOpen, ChevronDown, Compass, FolderOpen, GraduationCap, MessagesSquare, UserRound } from 'lucide-vue-next'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,7 +21,7 @@ import ThemeToggle from './ThemeToggle.vue'
 // products; the campus product adds its own sub-navigation below the bar.
 const { t, locale } = useI18n()
 const route = useRoute()
-const section = computed(() => route.meta.section)
+const section = computed(() => route.path === '/compare' && route.query.kind === 'teacher' ? 'teachers' : route.meta.section)
 const capabilities = useCapabilities()
 const canWriteReview = computed(() => capabilities.has(feature.reviewsWrite) && !writingReview.value)
 const linkAvailable = useLinkAvailable()
@@ -50,15 +50,12 @@ const activeProduct = computed(() => product.value === 'portal' && route.hash ==
 // product, or the campus when the page (portal, account) belongs to no product link.
 const inBar = (link: (typeof allProducts)[number]) =>
   link.product === activeProduct.value || (link.product === 'campus' && !productLinks.value.some((item) => item.product === activeProduct.value))
-// Comparing sits beside courses in the sub-navigation, so the courses entry
-// yields to it on the comparison page.
 const subnav: { to: string; label: string; icon: Component; active: () => boolean }[] = [
   { to: '/campus', label: 'nav.discover', icon: Compass, active: () => section.value === 'home' },
   { to: '/community', label: 'nav.community', icon: MessagesSquare, active: () => section.value === 'community' },
-  { to: '/courses', label: 'nav.courses', icon: BookOpen, active: () => section.value === 'courses' && route.path !== '/compare' },
+  { to: '/courses', label: 'nav.courses', icon: BookOpen, active: () => section.value === 'courses' },
   { to: '/teachers', label: 'nav.teachers', icon: GraduationCap, active: () => section.value === 'teachers' },
   { to: '/resources', label: 'nav.resources', icon: FolderOpen, active: () => section.value === 'resources' },
-  { to: '/compare', label: 'search.compare.title', icon: Scale, active: () => route.path === '/compare' },
 ]
 // Phones get a tab bar. Community and contributions stay reachable from Discover
 // and the personal center, since five tabs are the most that stay readable in all eight languages.
@@ -107,7 +104,7 @@ async function measure() {
   place(linksRow.value, pill)
   place(subnavRow.value, line)
 }
-watch([() => route.path, locale, activeProduct, productLinks, visibleSubnav], measure, { flush: 'post' })
+watch([() => route.path, section, locale, activeProduct, productLinks, visibleSubnav], measure, { flush: 'post' })
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 4 }
 let resizes: ResizeObserver | undefined

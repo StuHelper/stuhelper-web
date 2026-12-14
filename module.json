@@ -684,6 +684,7 @@
       "tests/e2e/search.spec.mjs#full search sends supplementary code points and clearing restores readable votes",
       "tests/e2e/search.spec.mjs#full search combines school, course, teacher and newest filters",
       "tests/e2e/search.spec.mjs#school results open distinct directories and keep server school authorization",
+      "tests/e2e/search.spec.mjs#campus todo heading aligns with other sections and stays outside the content card",
       "tests/e2e/search.spec.mjs#campus shortcuts complement the visible navigation and the palette is the only site search"
     ],
     "CACHE-SCOPE-01": [

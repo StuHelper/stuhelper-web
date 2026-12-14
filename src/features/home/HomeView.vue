@@ -236,7 +236,7 @@ function search() {
     <div class="d-grid">
       <section
         v-if="showClassDay && classDay.data.value"
-        class="card d-span-7 stack"
+        class="d-span-7 stack"
         style="order: 1"
         aria-labelledby="h-day"
       >
@@ -257,30 +257,32 @@ function search() {
             {{ t('browse.fullTimetable') }}
           </RouterLink>
         </div>
-        <p
-          v-if="classDate"
-          class="subtle day-date"
-        >
-          {{ classDate }}
-        </p>
-        <ol class="timeline">
-          <li
-            v-for="(row, i) in classDay.data.value.items"
-            :key="row.course_id + row.starts_at"
+        <div class="card stack">
+          <p
+            v-if="classDate"
+            class="subtle day-date"
           >
-            <RouterLink
-              :to="coursePath(row.course_id)"
-              class="lesson"
-              :style="{ '--c': tints[i % tints.length] }"
+            {{ classDate }}
+          </p>
+          <ol class="timeline">
+            <li
+              v-for="(row, i) in classDay.data.value.items"
+              :key="row.course_id + row.starts_at"
             >
-              <span class="time"><b>{{ timeOf(row.starts_at) }}</b><span>{{ row.start_period ? t('browse.periods', { p0: format.number(row.start_period), p1: format.number(row.end_period) }) : timeOf(row.ends_at) }}</span></span>
-              <span class="group-body"><b>{{ row.course_name }}</b><span class="subtle row"><MapPin
-                class="pin"
-                aria-hidden="true"
-              />{{ [row.location, ...row.teachers.map((p) => p.name)].filter(Boolean).join(' · ') }}</span></span>
-            </RouterLink>
-          </li>
-        </ol>
+              <RouterLink
+                :to="coursePath(row.course_id)"
+                class="lesson"
+                :style="{ '--c': tints[i % tints.length] }"
+              >
+                <span class="time"><b>{{ timeOf(row.starts_at) }}</b><span>{{ row.start_period ? t('browse.periods', { p0: format.number(row.start_period), p1: format.number(row.end_period) }) : timeOf(row.ends_at) }}</span></span>
+                <span class="group-body"><b>{{ row.course_name }}</b><span class="subtle row"><MapPin
+                  class="pin"
+                  aria-hidden="true"
+                />{{ [row.location, ...row.teachers.map((p) => p.name)].filter(Boolean).join(' · ') }}</span></span>
+              </RouterLink>
+            </li>
+          </ol>
+        </div>
       </section>
 
       <section
@@ -360,7 +362,7 @@ function search() {
       </section>
 
       <section
-        class="card d-span-5 stack"
+        class="d-span-5 stack"
         style="order: 2"
         aria-labelledby="h-todo"
       >
@@ -370,65 +372,82 @@ function search() {
         >
           {{ t('browse.todo') }}
         </h2>
-        <RouterLink
-          v-if="pending?.count"
-          class="todo"
-          to="/me/reviews"
+        <div
+          v-if="hasTodos"
+          class="group appear"
         >
-          <span
-            class="icon-tile"
-            style="--tile:var(--c-indigo)"
-          ><PenLine aria-hidden="true" /></span>
-          <span class="group-body"><b>{{ t('browse.pendingReviews', { count: format.number(pending.count) }) }}</b><span class="subtle">{{ t('browse.lastTermDoneHint') }}</span></span><ArrowRight
-            class="chevron flip-rtl"
-            aria-hidden="true"
-          />
-        </RouterLink>
-        <RouterLink
-          v-if="overview.data.value?.draft_count"
-          class="todo"
-          to="/me/reviews?tab=drafts"
-        >
-          <span
-            class="icon-tile"
-            style="--tile:var(--c-orange)"
-          ><FileText aria-hidden="true" /></span>
-          <span class="group-body"><b>{{ t('browse.draftsPending', { count: format.number(overview.data.value.draft_count) }) }}</b><span
-            v-if="latestDraft.data.value"
-            class="subtle truncate"
-          >{{ latestDraft.data.value.input.title || t('academic.editor.untitled') }}</span></span><ArrowRight
-            class="chevron flip-rtl"
-            aria-hidden="true"
-          />
-        </RouterLink>
-        <RouterLink
-          v-if="unreadCount"
-          class="todo"
-          to="/notifications"
-        >
-          <span
-            class="icon-tile"
-            style="--tile:var(--c-green)"
-          ><Sparkles aria-hidden="true" /></span>
-          <span class="group-body"><b>{{ t('browse.unreadNotices', { count: format.number(unreadCount) }) }}</b></span><ArrowRight
-            class="chevron flip-rtl"
-            aria-hidden="true"
-          />
-        </RouterLink>
-        <p
-          v-if="!hasTodos && overview.status.value !== 'loading'"
-          class="muted small row"
-        >
-          {{ overview.status.value === 'error' ? t('browse.blockUnavailable') : t('browse.noTodos') }}
-          <button
-            v-if="overview.status.value === 'error'"
-            class="btn btn-sm btn-ghost"
-            type="button"
-            @click="blocks.overview.reload()"
+          <RouterLink
+            v-if="pending?.count"
+            class="group-row has-icon todo"
+            to="/me/reviews"
           >
-            {{ t('common.retry') }}
-          </button>
-        </p>
+            <span
+              class="icon-tile"
+              style="--tile:var(--c-indigo)"
+            ><PenLine aria-hidden="true" /></span>
+            <span class="group-body"><b>{{ t('browse.pendingReviews', { count: format.number(pending.count) }) }}</b><span class="subtle">{{ t('browse.lastTermDoneHint') }}</span></span><ArrowRight
+              class="chevron flip-rtl"
+              aria-hidden="true"
+            />
+          </RouterLink>
+          <RouterLink
+            v-if="overview.data.value?.draft_count"
+            class="group-row has-icon todo"
+            to="/me/reviews?tab=drafts"
+          >
+            <span
+              class="icon-tile"
+              style="--tile:var(--c-orange)"
+            ><FileText aria-hidden="true" /></span>
+            <span class="group-body"><b>{{ t('browse.draftsPending', { count: format.number(overview.data.value.draft_count) }) }}</b><span
+              v-if="latestDraft.data.value"
+              class="subtle truncate"
+            >{{ latestDraft.data.value.input.title || t('academic.editor.untitled') }}</span></span><ArrowRight
+              class="chevron flip-rtl"
+              aria-hidden="true"
+            />
+          </RouterLink>
+          <RouterLink
+            v-if="unreadCount"
+            class="group-row has-icon todo"
+            to="/notifications"
+          >
+            <span
+              class="icon-tile"
+              style="--tile:var(--c-green)"
+            ><Sparkles aria-hidden="true" /></span>
+            <span class="group-body"><b>{{ t('browse.unreadNotices', { count: format.number(unreadCount) }) }}</b></span><ArrowRight
+              class="chevron flip-rtl"
+              aria-hidden="true"
+            />
+          </RouterLink>
+        </div>
+        <div
+          v-else
+          class="card"
+        >
+          <p
+            v-if="overview.status.value === 'loading'"
+            class="muted small"
+            role="status"
+          >
+            {{ t('common.loading') }}
+          </p>
+          <p
+            v-else
+            class="muted small row"
+          >
+            {{ overview.status.value === 'error' ? t('browse.blockUnavailable') : t('browse.noTodos') }}
+            <button
+              v-if="overview.status.value === 'error'"
+              class="btn btn-sm btn-ghost"
+              type="button"
+              @click="blocks.overview.reload()"
+            >
+              {{ t('common.retry') }}
+            </button>
+          </p>
+        </div>
       </section>
 
       <section
@@ -553,7 +572,7 @@ function search() {
 .d-grid > section { align-content: start; }
 .block-skeleton span.block-tall[aria-hidden] { height: 15rem; }
 .fresh-row { gap: .75rem; }
-.day-date { margin-block: -.625rem -.25rem; }
+.day-date { margin-block: 0 -.25rem; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .875rem 2rem; }
 .hello { font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem); }
 .home-search { display: flex; flex: 0 1 26rem; }
@@ -566,8 +585,6 @@ function search() {
 .pin { width: .8125rem; height: .8125rem; }
 .day-icon { width: 1.125rem; height: 1.125rem; color: var(--c-red); }
 .subtle.row { gap: .1875rem; }
-.todo { display: flex; align-items: center; gap: .75rem; color: inherit; }
-.todo:hover { text-decoration: none; }
 .todo:hover b { color: var(--accent); }
 .todo b { font-weight: 550; font-size: .9375rem; }
 .flame { width: 1.125rem; height: 1.125rem; color: var(--c-flame); }

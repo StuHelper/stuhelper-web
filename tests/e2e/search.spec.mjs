@@ -211,9 +211,9 @@ memberTest('two teachers added from their pages are compared over one time range
   await page.goto(`${base}/teachers/teacher-b?lang=${info.project.metadata.locale}`);
   await page.getByRole('button', { name: c.add, exact: true }).click();
   await expect(page.getByRole('button', { name: c.added, exact: true })).toHaveAttribute('aria-pressed', 'true');
-  // The campus sub-navigation also links to the comparison page; the button in the tray is meant here.
   await page.getByRole('region', { name: c.tray }).getByRole('link', { name: c.start, exact: true }).click();
   await expect(page).toHaveURL(/\/compare\?kind=teacher/);
+  await expect(page.locator('nav a[href="/teachers"][aria-current="page"]:visible')).toHaveCount(1);
   await expect(page.getByRole('columnheader', { name: /Teacher A/ })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /Teacher B/ })).toBeVisible();
   const radar = page.getByRole('region', { name: c.radar });
@@ -235,6 +235,7 @@ memberTest('comparison page adds courses from in-page search, shows summary fact
     if (url.pathname === '/api/v1/catalog/objects') seenKinds.push(url.searchParams.get('kind'));
   });
   await page.goto(`${base}/compare?lang=${info.project.metadata.locale}`);
+  await expect(page.locator('nav a[href="/courses"][aria-current="page"]:visible')).toHaveCount(1);
   const picker = page.getByRole('region', { name: c.addCourse, exact: true });
   await picker.getByRole('searchbox').fill('Test');
   await picker.getByRole('button', { name: c.add, exact: true }).click();
@@ -333,6 +334,37 @@ memberTest('expired popular ranking stays on screen until the reader refreshes',
   await expect(page.getByText('New ranking')).toBeVisible();
 });
 
+memberTest('campus todo heading aligns with other sections and stays outside the content card', async ({ page }, info) => {
+  const messages = catalogue(info);
+  await academicFixture(page);
+  await page.goto('/campus?lang=' + info.project.metadata.locale);
+  const todo = page.getByRole('region', { name: messages.browse.todo, exact: true });
+  await expect(todo.getByText(messages.browse.noTodos, { exact: true })).toBeVisible();
+  const checkHeading = async () => {
+    const heading = todo.getByRole('heading', { level: 2, name: messages.browse.todo, exact: true });
+    await expect(heading).toBeVisible();
+    const styles = await page.locator('#h-hot, #h-todo, #h-new').evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      const section = node.closest('section').getBoundingClientRect();
+      const inset = style.direction === 'rtl' ? section.right - box.right : box.left - section.left;
+      return { font: style.fontSize, weight: style.fontWeight, inset: Math.round(inset), insideCard: !!node.closest('.card, .group') };
+    }));
+    expect(styles).toHaveLength(3);
+    expect(styles[1]).toEqual({ ...styles[0], inset: 0, insideCard: false });
+    expect(styles[1]).toEqual(styles[2]);
+  };
+  await checkHeading();
+  await page.route('**/api/v1/reviews/me/overview', route => route.fulfill({ json: {
+    review_count: 0, draft_count: 1, pending_courses: { state: 'available', count: 1, items: [] },
+  } }));
+  await page.reload();
+  await expect(todo.getByRole('link')).toHaveCount(2);
+  await expect(todo.getByRole('link').first()).toHaveAttribute('href', '/me/reviews');
+  await expect(todo.getByRole('link').last()).toHaveAttribute('href', '/me/reviews?tab=drafts');
+  await checkHeading();
+});
+
 memberTest('campus shortcuts complement the visible navigation and the palette is the only site search', async ({ page }, info) => {
   const messages = catalogue(info);
   await academicFixture(page);
@@ -350,7 +382,8 @@ memberTest('campus shortcuts complement the visible navigation and the palette i
   const main = await paths(nav);
   const extra = await paths(row);
   expect(extra.filter(href => main.includes(href))).toEqual([]);
-  expect([...main, ...extra]).toEqual(expect.arrayContaining(['/community', '/courses', '/teachers', '/resources', '/compare', '/popular', '/me/favorites']));
+  expect([...main, ...extra]).toEqual(expect.arrayContaining(['/community', '/courses', '/teachers', '/resources', '/popular', '/me/favorites']));
+  await expect(page.locator('nav a[href="/compare"]')).toHaveCount(0);
 });
 
 memberTest('a temporary statistics failure keeps the other comparison column readable', async ({ page }, info) => {
