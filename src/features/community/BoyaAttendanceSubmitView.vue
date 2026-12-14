@@ -84,7 +84,7 @@ const codeGuideOpen = ref(false)
 const submitMutation = useMutation()
 
 const {
-  checkInSlot, checkOutSlot, uploadingSlot, uploadError, qrCodeType, hasDecodedQr,
+  checkInSlot, checkOutSlot, uploadingSlot, uploadError, qrCodeType, hasDecodedQr, canUploadMedia,
   clearSlot, selectQrCodeType, onSelectSlotFile,
 } = useBoyaAttachments()
 
@@ -339,6 +339,7 @@ async function completeSubmission(receipt: { state: unknown }) {
               :title="t('community.boya.checkInSlotTitle')"
               :attachment="checkInSlot"
               :busy="Boolean(uploadingSlot)"
+              :can-upload-media="canUploadMedia"
               @clear="clearSlot('check_in')"
               @select="onSelectSlotFile('check_in', $event)"
             />
@@ -348,6 +349,7 @@ async function completeSubmission(receipt: { state: unknown }) {
               :title="t('community.boya.checkOutSlotTitle')"
               :attachment="checkOutSlot"
               :busy="Boolean(uploadingSlot)"
+              :can-upload-media="canUploadMedia"
               @clear="clearSlot('check_out')"
               @select="onSelectSlotFile('check_out', $event)"
             />

@@ -6,6 +6,8 @@ settings:
 
 overrides:
   katex: 0.18.2
+  '@intlify/shared': 11.5.0
+  '@intlify/core-base': 11.5.0
   '@stuhelper/engineering-tools>markdownlint': 0.42.2
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
   glob@>=9.0.0 <14.0.6: 14.0.6
@@ -20,8 +22,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       '@stuhelper/sdk':
-        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#ae2c0f3794c478a52a2e8242733dfe50ad90ec7e
-        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/ae2c0f3794c478a52a2e8242733dfe50ad90ec7e(typescript@6.0.3)
+        specifier: git+https://github.com/StuHelper/stuhelper-sdk-ts.git#707c0efb703d43f30654a7d63755cc45429b0793
+        version: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/707c0efb703d43f30654a7d63755cc45429b0793(typescript@6.0.3)
       '@tanstack/vue-query':
         specifier: 5.108.7
         version: 5.108.7(vue@3.5.47(typescript@6.0.3))
@@ -314,16 +316,8 @@ packages:
   '@internationalized/number@3.6.9':
     resolution: {integrity: sha512-GgWy2caO/+hV9sT/oCTWGHvbjmJMPT9kkXzoKRLnkEq7adghhR7UprhvY9sXrKfrp3NcDfhF6QQHXR1KfQbB8g==}
 
-  '@intlify/core-base@11.4.16':
-    resolution: {integrity: sha512-xB8nMdMRLNx7b0zPvrHy0+N9uq9Vfi1aUxHqWgn2e2/TbjCKy8HfoFpnUXXxVP8I0p1ccd6LFSC3XsFjZ3vweA==}
-    engines: {node: '>= 22'}
-
   '@intlify/core-base@11.5.0':
     resolution: {integrity: sha512-c1Z4BVkS1Hd8rmm0TQxpzJ5gn/h4ast1OUD4Va2VRFxsZuqbmoTWu4wpDPO9lTlu0FB2HZj8S3jLiBFXJdbSfw==}
-    engines: {node: '>= 22'}
-
-  '@intlify/devtools-types@11.4.16':
-    resolution: {integrity: sha512-Bl7arICsKgwcSEQuZJun3swenN4jwSpg35lCpijFznYbW9GvkfH4wLxcI5+gz7d/EHqu66UT9CZDIdnQdgMAGg==}
     engines: {node: '>= 22'}
 
   '@intlify/devtools-types@11.5.0':
@@ -345,10 +339,6 @@ packages:
 
   '@intlify/message-compiler@11.5.0':
     resolution: {integrity: sha512-4twRorzQKNewUHJr22yi7vLtCjkZbvor1b0IWUMySXSKoBC6Ias6bpOOQi+O47xJb/r6ttkTwRLOGNXsFXUhZQ==}
-    engines: {node: '>= 22'}
-
-  '@intlify/shared@11.4.16':
-    resolution: {integrity: sha512-xehmkbEgbbNh/V+d8r3hFup0ViaN29YTJSAfRr28C54rxjyZEO0RNQKqW7VVajj16gLdglotNjiq+sIVNtHGzw==}
     engines: {node: '>= 22'}
 
   '@intlify/shared@11.5.0':
@@ -533,8 +523,8 @@ packages:
     engines: {node: 24.22.1, pnpm: 10.33.4}
     hasBin: true
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/ae2c0f3794c478a52a2e8242733dfe50ad90ec7e':
-    resolution: {gitHosted: true, integrity: sha512-VYJc0HNS7j0BHxD3rYqn+pcT/0iF6ig5k+T81HVdlSxL+JjrVjPSrk5Q4lSkWvBzJfYAPz60Iq4xyJYebNaNqA==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/ae2c0f3794c478a52a2e8242733dfe50ad90ec7e}
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/707c0efb703d43f30654a7d63755cc45429b0793':
+    resolution: {gitHosted: true, integrity: sha512-gkHkJZi2AnlbyKVoMvgHHBxJRfkk0uWSwHWHcwkHOyRCXZa5ESnbqw/W0meUs3pfYknh1seKTLznMgrDXsb8uQ==, tarball: https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/707c0efb703d43f30654a7d63755cc45429b0793}
     version: 0.2.0
     engines: {node: 24.22.1, pnpm: 10.33.4}
 
@@ -2590,22 +2580,11 @@ snapshots:
     dependencies:
       '@swc/helpers': 0.5.23
 
-  '@intlify/core-base@11.4.16':
-    dependencies:
-      '@intlify/devtools-types': 11.4.16
-      '@intlify/message-compiler': 11.4.16
-      '@intlify/shared': 11.4.16
-
   '@intlify/core-base@11.5.0':
     dependencies:
       '@intlify/devtools-types': 11.5.0
       '@intlify/message-compiler': 11.5.0
       '@intlify/shared': 11.5.0
-
-  '@intlify/devtools-types@11.4.16':
-    dependencies:
-      '@intlify/core-base': 11.4.16
-      '@intlify/shared': 11.4.16
 
   '@intlify/devtools-types@11.5.0':
     dependencies:
@@ -2615,7 +2594,7 @@ snapshots:
   '@intlify/eslint-plugin-vue-i18n@4.5.1(eslint@10.17.0)(jsonc-eslint-parser@3.3.0)(vue-eslint-parser@10.4.1(eslint@10.17.0))(yaml-eslint-parser@2.1.0)':
     dependencies:
       '@eslint/eslintrc': 3.3.7
-      '@intlify/core-base': 11.4.16
+      '@intlify/core-base': 11.5.0
       '@intlify/message-compiler': 11.4.16
       debug: 4.4.3
       eslint: 10.17.0
@@ -2638,15 +2617,13 @@ snapshots:
 
   '@intlify/message-compiler@11.4.16':
     dependencies:
-      '@intlify/shared': 11.4.16
+      '@intlify/shared': 11.5.0
       source-map-js: 1.2.2
 
   '@intlify/message-compiler@11.5.0':
     dependencies:
       '@intlify/shared': 11.5.0
-      source-map-js: 1.2.2
-
-  '@intlify/shared@11.4.16': {}
+      source-map-js: 1.3.0
 
   '@intlify/shared@11.5.0': {}
 
@@ -2780,7 +2757,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/ae2c0f3794c478a52a2e8242733dfe50ad90ec7e(typescript@6.0.3)':
+  '@stuhelper/sdk@https://codeload.github.com/StuHelper/stuhelper-sdk-ts/tar.gz/707c0efb703d43f30654a7d63755cc45429b0793(typescript@6.0.3)':
     dependencies:
       '@tanstack/query-core': 5.108.7
       '@yornaath/batshit': 0.14.0

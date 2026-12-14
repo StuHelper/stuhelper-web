@@ -3,9 +3,9 @@ import { ImagePlus, X } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
-import { MediaUploadApi } from '../../shared/api/media-upload'
+import { feature, useCapabilities } from '../../shared/capabilities'
 import { useMutation } from '../../shared/composables/async'
-import { useHttp } from '../../shared/session'
+import { useSdk } from '../../shared/session'
 import AppSelect from '../../shared/ui/AppSelect.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
 import SideDrawer from '../../shared/ui/SideDrawer.vue'
@@ -14,6 +14,7 @@ import { useErrorText } from '../../shared/ui/messages'
 import { toast } from '../../shared/ui/toast'
 import { useCampusId } from '../account/access'
 import {
+  UploadMediaSession,
   allowedCommunityImageTypes,
   communityPostPurpose,
   squareChannels,
@@ -47,9 +48,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const errorText = useErrorText()
-const http = useHttp()
+const sdk = useSdk()
+const capabilities = useCapabilities()
+const canUploadMedia = computed(() => capabilities.has(feature.mediaFiles))
 const communityApi = useCommunityApi()
-const mediaApi = new MediaUploadApi(http)
 const campusId = useCampusId()
 const mutation = useMutation()
 
@@ -84,6 +86,18 @@ const validationError = ref('')
 const fileInput = ref<HTMLInputElement>()
 let sessionSeq = 0
 let unmounted = false
+let uploadController: AbortController | null = null
+const pendingUploadSessions = new Map<string, UploadMediaSession>()
+
+function fileSessionKey(file: File) {
+  return `${file.name}\0${file.size}\0${file.lastModified}\0${file.type}`
+}
+
+function abortUploads() {
+  uploadController?.abort()
+  uploadController = null
+  uploading.value = false
+}
 
 const channelChoices = computed(() => squareChannels)
 
@@ -94,12 +108,15 @@ function revokeAllPreviews() {
 onBeforeUnmount(() => {
   unmounted = true
   sessionSeq += 1
+  abortUploads()
+  pendingUploadSessions.clear()
   revokeAllPreviews()
 })
 
 function resetForm() {
   sessionSeq += 1
-  uploading.value = false
+  abortUploads()
+  pendingUploadSessions.clear()
   form.zone = 'square'
   const validInitial = (squareChannels as readonly string[]).includes(props.initialChannel)
   form.channel = validInitial ? props.initialChannel : 'course'
@@ -128,17 +145,28 @@ watch(() => props.open, (isOpen) => {
     resetForm()
   } else {
     sessionSeq += 1
-    uploading.value = false
+    abortUploads()
+    pendingUploadSessions.clear()
     revokeAllPreviews()
     images.value = []
   }
 }, { immediate: true })
 
+watch(campusId, (next, prev) => {
+  if (next === prev) return
+  sessionSeq += 1
+  abortUploads()
+  pendingUploadSessions.clear()
+  revokeAllPreviews()
+  images.value = []
+  uploadError.value = ''
+})
+
 async function onSelectImages(event: Event) {
   const input = event.currentTarget as HTMLInputElement
   const files = Array.from(input.files ?? [])
   input.value = ''
-  if (!files.length) return
+  if (!files.length || !canUploadMedia.value) return
   uploadError.value = ''
   const remaining = Math.max(0, 9 - images.value.length)
   const batch = files.slice(0, remaining)
@@ -147,23 +175,37 @@ async function onSelectImages(event: Event) {
     return
   }
   const seq = sessionSeq
+  uploadController?.abort()
+  const controller = new AbortController()
+  uploadController = controller
   uploading.value = true
   try {
     for (const file of batch) {
-      if (unmounted || seq !== sessionSeq) return
+      if (unmounted || seq !== sessionSeq || controller.signal.aborted) return
       if (!allowedCommunityImageTypes.includes(file.type as (typeof allowedCommunityImageTypes)[number])) {
         uploadError.value = t('community.composer.imageType')
         continue
       }
-      const versionId = await uploadCommunityImage(mediaApi, file, communityPostPurpose)
-      if (unmounted || seq !== sessionSeq) return
+      const key = fileSessionKey(file)
+      let session = pendingUploadSessions.get(key)
+      if (!session) {
+        session = new UploadMediaSession()
+        pendingUploadSessions.set(key, session)
+      }
+      const versionId = await uploadCommunityImage(sdk.http, file, communityPostPurpose, {
+        ...session.keys,
+        signal: controller.signal,
+      })
+      if (unmounted || seq !== sessionSeq || controller.signal.aborted) return
+      pendingUploadSessions.delete(key)
       images.value.push({ id: versionId, preview: URL.createObjectURL(file), name: file.name })
     }
   } catch (error) {
-    if (!unmounted && seq === sessionSeq) {
+    if (!unmounted && seq === sessionSeq && !controller.signal.aborted) {
       uploadError.value = errorText(errorCode(error))
     }
   } finally {
+    if (uploadController === controller) uploadController = null
     if (seq === sessionSeq) {
       uploading.value = false
     }
@@ -219,7 +261,7 @@ function buildPayload(): CreatePost | undefined {
 }
 
 async function submit() {
-  if (uploading.value || mutation.busy.value) return
+  if (uploading.value || mutation.busy.value || mutation.uncertain.value) return
   const payload = buildPayload()
   if (!payload) return
   const receipt = await mutation.run('community-post-create', payload, (data, key) => communityApi.createPost(campusId.value, data, key))
@@ -412,7 +454,10 @@ async function retry() {
         :max-length="24"
       />
 
-      <div class="field">
+      <div
+        v-if="canUploadMedia"
+        class="field"
+      >
         <span>{{ t('community.composer.images') }}</span>
         <div class="community-upload-row">
           <input
@@ -426,7 +471,7 @@ async function retry() {
           <button
             type="button"
             class="btn btn-sm"
-            :disabled="uploading || images.length >= 9"
+            :disabled="!canUploadMedia || uploading || images.length >= 9"
             @click="fileInput?.click()"
           >
             <ImagePlus aria-hidden="true" />
@@ -502,7 +547,7 @@ async function retry() {
         type="submit"
         form="community-composer-form"
         class="btn btn-primary"
-        :disabled="mutation.busy.value || uploading"
+        :disabled="mutation.busy.value || mutation.uncertain.value || uploading"
       >
         {{ mutation.busy.value ? t('common.loading') : t('community.composer.publish') }}
       </button>

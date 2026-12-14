@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@noble/hashes": "2.5.0",
-    "@stuhelper/sdk": "git+https://github.com/StuHelper/stuhelper-sdk-ts.git#ae2c0f3794c478a52a2e8242733dfe50ad90ec7e",
+    "@stuhelper/sdk": "git+https://github.com/StuHelper/stuhelper-sdk-ts.git#707c0efb703d43f30654a7d63755cc45429b0793",
     "@tanstack/vue-query": "5.108.7",
     "@vueuse/core": "15.1.0",
     "@vueuse/router": "15.1.0",
@@ -70,6 +70,8 @@
     ],
     "overrides": {
       "katex": "0.18.2",
+      "@intlify/shared": "11.5.0",
+      "@intlify/core-base": "11.5.0",
       "@stuhelper/engineering-tools>markdownlint": "0.42.2",
       "cross-spawn@>=7.0.0 <7.1.0": "7.1.2",
       "glob@>=9.0.0 <14.0.6": "14.0.6",
