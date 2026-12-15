@@ -87,6 +87,7 @@
       "tests/e2e/legal.spec.mjs#footer links open the current public terms and privacy policy with their calendar date"
     ],
     "I18N-06": [
+      "tests/e2e/locale-smoke.spec.mjs#the browser locale, portal translation and reading direction match the project",
       "tests/e2e/legal.spec.mjs#legal body and table keep their reading direction and fit the viewport",
       "tests/e2e/legal.spec.mjs#long published versions fit the history cards at a 375 pixel viewport",
       "tests/e2e/locale-switch.spec.mjs#switching language on a page opened with ?lang= keeps the new language and anchor after reload",
