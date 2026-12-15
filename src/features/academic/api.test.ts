@@ -1,27 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Http } from '../../shared/api/http'
 import { AcademicApi, knownCredits } from './api'
-import { encodeReviewResponse, textEncodingHeader } from './text-encoding'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
-const nonce = 'AAECAwQFBgcICQoLDA0ODw'
 const reviewFixture = {
   id: 'Rv7k2Q9mXa3B', root_id: 'Rv7k2Q9mXa3B', kind: 'course', school_id: 'school', target_id: 'course', term_id: 'term',
-  title: '编码测试标题', body: '评价正文 العربية 🧪', ratings: [3, 3, 3, 3, 3],
+  title: 'Review title', body: '评价正文 العربية 🧪', ratings: [3, 3, 3, 3, 3],
   author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-11-30T00:00:00Z',
   upvotes: 0, downvotes: 0, my_vote: 0, mine: true, state: 'published', can_edit: false,
 }
 
-it('negotiates review encoding at all four read endpoints and accepts legacy plaintext', async () => {
+it('reads plaintext JSON at all four review endpoints with native browser caching', async () => {
   const detail = { ...reviewFixture, appends: [{ id: 'append', body: '追评 👩🏽‍💻', created_at: reviewFixture.published_at, state: 'published' }] }
   const reply = { ...reviewFixture, id: 'Rp4n8Z0cWq6T', kind: 'reply', parent_id: reviewFixture.id, title: '', body: '回复', ratings: [0, 0, 0, 0, 0] }
   const page = { items: [{ ...reviewFixture, reply_count: 1, reply_preview: [reply] }], next: '' }
-  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(encodeReviewResponse(page, nonce)))
-    .mockResolvedValueOnce(json(encodeReviewResponse(detail, nonce)))
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(page))
+    .mockResolvedValueOnce(json(detail))
     .mockResolvedValueOnce(json(page))
     .mockResolvedValueOnce(json(detail))
     .mockResolvedValueOnce(json({ code: 'forbidden' }, 403))
-    .mockResolvedValueOnce(json({ ...detail, text_encoding: 'v2', nonce }))
+    .mockResolvedValueOnce(json({ ...detail, body: 123 }))
   const api = new AcademicApi(new Http(fetcher))
   await expect(api.reviews({ include_reply_preview: true })).resolves.toEqual(page)
   const id = reviewFixture.id
@@ -33,23 +31,24 @@ it('negotiates review encoding at all four read endpoints and accepts legacy pla
   expect(fetcher.mock.calls.slice(0, 4).map(([url]) => String(url).split('?')[0])).toEqual([
     '/api/v1/reviews', `/api/v1/reviews/${id}`, '/api/v1/reviews/me/entries', `/api/v1/reviews/me/entries/${id}`,
   ])
-  expect(fetcher.mock.calls.every(([, init]) => new Headers(init?.headers).get(textEncodingHeader) === 'v1')).toBe(true)
+  for (const [, init] of fetcher.mock.calls) {
+    expect(Object.fromEntries(new Headers(init?.headers))).toEqual({ accept: 'application/json', 'x-stuhelper-client': 'web' })
+    expect(init?.cache ?? 'default').toBe('default')
+  }
 })
 
-it('reads a full page of long reviews and reply previews with encoding enabled', async () => {
+it('reads a full page of long plaintext reviews and reply previews', async () => {
   const body = '🧪'.repeat(16_000)
   const page = { next: '', items: Array.from({ length: 20 }, (_, index) => {
     const id = `Review${String(index).padStart(6, '0')}`
-    const reply_preview = Array.from({ length: 2 }, (_, reply) => ({
+    const reply_preview = Array.from({ length: 3 }, (_, reply) => ({
       ...reviewFixture, id: `RevRep${String(index).padStart(4, '0')}x${reply}`, root_id: id, parent_id: id, kind: 'reply', title: '', body, ratings: [0, 0, 0, 0, 0],
     }))
-    return { ...reviewFixture, id, root_id: id, body, reply_count: 2, reply_preview }
+    return { ...reviewFixture, id, root_id: id, body, reply_count: 3, reply_preview }
   }) }
-  const encoded = JSON.stringify(encodeReviewResponse(page, nonce))
-  const previousLimit = 4 * 1024 * 1024
-  expect(new TextEncoder().encode(JSON.stringify(page)).byteLength).toBeLessThan(previousLimit)
-  expect(encoded.length).toBeGreaterThan(previousLimit)
-  const api = new AcademicApi(new Http(async () => new Response(encoded)))
+  const payload = JSON.stringify(page)
+  expect(new TextEncoder().encode(payload).byteLength).toBeGreaterThan(4 * 1024 * 1024)
+  const api = new AcademicApi(new Http(async () => new Response(payload)))
   await expect(api.reviews({ include_reply_preview: true, limit: 20 })).resolves.toEqual(page)
 })
 

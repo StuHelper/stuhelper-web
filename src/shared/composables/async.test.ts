@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { ApiError } from '../api/errors'
-import { createWebQueryClient, UNDEFINED_DATA } from '../query'
+import { createWebQueryClient } from '../query'
 import { useScopedInfiniteQuery, useScopedQuery } from './async'
 
 describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQuery)', () => {
@@ -114,6 +114,7 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
       expect(paged.items.value).toEqual([])
       expect(paged.next.value).toBe('')
       expect(paged.error.value).toBe(code)
+      expect(queryClient.getQueryData(['anon', 'global', 'test', 'deny', status, code])).toBeUndefined()
       scope.stop()
     }
   })
@@ -135,6 +136,31 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
     await paged.loadMore()
     expect(paged.items.value).toEqual([])
     scope.stop()
+  })
+
+  it('keeps authorized rows on a transient background failure and clears them on revocation', async () => {
+    const queryClient = createWebQueryClient()
+    const scope = effectScope()
+    const key = ['member', 'school', 'background-list']
+    let failure: ApiError | undefined
+    const list = scope.run(() => useScopedInfiniteQuery(() => key, async () => {
+      if (failure) throw failure
+      return { items: ['private'], next: 'cursor' }
+    }, { keepRows: true, queryClient }))!
+    try {
+      await list.query.suspense()
+      failure = new ApiError('network')
+      await queryClient.invalidateQueries({ queryKey: key })
+      expect(list.items.value).toEqual(['private'])
+      expect(list.error.value).toBe('network')
+      failure = new ApiError('unauthenticated', false, 401)
+      await queryClient.invalidateQueries({ queryKey: key })
+      expect(list.items.value).toEqual([])
+      expect(list.next.value).toBe('')
+      expect(queryClient.getQueryData(key)).toBeUndefined()
+    } finally {
+      scope.stop()
+    }
   })
 
   it('keeps the previous rows while a reload is in flight and clears them when it fails', async () => {
@@ -187,6 +213,35 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
     scope.stop()
   })
 
+  it('clears only the denied query on background refetch and recovers on retry', async () => {
+    const queryClient = createWebQueryClient()
+    const scope = effectScope()
+    const key = ['acct', 'school', 'detail']
+    const sibling = [...key, 'other']
+    let denied = false
+    const value = scope.run(() => useScopedQuery(() => key, async () => {
+      if (denied) throw new ApiError('school_restricted', false, 403)
+      return 'private'
+    }, { queryClient }))!
+    try {
+      await value.query.suspense()
+      queryClient.setQueryData(sibling, 'sibling')
+      denied = true
+      await queryClient.invalidateQueries({ queryKey: key, exact: true })
+      expect(value.status.value).toBe('error')
+      expect(value.error.value).toBe('school_restricted')
+      expect(value.data.value).toBeUndefined()
+      expect(queryClient.getQueryData(key)).toBeUndefined()
+      expect(queryClient.getQueryData(sibling)).toBe('sibling')
+      denied = false
+      await value.reload()
+      expect(value.data.value).toBe('private')
+      expect(value.error.value).toBe('')
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('keeps a value during refresh when requested and clears it on denial', async () => {
     const queryClient = createWebQueryClient()
     const scope = effectScope()
@@ -207,7 +262,7 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
       await value.reload()
       expect(value.data.value).toBeUndefined()
       expect(value.status.value).toBe('error')
-      expect(queryClient.getQueryData(['anon', 'global', 'test', 'keep-data'])).toBe(UNDEFINED_DATA)
+      expect(queryClient.getQueryData(['anon', 'global', 'test', 'keep-data'])).toBeUndefined()
     } finally {
       scope.stop()
     }
@@ -233,11 +288,10 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
       await value.reload()
       expect(value.data.value).toBe('school-a:f1')
 
-      // Deny current filter: cache entry must be overwritten with UNDEFINED_DATA.
       mode = 'deny'
       await value.reload()
       expect(value.data.value).toBeUndefined()
-      expect(queryClient.getQueryData(['acct-1', 'school-a', 'test', 'placeholder-guard', 'f1'])).toBe(UNDEFINED_DATA)
+      expect(queryClient.getQueryData(['acct-1', 'school-a', 'test', 'placeholder-guard', 'f1'])).toBeUndefined()
 
       // Switching filter while hanging must NEVER re-display the denied payload as placeholder.
       mode = 'hang'
@@ -388,7 +442,7 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
     const queryClient = createWebQueryClient()
     const scope = effectScope()
     try {
-      const single = scope.run(() => useScopedQuery<string | undefined>(
+      const single = scope.run(() => useScopedQuery<string>(
         () => ['acct-1', 'school-1', 'test', 'pinned-clear'],
         async () => 'pinned-review',
         { immediate: false, queryClient },
@@ -413,6 +467,13 @@ describe('TanStack Vue Query scoped loaders (useScopedQuery / useScopedInfiniteQ
         { items: ['row-1', 'row-2-edited'], next: 'cursor-2' },
         { items: ['row-3'], next: '' },
       ])
+      paged.items.value = ['new', ...paged.items.value]
+      expect(paged.pages.value.map(page => page.items)).toEqual([['new', 'row-1', 'row-2-edited'], ['row-3']])
+      paged.items.value = paged.items.value.filter(item => item !== 'row-1')
+      expect(paged.pages.value.map(page => page.items)).toEqual([['new', 'row-2-edited'], ['row-3']])
+      paged.items.value = [...paged.items.value, 'last']
+      expect(paged.pages.value.map(page => page.items)).toEqual([['new', 'row-2-edited'], ['row-3', 'last']])
+      expect(paged.query.data.value?.pageParams).toEqual(['', 'cursor-2'])
     } finally {
       scope.stop()
     }

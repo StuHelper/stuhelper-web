@@ -21,7 +21,7 @@ const errorText = useErrorText()
 const closures = useClosureApi()
 const closure = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'account', 'closure'],
-  (signal) => closures.current(signal),
+  async (signal) => await closures.current(signal) ?? null,
   { staleTime: staleTimes.feed },
 )
 const active = computed(() => {

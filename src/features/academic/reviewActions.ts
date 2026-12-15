@@ -13,6 +13,7 @@ export function useReviewActions(
   const router = useRouter()
   const api = useAcademic()
   const write = useMutation()
+  const voting = useMutation()
   type Panel = '' | 'report' | 'edit_request' | 'delete_request'
   const panel = ref<Panel>('')
   const confirming = ref<'' | 'withdraw' | 'delete'>('')
@@ -84,6 +85,18 @@ export function useReviewActions(
       removed(props.review.id)
       return
     }
+    await refreshReview()
+  }
+
+  async function vote(value?: -1 | 0 | 1) {
+    const { id, revision } = props.review
+    const result = value === undefined
+      ? await voting.retry()
+      : await voting.run(`vote:${id}`, { action: 'vote' as const, vote: value, revision }, (body, key) => api.act(id, body, key))
+    if (result && props.review.id === id) await refreshReview()
+  }
+
+  async function refreshReview() {
     try {
       updated(props.review.mine ? await api.myEntry(props.review.id) : await api.review(props.review.id))
     } catch {
@@ -131,7 +144,7 @@ export function useReviewActions(
   }
 
   return {
-    write, panel, confirming, reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId,
+    write, voting, vote, panel, confirming, reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId,
     category, proposed, appendBody, success, locked, appendWaiting, appendRetryAt, editCountdownText,
     editWindowMs, act, confirm, openPanel, submitTask, retry,
   }

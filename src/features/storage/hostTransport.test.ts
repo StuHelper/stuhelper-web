@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h } from 'vue';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { describe, expect, it, vi } from 'vitest';
 import { hostFetchKey } from '../../shared/api/transport';
@@ -14,7 +14,9 @@ describe('shared host transport', () => {
     const network = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect(init?.signal).toBeInstanceOf(AbortSignal);
       expect(init?.credentials).toBe('same-origin');
-      expect(new Headers(init?.headers).get('Authorization')).toBe(credential);
+      const headers = new Headers(init?.headers);
+      expect(headers.get('Authorization')).toBe(credential);
+      expect(headers.get('X-StuHelper-Client')).toBe('web');
       return new Response(JSON.stringify({ items: [], next_cursor: '' }), { status });
     });
     const fetcher: typeof fetch = (input, init) => {
@@ -31,11 +33,11 @@ describe('shared host transport', () => {
     } }).use(VueQueryPlugin, { queryClient: createWebQueryClient() }).provide(hostFetchKey, fetcher);
     app.mount(document.createElement('div'));
     try {
-      for (let n = 0; n < 20; n++) await Promise.resolve();
-      await nextTick();
       if (!custody || !contributions) throw new Error('fixture not mounted');
-      expect(custody.data.value).not.toBeNull();
-      expect(contributions.data.value).not.toBeNull();
+      await vi.waitFor(() => {
+        expect(custody?.data.value).toEqual({ items: [], next_cursor: '' });
+        expect(contributions?.data.value).toEqual({ items: [], next_cursor: '' });
+      });
       expect(network.mock.calls.map(([url]) => String(url))).toEqual(expect.arrayContaining([
         expect.stringContaining('/api/v1/storage/custody/operations'),
         expect.stringContaining('/api/v1/storage-contributions/operations'),

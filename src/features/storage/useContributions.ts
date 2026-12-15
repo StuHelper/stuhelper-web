@@ -3,7 +3,7 @@ import { useMutation as useTanstackMutation, useQueryClient } from '@tanstack/vu
 import { ContributionError, type Candidates, type Contribution, type ContributionClient, type Operation, type Page, type Policy, type Statistics } from '@stuhelper/sdk/domains/storage';
 import { queryKeys, staleTimes } from '@stuhelper/sdk/query-keys';
 import { useScopedQuery } from '../../shared/composables/async';
-import { UNDEFINED_DATA, useQueryScope } from '../../shared/query';
+import { useQueryScope } from '../../shared/query';
 import { useSdk } from '../../shared/session';
 import { pollDelays } from './polling';
 
@@ -89,7 +89,7 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
     const delay = pollDelays[pollStep.value];
     return (query) => {
       const page = query.state.data;
-      if (!page || page === (UNDEFINED_DATA as unknown as Page) || !page.items.some(changing)) {
+      if (!page || !page.items.some(changing)) {
         return false;
       }
       return delay;
@@ -99,9 +99,7 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
   const listQuery = useScopedQuery<Page>(
     (s) => queryKeys.storage.contributions(s, { admin, cursor: cursor.value }),
     async (signal) => {
-      const key = listKey.value;
-      const existing = queryClient.getQueryData<Page | typeof UNDEFINED_DATA>(key);
-      const cached = existing && existing !== UNDEFINED_DATA ? existing : undefined;
+      const cached = queryClient.getQueryData<Page>(listKey.value);
       const isPoll = listHasData && !foregroundLoading.value && cached !== undefined;
       if (isPoll && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         pollStep.value = Math.min(pollStep.value + 1, pollDelays.length - 1);
@@ -123,8 +121,7 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
           denied.value = true;
           listHasData = false;
           error.value = code;
-          void queryClient.cancelQueries({ queryKey: optionsKey.value, exact: true });
-          queryClient.setQueryData(optionsKey.value, UNDEFINED_DATA);
+          optionsQuery.clear();
           throw failure;
         }
         if (isPoll && cached) {
@@ -307,10 +304,8 @@ export function useContributions(admin = false, api: ContributionClient = useSdk
       if (isDenied(failure)) {
         denied.value = true;
         listHasData = false;
-        void queryClient.cancelQueries({ queryKey: listKey.value, exact: true });
-        void queryClient.cancelQueries({ queryKey: optionsKey.value, exact: true });
-        queryClient.setQueryData(listKey.value, UNDEFINED_DATA);
-        queryClient.setQueryData(optionsKey.value, UNDEFINED_DATA);
+        listQuery.clear();
+        optionsQuery.clear();
       }
     }
     if (refresh) await reload('', '');

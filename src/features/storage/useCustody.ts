@@ -4,7 +4,7 @@ import { CustodyError, parseCustodyBinding, type CustodyBinding, type CustodyCli
 import { queryKeys, staleTimes } from '@stuhelper/sdk/query-keys';
 import { ApiError } from '../../shared/api/errors';
 import { useScopedQuery } from '../../shared/composables/async';
-import { UNDEFINED_DATA, useQueryScope } from '../../shared/query';
+import { useQueryScope } from '../../shared/query';
 import { custodyWriteTimeoutCeilingMs, useCustodyClient } from '../../shared/session';
 import { pollDelays } from './polling';
 
@@ -66,8 +66,7 @@ export function useCustody(admin = false, api: CustodyClient = useCustodyClient(
       denied.value = true;
       listHasData = false;
       recovery.value = null;
-      void queryClient.cancelQueries({ queryKey: listKey.value, exact: true });
-      queryClient.setQueryData(listKey.value, UNDEFINED_DATA);
+      listQuery.clear();
     }
   }
 
@@ -93,7 +92,7 @@ export function useCustody(admin = false, api: CustodyClient = useCustodyClient(
     const delay = pollDelays[pollStep.value];
     return (query) => {
       const page = query.state.data;
-      if (!page || page === (UNDEFINED_DATA as unknown as CustodyPage) || !page.items.some((item) => item.state === 'pending')) {
+      if (!page || !page.items.some((item) => item.state === 'pending')) {
         return false;
       }
       return delay;
@@ -103,9 +102,7 @@ export function useCustody(admin = false, api: CustodyClient = useCustodyClient(
   const listQuery = useScopedQuery<CustodyPage>(
     (s) => queryKeys.storage.custody(s, { admin, cursor: cursor.value }),
     async (signal) => {
-      const key = listKey.value;
-      const existing = queryClient.getQueryData<CustodyPage | typeof UNDEFINED_DATA>(key);
-      const cached = existing && existing !== UNDEFINED_DATA ? existing : undefined;
+      const cached = queryClient.getQueryData<CustodyPage>(listKey.value);
       const isPoll = listHasData && !foregroundLoading.value && cached !== undefined;
       if (isPoll && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         pollStep.value = Math.min(pollStep.value + 1, pollDelays.length - 1);

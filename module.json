@@ -72,14 +72,6 @@
       "src/features/academic/FaqReadingDialog.test.ts#lists the questions and moves reading and focus to the one chosen",
       "tests/e2e/review-faq.spec.mjs#the FAQ contents take keyboard focus to the chosen question with a visible focus ring"
     ],
-    "REVIEWENC-01": [
-      "src/features/academic/api.test.ts#negotiates review encoding at all four read endpoints and accepts legacy plaintext",
-      "src/features/academic/api.test.ts#reads a full page of long reviews and reply previews with encoding enabled",
-      "src/features/academic/text-encoding.test.ts#decodes and encodes the shared vector %#",
-      "src/features/academic/text-encoding.test.ts#decodes a page with reply previews and appends, and drops the root marker",
-      "src/features/academic/text-encoding.test.ts#decodes a detail and passes an unmarked response through unchanged",
-      "src/features/academic/text-encoding.test.ts#rejects an unknown marker, a bad nonce and undecodable text"
-    ],
     "REVIEWFAQ-04": [
       "src/shared/protection.test.ts#blocks copying review text and preserves copy and paste in the inline editor"
     ],
@@ -713,6 +705,9 @@
       "src/shared/composables/scopedMutation.test.ts#blocks disposed data.set writes and keeps sensitive bodies/results out of TanStack MutationCache"
     ],
     "CACHE-ETAG-01": [
+      "src/shared/query.test.ts#evicts only the denied detail and its list preview on a failed prefetch",
+      "src/features/academic/api.test.ts#reads plaintext JSON at all four review endpoints with native browser caching",
+      "src/features/academic/api.test.ts#reads a full page of long plaintext reviews and reply previews",
       "tests/e2e/batch4-architecture.spec.mjs#conditional ETag 200 -> 304 -> 403 and hover preview always revalidate full summary on detail entry"
     ],
     "BATCH-LOOKUP-01": [
@@ -767,10 +762,14 @@
       "src/shared/api/media.test.ts#refreshes an expired thumbnail link exactly once without sending application headers"
     ],
     "CLIENT-12": [
+      "src/shared/composables/async.test.ts#keeps authorized rows on a transient background failure and clears them on revocation",
+      "src/shared/composables/async.test.ts#clears only the denied query on background refetch and recovers on retry",
       "src/shared/composables/async.test.ts#holds all rows until the refreshed cursor chain is ready and discards a superseded response",
       "src/shared/composables/async.test.ts#restarts a conflicted multi-page cursor at the first page even with keepRows"
     ],
     "CLIENT-11": [
+      "tests/e2e/page-state-regressions.spec.mjs#a successful vote retry shows the result the first attempt lost",
+      "src/shared/composables/scopedMutation.test.ts#invalidates the origin after an in-flight write outlives its owner without returning the receipt",
       "src/features/community/communityComponents.test.ts#merges concurrent reactions into the latest post when like returns first",
       "src/features/community/communityComponents.test.ts#merges concurrent reactions into the latest post when collect returns first",
       "src/features/community/communityComponents.test.ts#keeps uncertain comment retries bound to the original post and payload",
@@ -785,6 +784,7 @@
       "src/shared/composables/scopedMutation.test.ts#preserves the original uncertain operation onSuccess across a rejected new call and isolates sequential watch(busy) writes"
     ],
     "WEB-BOYA-01": [
+      "src/features/community/communityComponents.test.ts#BoyaAttendanceSubmitView keeps QR slot visible without media.files, blocks raw photo upload without media.files, and aborts + reuses keys",
       "src/features/community/boyaCampuses.test.ts#maps upstream campus names independently of the display locale",
       "src/features/community/qrMedia.test.ts#rejects all hung QR worker requests after 8s and allows a fresh worker retry",
       "src/features/community/communityComponents.test.ts#BoyaCourseDetailView isolates uncertain reports and retries only the selected material",

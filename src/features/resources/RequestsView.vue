@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
-import { useMutation, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { createRetainedMutation, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes } from '../../shared/query'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
 import MutationNotice from '../../shared/ui/MutationNotice.vue'
@@ -26,19 +26,19 @@ const owner = computed(() => session.session.value?.profile.id)
 const selected = computed(() => typeof route.query.request === 'string' ? route.query.request : '')
 const detail = useScopedQuery(
   (scope) => [...queryKeys.scopePrefix(scope), 'resources', 'request', selected.value],
-  (signal) => selected.value ? api.request(selected.value, signal) : Promise.resolve(undefined),
+  (signal) => selected.value ? api.request(selected.value, signal) : Promise.resolve(null),
   { immediate: false, staleTime: staleTimes.sensitive },
 )
 const open = detail.data
 
 // Each receipt keeps its own retry write, so a retry of unknown outcome stays with that receipt
 // (same body and key) when the panel closes or another receipt is opened.
-const retries = new Map<string, ReturnType<typeof useMutation>>()
+const retries = new Map<string, ReturnType<typeof createRetainedMutation>>()
 const retrying = computed(() => {
   const id = open.value?.id ?? ''
   let write = retries.get(id)
   if (!write) {
-    write = useMutation()
+    write = createRetainedMutation()
     retries.set(id, write)
   }
   return write

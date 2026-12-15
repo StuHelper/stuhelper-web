@@ -87,6 +87,24 @@ describe('TanStack Query scope isolation (CACHE-SCOPE-01)', () => {
     expect(queryClient.getQueryData(queryKeys.catalog.summary(scopeB, 'c1'))).toBeUndefined()
   })
 
+  it('evicts only the denied detail and its list preview on a failed prefetch', async () => {
+    const client = createWebQueryClient()
+    const scope = { principalId: 'member', schoolId: 'school' }
+    const queryKey = queryKeys.catalog.summary(scope, 'c1')
+    client.setQueryData(queryKey, 'private')
+    recordSummaryPreview(scope, 'c1', 'preview')
+    recordSummaryPreview(scope, 'c2', 'sibling')
+    await client.prefetchQuery({
+      queryKey,
+      staleTime: 0,
+      queryFn: async () => { throw new ApiError('forbidden', false, 403) },
+    })
+    expect(client.getQueryData(queryKey)).toBeUndefined()
+    expect(client.getQueryState(queryKey)?.status).toBe('error')
+    expect(peekSummaryPreview(scope, 'c1')).toBeUndefined()
+    expect(peekSummaryPreview(scope, 'c2')).toBe('sibling')
+  })
+
   it('rejects malformed summary and review responses missing required fields via Valibot instead of crashing render', async () => {
     server.use(
       mswHttp.get('/api/v1/catalog/objects/broken/summary', () =>

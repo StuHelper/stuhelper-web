@@ -67,7 +67,7 @@ const preview = useScopedQuery(
   async (signal) => {
     const file = currentFile.value
     const kind = inlineKind.value
-    if (!file || !kind) return
+    if (!file || !kind) return null
     const blob = await api.preview(props.id, file.size, signal, currentFiles.value.length > 1 ? file.version_id : undefined)
     if (kind === 'text') return { text: await blob.text() }
     if (kind === 'pdf') return { pdf: blob }

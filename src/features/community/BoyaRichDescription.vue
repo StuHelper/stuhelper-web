@@ -2,15 +2,24 @@
 import { computed, defineComponent, h, ref, type PropType, type VNode } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
-import { sanitizeRichHtmlToNodes, type RichNode } from './richDescription'
+import type { BoyaCourse } from './api'
+import { normalizeSafeImageUrl, sanitizeRichHtmlToNodes, type RichNode } from './richDescription'
 
 const props = defineProps<{
+  blocks?: BoyaCourse['description_blocks']
   html?: string
   text?: string
 }>()
 
 const { t } = useI18n()
-const nodes = computed(() => sanitizeRichHtmlToNodes(props.html))
+const nodes = computed(() => {
+  if (!props.blocks?.length) return sanitizeRichHtmlToNodes(props.html)
+  return props.blocks.flatMap<RichNode>((block) => {
+    if (block.type === 'rich') return sanitizeRichHtmlToNodes(block.html)
+    const src = normalizeSafeImageUrl(block.src)
+    return src ? [{ type: 'img', src, alt: block.alt ?? '' }] : []
+  })
+})
 const activeImage = ref<{ src: string; alt: string } | null>(null)
 
 const RichNodeTree = defineComponent({

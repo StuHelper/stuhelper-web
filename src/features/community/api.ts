@@ -74,7 +74,7 @@ export async function uploadCommunityImage(
   http: HttpClient,
   file: File,
   purpose: typeof communityPostPurpose | typeof boyaMaterialPurpose,
-  options: UploadImageBytesOptions = {},
+  { keysForDigest, ...options }: UploadImageBytesOptions & { keysForDigest?: (digest: string) => UploadMediaKeys } = {},
 ): Promise<string> {
   if (!allowedCommunityImageTypes.includes(file.type as (typeof allowedCommunityImageTypes)[number]) || file.size <= 0) {
     throw new ApiError(normalizeCode('media_type_not_allowed'))
@@ -92,7 +92,7 @@ export async function uploadCommunityImage(
       sha256: digest,
     },
     bytes,
-    options,
+    keysForDigest ? { ...options, ...keysForDigest(digest) } : options,
   )
 }
 

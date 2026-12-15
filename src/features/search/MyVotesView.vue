@@ -4,8 +4,8 @@ import { shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import MutationNotice from '../../shared/ui/MutationNotice.vue'
-import { useMutation, useScopedInfiniteQuery } from '../../shared/composables/async'
+import VoteWithdrawal from './VoteWithdrawal.vue'
+import { useScopedInfiniteQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes } from '../../shared/query'
 import PagedState from '../../shared/ui/PagedState.vue'
 import MeLayout from '../account/MeLayout.vue'
@@ -22,16 +22,8 @@ const list = useScopedInfiniteQuery<OwnVote>(
     const items = await academic.myVotes({ after, limit: listSize }, signal)
     return { items, next: arrayCursor(items, row => row.id) }
   },
-  { staleTime: staleTimes.feed },
+  { keepRows: true, staleTime: staleTimes.feed },
 )
-const write = useMutation()
-async function withdraw(id: string) {
-  const action = { action: 'vote' as const, vote: 0 }
-  if (await write.run(`withdraw:${id}`, action, (body, key) => academic.act(id, body, key))) await list.reload()
-}
-async function retry() {
-  if (await write.retry()) await list.reload()
-}
 // Titles come from the caller's own references, which stay readable after content admission lapses.
 watch(list.items, async (items) => {
   const missing = items.map((vote) => vote.target_id).filter((id) => !names.value.has(id))
@@ -49,12 +41,6 @@ watch(list.items, async (items) => {
     :title="t('search.votes.title')"
     :description="t('search.votes.description')"
   >
-    <MutationNotice
-      :busy="write.busy.value"
-      :error="write.error.value"
-      :uncertain="write.uncertain.value"
-      @retry="retry"
-    />
     <PagedState
       :status="list.status.value"
       :error="list.error.value"
@@ -83,15 +69,11 @@ watch(list.items, async (items) => {
               <span class="subtle">{{ t(vote.my_vote === 1 ? 'search.votes.up' : 'search.votes.down') }}</span>
             </span>
           </RouterLink>
-          <button
+          <VoteWithdrawal
             v-if="capabilities.has(feature.reviewsWrite)"
-            class="btn btn-sm btn-ghost"
-            type="button"
-            :disabled="write.busy.value || write.uncertain.value"
-            @click="withdraw(vote.id)"
-          >
-            {{ t('search.votes.cancel') }}
-          </button>
+            :id="vote.id"
+            @withdrawn="list.reload"
+          />
         </li>
       </ul>
     </PagedState>

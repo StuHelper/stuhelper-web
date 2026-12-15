@@ -290,6 +290,7 @@ export function createHandlers(state: MockState = createMockState()) {
       state.guardPassToken = `gp_verified_${state.guardVerifyCount}`
       state.guardChallengeActive = false
       return HttpResponse.json({
+        scope: 'read',
         pass_token: state.guardPassToken,
         expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
         remaining_quota: 30,

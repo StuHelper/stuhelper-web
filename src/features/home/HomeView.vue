@@ -65,7 +65,7 @@ const canLoad = computed(() => verified.value && known.value)
 
 const classDay = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'academic', 'next-class-day'],
-  (signal) => (myCoursesEnabled ? api.nextClassDay(signal) : Promise.resolve(undefined)),
+  (signal) => api.nextClassDay(signal),
   { enabled: computed(() => canLoad.value && capabilities.has(feature.catalog) && myCoursesEnabled), staleTime: staleTimes.feed },
 )
 const overview = useScopedQuery(
@@ -75,7 +75,7 @@ const overview = useScopedQuery(
 )
 const latestDraft = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'latest-draft'],
-  async (signal) => (await api.myDrafts({ limit: 1 }, signal))[0],
+  async (signal) => (await api.myDrafts({ limit: 1 }, signal))[0] ?? null,
   { enabled: computed(() => canLoad.value && capabilities.has(feature.reviews)), staleTime: staleTimes.feed },
 )
 const hot = useScopedQuery(

@@ -31,7 +31,7 @@ const capabilities = useCapabilities()
 const canWrite = computed(() => capabilities.has(feature.reviewsWrite))
 const authorName = useAuthorName()
 const {
-  write, panel, confirming, reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId,
+  write, voting, vote, panel, confirming, reason, reasonText, reasonTooLong, reasonCounter, reasonCounterId,
   category, proposed, appendBody, success, locked, appendWaiting, appendRetryAt, editCountdownText,
   editWindowMs, act, confirm, openPanel, submitTask, retry,
 } = useReviewActions(props, review => emit('updated', review), id => emit('removed', id))
@@ -379,8 +379,8 @@ function replied() {
         v-if="canWrite && published"
         :review="review"
         :score="score"
-        :locked="locked"
-        @vote="vote => act({ action: 'vote', revision: review.revision, vote })"
+        :locked="locked || voting.busy.value || voting.uncertain.value"
+        @vote="vote"
       />
     </footer>
 
@@ -449,6 +449,12 @@ function replied() {
       </div>
     </form>
 
+    <MutationNotice
+      :busy="voting.busy.value"
+      :error="voting.error.value"
+      :uncertain="voting.uncertain.value"
+      @retry="vote()"
+    />
     <MutationNotice
       v-if="!confirming"
       :busy="write.busy.value"
