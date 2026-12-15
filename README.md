@@ -1,6 +1,6 @@
 # StuHelper Web
 
-<!-- updated: 2026-12-15 -->
+<!-- updated: 2026-12-16 -->
 
 StuHelper 的学生端 Web 应用，基于 Vue 3、TypeScript、Vite、Vue Router、TanStack Vue Query 和 Reka UI 构建。页面覆盖校园目录、评价、学习资料、校园认证、存储贡献和个人中心。服务端判断资格和授权，并提供选课事实。
 
@@ -238,7 +238,7 @@ QQ 授权、支付跳转和资料协议链接只接受不含用户凭据的 HTTP
 
 新增界面文案提供八种语言的翻译键，包含可访问名称和错误提示。公共格式化接口按语言处理数字、金额、字节和时间，默认时区为 `Asia/Shanghai`。复数按原始数值选择，单测覆盖 I18N-02 的阿拉伯语六类复数和 I18N-03 的俄语四类复数。见[复数用例](src/app/plurals.test.ts)。
 
-`pnpm run check:i18n` 检查键集合、空消息、占位符、复数类别和同英文文本。合法同形词在 `locale-policy.yaml` 按词条登记并写明原因。应用从 `src/app/locale-runtime.json` 读取默认语言、时区和语言列表，单测核对这三项与 `locale-policy.json` 一致。ESLint 核验消息语法、重复键和硬编码文案。翻译用语和操作体验需要人工审阅。
+`pnpm run check:i18n` 检查八种语言的键集合、重复键、空消息、占位符及其出现次数和复数类别。应用从 `src/app/locale-runtime.json` 读取默认语言、时区和语言列表，单测核对这三项与 `locale-policy.json` 一致。ESLint 核验消息语法、重复键和硬编码文案。翻译用语和操作体验需要人工审阅。
 
 ## 契约与检查
 

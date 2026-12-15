@@ -38,12 +38,12 @@ const campus = useCampusId()
 const hasId = computed(() => Boolean(props.id))
 const summary = useScopedQuery(
   (scope) => queryKeys.catalog.summary(scope, props.id ?? ''),
-  async (signal) => (props.id ? api.summary(props.id, signal) : undefined),
+  async (signal) => (props.id ? api.summary(props.id, signal) : null),
   { enabled: hasId, staleTime: staleTimes.detail },
 )
 const ratings = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'quick-summary', props.kind, props.id ?? ''],
-  async (signal) => (props.id ? (await api.summaries(props.kind, [props.id], true, signal)).items[0] : undefined),
+  async (signal) => (props.id ? (await api.summaries(props.kind, [props.id], true, signal)).items[0] ?? null : null),
   { enabled: hasId, staleTime: staleTimes.detail },
 )
 const people = useScopedQuery(
@@ -58,7 +58,7 @@ const people = useScopedQuery(
 // Teacher ratings come from course reviews attributed to the teacher, so both kinds query course reviews.
 const top = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'quick-top', props.kind, props.id ?? ''],
-  async (signal) => (props.id ? (await api.reviews({ kind: 'course', ...(props.kind === 'course' ? { target_id: props.id } : { teacher_id: props.id }), sort: 'upvotes', limit: 1 }, signal)).items[0] : undefined),
+  async (signal) => (props.id ? (await api.reviews({ kind: 'course', ...(props.kind === 'course' ? { target_id: props.id } : { teacher_id: props.id }), sort: 'upvotes', limit: 1 }, signal)).items[0] ?? null : null),
   { enabled: hasId, staleTime: staleTimes.feed },
 )
 const files = useScopedQuery(

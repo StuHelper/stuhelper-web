@@ -26,6 +26,7 @@ const mimeTypes = {
 async function startRealHttpFixture() {
   const distDir = path.resolve(process.cwd(), 'dist');
   const summaryTrace = [];
+  const reviewTrace = [];
   let revoked = false;
   const school = { id: 'school', kind: 'school', school_id: 'school', name: 'Test University', credits: null, inactive: false };
   const dept = { id: 'dept', kind: 'department', school_id: 'school', name: 'Computing', credits: null, inactive: false };
@@ -112,7 +113,12 @@ async function startRealHttpFixture() {
       }
       if (p === '/api/v1/reviews/presentation') return json({ effective: { school_id: 'school', revision: 1, rating_texts: {} }, configured: null, source: 'default' });
       if (p === '/api/v1/reviews/statistics') return json({ courses: [], next: '', dimensions: [], from: null });
-      if (p === '/api/v1/reviews') return json({ items: [], next: '', low_score_fold_threshold: -10 });
+      if (p === '/api/v1/reviews') {
+        const headers = { 'Cache-Control': 'private, no-cache', ETag: '"reviews-1"' };
+        const status = req.headers['if-none-match'] === headers.ETag ? 304 : 200;
+        reviewTrace.push(status);
+        return json({ items: [], next: '', low_score_fold_threshold: -10 }, status, headers);
+      }
       return json({ code: 'not_found' }, 404);
     }
 
@@ -131,6 +137,7 @@ async function startRealHttpFixture() {
   return {
     baseUrl: `http://127.0.0.1:${address.port}`,
     summaryTrace,
+    reviewTrace,
     setRevoked: (value) => { revoked = value; },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
@@ -393,6 +400,7 @@ test('guard 403 challenge_required suspends concurrent requests, opens one verif
     passed = true;
     return route.fulfill({
       json: {
+        scope: 'read',
         pass_token: 'gp_browser_verified',
         expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
         remaining_quota: 30,
@@ -485,6 +493,10 @@ test('conditional ETag 200 -> 304 -> 403 and hover preview always revalidate ful
       expect(fixture.summaryTrace[1]).toEqual({ status: 304, ifNoneMatch: '"course-rev-1"' });
       await expect(page.getByRole('heading', { level: 1, name: 'Test Course' })).toBeVisible();
     }
+
+    await expect.poll(() => fixture.reviewTrace[0]).toBe(200);
+    await page.reload();
+    await expect.poll(() => fixture.reviewTrace.includes(304)).toBe(true);
 
     // Once server revokes access (403 no-store), reloading immediately clears stale cached detail.
     fixture.setRevoked(true);

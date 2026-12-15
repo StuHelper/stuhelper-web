@@ -1,7 +1,7 @@
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onDeactivated, watch, type InjectionKey } from 'vue'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
-import { QueryClient, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
+import { hashKey, QueryCache, QueryClient, useQueryClient } from '@tanstack/vue-query'
 import {
   clearScopeQueries,
   queryKeys,
@@ -23,10 +23,7 @@ import { validatorOf } from './api/schema'
 import { sessionKey, useSdk } from './session'
 import { accessKey } from '../features/account/access'
 
-export { clearScopeQueries, keepPreviousData, queryKeys, resetAccountCache, staleTimes, type QueryScope }
-
-/** Internal sentinel allowing `useScopedQuery` loaders to resolve to `undefined` or wipe denied data without TanStack Query v5 ignoring `undefined`. */
-export const UNDEFINED_DATA = Symbol('scoped_query_undefined')
+export { clearScopeQueries, queryKeys, resetAccountCache, staleTimes, type QueryScope }
 
 export function formatScopeKey(scope: QueryScope): string {
   return `${scope.principalId ?? 'anon'}::${scope.schoolId ?? 'none'}`
@@ -38,6 +35,18 @@ export function formatScopeKey(scope: QueryScope): string {
  */
 export function createWebQueryClient() {
   return new QueryClient({
+    queryCache: new QueryCache({
+      onError(error, query) {
+        // TanStack only reports settled, non-cancelled fetches here. Clear this instance
+        // without remounting its observers, losing the error, or triggering another fetch.
+        const denied = error instanceof ApiError
+          ? error.denied
+          : error instanceof Error && 'code' in error && (error.code === 'forbidden' || error.code === 'unauthenticated')
+        if (!denied) return
+        summaryPreviews.delete(query.queryHash)
+        if (query.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 })
+      },
+    }),
     defaultOptions: {
       queries: {
         staleTime: staleTimes.feed,
@@ -215,16 +224,16 @@ export function useBatchers(): WebBatchers {
  * Never written into TanStack Query's authoritative cache so full `/summary` revalidation is never skipped.
  */
 const maxPreviewEntries = 64
-const summaryPreviews = new Map<string, unknown>()
+const summaryPreviews = new Map<string, { scope: string; data: unknown }>()
 
 function previewKey(scope: QueryScope, id: string): string {
-  return `${formatScopeKey(scope)}::${id}`
+  return hashKey(queryKeys.catalog.summary(scope, id))
 }
 
 export function recordSummaryPreview<T>(scope: QueryScope, id: string, preview: T) {
   const key = previewKey(scope, id)
   if (summaryPreviews.has(key)) summaryPreviews.delete(key)
-  summaryPreviews.set(key, preview)
+  summaryPreviews.set(key, { scope: formatScopeKey(scope), data: preview })
   if (summaryPreviews.size > maxPreviewEntries) {
     const oldest = summaryPreviews.keys().next().value
     if (oldest !== undefined) summaryPreviews.delete(oldest)
@@ -232,7 +241,7 @@ export function recordSummaryPreview<T>(scope: QueryScope, id: string, preview: 
 }
 
 export function peekSummaryPreview<T>(scope: QueryScope, id: string): T | undefined {
-  return summaryPreviews.get(previewKey(scope, id)) as T | undefined
+  return summaryPreviews.get(previewKey(scope, id))?.data as T | undefined
 }
 
 export function clearSummaryPreviews(scope?: QueryScope) {
@@ -240,9 +249,9 @@ export function clearSummaryPreviews(scope?: QueryScope) {
     summaryPreviews.clear()
     return
   }
-  const prefix = `${formatScopeKey(scope)}::`
-  for (const key of summaryPreviews.keys()) {
-    if (key.startsWith(prefix)) summaryPreviews.delete(key)
+  const target = formatScopeKey(scope)
+  for (const [key, preview] of summaryPreviews) {
+    if (preview.scope === target) summaryPreviews.delete(key)
   }
 }
 
@@ -286,16 +295,7 @@ export function useDetailPrefetch() {
       const key = queryKeys.catalog.summary(capturedScope, id)
       void queryClient.prefetchQuery({
         queryKey: key,
-        queryFn: async ({ signal }) => {
-          try {
-            return await fetchFull(signal)
-          } catch (failure) {
-            if (!signal.aborted && failure instanceof ApiError && failure.denied && queryClient.getQueryCache().find({ queryKey: key, exact: true })) {
-              queryClient.setQueryData(key, UNDEFINED_DATA)
-            }
-            throw failure
-          }
-        },
+        queryFn: ({ signal }) => fetchFull(signal),
         staleTime: staleTimes.detail,
       })
     }, delayMs)

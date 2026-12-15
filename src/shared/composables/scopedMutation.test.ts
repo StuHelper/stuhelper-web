@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { effectScope, watch } from 'vue'
+import { deferred } from '../../../tests/deferred'
 import { ApiError } from '../api/errors'
 import { createWebQueryClient } from '../query'
 import { useScopedMutation, useScopedQuery } from './async'
@@ -40,6 +41,29 @@ describe('Scope-bound writes', () => {
     expect(serialized).not.toContain('139****2222')
     expect(serialized).not.toContain('work')
     scope2.stop()
+  })
+
+  it('invalidates the origin after an in-flight write outlives its owner without returning the receipt', async () => {
+    const queryClient = createWebQueryClient()
+    const scope = effectScope()
+    const started = deferred<void>()
+    const response = deferred<string>()
+    const sent = vi.fn(() => {
+      started.resolve()
+      return response.promise
+    })
+    const key = ['anon', 'global', 'drafts']
+    queryClient.setQueryData(key, ['old'])
+    const write = scope.run(() => useScopedMutation({ queryClient, invalidateKeys: () => [key] }))!
+    const pending = write.run('save', {}, sent)
+    await started.promise
+    expect(write.busy.value).toBe(true)
+    await write.run('save', {}, sent)
+    expect(sent).toHaveBeenCalledTimes(1)
+    scope.stop()
+    response.resolve('private')
+    expect(await pending).toBeUndefined()
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
   })
 
   it('never fires onSuccess when unmounted before execution and isolates per-call onSuccess across failed and subsequent writes', async () => {

@@ -36,8 +36,16 @@ test('Boya course details show an empty materials list and separate attendance s
   await page.route('**/api/v1/system/capabilities', route => route.fulfill({ json: { api_version: 1, capabilities: ['community.posts.read', 'community.posts.write', 'catalog.read'] } }));
   await page.route('**/api/v1/community/boya/courses/North?**', route => route.fulfill({ json: {
     id: 'North', school_id: 'school', external_id: '01', course_name: 'Sample Seminar', campus_name: 'North',
+    description: 'Plain fallback', description_html: '<p>Legacy description</p>',
+    description_blocks: [
+      { type: 'rich', html: '<p>First paragraph</p>' },
+      { type: 'image', src: 'https://school.invalid/poster.png', alt: 'Course poster' },
+      { type: 'rich', html: '<p>Second paragraph</p>' },
+    ],
     max_count: 30, material_image_count: 0, post_count: 0, report_count: 0, attendance_tags: [], synced_at: '2026-10-12T00:00:00Z',
   } }));
+  const poster = await QRCode.toBuffer('Sample poster');
+  await page.route('https://school.invalid/poster.png', route => route.fulfill({ contentType: 'image/png', body: poster }));
   const writes = [];
   let refreshes = 0;
   await page.route('**/api/v1/community/boya/courses/North/materials?**', route => {
@@ -53,6 +61,11 @@ test('Boya course details show an empty materials list and separate attendance s
   await page.goto('/community/boya/North?lang=' + locale);
   await expect(page.getByText('North', { exact: true })).toBeVisible();
   await expect(page.getByText(community.boya.noMaterialsTitle)).toBeVisible();
+  const blocks = page.locator('.boya-rich-prose > *');
+  await expect(blocks).toHaveCount(3);
+  await expect(blocks.nth(0)).toHaveText('First paragraph');
+  await expect(blocks.nth(1).getByRole('img', { name: 'Course poster' })).toBeVisible();
+  await expect(blocks.nth(2)).toHaveText('Second paragraph');
   await page.getByRole('link', { name: community.boya.addAttendanceBtn }).click();
   await page.locator('[data-method-toggle="qr"]').click();
   for (const stage of ['check_in', 'check_out']) {

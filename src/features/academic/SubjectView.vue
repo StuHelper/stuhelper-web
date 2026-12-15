@@ -107,7 +107,7 @@ const courseFeed = ref<InstanceType<typeof ReviewFeed>>()
 const mentorFeed = ref<InstanceType<typeof ReviewFeed>>()
 
 // Fetch full course/teacher summary through the shared useScopedQuery wrapper so SubjectView,
-// QuickView, and hover prefetch share the exact same queryKey, sentinel handling, and 401/403 denial policy.
+// QuickView, and hover prefetch share the exact same queryKey and 401/403 denial policy.
 // List-row previews are supplied solely as `fallbackPlaceholder` and `refetchOnMount: 'always'`
 // ensures every detail entry performs conditional authorization revalidation (304 if unchanged,
 // or immediate preview clearance on 403/404) while rendering frame 0 without skeleton flash.

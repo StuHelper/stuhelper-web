@@ -6,7 +6,6 @@ import type { components as Moderation } from '@stuhelper/sdk/generated/moderati
 import type { components as Reviews } from '@stuhelper/sdk/generated/reviews'
 import { saveBlob, segment, type Http, type Query } from '../../shared/api/http'
 import { arrayValidator, isPublicReviewId, objectValidator, publicReviewIdSchema, validatorOf } from '../../shared/api/schema'
-import { decodeReviewResponse, textEncodingHeader, textEncodingVersion } from './text-encoding'
 import { inject } from 'vue'
 import { sessionKey, useHttp } from '../../shared/session'
 import { subjectPath as catalogSubjectPath, type Addressable } from './paths'
@@ -58,14 +57,8 @@ export type OwnOverview = Reviews['schemas']['OwnOverview']
 /** The name fields a review card shows. Catalog objects and own-record references both provide them. */
 export type NamedObject = { id: string; kind: string; name: string }
 
-// Community review reads carry title and body in text encoding v1; see text-encoding.ts.
-const reviewTextHeaders = { [textEncodingHeader]: textEncodingVersion }
-// Base64url expands UTF-8. A page can contain 20 roots with three replies each,
-// or up to 100 own entries. Details and other endpoints use the default limit.
+// A page may include 20 roots with three replies each or up to 100 own entries.
 const reviewPageBytes = 10 * 1024 * 1024
-function encoded<T>(validate: (value: unknown) => T) {
-  return (value: unknown) => validate(decodeReviewResponse(value))
-}
 
 const catalogKindSchema = v.picklist([
   'school',
@@ -406,11 +399,11 @@ export class AcademicApi {
   }
 
   reviews(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes })
+    return this.http.json('/api/v1/reviews', parse.reviewPage, { query, signal, jsonMaxBytes: reviewPageBytes })
   }
 
   review(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders })
+    return this.http.json(`/api/v1/reviews/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
   }
 
   statistics(query: Query, signal?: AbortSignal) {
@@ -449,11 +442,11 @@ export class AcademicApi {
   }
 
   myEntries(query: Query, signal?: AbortSignal) {
-    return this.http.json('/api/v1/reviews/me/entries', encoded(parse.reviewPage), { query, signal, headers: reviewTextHeaders, jsonMaxBytes: reviewPageBytes })
+    return this.http.json('/api/v1/reviews/me/entries', parse.reviewPage, { query, signal, jsonMaxBytes: reviewPageBytes })
   }
 
   myEntry(id: string, signal?: AbortSignal) {
-    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, encoded(parse.review), { query: { include_appends: true }, signal, headers: reviewTextHeaders })
+    return this.http.json(`/api/v1/reviews/me/entries/${segment(id)}`, parse.review, { query: { include_appends: true }, signal })
   }
 
   myDrafts(query: Query, signal?: AbortSignal) {

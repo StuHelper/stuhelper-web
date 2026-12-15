@@ -45,22 +45,26 @@ test('verification routes reused by the router show their own flow in both direc
 test('a successful vote retry shows the result the first attempt lost', async ({ page }, info) => {
   const all = catalogue(info), locale = info.project.metadata.locale;
   await academicFixture(page);
-  let posts = 0;
+  const keys = [];
   // A public ID may start with a digit; the card anchor still resolves.
   const id = '9VoteRetry01';
   const review = { id, root_id: id, kind: 'course', school_id: 'school', target_id: 'course', term_id: 'fall', title: 'Review', body: 'Content', ratings: [3, 3, 3, 3, 3], author: { anonymous: true, handle: 'anonymous' }, revision: 1, published_at: '2026-10-31T00:00:00Z', upvotes: 0, downvotes: 0, my_vote: 0, mine: false, state: 'published', can_edit: false };
   await page.route(`**/api/v1/reviews/${id}{,?*}`, (route) => route.fulfill({ json: review }));
   await page.route(`**/api/v1/reviews/${id}/actions`, (route) => {
-    posts += 1;
+    keys.push(route.request().headers()['idempotency-key']);
     Object.assign(review, { upvotes: 1, my_vote: 1, revision: 2 });
-    return posts === 1 ? route.abort() : route.fulfill({ json: { id, state: 'published', revision: 2 } });
+    return keys.length === 1 ? route.abort() : route.fulfill({ json: { id, state: 'published', revision: 2 } });
   });
   await page.goto(`${base}/reviews/${id}?lang=${locale}`);
   const vote = page.locator(`.pinned #review-${id} .vote.up`);
   await vote.click();
-  await page.getByRole('button', { name: all.common.retryOriginal ?? all.common.retry, exact: true }).click();
+  const retry = page.getByRole('button', { name: all.common.retryOriginal, exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.locator(`.pinned #review-${id} .corner-action`)).toBeEnabled();
+  await retry.click();
   await expect(vote).toHaveAttribute('aria-pressed', 'true');
-  expect(posts).toBe(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
 });
 
 test('switching the edited resource loads and saves the object named by the address', async ({ page }, info) => {
@@ -139,7 +143,10 @@ test('own vote receipts link to the review and a withdrawal removes only the sel
   await page.route('**/api/v1/reviews/me/references?**', route => route.fulfill({ json: {
     items: [{ id: 'course', kind: 'course', name: 'Referenced course' }], missing_ids: ['term'],
   } }));
+  const keys = [];
   await page.route(`**/api/v1/reviews/${ids.down}/actions`, route => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length === 1) return route.abort();
     expect(route.request().postDataJSON()).toEqual({ action: 'vote', vote: 0 });
     votes = votes.filter(vote => vote.id !== ids.down);
     return route.fulfill({ json: { id: ids.down } });
@@ -149,7 +156,14 @@ test('own vote receipts link to the review and a withdrawal removes only the sel
   const down = page.getByRole('listitem').filter({ hasText: all.search.votes.down });
   await expect(down.getByRole('link', { name: /Referenced course/ })).toHaveAttribute('href', `/reviews/${ids.down}`);
   await down.getByRole('button', { name: all.search.votes.cancel }).click();
+  const up = page.getByRole('listitem').filter({ hasText: all.search.votes.up });
+  const retry = down.getByRole('button', { name: all.common.retryOriginal, exact: true });
+  await expect(retry).toBeVisible();
+  await expect(up.getByRole('button', { name: all.search.votes.cancel })).toBeEnabled();
+  await retry.click();
   await expect(down).toHaveCount(0);
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
   await expect(page.getByText(all.search.votes.up, { exact: true })).toBeVisible();
   expect(votes.map(vote => vote.id)).toEqual([ids.up]);
 });

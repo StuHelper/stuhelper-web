@@ -43,14 +43,7 @@ export function useBoyaAttachments() {
   const uploadingSlot = ref<'' | SlotName>('')
   const uploadError = ref('')
   const hasDecodedQr = computed(() => checkInSlot.value?.kind === 'qr' || checkOutSlot.value?.kind === 'qr')
-  const slotSessions: Record<SlotName, { fileKey: string; session: UploadMediaSession } | null> = {
-    check_in: null,
-    check_out: null,
-  }
-
-  function fileSessionKey(file: File) {
-    return `${file.name}\0${file.size}\0${file.lastModified}\0${file.type}`
-  }
+  const pendingUploads: Partial<Record<SlotName, { fingerprint: string; session: UploadMediaSession }>> = {}
 
   function selectQrCodeType(next: QrCodeType) {
     if (next === 'miniprogram' && hasDecodedQr.value) return
@@ -62,7 +55,7 @@ export function useBoyaAttachments() {
       work.cancel()
       uploadingSlot.value = ''
     }
-    slotSessions[slot] = null
+    delete pendingUploads[slot]
     const target = slot === 'check_in' ? checkInSlot : checkOutSlot
     if (target.value?.kind === 'image') {
       URL.revokeObjectURL(target.value.preview)
@@ -87,12 +80,6 @@ export function useBoyaAttachments() {
     if (file.size > MAX_BOYA_RAW_FILE_BYTES) {
       uploadError.value = t('community.imageTooLarge')
       return
-    }
-    const fileKey = fileSessionKey(file)
-    let slotSession = slotSessions[slot]
-    if (!slotSession || slotSession.fileKey !== fileKey) {
-      slotSession = { fileKey, session: new UploadMediaSession() }
-      slotSessions[slot] = slotSession
     }
     const signal = work.start()
     let preview = ''
@@ -119,7 +106,7 @@ export function useBoyaAttachments() {
       if (processed.kind === 'image') preview = processed.previewUrl
       if (signal.aborted) return
       if (processed.kind === 'qr') {
-        slotSessions[slot] = null
+        delete pendingUploads[slot]
         if (startedAsMiniProgram) {
           qrCodeType.value = 'qr'
         }
@@ -130,7 +117,7 @@ export function useBoyaAttachments() {
         return
       }
       if (!canUploadMedia.value) {
-        slotSessions[slot] = null
+        delete pendingUploads[slot]
         uploadError.value = errorText('unavailable')
         return
       }
@@ -139,11 +126,19 @@ export function useBoyaAttachments() {
         return
       }
       const versionId = await uploadCommunityImage(sdk.http, processed.file, boyaMaterialPurpose, {
-        ...slotSession.session.keys,
         signal,
+        keysForDigest(digest) {
+          // Re-selection and compression can both create a new File for the same upload.
+          const { name, type, size } = processed.file
+          const fingerprint = `${name}\0${type}\0${size}\0${digest}`
+          if (pendingUploads[slot]?.fingerprint !== fingerprint) {
+            pendingUploads[slot] = { fingerprint, session: new UploadMediaSession() }
+          }
+          return pendingUploads[slot].session.keys
+        },
       })
       if (signal.aborted) return
-      slotSessions[slot] = null
+      delete pendingUploads[slot]
       preview = ''
       const val: SlotAttachment = {
         kind: 'image',

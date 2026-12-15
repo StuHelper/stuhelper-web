@@ -21,7 +21,7 @@ export function useReviewComposer(
   const verification = useVerification()
   const schoolData = useScopedQuery(
     (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'verification', 'school-data-editor', props.kind, textOnly.value],
-    (signal) => (props.kind === 'course' && !textOnly.value && session.state.value === 'member' ? verification.schoolData(signal) : Promise.resolve(undefined)),
+    (signal) => (props.kind === 'course' && !textOnly.value && session.state.value === 'member' ? verification.schoolData(signal) : Promise.resolve(null)),
     { staleTime: staleTimes.detail },
   )
   // Enrollment is checked only for terms up to the authorized term; later terms are labeled unknown.

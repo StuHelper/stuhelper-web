@@ -246,13 +246,14 @@ const courseAttendance = computed(() => formatCourseAttendance(props.course, t))
     </div>
 
     <div
-      v-if="course.description_html || course.description"
+      v-if="course.description_blocks?.length || course.description_html || course.description"
       class="community-boya-intro"
     >
       <h3 class="community-boya-section-label">
         {{ t('community.boya.introTitle') }}
       </h3>
       <BoyaRichDescription
+        :blocks="course.description_blocks"
         :html="course.description_html"
         :text="course.description"
       />

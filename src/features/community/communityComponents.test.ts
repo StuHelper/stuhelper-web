@@ -16,7 +16,7 @@ const queryScope = ref({ principalId: 'user-1', schoolId: 'school-a' })
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   httpBlob: vi.fn<(path: string, limit: number, opts?: { signal?: AbortSignal }) => Promise<Blob>>(),
-  uploadCommunityImage: vi.fn(),
+  uploadImageBytes: vi.fn(),
   processBoyaAttachment: vi.fn(),
   communityApi: {
     getPost: vi.fn(),
@@ -84,9 +84,13 @@ vi.mock('./api', async (importOriginal) => {
   return {
     ...actual,
     useCommunityApi: () => mocks.communityApi,
-    uploadCommunityImage: (...args: unknown[]) => mocks.uploadCommunityImage(...args),
   }
 })
+
+vi.mock('@stuhelper/sdk/domains/media', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@stuhelper/sdk/domains/media')>(),
+  uploadImageBytes: mocks.uploadImageBytes,
+}))
 
 vi.mock('./qrMedia', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./qrMedia')>()
@@ -445,21 +449,21 @@ describe('Community components & composables H4/R3.4 hardening', () => {
 
     // Attempt 1 fails with transient error
     const firstKeys: Array<{ createKey?: string; contentKey?: string; signal?: AbortSignal }> = []
-    mocks.uploadCommunityImage.mockImplementationOnce(async (_http, _f, _p, opts) => {
+    mocks.uploadImageBytes.mockImplementationOnce(async (_http, _f, _p, opts) => {
       firstKeys.push(opts)
       throw new ApiError('upload_paused')
     })
     selectFile()
-    await vi.waitFor(() => expect(mocks.uploadCommunityImage).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(mocks.uploadImageBytes).toHaveBeenCalledTimes(1))
     await flush()
 
     // Attempt 2 retries same file -> reuses identical (createKey, contentKey)
-    mocks.uploadCommunityImage.mockImplementationOnce(async (_http, _f, _p, opts) => {
+    mocks.uploadImageBytes.mockImplementationOnce(async (_http, _f, _p, opts) => {
       firstKeys.push(opts)
       return 'media-ver-1'
     })
     host.querySelector<HTMLButtonElement>('#community-composer-form .notice-error button')!.click()
-    await vi.waitFor(() => expect(mocks.uploadCommunityImage).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mocks.uploadImageBytes).toHaveBeenCalledTimes(2))
     await flush()
 
     expect(firstKeys[0]?.createKey).toBeTruthy()
@@ -468,18 +472,18 @@ describe('Community components & composables H4/R3.4 hardening', () => {
 
     // A distinct file with identical metadata must get its own upload keys.
     const other = new File([new Uint8Array([3, 2, 1])], file.name, { type: file.type, lastModified: file.lastModified })
-    mocks.uploadCommunityImage.mockRejectedValueOnce(new ApiError('upload_paused'))
+    mocks.uploadImageBytes.mockRejectedValueOnce(new ApiError('upload_paused'))
     selectFile()
     await flush()
-    mocks.uploadCommunityImage.mockResolvedValueOnce('media-ver-2')
+    mocks.uploadImageBytes.mockResolvedValueOnce('media-ver-2')
     Object.defineProperty(fileInput!, 'files', { value: [other], configurable: true })
     fileInput!.dispatchEvent(new Event('change'))
     await flush()
-    expect(mocks.uploadCommunityImage.mock.calls[3]![3].createKey).not.toBe(mocks.uploadCommunityImage.mock.calls[2]![3].createKey)
+    expect(mocks.uploadImageBytes.mock.calls[3]![3].createKey).not.toBe(mocks.uploadImageBytes.mock.calls[2]![3].createKey)
 
     // In-flight upload aborts when drawer closes and when school switches
     let capturedSignal!: AbortSignal
-    mocks.uploadCommunityImage.mockImplementationOnce((_http, _f, _p, opts) => new Promise((_resolve, reject) => {
+    mocks.uploadImageBytes.mockImplementationOnce((_http, _f, _p, opts) => new Promise((_resolve, reject) => {
       capturedSignal = opts.signal
       opts.signal.addEventListener('abort', () => reject(new ApiError('cancelled')), { once: true })
     }))
@@ -496,7 +500,7 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     await flush()
     const reopenedInput = host.querySelector<HTMLInputElement>('input[type="file"]')!
     let schoolSignal!: AbortSignal
-    mocks.uploadCommunityImage.mockImplementationOnce((_http, _f, _p, opts) => new Promise((_resolve, reject) => {
+    mocks.uploadImageBytes.mockImplementationOnce((_http, _f, _p, opts) => new Promise((_resolve, reject) => {
       schoolSignal = opts.signal
       opts.signal.addEventListener('abort', () => reject(new ApiError('cancelled')), { once: true })
     }))
@@ -538,7 +542,7 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     app = undefined
     host.remove()
 
-    // Test useBoyaAttachments without media.files: QR decode succeeds, raw image fallback does not call uploadCommunityImage
+    // Test useBoyaAttachments without media.files: QR decode succeeds, raw image fallback does not call uploadImageBytes
     let api!: ReturnType<typeof useBoyaAttachments>
     mountWithRouter({
       setup() {
@@ -559,38 +563,55 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     mocks.processBoyaAttachment.mockResolvedValueOnce({ kind: 'qr', qrPayload: 'https://boya.example/qr' })
     await api.onSelectSlotFile('check_in', makeEvent(file))
     expect(api.checkInSlot.value).toEqual({ kind: 'qr', qrPayload: 'https://boya.example/qr' })
-    expect(mocks.uploadCommunityImage).not.toHaveBeenCalled()
+    expect(mocks.uploadImageBytes).not.toHaveBeenCalled()
 
     mocks.processBoyaAttachment.mockResolvedValueOnce({ kind: 'image', file, previewUrl: 'blob:p-no-media' })
     await api.onSelectSlotFile('check_out', makeEvent(file))
     expect(api.checkOutSlot.value).toBeNull()
     expect(api.uploadError.value).toBeTruthy()
-    expect(mocks.uploadCommunityImage).not.toHaveBeenCalled()
+    expect(mocks.uploadImageBytes).not.toHaveBeenCalled()
 
     // Enable media.files and test signal propagation, clearSlot abort, school-switch abort, and key reuse
     capabilitySet.value = new Set(['community.posts.read', 'community.posts.write', 'media.files'])
     await flush()
 
-    const seenOpts: Array<{ createKey?: string; contentKey?: string; signal?: AbortSignal }> = []
-    mocks.processBoyaAttachment.mockResolvedValue({ kind: 'image', file, previewUrl: 'blob:p1' })
-    mocks.uploadCommunityImage
-      .mockImplementationOnce(async (_h, _f, _p, opts) => {
-        seenOpts.push(opts)
-        throw new ApiError('upload_paused')
-      })
-      .mockImplementationOnce(async (_h, _f, _p, opts) => {
-        seenOpts.push(opts)
-        return 'media-boya-1'
-      })
+    mocks.processBoyaAttachment.mockImplementation(async (selected: File) => ({
+      kind: 'image', file: selected, previewUrl: 'blob:p1',
+    }))
+    const uploads = mocks.uploadImageBytes.mock.calls
+    mocks.uploadImageBytes.mockRejectedValueOnce(new ApiError('upload_paused')).mockResolvedValueOnce('media-boya-1')
 
     api.clearSlot('check_in')
     await api.onSelectSlotFile('check_in', makeEvent(file))
     expect(api.checkInSlot.value).toBeNull()
-    await api.onSelectSlotFile('check_in', makeEvent(file))
+    // Re-selecting the same file after the input was cleared creates a new File.
+    const reselected = new File([new Uint8Array([4, 5, 6])], 'qr.png', { type: 'image/png', lastModified: 2000 })
+    await api.onSelectSlotFile('check_in', makeEvent(reselected))
     expect(api.checkInSlot.value).toMatchObject({ kind: 'image', id: 'media-boya-1' })
-    expect(seenOpts[1]?.createKey).toBe(seenOpts[0]?.createKey)
-    expect(seenOpts[1]?.contentKey).toBe(seenOpts[0]?.contentKey)
-    expect(mocks.processBoyaAttachment.mock.calls[0]?.[1]?.signal).toBeTruthy()
+    const { createKey, contentKey } = uploads[0]![3]
+    expect(createKey).toBeTruthy()
+    expect(contentKey).toBeTruthy()
+    expect(uploads[1]![3]).toMatchObject({ createKey, contentKey })
+    expect(uploads[1]![3].signal).toBe(mocks.processBoyaAttachment.mock.calls.at(-1)![1].signal)
+
+    // A different File can have the same metadata and completely different bytes.
+    const other = new File([new Uint8Array([6, 5, 4])], file.name, { type: file.type, lastModified: file.lastModified })
+    mocks.uploadImageBytes.mockRejectedValueOnce(new ApiError('upload_paused')).mockResolvedValueOnce('media-boya-2')
+    await api.onSelectSlotFile('check_out', makeEvent(file))
+    await api.onSelectSlotFile('check_out', makeEvent(other))
+    expect(uploads.at(-1)![3].createKey).not.toBe(uploads.at(-2)![3].createKey)
+    expect(uploads.at(-1)![3].contentKey).not.toBe(uploads.at(-2)![3].contentKey)
+
+    // The upload binds the processed filename even when the input File is unchanged.
+    api.clearSlot('check_out')
+    mocks.uploadImageBytes.mockRejectedValueOnce(new ApiError('upload_paused')).mockResolvedValueOnce('media-boya-3')
+    await api.onSelectSlotFile('check_out', makeEvent(file))
+    const renamed = new File([file], 'renamed.png', { type: file.type })
+    mocks.processBoyaAttachment.mockResolvedValueOnce({ kind: 'image', file: renamed, previewUrl: 'blob:p3' })
+    await api.onSelectSlotFile('check_out', makeEvent(file))
+    expect(uploads.at(-1)![1].sha256).toBe(uploads.at(-2)![1].sha256)
+    expect(uploads.at(-1)![3].createKey).not.toBe(uploads.at(-2)![3].createKey)
+    expect(uploads.at(-1)![3].contentKey).not.toBe(uploads.at(-2)![3].contentKey)
 
     // clearSlot aborts in-flight processBoyaAttachment / decodeBoyaQrCode
     let abortSignal!: AbortSignal

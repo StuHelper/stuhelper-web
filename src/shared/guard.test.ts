@@ -56,6 +56,19 @@ describe('Guard 403 challenge_required suspension and replay (GUARD-REPLAY-01)',
     expect(guard.pending.value?.challenge.level).toBe('L2')
     expect(onDenied).not.toHaveBeenCalled()
 
+    const headers: Headers[] = []
+    server.use(
+      mswHttp.get('/api/v1/catalog/directory', ({ request }) => {
+        headers.push(request.headers)
+        return HttpResponse.json({ items: [] })
+      }),
+      mswHttp.get('/api/v1/resources/items/r1/download', ({ request }) => {
+        headers.push(request.headers)
+        return HttpResponse.json({ items: [] })
+      }),
+    )
+    // A different read category joins the open review challenge.
+    const directory = http.json('/api/v1/catalog/directory', parse)
     guard.submitProof({ ticket: 'tc_valid_ticket', randstr: '@l2' })
 
     const results = await Promise.all(pendingRequests)
@@ -64,16 +77,13 @@ describe('Guard 403 challenge_required suspension and replay (GUARD-REPLAY-01)',
     expect(guard.pending.value).toBeNull()
     expect(onDenied).not.toHaveBeenCalled()
 
-    // Subsequent review.read request immediately attaches the cached review.read pass token on first attempt.
-    let sawPassHeader = false
-    server.use(
-      mswHttp.get('/api/v1/reviews/summaries', ({ request }) => {
-        sawPassHeader = request.headers.get('X-Guard-Pass') === state.guardPassToken
-        return HttpResponse.json({ items: [{ target_id: 'c-5', kind: 'course', review_count: 1, recommendation: 'recommended', dimensions: [] }], policy: { min_reviews: 1 }, generated_at: '2026-12-09T00:00:00Z' })
-      }),
-    )
-    await http.json('/api/v1/reviews/summaries', parse, { query: { kind: 'course', ids: 'c-5' } })
-    expect(sawPassHeader).toBe(true)
+    expect(guard.coordinator.getPassToken('resource.download')).toBeUndefined()
+    await directory
+    await http.json('/api/v1/catalog/directory', parse)
+    await http.json('/api/v1/resources/items/r1/download', parse)
+    expect(headers.map(h => h.get('X-Guard-Pass'))).toEqual([state.guardPassToken, state.guardPassToken, null])
+    expect(headers.map(h => h.get('X-StuHelper-Client'))).toEqual(['web', 'web', 'web'])
+    expect(state.guardVerifyCount).toBe(1)
   })
 
   it('keeps the challenge dialog open with an error when verify rejects a ticket and replays after retry', async () => {

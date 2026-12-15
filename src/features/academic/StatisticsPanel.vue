@@ -82,7 +82,7 @@ watch(statsKey, () => {
 // "last two years" keeps the terms of the last two school years by the catalogue's order key.
 const charts = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'stats-charts', props.kind, props.targetId],
-  async (signal) => (await api.summaries(props.kind, [props.targetId], true, signal)).items[0],
+  async (signal) => (await api.summaries(props.kind, [props.targetId], true, signal)).items[0] ?? null,
   { staleTime: staleTimes.detail },
 )
 

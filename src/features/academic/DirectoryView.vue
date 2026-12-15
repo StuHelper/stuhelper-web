@@ -42,7 +42,7 @@ const campus = useCampusId()
 const school = computed(() => props.schoolId ?? campus.value)
 const schoolName = useScopedQuery(
   (scope) => queryKeys.catalog.object(scope, props.schoolId ?? ''),
-  async (signal) => (props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name : undefined),
+  async (signal) => (props.schoolId ? (await api.lookup([props.schoolId], signal)).get(props.schoolId)?.name ?? '' : ''),
   { enabled: computed(() => Boolean(props.schoolId)), staleTime: staleTimes.dictionaries },
 )
 const page = usePageFilters(['q', 'category', 'nature', 'department', 'teacher', 'sort', 'view'] as const, {
@@ -165,7 +165,7 @@ watch(() => results.pages.value[0], (first, prev) => {
 // would all count zero. A one-row request without the department supplies their counts.
 const otherDepartments = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'catalog', 'other-departments', props.kind, school.value, applied.value],
-  async (signal) => (applied.value.department ? namedDepartments((await api.directory(query('', { department_id: undefined, limit: 1 }), signal)).department_facets) : undefined),
+  async (signal) => (applied.value.department ? namedDepartments((await api.directory(query('', { department_id: undefined, limit: 1 }), signal)).department_facets) : null),
   { staleTime: staleTimes.directory },
 )
 const teacherName = useScopedQuery(

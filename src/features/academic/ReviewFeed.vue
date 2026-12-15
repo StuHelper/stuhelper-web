@@ -144,7 +144,7 @@ const filters = useScopedQuery(
 const pinned = useScopedQuery(
   (scope) => [scope.principalId ?? 'anon', scope.schoolId ?? 'global', 'reviews', 'pinned', props.kind, props.targetId ?? '', props.pinnedId ?? ''],
   async (signal) => {
-    if (!props.pinnedId) return undefined
+    if (!props.pinnedId) return null
     const review = await api.review(props.pinnedId, signal)
     if (review.id !== review.root_id || review.kind !== props.kind) {
       throw new ApiError('not_found')
