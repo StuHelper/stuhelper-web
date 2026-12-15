@@ -17,17 +17,14 @@ jobs:
     uses: StuHelper/stuhelper-tooling/.github/workflows/node-checks.yml@v0.1.21
     with:
       name: Web checks
-  contribution-browser:
+  build-browser:
     needs: changes
     if: needs.changes.outputs.browser == 'true'
-    name: Contribution browser checks (${{ matrix.locale }})
-    strategy:
-      fail-fast: false
-      matrix:
-        locale: [zh-CN, en-US, fr-FR, ru-RU, ja-JP, ko-KR, es-ES, ar-EG]
+    name: Build Web for browser checks
     runs-on: ubuntu-26.04
-    # Each locale runs its desktop and phone projects serially.
-    timeout-minutes: 60
+    timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.dist.outputs.artifact-id }}
     env:
       LEFTHOOK: '0'
     steps:
@@ -36,6 +33,38 @@ jobs:
           persist-credentials: false
       - uses: StuHelper/stuhelper-tooling/actions/setup@v0.1.21
       - uses: StuHelper/stuhelper-tooling/actions/frontend-cache@v0.1.21
+      - run: make setup
+      - name: Record source combination
+        run: |
+          git rev-parse HEAD >> "$GITHUB_STEP_SUMMARY"
+          node -e "const p = JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('#### @stuhelper/sdk\n' + p.dependencies['@stuhelper/sdk']);" >> "$GITHUB_STEP_SUMMARY"
+      - run: make build
+      - uses: actions/upload-artifact@v7.0.2
+        id: dist
+        with:
+          name: browser-dist-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+  contribution-browser:
+    needs: build-browser
+    name: Contribution browser checks (${{ matrix.locale }})
+    strategy:
+      fail-fast: false
+      matrix:
+        locale: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+            && '["zh-CN", "en-US", "fr-FR", "ar-EG"]'
+            || '["zh-CN", "en-US", "fr-FR", "ru-RU", "ja-JP", "ko-KR", "es-ES", "ar-EG"]') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      LEFTHOOK: '0'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: StuHelper/stuhelper-tooling/actions/setup@v0.1.21
       - name: Test transfer limits with an isolated Nginx proxy
         if: matrix.locale == 'zh-CN'
         run: |
@@ -44,12 +73,11 @@ jobs:
           dpkg-deb -x nginx_*.deb "$RUNNER_TEMP/proxy-test"
           PATH="$RUNNER_TEMP/proxy-test/usr/sbin:$PATH" python3 tests/deploy/test_proxy.py
       - run: make setup
-      - name: Record source combination
-        run: |
-          git rev-parse HEAD >> "$GITHUB_STEP_SUMMARY"
-          node -e "const p = JSON.parse(require('fs').readFileSync('package.json','utf8')); console.log('#### @stuhelper/sdk\n' + p.dependencies['@stuhelper/sdk']);" >> "$GITHUB_STEP_SUMMARY"
-      - name: Build Web for browser checks
-        run: make build
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-browser.outputs.artifact-id }}
+          merge-multiple: true
+          path: dist/
       - uses: StuHelper/stuhelper-tooling/actions/chromium@v0.1.21
       - name: Test desktop and mobile
         env:
@@ -60,3 +88,27 @@ jobs:
         env:
           TEST_LOCALE: ${{ matrix.locale }}
         run: xvfb-run -a pnpm exec playwright test verification-ux --workers=1 --headed --project="desktop-$TEST_LOCALE" -g 'zero layout'
+  browser-smoke:
+    needs: build-browser
+    if: github.event_name == 'pull_request'
+    name: Browser smoke (remaining locales)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      LEFTHOOK: '0'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: StuHelper/stuhelper-tooling/actions/setup@v0.1.21
+      - run: make setup
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-browser.outputs.artifact-id }}
+          merge-multiple: true
+          path: dist/
+      - uses: StuHelper/stuhelper-tooling/actions/chromium@v0.1.21
+      - name: Test desktop and mobile locale settings and portal
+        run: >-
+          pnpm browser locale-smoke.spec.mjs --workers=1
+          --project='*-ru-RU' --project='*-ja-JP' --project='*-ko-KR' --project='*-es-ES'

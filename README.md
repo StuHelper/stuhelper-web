@@ -1,6 +1,6 @@
 # StuHelper Web
 
-<!-- updated: 2026-12-14 -->
+<!-- updated: 2026-12-15 -->
 
 StuHelper 的学生端 Web 应用，基于 Vue 3、TypeScript、Vite、Vue Router、TanStack Vue Query 和 Reka UI 构建。页面覆盖校园目录、评价、学习资料、校园认证、存储贡献和个人中心。服务端判断资格和授权，并提供选课事实。
 
@@ -254,7 +254,9 @@ make build
 pnpm run browser
 ```
 
-GitHub 的 `Web checks` 工作流执行仓库检查。触发浏览器任务时，还执行隔离 Nginx 转发测试、Chromium 用例和中文、阿拉伯语桌面下的传统滚动条布局用例。见[工作流配置](.github/workflows/checks.yml)。
+GitHub 的 [Web checks 工作流](.github/workflows/checks.yml)单独执行 `make check`。触发浏览器任务时，`build-browser` 构建一次并上传 `dist/`，各 Chromium 作业下载同一份产物，使用 Vite 预览。简体中文作业额外执行一次隔离 Nginx 转发测试，简体中文和阿拉伯语作业还检查桌面传统滚动条布局。
+
+PR 对简体中文、英语、法语和阿拉伯语执行完整的桌面与移动回归。俄语、日语、韩语和西班牙语共用一个作业，在两类视口运行[语言冒烟用例](tests/e2e/locale-smoke.spec.mjs)，核对浏览器语言、日期和数字格式所用语言、门户译文与文字方向。推送到 `develop`、`main` 或手动触发时，八种语言均执行完整回归。构建后可用 `pnpm browser locale-smoke.spec.mjs` 在本地检查全部 16 个项目。
 
 `module.json` 的 `scenario_tests` 将规格编号关联到测试文件和用例标题。已登记场景包括校园准入、认证界面、目录浏览、资料流程、存储贡献和 QQ 绑定。见[模块清单](module.json)。
 
