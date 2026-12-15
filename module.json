@@ -267,6 +267,16 @@
       "tests/e2e/email-transfer-consent.spec.mjs#the consent gate lets a member withdraw without accepting the main agreements"
     ],
     "VERIFICATION-UX-01": [
+      "src/features/verification/flow.test.ts#starts student verification immediately and reveals the result after three half-second steps",
+      "src/features/verification/flow.test.ts#reports slow verification failures without an additional delay",
+      "src/features/verification/flow.test.ts#locks an uncertain student check immediately without leaving progress timers",
+      "src/features/verification/flow.test.ts#starts the verification cooldown immediately on rate limiting",
+      "src/features/verification/flow.test.ts#skips the verification delay for reduced motion while waiting for the real result",
+      "src/features/verification/flow.test.ts#ignores a successful verification response after unmount",
+      "src/features/verification/flow.test.ts#ignores an uncertain verification failure after unmount",
+      "src/features/verification/flow.test.ts#does not start verification after unmount during the email consent lookup",
+      "src/features/verification/flow.test.ts#blocks a second real-name check after an uncertain write until a successful status read",
+      "tests/e2e/verification-ux.spec.mjs#a check shows its wait, and repeated failures show a countdown that keeps submit closed",
       "tests/e2e/verification-ux.spec.mjs#verification dropdowns have zero layout displacement when opened and closed",
       "tests/e2e/verification-ux.spec.mjs#shared selects keep scroll locking by default outside verification",
       "tests/e2e/verification-ux.spec.mjs#verification status leads the page and opens the steps on request",
@@ -451,6 +461,10 @@
       "tests/e2e/resources.spec.mjs#a late folder package stays out of the next directory"
     ],
     "RS-26": [
+      "src/features/resources/PdfPreview.test.ts#shares one PDF document and page between inline and fullscreen canvases",
+      "src/features/resources/PdfPreview.test.ts#cancels PDF rendering and destroys old tasks on file change and unmount",
+      "src/features/resources/api.test.ts#caps protected preview reads at 25 MiB including transfer overhead",
+      "tests/e2e/resources.spec.mjs#PDF preview keeps the rendered page when opening and closing fullscreen",
       "tests/e2e/resources.spec.mjs#reopening an inline preview requests current access and clears denied content",
       "tests/e2e/resources.spec.mjs#switching attachments discards a late preview and reopening rechecks access"
     ],
@@ -496,6 +510,7 @@
       "src/features/storage/useCustody.test.ts#clears pending accounts when a poll loses authorization"
     ],
     "ST-10": [
+      "src/features/storage/useCustody.test.ts#times out custody writes at 85 seconds and requires lookup before resubmission",
       "src/features/storage/useCustody.test.ts#re-reads a pending account in place until the provider finishes",
       "src/features/storage/useCustody.test.ts#ignores a late poll after a mutation and its full reload",
       "tests/e2e/custody.spec.mjs#switching away from custody clears the unfinished account and password",
@@ -725,6 +740,8 @@
       "tests/e2e/batch4-architecture.spec.mjs#course and teacher homepages render three localized tabs with URL query sync and batched teacher comparison"
     ],
     "WEB-FULL-QUERY-01": [
+      "src/shared/capabilities.test.ts#shares a pending capabilities request within each app and isolates other apps",
+      "src/features/community/communityComponents.test.ts#CommunityImage retries a same-origin image without a Blob and closes on target change",
       "tests/e2e/boya-directory.spec.mjs#community post loads a protected image and marks only replies with the author flag",
       "src/shared/query.test.ts#ignores a delayed 401 from a previous account write without signing out the newly active account",
       "src/shared/query.test.ts#mounts real App.vue and clears cached queries, in-flight requests, and batchers on school switch, revocation, account switch, and sign-out",
@@ -753,16 +770,30 @@
       "src/shared/composables/async.test.ts#restarts a conflicted multi-page cursor at the first page even with keepRows"
     ],
     "CLIENT-11": [
+      "src/features/community/communityComponents.test.ts#merges concurrent reactions into the latest post when like returns first",
+      "src/features/community/communityComponents.test.ts#merges concurrent reactions into the latest post when collect returns first",
+      "src/features/community/communityComponents.test.ts#keeps uncertain comment retries bound to the original post and payload",
+      "src/features/community/communityComponents.test.ts#keeps a new school session locked when an old reaction for the same post settles",
+      "src/features/community/communityComponents.test.ts#publishes only square posts from the community composer",
+      "src/features/community/communityComponents.test.ts#isolates report retries by kind and ignores a late receipt for a different target",
+      "src/features/community/communityComponents.test.ts#reuses a timed-out reaction key and leaves the other action available",
+      "src/features/community/communityComponents.test.ts#discards old reaction receipts on post and account changes",
+      "src/features/community/communityComponents.test.ts#does not repeat the current post error when an old reaction settles",
+      "src/features/community/communityComponents.test.ts#CommunityComposerDrawer gates uploads on media.files, aborts on close/school-switch, and reuses idempotency keys on retry",
       "src/shared/composables/scopedMutation.test.ts#never fires onSuccess when unmounted before execution and isolates per-call onSuccess across failed and subsequent writes",
       "src/shared/composables/scopedMutation.test.ts#preserves the original uncertain operation onSuccess across a rejected new call and isolates sequential watch(busy) writes"
     ],
     "WEB-BOYA-01": [
+      "src/features/community/boyaCampuses.test.ts#maps upstream campus names independently of the display locale",
+      "src/features/community/qrMedia.test.ts#rejects all hung QR worker requests after 8s and allows a fresh worker retry",
+      "src/features/community/communityComponents.test.ts#BoyaCourseDetailView isolates uncertain reports and retries only the selected material",
       "tests/e2e/boya-directory.spec.mjs#Boya campus filters remain selectable after narrowing and clear an empty deep link",
       "tests/e2e/boya-directory.spec.mjs#Boya offers individual campuses even when only a shared course is loaded",
       "tests/e2e/boya-directory.spec.mjs#Boya keeps a cross-year date unambiguous and labels the entire preselection period",
       "tests/e2e/boya-directory.spec.mjs#Boya course details show an empty materials list and separate attendance stages"
     ],
     "I18N-09": [
+      "src/app/startup.test.ts#keeps runtime locale metadata aligned with the eight policy languages without exceptions",
       "tests/e2e/locale-switch.spec.mjs#a saved language restores the catalogue and text direction without a lang parameter"
     ],
     "WP-CLIENT-04": [

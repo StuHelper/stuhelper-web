@@ -1,7 +1,7 @@
 import { useEmailPolling, useSchoolPolling } from './challengePolling'
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { verificationPages } from './api'
-import { ApiError, errorCode } from '../../shared/api/errors'
+import { ApiError, errorCode, isUncertain } from '../../shared/api/errors'
 import { useVerification, type Application, type Credential, type EmailChallenge, type EmailTransferStatus, type Kind, type Material, type Method, type RemovalRequest, type School, type Schemas, type Stage, type StudentProfile, type Summary } from './api'
 
 type Section = 'schools' | 'applications' | 'credentials' | 'requests'
@@ -19,8 +19,8 @@ export function useVerificationFlow() {
   const lifetime = new AbortController()
   const loading = ref(false)
   const busy = ref(false)
-  // The server holds every identity check for a fixed minimum time; the page shows that wait.
-  const checking = ref(false)
+  const checking = ref<'' | 'checking' | 'checkingSchool' | 'checkingResult'>('')
+  const checkUncertain = ref(false)
   // After repeated failures the server refuses new checks for a while (HTTP 429 with a wait).
   const cooldownUntil = ref(0)
   const marketRetryAt = ref<string>()
@@ -60,7 +60,10 @@ export function useVerificationFlow() {
   const emailMethod = computed(() => selectedMethod.value === 'student_email_outbound_otp' || selectedMethod.value === 'student_email_inbound_challenge')
   const { emailSentAt, stopMailPolling } = useEmailPolling(api, active, email, lifetime.signal)
   const { schoolPending, smsCode, stopPolling, schoolOperation, cancelDetached } = useSchoolPolling(api, active, busy, lifetime.signal, fail, approved)
-  onBeforeUnmount(() => lifetime.abort())
+  onBeforeUnmount(() => {
+    form.password = ''
+    lifetime.abort()
+  })
   // Schools with an imported profile record study facts from school evidence instead of user choice.
   const chooseStudy = computed(() => manual.value || !school.value?.profile_schema || school.value.profile_schema === 'buaa.imported.v1')
   const chooseStage = computed(() => chooseStudy.value && school.value?.method_capabilities?.[selectedMethod.value]?.study_stage_required !== false)
@@ -117,11 +120,52 @@ export function useVerificationFlow() {
       cooldownUntil.value = Date.now() + failure.retryAfter * 1000
     }
   }
-  /** Runs an identity check: shows the checking state and stays closed while a cooldown runs. */
-  async function check(work: () => Promise<void>) {
+
+  function studentProgress() {
+    const signal = lifetime.signal
+    if (signal.aborted || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return { promise: Promise.resolve(), cancel: () => {} }
+    }
+
+    let finish: (() => void) | undefined
+    const promise = new Promise<void>(resolve => { finish = resolve })
+    const school = setTimeout(() => { checking.value = 'checkingSchool' }, 500)
+    const result = setTimeout(() => { checking.value = 'checkingResult' }, 1000)
+    const end = setTimeout(cancel, 1500)
+    function cancel() {
+      if (!finish) return
+      clearTimeout(school)
+      clearTimeout(result)
+      clearTimeout(end)
+      signal.removeEventListener('abort', cancel)
+      finish()
+      finish = undefined
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    return { promise, cancel }
+  }
+
+  // Run progress alongside the request. Only successful checks wait for it.
+  async function check<T>(work: () => Promise<T>) {
+    lifetime.signal.throwIfAborted()
     if (cooldownUntil.value > Date.now()) throw new ApiError('rate_limited', false, 429, undefined, Math.ceil((cooldownUntil.value - Date.now()) / 1000))
-    checking.value = true
-    try { await work() } finally { checking.value = false }
+    checking.value = 'checking'
+    const progress = mode.value === 'student' ? studentProgress() : undefined
+    try {
+      const result = await work()
+      if (progress) await progress.promise
+      lifetime.signal.throwIfAborted()
+      return result
+    } catch (failure) {
+      progress?.cancel()
+      if (!lifetime.signal.aborted && isUncertain(failure) && (mode.value === 'identity' || !emailMethod.value)) {
+        checkUncertain.value = true
+      }
+      throw failure
+    } finally {
+      progress?.cancel()
+      if (!lifetime.signal.aborted) checking.value = ''
+    }
   }
 
   function merge<T extends { id: string }>(current: T[], rows: T[]) {
@@ -129,6 +173,7 @@ export function useVerificationFlow() {
   }
 
   async function reload() {
+    const reconciling = checkUncertain.value
     loading.value = true
     loadError.value = ''
     profile.value = undefined
@@ -152,6 +197,14 @@ export function useVerificationFlow() {
       requests.value = r.items
       cursors.requests = r.next
       summary.value = state
+      if (reconciling) {
+        if (active.value) {
+          const latest = a.items.find(item => item.id === active.value?.id)
+          active.value = latest && isStudentApplication(latest) ? latest : undefined
+        }
+        checkUncertain.value = false
+        error.value = ''
+      }
       if (!selectedSchool.value && s.items[0]) {
         selectedSchool.value = s.items[0].id
         selectSchool()
@@ -263,10 +316,12 @@ export function useVerificationFlow() {
     clearTransfer()
     transferChanged.value = changed
     try {
-      transfer.value = await api.get('EmailTransferConsentStatus', '/api/v1/verification/email-transfer-consent', lifetime.signal)
-      transferAsking.value = !transfer.value.accepted
+      const status = await api.get('EmailTransferConsentStatus', '/api/v1/verification/email-transfer-consent', lifetime.signal)
+      lifetime.signal.throwIfAborted()
+      transfer.value = status
+      transferAsking.value = !status.accepted
     } catch (failure) {
-      transferRetry.value = true
+      if (!lifetime.signal.aborted) transferRetry.value = true
       throw failure
     }
   }
@@ -295,7 +350,7 @@ export function useVerificationFlow() {
   }
 
   async function action(work: () => Promise<void>, target: ErrorTarget = 'form') {
-    if (busy.value) return
+    if (lifetime.signal.aborted || busy.value) return
     busy.value = true
     marketRetryAt.value = undefined
     errorTarget.value = target
@@ -304,11 +359,12 @@ export function useVerificationFlow() {
     try {
       await work()
     } catch (failure) {
-      fail(failure, target)
+      if (!lifetime.signal.aborted) fail(failure, target)
     } finally {
-      busy.value = false
-      // Secrets never outlive a single submission.
-      form.password = ''
+      if (!lifetime.signal.aborted) {
+        busy.value = false
+        form.password = ''
+      }
     }
   }
 
@@ -365,12 +421,13 @@ export function useVerificationFlow() {
 
   const submitIdentity = (external: boolean, marketConsent?: Schemas['MarketConsentInput']) => submitForm(undefined, external, marketConsent)
   const submitForm = (choice?: EmailTransferStatus['document'], external = false, marketConsent?: Schemas['MarketConsentInput']) => action(async () => {
+    if (checkUncertain.value) return
     if (mode.value === 'identity') {
       if (external ? !marketConsent : !school.value || !consent.value) throw new ApiError('invalid_input')
       const body: Schemas['IdentityInput'] = { name: form.name, document_number: form.document_number, consent: true }
       if (!external && school.value) Object.assign(body, { student_id: form.student_id, school_id: school.value.id, notice_version: school.value.notice_version, password: '' })
       if (marketConsent) body.market_consent = marketConsent
-      await check(async () => { summary.value = await api.write('Summary', '/api/v1/verification/identity', body) })
+      summary.value = await check(() => api.write('Summary', '/api/v1/verification/identity', body))
       clearInputs()
       await reload()
       notice.value = 'identityDone'
@@ -397,8 +454,9 @@ export function useVerificationFlow() {
         }
       }
       try {
-        await check(async () => { email.value = await api.write('EmailChallenge', `${path}/email`, body) })
+        email.value = await check(() => api.write('EmailChallenge', `${path}/email`, body))
       } catch (failure) {
+        if (lifetime.signal.aborted) return
         const code = errorCode(failure)
         // The choice no longer counts (withdrawn or a new notice): show the current notice again.
         if (outbound && (code === 'email_transfer_consent_required' || code === 'email_transfer_consent_changed')) {
@@ -416,7 +474,7 @@ export function useVerificationFlow() {
       emailSentAt.value = Date.now()
     } else {
       const body: Schemas['VerifyInput'] = { student_id: form.student_id, name: selectedMethod.value === 'school_sso' ? '' : form.name, document_number: form.document_number, password: form.password }
-      await check(async () => { active.value = await api.write('Application', `${path}/verify`, body) })
+      active.value = await check(() => api.write('Application', `${path}/verify`, body))
       form.document_number = ''
       notice.value = active.value.state === 'approved' ? 'verified' : 'schoolProgress'
     }
@@ -444,7 +502,7 @@ export function useVerificationFlow() {
   const confirmEmail = () => action(async () => {
     if (!active.value) return
     const id = active.value.id
-    await check(async () => { active.value = await api.write('Application', `/api/v1/verification/applications/${encodeURIComponent(id)}/email/confirm`, { code: form.code }) })
+    active.value = await check(() => api.write('Application', `/api/v1/verification/applications/${encodeURIComponent(id)}/email/confirm`, { code: form.code }))
     form.code = ''
     await reload()
     // A finished application leaves nothing to edit; start over with the outcome shown.
@@ -517,7 +575,7 @@ export function useVerificationFlow() {
 
 
   return {
-    loading, busy, checking, cooldownUntil, marketRetryAt, error, loadError, errorTarget, profileCredential, notice, summary, schools, applications, credentials, requests, cursors, profile,
+    loading, busy, checking, checkUncertain, cooldownUntil, marketRetryAt, error, loadError, errorTarget, profileCredential, notice, summary, schools, applications, credentials, requests, cursors, profile,
     isStudentApplication, backToMethod, emailSentAt, mode, selectedSchool, selectedMethod, stage, kind, consent, active, email, materials, smsCode, form, removal, suggestion,
     school, availableMethods, manual, emailMethod, schoolPending, chooseStudy, chooseStage, writable, step, profileRequestId,
     asksKind, kindChoices, methodAllowed, chooseKind, chooseMethod, standing, standingApplication,

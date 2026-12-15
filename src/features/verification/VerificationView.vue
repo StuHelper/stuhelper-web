@@ -213,6 +213,21 @@ function label(prefix: string, code: string, fallback = '') {
         :code="flow.loadError.value"
         @retry="flow.reload"
       />
+      <div
+        v-if="flow.checkUncertain.value"
+        class="notice notice-warning"
+        role="alert"
+      >
+        <span>{{ t('verification.checkUnknown') }}</span>
+        <button
+          class="btn btn-sm"
+          type="button"
+          :disabled="flow.loading.value || flow.busy.value"
+          @click="flow.reload"
+        >
+          {{ t('verification.refreshStatus') }}
+        </button>
+      </div>
       <p
         v-if="flow.notice.value"
         class="notice notice-success"

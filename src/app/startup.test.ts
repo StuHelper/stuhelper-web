@@ -30,3 +30,11 @@ it('isolates state imports and makes campus available without another route down
     router.options.history.destroy()
   }
 })
+
+it('keeps runtime locale metadata aligned with the eight policy languages without exceptions', async () => {
+  const { default: runtime } = await import('./locale-runtime.json')
+  const { default: policy } = await import('../../locale-policy.json')
+  expect(runtime).toEqual({ default: policy.default, default_time_zone: policy.default_time_zone, languages: policy.languages })
+  expect(Object.keys(runtime.languages)).toHaveLength(8)
+  expect(runtime.languages['ar-EG'].direction).toBe('rtl')
+})

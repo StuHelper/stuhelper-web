@@ -1,10 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useScopedQuery } from '../../shared/composables/async'
-import { useInView } from '../../shared/composables/inView'
-import { queryKeys, staleTimes } from '../../shared/query'
-import { useHttp } from '../../shared/session'
 import SheetDialog from '../../shared/ui/SheetDialog.vue'
 import { mediaReferenceUrl } from './api'
 
@@ -18,87 +14,48 @@ const props = withDefaults(defineProps<{
 })
 
 const { t } = useI18n()
-const http = useHttp()
-const frame = ref<HTMLElement>()
-const seen = useInView(frame)
+const src = computed(() => props.refId ? mediaReferenceUrl(props.refId) : '')
+const label = computed(() => props.alt || t('community.imageAlt'))
 const open = ref(false)
-const decodeFailed = ref(false)
-const objectUrl = ref('')
+const failed = ref(false)
+const loaded = ref(false)
 
-const media = useScopedQuery<Blob>(
-  (scope) => queryKeys.community.media(scope, props.refId),
-  (signal) => http.blob(mediaReferenceUrl(props.refId), 16 << 20, { signal }),
-  {
-    enabled: () => Boolean(seen.value && props.refId),
-    staleTime: staleTimes.feed,
-    gcTime: staleTimes.feed,
-  },
-)
-
-function releaseObjectUrl() {
-  if (objectUrl.value) {
-    URL.revokeObjectURL(objectUrl.value)
-    objectUrl.value = ''
-  }
+function reset() {
+  open.value = false
+  failed.value = false
+  loaded.value = false
 }
 
-watch(
-  () => props.refId,
-  () => {
-    open.value = false
-    decodeFailed.value = false
-  },
-)
-
-watch(
-  () => media.data.value,
-  (blob) => {
-    releaseObjectUrl()
-    decodeFailed.value = false
-    if (blob) {
-      objectUrl.value = URL.createObjectURL(blob)
-    }
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(releaseObjectUrl)
-
-const failed = computed(() => decodeFailed.value || media.status.value === 'error')
-const label = computed(() => props.alt || t('community.imageAlt'))
+watch(src, reset)
 
 function onImageError() {
-  releaseObjectUrl()
-  decodeFailed.value = true
+  open.value = false
+  failed.value = true
 }
 
 function onClickThumb() {
-  if (failed.value) {
-    decodeFailed.value = false
-    void media.reload()
-    return
-  }
-  if (objectUrl.value) {
-    open.value = true
-  }
+  if (failed.value) reset()
+  else if (loaded.value) open.value = true
 }
 </script>
 
 <template>
   <button
-    ref="frame"
     class="community-thumb"
     :class="{ compact, failed }"
     type="button"
     :aria-label="failed ? t('common.retry') : t('community.previewImage')"
-    :aria-busy="!objectUrl && !failed ? true : undefined"
+    :aria-busy="!loaded && !failed ? true : undefined"
     @click.stop="onClickThumb"
   >
     <img
-      v-if="objectUrl"
-      :src="objectUrl"
+      v-if="src && !failed"
+      :key="src"
+      loading="lazy"
+      :src="src"
       :alt="label"
       decoding="async"
+      @load="loaded = true"
       @error="onImageError"
     >
     <span
@@ -109,16 +66,16 @@ function onClickThumb() {
     </span>
   </button>
   <SheetDialog
-    :open="open && Boolean(objectUrl)"
+    :open="open"
     :title="label"
     wide
     @close="open = false"
   >
     <div class="community-lightbox">
       <img
-        v-if="objectUrl"
-        :src="objectUrl"
+        :src="src"
         :alt="label"
+        @error="onImageError"
       >
     </div>
   </SheetDialog>

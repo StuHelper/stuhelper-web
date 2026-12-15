@@ -96,6 +96,7 @@ export function useBoyaAttachments() {
     }
     const signal = work.start()
     let preview = ''
+    let decoding = true
     uploadError.value = ''
     uploadingSlot.value = slot
     try {
@@ -114,6 +115,7 @@ export function useBoyaAttachments() {
             }
           },
         })
+      decoding = false
       if (processed.kind === 'image') preview = processed.previewUrl
       if (signal.aborted) return
       if (processed.kind === 'qr') {
@@ -153,7 +155,10 @@ export function useBoyaAttachments() {
       if (slot === 'check_in') checkInSlot.value = val
       else checkOutSlot.value = val
     } catch (error) {
-      if (!signal.aborted) uploadError.value = errorText(errorCode(error))
+      if (!signal.aborted) {
+        const code = errorCode(error)
+        uploadError.value = decoding && code === 'timeout' ? t('community.boya.qrTimeout') : errorText(code)
+      }
     } finally {
       if (preview) URL.revokeObjectURL(preview)
       if (!signal.aborted) uploadingSlot.value = ''

@@ -1,51 +1,53 @@
-import { computed, ref } from 'vue'
+import { computed, inject, ref, type InjectionKey } from 'vue'
 import { useRouter } from 'vue-router'
 import { getCapabilities } from '../features/platform/api'
 import { errorCode } from './api/errors'
 import type { Http } from './api/http'
-import { useHttp } from './session'
 
 /**
  * Capabilities of the modules this deployment runs. A module that is not
  * enabled hides its entries and pages; the server still rejects its requests.
  * The list is read once per page load and does not depend on the account.
  */
-const names = ref<ReadonlySet<string>>(new Set())
-const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
-const failure = ref('')
-let pending: Promise<void> | undefined
+export function createCapabilities(http: Http) {
+  const names = ref<ReadonlySet<string>>(new Set())
+  const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const failure = ref('')
+  let pending: Promise<void> | undefined
 
-function loadCapabilities(http: Http) {
-  pending ??= (async () => {
-    status.value = 'loading'
-    try {
-      names.value = new Set((await getCapabilities(http)).capabilities)
-      status.value = 'ready'
-    } catch (error) {
-      failure.value = errorCode(error)
-      status.value = 'error'
-    } finally {
-      pending = undefined
-    }
-  })()
-  return pending
+  function load() {
+    pending ??= (async () => {
+      status.value = 'loading'
+      failure.value = ''
+      try {
+        names.value = new Set((await getCapabilities(http)).capabilities)
+        status.value = 'ready'
+      } catch (error) {
+        failure.value = errorCode(error)
+        status.value = 'error'
+      } finally {
+        pending = undefined
+      }
+    })()
+    return pending
+  }
+
+  // On a failed read, show entries and let the server decide.
+  const has = (...required: string[]) => status.value === 'error' || (status.value === 'ready' && required.every(name => names.value.has(name)))
+  async function hasCatalog() {
+    if (status.value === 'idle' || status.value === 'loading') await load()
+    return has(feature.catalog)
+  }
+  return { status: computed(() => status.value), failure: computed(() => failure.value), has, load, hasCatalog }
 }
 
-export async function hasCatalog(http: Http) {
-  if (status.value === 'idle' || status.value === 'loading') await loadCapabilities(http)
-  return status.value === 'error' || names.value.has(feature.catalog)
-}
+export const capabilitiesKey: InjectionKey<ReturnType<typeof createCapabilities>> = Symbol('capabilities')
 
 export function useCapabilities() {
-  const http = useHttp()
-  const load = () => loadCapabilities(http)
-  if (status.value === 'idle') void load()
-  /**
-   * Whether every named capability is available. Entries stay hidden until the
-   * list is known; when it cannot be read, entries show and the server decides.
-   */
-  const has = (...required: string[]) => status.value === 'error' || (status.value === 'ready' && required.every((name) => names.value.has(name)))
-  return { status: computed(() => status.value), failure: computed(() => failure.value), has, load }
+  const capabilities = inject(capabilitiesKey)
+  if (!capabilities) throw new Error('Capabilities are not installed')
+  if (capabilities.status.value === 'idle') void capabilities.load()
+  return capabilities
 }
 
 /** Capability each optional feature needs, named after the backend module descriptors. */

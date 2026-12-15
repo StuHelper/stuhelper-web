@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { createI18n, useI18n } from 'vue-i18n'
-import policy from '../../locale-policy.json'
+import policy from './locale-runtime.json'
 import zhCN from '../locales/zh-CN.json'
 import { createFormatters, pluralIndex } from '../shared/format'
 import { createRequestScope } from '../shared/composables/requestScope'

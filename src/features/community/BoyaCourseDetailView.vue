@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import { useCommunityAction } from './communityAction'
 import { communityByline } from './byline'
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Flag, GraduationCap, ImagePlus, Trash2 } from 'lucide-vue-next'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '../../app/i18n'
 import { errorCode } from '../../shared/api/errors'
 import { feature, useCapabilities } from '../../shared/capabilities'
-import { useMutation, useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
+import { useScopedInfiniteQuery, useScopedQuery } from '../../shared/composables/async'
 import { queryKeys, staleTimes, useQueryScope } from '../../shared/query'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import ErrorNotice from '../../shared/ui/ErrorNotice.vue'
@@ -66,7 +67,10 @@ const materials = useScopedInfiniteQuery<BoyaMaterial>(
 
 const reportMaterialId = ref('')
 const reportReason = ref('')
-const reportMutation = useMutation()
+const reportMutation = useCommunityAction('report', () => ({ kind: 'boya_material', id: reportMaterialId.value }))
+watch([() => props.id, () => queryScope.value.principalId, campusId], () => {
+  reportMaterialId.value = ''
+})
 const deletingMaterials = shallowRef(new Set<string>())
 
 async function removeMaterial(item: BoyaMaterial) {
@@ -91,8 +95,8 @@ async function removeMaterial(item: BoyaMaterial) {
 
 function openReport(id: string) {
   reportReason.value = ''
-  reportMutation.dismiss()
   reportMaterialId.value = id
+  reportMutation.dismiss()
 }
 
 function handleReportSubmitted(receipt: unknown) {
@@ -105,10 +109,10 @@ async function submitReport() {
   const targetId = reportMaterialId.value
   const reason = reportReason.value.trim()
   if (!targetId || !reason || reportMutation.busy.value || reportMutation.uncertain.value) return
+  const school = campusId.value
   const receipt = await reportMutation.run(
-    'boya-material-report',
     { id: targetId, reason, category: 'other' as const },
-    ({ id, ...data }, key) => api.reportBoyaMaterial(campusId.value, id, data, key),
+    ({ id, ...data }, key) => api.reportBoyaMaterial(school, id, data, key),
   )
   handleReportSubmitted(receipt)
 }

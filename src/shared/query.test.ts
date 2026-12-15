@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { capabilitiesKey } from './capabilities'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -487,6 +488,7 @@ describe('Full-app Vue Query cache reuse & atomic scope teardown (WEB-FULL-QUERY
       .provide(sessionKey, session)
       .provide(sdkKey, sdk)
       .provide(accessKey, access)
+      .provide(capabilitiesKey, access.capabilities)
       .provide(deniedKey, () => void access.refresh())
       .provide(batchersKey, batchers)
       .use(i18n)

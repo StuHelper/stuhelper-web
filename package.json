@@ -30,6 +30,7 @@
     "@vueuse/router": "15.1.0",
     "jsqr": "1.4.0",
     "lucide-vue-next": "1.0.0",
+    "pdfjs-dist": "6.5.438",
     "pinia": "4.1.0",
     "qrcode": "1.5.4",
     "reka-ui": "2.10.5",

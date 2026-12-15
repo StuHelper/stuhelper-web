@@ -4,7 +4,7 @@ import { VueQueryPlugin } from '@tanstack/vue-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CustodyError, type CustodyBinding, type CustodyRequest } from '@stuhelper/sdk/domains/storage';
 import { createWebQueryClient } from '../../shared/query';
-import { createWebCustodyClient } from '../../shared/session';
+import { custodyWriteTimeoutCeilingMs, createWebCustodyClient } from '../../shared/session';
 import { pollDelays } from './polling';
 import { useCustody } from './useCustody';
 const item: CustodyBinding = { id: 'fixture-id', adapter: 'bhpan', revision: 1, state: 'ready', authorization_expires_at: '2030-01-01T00:00:00Z', request_id: 'fixture-request', last_error: '' };
@@ -82,6 +82,30 @@ describe('custody status refresh', () => {
     await vi.advanceTimersByTimeAsync(pollDelays[0]); await settle();
     expect(model.data.value?.items[0]?.state).toBe('ready'); expect(api.policy).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000); expect(api.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('times out custody writes at 85 seconds and requires lookup before resubmission', async () => {
+    vi.useFakeTimers();
+    expect(custodyWriteTimeoutCeilingMs).toBe(85_000);
+    const api = fixture();
+    let signal!: AbortSignal;
+    api.submit.mockImplementationOnce((_key, _body, current: AbortSignal) => new Promise((_resolve, reject) => {
+      signal = current;
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    }));
+    const model = mount(api);
+    await settle();
+    const submission = model.submit(body);
+    await vi.advanceTimersByTimeAsync(84_999);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await submission;
+    expect(signal.aborted).toBe(true);
+    expect(model.recovery.value?.key).toBeTruthy();
+    await model.submit(body);
+    expect(api.submit).toHaveBeenCalledTimes(1);
+    await model.recover();
+    expect(api.requestStatus).toHaveBeenCalledTimes(1);
   });
 
   it('allows a 25-second synchronous provider custody write without aborting at the 20s default SDK timeout', async () => {

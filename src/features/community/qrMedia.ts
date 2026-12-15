@@ -1,5 +1,4 @@
 import { sanitizeQrPayload } from '@stuhelper/sdk/community'
-import jsQR from 'jsqr'
 import QRCode from 'qrcode'
 import { ApiError } from '../../shared/api/errors'
 
@@ -31,16 +30,6 @@ interface BarcodeDetectorLike {
 }
 
 type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike
-
-export function decodeQrFromImageData(
-  data: Uint8ClampedArray,
-  width: number,
-  height: number,
-): string | null {
-  if (!width || !height || data.length < width * height * 4) return null
-  const hit = jsQR(data, width, height, { inversionAttempts: 'attemptBoth' })
-  return hit?.data ? sanitizeQrPayload(hit.data) : null
-}
 
 export function shouldPassThroughImage(sizeBytes: number, width: number, height: number): boolean {
   return sizeBytes <= MAX_BOYA_PASSTHROUGH_BYTES && Math.max(width, height) <= MAX_BOYA_IMAGE_SIDE
@@ -74,12 +63,21 @@ export async function renderQrDataUrl(payload: string): Promise<string> {
 interface PendingWorkerDecode {
   resolve: (result: string | null) => void
   reject: (error: unknown) => void
-  fallback: () => void
 }
 
 let decodeWorker: Worker | null = null
 let workerSeq = 0
 const workerPending = new Map<number, PendingWorkerDecode>()
+
+function stopWorker(worker: Worker, error?: ApiError) {
+  if (worker !== decodeWorker) return
+  decodeWorker = null
+  worker.terminate()
+  for (const request of workerPending.values()) {
+    if (error) request.reject(error)
+    else request.resolve(null)
+  }
+}
 
 function getDecodeWorker(): Worker | null {
   if (typeof Worker === 'undefined') return null
@@ -90,16 +88,9 @@ function getDecodeWorker(): Worker | null {
     w.addEventListener('message', (event: MessageEvent<{ id: number; data: string | null }>) => {
       const entry = workerPending.get(event.data.id)
       if (!entry) return
-      workerPending.delete(event.data.id)
       entry.resolve(event.data.data ? sanitizeQrPayload(event.data.data) : null)
     })
-    w.addEventListener('error', () => {
-      const pending = Array.from(workerPending.values())
-      workerPending.clear()
-      w.terminate()
-      if (decodeWorker === w) decodeWorker = null
-      for (const entry of pending) entry.fallback()
-    })
+    w.addEventListener('error', () => stopWorker(w))
     decodeWorker = w
     return w
   } catch {
@@ -115,69 +106,29 @@ export async function decodeQrAsync(
 ): Promise<string | null> {
   if (signal?.aborted) throw new ApiError('cancelled')
   const w = getDecodeWorker()
-  if (!w) {
-    return decodeQrFromImageData(data, width, height)
-  }
+  if (!w) return null
   const id = ++workerSeq
   const copy = new Uint8ClampedArray(data)
   return new Promise<string | null>((resolve, reject) => {
-    let settled = false
+    const timer = setTimeout(() => stopWorker(w, new ApiError('timeout')), 8000)
     const cleanup = () => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
       workerPending.delete(id)
     }
-    const finishResolve = (result: string | null) => {
-      if (settled) return
-      settled = true
-      cleanup()
-      resolve(result)
-    }
-    const finishReject = (err: unknown) => {
-      if (settled) return
-      settled = true
-      cleanup()
-      reject(err)
-    }
-    const runFallback = () => {
-      if (settled) return
-      if (signal?.aborted) {
-        finishReject(new ApiError('cancelled'))
-        return
-      }
-      finishResolve(decodeQrFromImageData(data, width, height))
-    }
     const onAbort = () => {
-      finishReject(new ApiError('cancelled'))
+      cleanup()
+      reject(new ApiError('cancelled'))
     }
-    const timer = setTimeout(() => {
-      if (settled) return
-      const others = Array.from(workerPending.entries()).filter(([pendingId]) => pendingId !== id)
-      workerPending.clear()
-      w.terminate()
-      if (decodeWorker === w) decodeWorker = null
-      runFallback()
-      for (const [, other] of others) {
-        other.fallback()
-      }
-    }, 8000)
     signal?.addEventListener('abort', onAbort, { once: true })
     workerPending.set(id, {
-      resolve: finishResolve,
-      reject: finishReject,
-      fallback: runFallback,
+      resolve: result => { cleanup(); resolve(result) },
+      reject: error => { cleanup(); reject(error) },
     })
     try {
       w.postMessage({ id, buffer: copy.buffer, width, height }, [copy.buffer])
     } catch {
-      const others = Array.from(workerPending.entries()).filter(([pendingId]) => pendingId !== id)
-      workerPending.clear()
-      w.terminate()
-      if (decodeWorker === w) decodeWorker = null
-      runFallback()
-      for (const [, other] of others) {
-        other.fallback()
-      }
+      stopWorker(w)
     }
   })
 }

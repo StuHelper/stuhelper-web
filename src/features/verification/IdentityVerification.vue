@@ -195,7 +195,7 @@ async function withdrawMarket() {
         <button
           class="btn btn-primary"
           type="submit"
-          :disabled="flow.busy.value || cooldownSeconds > 0 || (!external && (!flow.consent.value || !flow.availableMethods.value.includes('real_name_identity_check'))) || (needsMarket && !market.choice())"
+          :disabled="flow.busy.value || flow.checkUncertain.value || cooldownSeconds > 0 || (!external && (!flow.consent.value || !flow.availableMethods.value.includes('real_name_identity_check'))) || (needsMarket && !market.choice())"
           :aria-busy="flow.busy.value || undefined"
         >
           {{ t('verification.submit') }}

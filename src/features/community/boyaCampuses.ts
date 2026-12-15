@@ -1,7 +1,6 @@
-import zh from '../../locales/zh-CN.json'
+import source from './boyaCampusNames.json'
 
 // The source returns campus names in Chinese independent of the UI language.
-const source = zh.community.boya
 const keys = ['xueyuanlu', 'shahe', 'hangzhou'] as const
 const names = keys.map(key => source[key])
 

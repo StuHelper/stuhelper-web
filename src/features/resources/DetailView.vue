@@ -2,7 +2,7 @@
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { coursePath } from '../academic/paths'
 import { Download, Eye, Maximize2 } from 'lucide-vue-next'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -22,6 +22,8 @@ import { canRequestTakedown, ownerActions, type OwnerAction } from './ownerActio
 import RequestForm from './RequestForm.vue'
 import UnlockPanel from './UnlockPanel.vue'
 
+const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'))
+const pdfTarget = ref<HTMLElement>()
 const props = defineProps<{ id: string }>()
 const { t, te, locale } = useI18n()
 const route = useRoute()
@@ -68,10 +70,11 @@ const preview = useScopedQuery(
     if (!file || !kind) return
     const blob = await api.preview(props.id, file.size, signal, currentFiles.value.length > 1 ? file.version_id : undefined)
     if (kind === 'text') return { text: await blob.text() }
-    const mime = kind === 'pdf' ? 'application/pdf' : (file.content_type.split(';')[0]?.trim() || 'image/png')
+    if (kind === 'pdf') return { pdf: blob }
+    const mime = file.content_type.split(';')[0]?.trim() || 'image/png'
     return { blob: blob.slice(0, blob.size, mime) }
   },
-  { immediate: false, staleTime: staleTimes.sensitive },
+  { immediate: false, staleTime: staleTimes.sensitive, gcTime: 0 },
 )
 watch(preview.data, (contents, _, cleanup) => {
   const url = contents?.blob ? URL.createObjectURL(contents.blob) : ''
@@ -85,6 +88,7 @@ function clearPreview() {
   previewFullscreen.value = false
 }
 
+onDeactivated(clearPreview)
 watch(() => currentFile.value?.version_id, clearPreview, { flush: 'sync' })
 watch(preview.error, (code) => {
   if (code === 'forbidden' || code === 'unauthenticated') {
@@ -363,6 +367,7 @@ function accessReason(code: string) {
             <button
               class="btn btn-sm"
               type="button"
+              :disabled="!preview.data.value"
               @click="openFullscreen"
             >
               <Maximize2 aria-hidden="true" />{{ t('resources.detail.fullscreenPreview') }}
@@ -397,11 +402,11 @@ function accessReason(code: string) {
             {{ t('common.retry') }}
           </button>
         </div>
-        <iframe
-          v-else-if="inlineKind === 'pdf' && previewUrl"
-          class="preview-frame"
-          :title="version.metadata.title ?? t('resources.detail.previewTitle')"
-          :src="previewUrl"
+        <PdfPreview
+          v-else-if="inlineKind === 'pdf' && preview.data.value?.pdf"
+          :file="preview.data.value.pdf"
+          :filename="currentFile?.filename || t('resources.detail.previewTitle')"
+          :fullscreen-target="previewFullscreen ? pdfTarget : undefined"
         />
         <img
           v-else-if="inlineKind === 'image' && previewUrl"
@@ -523,11 +528,9 @@ function accessReason(code: string) {
         @close="previewFullscreen = false"
       >
         <div class="stack">
-          <iframe
-            v-if="inlineKind === 'pdf' && previewUrl"
-            class="preview-frame fullscreen"
-            :title="version.metadata.title ?? t('resources.detail.previewTitle')"
-            :src="previewUrl"
+          <div
+            v-if="inlineKind === 'pdf'"
+            ref="pdfTarget"
           />
           <img
             v-else-if="inlineKind === 'image' && previewUrl"
@@ -584,8 +587,6 @@ function accessReason(code: string) {
   :deep(.page-actions) { gap: .5rem; }
   :deep(.page-actions > .btn), :deep(.page-actions > a.btn) { flex: 1 1 auto; min-height: 44px; }
 }
-.preview-frame { width: 100%; height: min(72dvh, 42rem); border: .5px solid var(--separator); border-radius: var(--radius); background: var(--fill); }
-.preview-frame.fullscreen { height: min(78dvh, 52rem); }
 .preview-image { display: block; max-width: 100%; max-height: 70dvh; margin-inline: auto; border-radius: var(--radius); object-fit: contain; }
 .preview-image.fullscreen { max-height: 78dvh; }
 .preview-text { max-height: 32rem; margin: 0; padding: 1rem; overflow: auto; border-radius: var(--radius); background: var(--fill); font-family: var(--mono); font-size: .875rem; line-height: 1.55; }

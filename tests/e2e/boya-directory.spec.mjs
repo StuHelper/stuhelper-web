@@ -163,7 +163,7 @@ test('community post loads a protected image and marks only replies with the aut
   await expect(page.getByText('Anonymous comment', { exact: true })).toBeVisible();
   await expect(page.getByText('Hidden name')).toHaveCount(0);
   await expect(page.locator('.community-op-badge')).toHaveText(community.detail.opBadge);
-  await expect(page.locator('.community-thumb img')).toHaveAttribute('src', /^blob:/);
+  await expect(page.locator('.community-thumb img')).toHaveAttribute('src', '/api/v1/community/media/ref-sample');
   await page.locator('.community-thumb').click();
   await expect(page.locator('.community-lightbox img')).toBeVisible();
 });

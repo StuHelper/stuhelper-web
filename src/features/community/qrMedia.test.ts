@@ -5,7 +5,6 @@ import {
   MAX_BOYA_RAW_FILE_BYTES,
   computeTargetDimensions,
   decodeQrAsync,
-  decodeQrFromImageData,
   renderQrDataUrl,
   sanitizeQrPayload,
   shouldPassThroughImage,
@@ -64,32 +63,14 @@ describe('Boya QR media helper', () => {
     expect(sanitizeQrPayload('字'.repeat(683))).toBeNull()
   })
 
-  it('decodes a generated QR matrix back to exact payload without uploading an image', () => {
+  it('decodes a generated QR matrix in the worker without uploading an image', async () => {
     const payload = 'https://boya.example.edu.cn/sign?course=boya-1&stage=check_in'
-    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' })
-    const modules = qr.modules
-    const scale = 6
-    const margin = 4
-    const size = (modules.size + margin * 2) * scale
-    const rgba = new Uint8ClampedArray(size * size * 4)
-    rgba.fill(255)
-    for (let row = 0; row < modules.size; row += 1) {
-      for (let col = 0; col < modules.size; col += 1) {
-        if (!modules.get(row, col)) continue
-        const x0 = (col + margin) * scale
-        const y0 = (row + margin) * scale
-        for (let dy = 0; dy < scale; dy += 1) {
-          for (let dx = 0; dx < scale; dx += 1) {
-            const idx = ((y0 + dy) * size + (x0 + dx)) * 4
-            rgba[idx] = 0
-            rgba[idx + 1] = 0
-            rgba[idx + 2] = 0
-            rgba[idx + 3] = 255
-          }
-        }
-      }
-    }
-    expect(decodeQrFromImageData(rgba, size, size)).toBe(payload)
+    const { rgba, size } = renderQrRgba(payload)
+    const worker = Object.assign(new EventTarget(), { postMessage: vi.fn() })
+    vi.stubGlobal('self', worker)
+    await import('./qrDecode.worker')
+    worker.dispatchEvent(new MessageEvent('message', { data: { id: 3, buffer: rgba.buffer, width: size, height: size } }))
+    expect(worker.postMessage).toHaveBeenCalledWith({ id: 3, data: payload })
   })
 
   it('renders crisp QR data URL for client display', async () => {
@@ -111,7 +92,7 @@ it('rejects oversized uploads before using a decoder', async () => {
     .rejects.toMatchObject({ code: 'capacity_exceeded' })
 })
 
-it('terminates hung decode worker on 8s timeout, cleans pending callbacks, and falls back to main thread', async () => {
+it('rejects all hung QR worker requests after 8s and allows a fresh worker retry', async () => {
   vi.useFakeTimers()
   const payload = 'https://boya.example.edu.cn/sign?course=boya-timeout&stage=check_in'
   const { rgba, size } = renderQrRgba(payload)
@@ -132,28 +113,28 @@ it('terminates hung decode worker on 8s timeout, cleans pending callbacks, and f
   expect(createdWorkers).toHaveLength(1)
   expect(createdWorkers[0]!.postMessage).toHaveBeenCalledTimes(2)
 
+  const results = Promise.allSettled([firstPromise, secondPromise])
   await vi.advanceTimersByTimeAsync(8000)
-
-  await expect(firstPromise).resolves.toBe(payload)
-  await expect(secondPromise).resolves.toBeNull()
+  expect(await results).toEqual(Array(2).fill({ status: 'rejected', reason: expect.objectContaining({ code: 'timeout' }) }))
   expect(createdWorkers[0]!.terminate).toHaveBeenCalledTimes(1)
 
   // Next decode creates a fresh Worker because decodeWorker was reset to null.
   const thirdPromise = decodeQrAsync(rgba, size, size)
   expect(createdWorkers).toHaveLength(2)
+  const failure = expect(thirdPromise).rejects.toMatchObject({ code: 'timeout' })
   await vi.advanceTimersByTimeAsync(8000)
-  await expect(thirdPromise).resolves.toBe(payload)
+  await failure
   expect(createdWorkers[1]!.terminate).toHaveBeenCalledTimes(1)
 })
 
-it('falls back to main-thread decode when Worker creation or postMessage throws', async () => {
+it('skips local decode when Worker creation or postMessage throws', async () => {
   const payload = 'https://boya.example.edu.cn/sign?course=boya-fallback'
   const { rgba, size } = renderQrRgba(payload)
 
   vi.stubGlobal('Worker', function FailingCtor() {
     throw new Error('CSP blocked')
   })
-  await expect(decodeQrAsync(rgba, size, size)).resolves.toBe(payload)
+  await expect(decodeQrAsync(rgba, size, size)).resolves.toBeNull()
 
   const terminate = vi.fn()
   class ThrowingPostWorker {
@@ -164,7 +145,7 @@ it('falls back to main-thread decode when Worker creation or postMessage throws'
     }
   }
   vi.stubGlobal('Worker', ThrowingPostWorker)
-  await expect(decodeQrAsync(rgba, size, size)).resolves.toBe(payload)
+  await expect(decodeQrAsync(rgba, size, size)).resolves.toBeNull()
   expect(terminate).toHaveBeenCalledTimes(1)
 })
 

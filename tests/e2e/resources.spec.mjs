@@ -1080,3 +1080,46 @@ test('late enrollment defaults do not count as edits to a bound resource', async
   await page.getByLabel(m.editor.title, { exact: true }).fill('Notes');
   expect(await guarded()).toBe(true);
 });
+
+test('PDF preview keeps the rendered page when opening and closing fullscreen', async ({ page }, info) => {
+  const { m, errors, locale } = await setup(page, info, '/resources/items/resource', (state) => {
+    Object.assign(state.file, { filename: 'sample.pdf', content_type: 'application/pdf', size: 1024 });
+  });
+  const objects = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 300 400]>>',
+    '<</Type/Page/Parent 2 0 R>>',
+    '<</Type/Page/Parent 2 0 R>>',
+  ];
+  let pdf = '%PDF-1.4\n', xref = 'xref\n0 5\n0000000000 65535 f \n';
+  objects.forEach((object, index) => {
+    xref += String(pdf.length).padStart(10, '0') + ' 00000 n \n';
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  pdf += xref + `trailer\n<</Root 1 0 R/Size 5>>\nstartxref\n${pdf.length}\n%%EOF`;
+  let reads = 0;
+  const workers = [];
+  page.on('request', request => {
+    if (request.url().includes('/assets/pdf.worker.')) workers.push(request.url());
+  });
+  await page.route('**/api/v1/resources/items/resource/preview', route => {
+    reads++;
+    return route.fulfill({ body: pdf, contentType: 'application/pdf' });
+  });
+  await page.getByRole('button', { name: m.detail.preview, exact: true }).click();
+  const canvas = page.locator('.pdf-preview canvas');
+  await expect(canvas).toBeVisible();
+  await page.locator('.pdf-preview button').last().click();
+  await expect(canvas).toBeVisible();
+  const second = await canvas.elementHandle();
+  await page.getByRole('button', { name: m.detail.fullscreenPreview }).click();
+  await expect(page.getByRole('dialog').locator('canvas')).toBeVisible();
+  await expect(page.getByRole('dialog').locator('.pdf-preview button').last()).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(canvas).toBeVisible();
+  expect(await second.evaluate(el => el.isConnected)).toBe(true);
+  expect(reads).toBe(1);
+  expect(workers).toHaveLength(1);
+  await layout(page, errors, locale);
+});
