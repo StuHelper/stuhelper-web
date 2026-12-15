@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
+import { deferred } from '../../../tests/deferred'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, type App, type Slots } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import { HttpClient } from '@stuhelper/sdk/transport'
 import { i18n } from '../../app/i18n'
-import { createWebQueryClient, queryKeys, staleTimes } from '../../shared/query'
+import { createWebQueryClient, queryKeys } from '../../shared/query'
 import { ApiError } from '../../shared/api/errors'
 
 const capabilitySet = ref(new Set<string>(['community.posts.read', 'community.posts.write', 'media.files']))
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   processBoyaAttachment: vi.fn(),
   communityApi: {
     getPost: vi.fn(),
+    createPost: vi.fn(),
     listComments: vi.fn(),
     createComment: vi.fn(),
     reportPost: vi.fn(),
@@ -194,41 +196,228 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     expect(mocks.toast).toHaveBeenCalledWith(i18n.global.t('community.boya.copyFailed'))
   })
 
-  it('CommunityImage sets bounded gcTime=staleTimes.feed and resets open/decodeFailed when refId changes', async () => {
-    vi.stubGlobal('IntersectionObserver', undefined)
-    const queryClient = createWebQueryClient()
-    mocks.httpBlob.mockResolvedValueOnce(new Blob(['img-1'], { type: 'image/png' }))
-    mocks.httpBlob.mockResolvedValueOnce(new Blob(['img-2'], { type: 'image/png' }))
-
-    const refId = ref('ref-1')
-    mountWithRouter({
-      setup: () => () => h(CommunityImage, { refId: refId.value, alt: 'Attachment' }),
-    }, {}, queryClient)
-
-    await vi.waitFor(() => {
-      expect(host.querySelector('button.community-thumb img')).toBeTruthy()
-    })
-
-    const cachedQuery = queryClient.getQueryCache().find({
-      queryKey: queryKeys.community.media(queryScope.value, 'ref-1'),
-      exact: true,
-    })
-    expect(cachedQuery?.options.gcTime).toBe(staleTimes.feed)
-
-    // Open lightbox and simulate an image decode error
-    host.querySelector<HTMLButtonElement>('button.community-thumb')!.click()
+  it('CommunityImage retries a same-origin image without a Blob and closes on target change', async () => {
+    const refId = ref('ref/1')
+    mountWithRouter({ setup: () => () => h(CommunityImage, { refId: refId.value, alt: 'Attachment' }) })
+    const button = host.querySelector<HTMLButtonElement>('.community-thumb')!
+    const image = button.querySelector('img')!
+    expect(image.getAttribute('src')).toBe('/api/v1/community/media/ref%2F1')
+    expect(image.loading).toBe('lazy')
+    expect(mocks.httpBlob).not.toHaveBeenCalled()
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+    image.dispatchEvent(new Event('error'))
     await flush()
-    expect(host.querySelector('[data-sheet-dialog]')?.getAttribute('data-open')).toBe('true')
-
-    host.querySelector<HTMLImageElement>('button.community-thumb img')!.dispatchEvent(new Event('error'))
+    expect(button.textContent).toContain(i18n.global.t('community.imageLoadFailed'))
+    button.click()
     await flush()
-    expect(host.querySelector('button.community-thumb')?.classList.contains('failed')).toBe(true)
-
-    // Changing refId resets open=false and decodeFailed=false
+    const retry = button.querySelector('img')!
+    expect(retry).not.toBe(image)
+    expect(retry.src).toBe(image.src)
+    retry.dispatchEvent(new Event('load'))
+    await flush()
+    expect(button.hasAttribute('aria-busy')).toBe(false)
+    button.click()
+    await flush()
+    expect(host.querySelector<HTMLImageElement>('.community-lightbox img')?.src).toBe(retry.src)
     refId.value = 'ref-2'
     await flush()
-    expect(host.querySelector('[data-sheet-dialog]')?.getAttribute('data-open')).toBe('false')
-    expect(host.querySelector('button.community-thumb')?.classList.contains('failed')).toBe(false)
+    expect(host.querySelector('.community-lightbox')).toBeNull()
+    expect(button.querySelector('img')?.getAttribute('src')).toBe('/api/v1/community/media/ref-2')
+  })
+
+  const post = {
+    id: 'p1', school_id: 'school-a', title: 'Initial', body: 'Body', zone: 'square', channel: 'campus',
+    author: { is_viewer: false, anonymous: false, display_name: 'Owner' },
+    state: 'published', revision: 1, like_count: 0, collect_count: 0, comment_count: 0,
+    created_at: '2026-12-01T00:00:00Z',
+  }
+  const api = mocks.communityApi
+  async function mountPost() {
+    api.getPost.mockImplementation(async (school_id, id) => ({ ...post, id, school_id }))
+    api.listComments.mockResolvedValue({ items: [{ ...post, post_id: post.id }], next: '' })
+    const id = ref(post.id)
+    const { queryClient } = mountWithRouter({ setup: () => () => h(CommunityPostView, { id: id.value }) })
+    await vi.waitFor(() => expect(host.querySelectorAll('.community-detail-actions button')).toHaveLength(2))
+    const buttons = host.querySelectorAll<HTMLButtonElement>('.community-detail-actions button')
+    return { id, queryClient, like: buttons[0]!, collect: buttons[1]! }
+  }
+
+  async function verifyReactionOrder(first: 'like' | 'collect') {
+    const { queryClient, like, collect } = await mountPost()
+    const likes = deferred<unknown>()
+    const collects = deferred<unknown>()
+    api.setLike.mockReturnValue(likes.promise)
+    api.setCollect.mockReturnValue(collects.promise)
+    like.click()
+    like.click()
+    await flush()
+    expect(like.disabled).toBe(true)
+    expect(collect.disabled).toBe(false)
+    collect.click()
+    collect.click()
+    await flush()
+    expect(api.setLike).toHaveBeenCalledTimes(1)
+    expect(api.setCollect).toHaveBeenCalledTimes(1)
+    const key = queryKeys.community.post(queryScope.value, post.id)
+    queryClient.setQueryData(key, { ...post, title: 'Updated', revision: 2 })
+    const finishLike = () => likes.resolve({ active: true, count: 3 })
+    const finishCollect = () => collects.resolve({ active: true, count: 5 })
+    if (first === 'like') finishLike()
+    else finishCollect()
+    await flush()
+    expect(like.disabled).toBe(first !== 'like')
+    expect(collect.disabled).toBe(first !== 'collect')
+    if (first === 'like') finishCollect()
+    else finishLike()
+    await flush()
+    expect(queryClient.getQueryData(key)).toMatchObject({
+      title: 'Updated', revision: 2, liked: true, like_count: 3, collected: true, collect_count: 5,
+    })
+  }
+
+  it('merges concurrent reactions into the latest post when like returns first', () => verifyReactionOrder('like'))
+  it('merges concurrent reactions into the latest post when collect returns first', () => verifyReactionOrder('collect'))
+
+  it('discards old reaction receipts on post and account changes', async () => {
+    const { id, queryClient, like } = await mountPost()
+    const late = deferred<unknown>()
+    api.setLike.mockReturnValue(late.promise)
+    like.click()
+    id.value = 'p2'
+    await flush()
+    host.querySelector<HTMLButtonElement>('.community-detail-actions button')!.click()
+    await flush()
+    expect(api.setLike).toHaveBeenCalledTimes(2)
+    queryScope.value = { ...queryScope.value, principalId: 'user-2' }
+    await flush()
+    late.resolve({ active: true, count: 3 })
+    await flush()
+    expect(queryClient.getQueryData(queryKeys.community.post(queryScope.value, id.value))).toMatchObject({ like_count: 0 })
+  })
+
+  it('does not repeat the current post error when an old reaction settles', async () => {
+    const { id, like } = await mountPost()
+    const previous = deferred<unknown>()
+    api.setLike.mockReturnValueOnce(previous.promise).mockRejectedValueOnce(new ApiError('network', true))
+    like.click()
+    id.value = 'p2'
+    await flush()
+    host.querySelector<HTMLButtonElement>('.community-detail-actions button')!.click()
+    await flush()
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+    previous.reject(new ApiError('unavailable'))
+    await flush()
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a new school session locked when an old reaction for the same post settles', async () => {
+    const { like } = await mountPost()
+    const previous = deferred<unknown>()
+    const next = deferred<unknown>()
+    api.setLike.mockReturnValueOnce(previous.promise).mockReturnValueOnce(next.promise)
+    like.click()
+    for (const schoolId of ['school-b', 'school-a']) {
+      campusId.value = schoolId
+      queryScope.value = { ...queryScope.value, schoolId }
+      await flush()
+    }
+    const current = host.querySelector<HTMLButtonElement>('.community-detail-actions button')!
+    current.click()
+    await flush()
+    expect(api.setLike).toHaveBeenCalledTimes(2)
+    previous.resolve({ active: true, count: 5 })
+    await flush()
+    expect(current.disabled).toBe(true)
+    next.resolve({ active: true, count: 8 })
+    await flush()
+    expect(current.disabled).toBe(false)
+    expect(current.textContent).toContain('8')
+  })
+
+  it('keeps uncertain comment retries bound to the original post and payload', async () => {
+    const { id } = await mountPost()
+    api.createComment.mockRejectedValueOnce(new ApiError('network', true))
+      .mockResolvedValue({ state: 'published' })
+    const send = async (text: string) => {
+      const box = host.querySelector<HTMLTextAreaElement>('.community-comment-box')!
+      box.value = text
+      box.dispatchEvent(new Event('input'))
+      box.form!.dispatchEvent(new Event('submit'))
+      box.form!.dispatchEvent(new Event('submit'))
+      await flush()
+    }
+    await send('First')
+    id.value = 'p2'
+    await flush()
+    await send('Second')
+    expect(api.createComment).toHaveBeenCalledTimes(2)
+    expect(api.createComment.mock.calls[1]![1]).toBe('p2')
+    id.value = post.id
+    await flush()
+    const form = host.querySelector<HTMLTextAreaElement>('.community-comment-box')!.form!
+    form.querySelector<HTMLButtonElement>('.notice-warning button')!.click()
+    await flush()
+    expect(api.createComment.mock.calls[2]).toEqual(api.createComment.mock.calls[0])
+  })
+
+  it('isolates report retries by kind and ignores a late receipt for a different target', async () => {
+    await mountPost()
+    const report = i18n.global.t('community.detail.report')
+    const postButton = Array.from(host.querySelectorAll('button')).find(b => b.textContent?.trim() === report)!
+    const commentButton = host.querySelector<HTMLButtonElement>(`button[aria-label="${report}"]`)!
+    const send = async (reason: string) => {
+      const input = host.querySelector<HTMLTextAreaElement>('#community-report-form textarea')!
+      input.value = reason
+      input.dispatchEvent(new Event('input'))
+      input.form!.dispatchEvent(new Event('submit'))
+      await flush()
+    }
+    postButton.click()
+    await flush()
+    api.reportPost.mockRejectedValueOnce(new ApiError('network', true))
+    await send('Post')
+    commentButton.click()
+    await flush()
+    expect(host.querySelector('#community-report-form .notice-warning')).toBeNull()
+    const comment = deferred<unknown>()
+    api.reportComment.mockReturnValue(comment.promise)
+    await send('Comment')
+    expect(api.reportComment).toHaveBeenCalledTimes(1)
+    postButton.click()
+    await flush()
+    comment.resolve({ id: 'r2' })
+    await flush()
+    api.reportPost.mockResolvedValueOnce({ id: 'r1' })
+    host.querySelector<HTMLButtonElement>('#community-report-form .notice-warning button')!.click()
+    await flush()
+    expect(api.reportPost.mock.calls[1]).toEqual(api.reportPost.mock.calls[0])
+  })
+
+  it('reuses a timed-out reaction key and leaves the other action available', async () => {
+    const { like, collect } = await mountPost()
+    api.setLike.mockRejectedValueOnce(new ApiError('network', true)).mockResolvedValue({ active: true, count: 1 })
+    like.click()
+    await flush()
+    expect(collect.disabled).toBe(false)
+    like.click()
+    await flush()
+    expect(api.setLike.mock.calls[1]).toEqual(api.setLike.mock.calls[0])
+  })
+
+  it('publishes only square posts from the community composer', async () => {
+    api.createPost.mockResolvedValue({ state: 'published' })
+    mountWithRouter(CommunityComposerDrawer, { open: true, initialChannel: 'boya' })
+    const form = host.querySelector<HTMLFormElement>('#community-composer-form')!
+    for (const field of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[required]')) {
+      field.value = 'Sample'
+      field.dispatchEvent(new Event('input'))
+    }
+    form.dispatchEvent(new Event('submit'))
+    await flush()
+    expect(api.createPost).toHaveBeenCalledOnce()
+    const payload = api.createPost.mock.calls[0]![1]
+    expect(payload).toMatchObject({ zone: 'square', channel: 'course' })
+    expect(payload).not.toHaveProperty('mutual_aid')
   })
 
   it('CommunityComposerDrawer gates uploads on media.files, aborts on close/school-switch, and reuses idempotency keys on retry', async () => {
@@ -269,13 +458,24 @@ describe('Community components & composables H4/R3.4 hardening', () => {
       firstKeys.push(opts)
       return 'media-ver-1'
     })
-    selectFile()
+    host.querySelector<HTMLButtonElement>('#community-composer-form .notice-error button')!.click()
     await vi.waitFor(() => expect(mocks.uploadCommunityImage).toHaveBeenCalledTimes(2))
     await flush()
 
     expect(firstKeys[0]?.createKey).toBeTruthy()
     expect(firstKeys[1]?.createKey).toBe(firstKeys[0]?.createKey)
     expect(firstKeys[1]?.contentKey).toBe(firstKeys[0]?.contentKey)
+
+    // A distinct file with identical metadata must get its own upload keys.
+    const other = new File([new Uint8Array([3, 2, 1])], file.name, { type: file.type, lastModified: file.lastModified })
+    mocks.uploadCommunityImage.mockRejectedValueOnce(new ApiError('upload_paused'))
+    selectFile()
+    await flush()
+    mocks.uploadCommunityImage.mockResolvedValueOnce('media-ver-2')
+    Object.defineProperty(fileInput!, 'files', { value: [other], configurable: true })
+    fileInput!.dispatchEvent(new Event('change'))
+    await flush()
+    expect(mocks.uploadCommunityImage.mock.calls[3]![3].createKey).not.toBe(mocks.uploadCommunityImage.mock.calls[2]![3].createKey)
 
     // In-flight upload aborts when drawer closes and when school switches
     let capturedSignal!: AbortSignal
@@ -351,6 +551,11 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     const file = new File([new Uint8Array([4, 5, 6])], 'qr.png', { type: 'image/png', lastModified: 2000 })
     const makeEvent = (f: File) => ({ currentTarget: { files: [f], value: 'x' } }) as unknown as Event
 
+    mocks.processBoyaAttachment.mockRejectedValueOnce(new ApiError('timeout'))
+    await api.onSelectSlotFile('check_in', makeEvent(file))
+    expect(api.uploadError.value).toBe(i18n.global.t('community.boya.qrTimeout'))
+    expect(api.uploadingSlot.value).toBe('')
+
     mocks.processBoyaAttachment.mockResolvedValueOnce({ kind: 'qr', qrPayload: 'https://boya.example/qr' })
     await api.onSelectSlotFile('check_in', makeEvent(file))
     expect(api.checkInSlot.value).toEqual({ kind: 'qr', qrPayload: 'https://boya.example/qr' })
@@ -413,7 +618,7 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     expect(schoolAbortSignal.aborted).toBe(true)
   })
 
-  it('BoyaCourseDetailView snapshots reportMaterialId in payload and locks submit while uncertain', async () => {
+  it('BoyaCourseDetailView isolates uncertain reports and retries only the selected material', async () => {
     mocks.communityApi.getBoyaCourse.mockResolvedValue({
       id: 'b1',
       school_id: 'school-a',
@@ -476,19 +681,26 @@ describe('Community components & composables H4/R3.4 hardening', () => {
     const submitBtn = host.querySelector<HTMLButtonElement>('#boya-report-form button[type="submit"]')!
     expect(submitBtn.disabled).toBe(true)
 
-    // Even if user clicks report on mat-2 (changing reportMaterialId), retrying the uncertain mutation targets mat-1
     reportBtns[1]!.click()
     await flush()
-    expect(submitBtn.disabled).toBe(true)
-
+    expect(submitBtn.disabled).toBe(false)
+    expect(host.querySelector('#boya-report-form .notice-warning')).toBeNull()
+    textarea.value = 'Another material'
+    textarea.dispatchEvent(new Event('input'))
+    mocks.communityApi.reportBoyaMaterial.mockResolvedValueOnce({ id: 'rep-2' })
+    textarea.form!.dispatchEvent(new Event('submit'))
+    await flush()
+    expect(mocks.communityApi.reportBoyaMaterial.mock.calls[1]![1]).toBe('mat-2')
+    reportBtns[0]!.click()
+    await flush()
     mocks.communityApi.reportBoyaMaterial.mockResolvedValueOnce({ id: 'rep-1', revision: 1 })
     const retryBtn = host.querySelector<HTMLButtonElement>('#boya-report-form .notice-warning button')!
     retryBtn.click()
-    await vi.waitFor(() => expect(mocks.communityApi.reportBoyaMaterial).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(mocks.communityApi.reportBoyaMaterial).toHaveBeenCalledTimes(3))
 
     expect(mocks.communityApi.reportBoyaMaterial.mock.calls[0]![1]).toBe('mat-1')
-    expect(mocks.communityApi.reportBoyaMaterial.mock.calls[1]![1]).toBe('mat-1')
-    expect(mocks.communityApi.reportBoyaMaterial.mock.calls[1]![2]).toEqual({ reason: 'Invalid QR', category: 'other' })
+    expect(mocks.communityApi.reportBoyaMaterial.mock.calls[2]).toEqual(mocks.communityApi.reportBoyaMaterial.mock.calls[0])
+    expect(mocks.communityApi.reportBoyaMaterial.mock.calls[2]![2]).toEqual({ reason: 'Invalid QR', category: 'other' })
   })
 
   it('CommunityPostView locks submit and status select while mutations are uncertain', async () => {

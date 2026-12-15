@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { deferred } from '../../../tests/deferred'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -20,6 +21,11 @@ async function settle() {
     await nextTick()
   }
 }
+async function finishCheck(task: Promise<unknown>) {
+  await vi.advanceTimersByTimeAsync(1500)
+  await task
+}
+
 function mountFlow() {
   let flow: ReturnType<typeof useVerificationFlow> | undefined
   app = createApp({ setup() { flow = useVerificationFlow(); return () => h('div') } })
@@ -78,22 +84,24 @@ it('does not let an older poll replace a successful SMS result', async () => {
 })
 
 it('clears passwords after every submission attempt', async () => {
+  vi.useFakeTimers()
   api.write.mockRejectedValue(Object.assign(new Error('information_mismatch'), { code: 'information_mismatch' }))
   const flow = mountFlow()
   await flow.reload()
   await flow.resume(pending as never)
   flow.form.password = 'secret'
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.form.password).toBe('')
 })
 
 it('clears identity inputs once verification is approved so leaving the page asks nothing', async () => {
+  vi.useFakeTimers()
   const flow = mountFlow()
   await flow.reload()
   await flow.resume({ ...pending, school_challenge: undefined } as never)
   Object.assign(flow.form, { student_id: '20260001', name: 'Synthetic Student', document_number: 'TEST0001' })
   api.write.mockResolvedValue({ ...pending, school_challenge: undefined, revision: 2, state: 'approved' })
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.notice.value).toBe('verified')
   expect(flow.form).toMatchObject({ student_id: '', name: '', document_number: '', password: '' })
 })
@@ -138,12 +146,13 @@ it('serializes camera startup and releases a stream returned after unmount', asy
 })
 
 it('keeps failed verification inputs and separates action errors from loading errors', async () => {
+  vi.useFakeTimers()
   const flow = mountFlow()
   await flow.reload()
   await flow.resume({ ...pending, school_challenge: undefined } as never)
   Object.assign(flow.form, { student_id: '20260001', name: 'Synthetic Student', document_number: 'TEST0001' })
   api.write.mockRejectedValue(new ApiError('information_mismatch'))
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.error.value).toBe('information_mismatch')
   expect(flow.loadError.value).toBe('')
   expect(flow.form).toMatchObject({ student_id: '20260001', name: 'Synthetic Student', document_number: 'TEST0001' })
@@ -232,32 +241,34 @@ function transferChoice(document: EmailTransferStatus['document']) {
 }
 
 it('restored email resend reopens identity inputs without submitting hidden empty values', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound(delivered)
   Object.assign(flow.form, { student_id: 'previous-user', name: 'Previous Person' })
   await flow.resume(outboundApplication)
   expect(flow.form.student_id).toBe('')
   expect(flow.form.name).toBe('')
   expect(flow.email.value?.id).toBe(delivered.id)
-  await flow.resendEmail()
+  await finishCheck(flow.resendEmail())
   expect(api.write).not.toHaveBeenCalled()
   expect(flow.email.value).toBeUndefined()
   expect(flow.active.value?.id).toBe(outboundApplication.id)
   Object.assign(flow.form, applicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.transferAsking.value).toBe(true)
   expect(api.write).not.toHaveBeenCalled()
   const sent = { ...delivered, id: 'mail-new' }
   api.write.mockResolvedValueOnce(sent)
-  await flow.agreeTransfer()
+  await finishCheck(flow.agreeTransfer())
   expect(api.write).toHaveBeenCalledWith('EmailChallenge', outboundPath, { ...applicant, email_transfer_consent: transferChoice(publication) })
   expect(flow.email.value).toEqual(sent)
 })
 
 it('uses active account consent for the first send and resend', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound(undefined, { document: publication, accepted: true, accepted_at: '2026-11-21T00:00:00Z' })
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(api.get.mock.calls.map(([entity, path]) => [entity, path])).toContainEqual(['EmailTransferConsentStatus', transferPath])
   expect(flow.transfer.value?.document).toEqual(publication)
   expect(api.write).toHaveBeenNthCalledWith(1, 'EmailChallenge', outboundPath, applicant)
@@ -265,16 +276,17 @@ it('uses active account consent for the first send and resend', async () => {
   expect(flow.email.value).toEqual(delivered)
   const resent = { ...delivered, id: 'mail-resent' }
   api.write.mockResolvedValueOnce(resent)
-  await flow.resendEmail()
+  await finishCheck(flow.resendEmail())
   expect(api.write).toHaveBeenNthCalledWith(2, 'EmailChallenge', outboundPath, applicant)
   expect(flow.email.value).toEqual(resent)
 })
 
 it('leaves the notice for other methods without sending a code', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound()
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.transferAsking.value).toBe(true)
   flow.backToMethod()
   expect(flow.step.value).toBe(1)
@@ -283,16 +295,17 @@ it('leaves the notice for other methods without sending a code', async () => {
 })
 
 it('reuses confirmed account consent for another student number or application', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound()
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
-  await flow.agreeTransfer()
+  await finishCheck(flow.submit())
+  await finishCheck(flow.agreeTransfer())
 
   const otherApplicant = { ...applicant, student_id: '20260002' }
   serveEmailReads({ document: publication, accepted: true })
   Object.assign(flow.form, otherApplicant)
-  await flow.resendEmail()
+  await finishCheck(flow.resendEmail())
   expect(flow.transferAsking.value).toBe(false)
   expect(api.write).toHaveBeenNthCalledWith(2, 'EmailChallenge', outboundPath, otherApplicant)
 
@@ -300,60 +313,66 @@ it('reuses confirmed account consent for another student number or application',
   const anotherApplication = { ...outboundApplication, id: 'another' }
   await flow.resume(anotherApplication)
   Object.assign(flow.form, otherApplicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.transferAsking.value).toBe(false)
   expect(api.write).toHaveBeenCalledTimes(3)
 })
 
 it('asks again when resend requires consent and keeps the existing delivered code', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound()
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
-  await flow.agreeTransfer()
+  await finishCheck(flow.submit())
+  await finishCheck(flow.agreeTransfer())
 
   api.write.mockRejectedValueOnce(new ApiError('email_transfer_consent_required', false, 403))
-  await flow.resendEmail()
+  const resend = flow.resendEmail()
+  await settle()
+  expect(vi.getTimerCount()).toBe(0)
+  await resend
   expect(api.write).toHaveBeenNthCalledWith(2, 'EmailChallenge', outboundPath, applicant)
   expect(flow.transferAsking.value).toBe(true)
   expect(flow.transferChanged.value).toBe(false)
   expect(flow.email.value).toEqual(delivered)
   expect(flow.error.value).toBe('email_transfer_consent_required')
 
-  await flow.agreeTransfer()
+  await finishCheck(flow.agreeTransfer())
   expect(api.write).toHaveBeenNthCalledWith(3, 'EmailChallenge', outboundPath, { ...applicant, email_transfer_consent: transferChoice(publication) })
   expect(flow.transferAsking.value).toBe(false)
   expect(flow.error.value).toBe('')
 })
 
 it('asks for the replacement publication after a conflict and does not reuse a concurrent click', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound()
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.transfer.value?.document).toEqual(publication)
 
   serveEmailReads({ document: nextPublication, accepted: false })
   api.write.mockRejectedValueOnce(new ApiError('email_transfer_consent_changed', false, 409))
-  await Promise.all([flow.agreeTransfer(), flow.agreeTransfer()])
+  await finishCheck(Promise.all([flow.agreeTransfer(), flow.agreeTransfer()]))
   expect(api.write).toHaveBeenCalledExactlyOnceWith('EmailChallenge', outboundPath, { ...applicant, email_transfer_consent: transferChoice(publication) })
   expect(flow.transferAsking.value).toBe(true)
   expect(flow.transferChanged.value).toBe(true)
   expect(flow.transfer.value?.document).toEqual(nextPublication)
   expect(flow.error.value).toBe('email_transfer_consent_changed')
 
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(api.write).toHaveBeenCalledTimes(1)
-  await flow.agreeTransfer()
+  await finishCheck(flow.agreeTransfer())
   expect(api.write).toHaveBeenNthCalledWith(2, 'EmailChallenge', outboundPath, { ...applicant, email_transfer_consent: transferChoice(nextPublication) })
   expect(flow.transferChanged.value).toBe(false)
 })
 
 it('retries an unavailable publication without losing the entered identity or sending a code', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound(undefined, new ApiError('unavailable', false, 503))
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.error.value).toBe('unavailable')
   expect(flow.errorTarget.value).toBe('form')
   expect(flow.transfer.value).toBeUndefined()
@@ -361,7 +380,7 @@ it('retries an unavailable publication without losing the entered identity or se
   expect(api.write).not.toHaveBeenCalled()
 
   serveEmailReads({ document: publication, accepted: false })
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.transferAsking.value).toBe(true)
   expect(flow.transfer.value?.document).toEqual(publication)
   expect(flow.error.value).toBe('')
@@ -372,22 +391,23 @@ it('retries an unavailable publication without losing the entered identity or se
 })
 
 it('discards the stale choice when refreshing the publication also fails', async () => {
+  vi.useFakeTimers()
   const flow = await mountOutbound()
   await flow.resume(outboundApplication)
   Object.assign(flow.form, applicant)
-  await flow.submit()
+  await finishCheck(flow.submit())
   api.write.mockRejectedValueOnce(new ApiError('email_transfer_consent_changed', false, 409))
   serveEmailReads(new ApiError('unavailable', false, 503))
-  await flow.agreeTransfer()
+  await finishCheck(flow.agreeTransfer())
 
   expect(flow.transfer.value).toBeUndefined()
   expect(flow.error.value).toBe('unavailable')
   expect(flow.form).toMatchObject(applicant)
-  await flow.agreeTransfer()
+  await finishCheck(flow.agreeTransfer())
   expect(api.write).toHaveBeenCalledTimes(1)
 
   serveEmailReads({ document: nextPublication, accepted: false })
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(flow.transferAsking.value).toBe(true)
   expect(flow.transferChanged.value).toBe(true)
   expect(flow.transfer.value?.document).toEqual(nextPublication)
@@ -456,6 +476,7 @@ it('derives one standing from the summary, the applications and the credentials'
 })
 
 it('moves a created inbound email challenge to step three, where its one-time address is shown', async () => {
+  vi.useFakeTimers()
   const flow = mountFlow()
   await flow.reload()
   flow.schools.value = [{ ...school('s101'), methods: ['student_email_inbound_challenge'] }] as never
@@ -465,7 +486,7 @@ it('moves a created inbound email challenge to step three, where its one-time ad
   expect(flow.step.value).toBe(2)
   Object.assign(flow.form, { student_id: '20260001', name: 'Synthetic Student' })
   api.write.mockResolvedValue({ id: 'mail', application_id: inbound.id, state: 'waiting', masked_email: '20****01@example.edu', target_address: 'verify-1@example.edu' })
-  await flow.submit()
+  await finishCheck(flow.submit())
   expect(api.get.mock.calls.map(([entity]) => entity)).not.toContain('EmailTransferConsentStatus')
   expect(api.write).toHaveBeenCalledExactlyOnceWith('EmailChallenge', `/api/v1/verification/applications/${inbound.id}/email`, applicant)
   expect(flow.email.value?.target_address).toBe('verify-1@example.edu')
@@ -527,4 +548,157 @@ it('ignores a late queued email status after leaving the verification page', asy
   await settle()
   expect(flow.email.value?.state).toBe('queued')
   expect(vi.getTimerCount()).toBe(0)
+})
+
+async function mountStudentCheck() {
+  vi.useFakeTimers()
+  const flow = mountFlow()
+  await flow.reload()
+  await flow.resume({ ...outboundApplication, method: 'school_sso' })
+  return flow
+}
+
+it('starts student verification immediately and reveals the result after three half-second steps', async () => {
+  const flow = await mountStudentCheck()
+  api.write.mockResolvedValueOnce({ ...pending, state: 'approved', school_challenge: undefined })
+  const submit = flow.submit()
+  expect(api.write).toHaveBeenCalledTimes(1)
+  expect(flow.checking.value).toBe('checking')
+  await vi.advanceTimersByTimeAsync(500)
+  expect(flow.checking.value).toBe('checkingSchool')
+  await flow.submit()
+  expect(api.write).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(flow.checking.value).toBe('checkingResult')
+  await vi.advanceTimersByTimeAsync(499)
+  expect(flow.step.value).toBe(2)
+  expect(flow.busy.value).toBe(true)
+  await vi.advanceTimersByTimeAsync(1)
+  await submit
+  expect(flow.checking.value).toBe('')
+  expect(flow.notice.value).toBe('verified')
+  expect(flow.busy.value).toBe(false)
+})
+
+it('reports slow verification failures without an additional delay', async () => {
+  const flow = await mountStudentCheck()
+  const pendingCheck = deferred<unknown>()
+  api.write.mockReturnValueOnce(pendingCheck.promise)
+  const submit = flow.submit()
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(flow.checking.value).toBe('checkingResult')
+  expect(flow.busy.value).toBe(true)
+  pendingCheck.reject(new ApiError('invalid_input'))
+  await submit
+  expect(flow.error.value).toBe('invalid_input')
+  expect(flow.checking.value).toBe('')
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+async function expectImmediateFailure(failure: ApiError) {
+  const flow = await mountStudentCheck()
+  api.write.mockRejectedValueOnce(failure)
+  const submit = flow.submit()
+  await settle()
+  expect(flow.error.value).toBe(failure.code)
+  expect(flow.checking.value).toBe('')
+  expect(flow.busy.value).toBe(false)
+  expect(flow.checkUncertain.value).toBe(failure.uncertain)
+  expect(vi.getTimerCount()).toBe(0)
+  await submit
+  return flow
+}
+
+it.each(['invalid_input', 'information_mismatch', 'unavailable'])('stops verification progress immediately on %s', async code => {
+  await expectImmediateFailure(new ApiError(code))
+})
+
+it('locks an uncertain student check immediately without leaving progress timers', async () => {
+  await expectImmediateFailure(new ApiError('network', true))
+})
+
+it('starts the verification cooldown immediately on rate limiting', async () => {
+  const flow = await expectImmediateFailure(new ApiError('rate_limited', false, 429, undefined, 60))
+  expect(flow.cooldownUntil.value).toBe(Date.now() + 60_000)
+})
+
+it('skips the verification delay for reduced motion while waiting for the real result', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
+  const flow = await mountStudentCheck()
+  const request = deferred<unknown>()
+  api.write.mockReturnValueOnce(request.promise)
+  const submit = flow.submit()
+  expect(flow.busy.value).toBe(true)
+  expect(flow.checking.value).toBe('checking')
+  expect(vi.getTimerCount()).toBe(0)
+  request.resolve({ ...pending, state: 'approved', school_challenge: undefined })
+  await submit
+  expect(flow.notice.value).toBe('verified')
+  expect(flow.checking.value).toBe('')
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+async function verifyUnmountDuringCheck(outcome: 'success' | 'uncertain') {
+  const flow = await mountStudentCheck()
+  const request = deferred<unknown>()
+  api.write.mockReturnValueOnce(request.promise)
+  const submit = flow.submit()
+  await vi.advanceTimersByTimeAsync(500)
+  expect(api.write).toHaveBeenCalledOnce()
+  expect(flow.checking.value).toBe('checkingSchool')
+  const snapshot = () => ({
+    error: flow.error.value, errorTarget: flow.errorTarget.value, notice: flow.notice.value,
+    active: flow.active.value, checkUncertain: flow.checkUncertain.value,
+    checking: flow.checking.value, busy: flow.busy.value,
+  })
+  app!.unmount()
+  app = undefined
+  const before = snapshot()
+  expect(vi.getTimerCount()).toBe(0)
+  if (outcome === 'success') request.resolve({ ...pending, state: 'approved', school_challenge: undefined })
+  else request.reject(new ApiError('network', true))
+  await submit
+  expect(snapshot()).toEqual(before)
+  expect(vi.getTimerCount()).toBe(0)
+}
+
+it('ignores a successful verification response after unmount', () => verifyUnmountDuringCheck('success'))
+it('ignores an uncertain verification failure after unmount', () => verifyUnmountDuringCheck('uncertain'))
+
+it('does not start verification after unmount during the email consent lookup', async () => {
+  vi.useFakeTimers()
+  const flow = await mountOutbound()
+  await flow.resume(outboundApplication)
+  Object.assign(flow.form, applicant)
+  const consent = deferred<EmailTransferStatus>()
+  api.get.mockReturnValueOnce(consent.promise)
+  const submit = flow.submit()
+  expect(api.get.mock.lastCall?.[0]).toBe('EmailTransferConsentStatus')
+  app!.unmount()
+  app = undefined
+  consent.resolve({ document: publication, accepted: true })
+  await settle()
+  expect(api.write).not.toHaveBeenCalled()
+  expect(flow.checking.value).toBe('')
+  expect(vi.getTimerCount()).toBe(0)
+  await submit
+})
+
+it('blocks a second real-name check after an uncertain write until a successful status read', async () => {
+  const flow = mountFlow()
+  await flow.reload()
+  flow.selectMode('identity')
+  flow.selectSchool(school('s101') as never)
+  flow.consent.value = true
+  api.write.mockRejectedValueOnce(new ApiError('network', true))
+  await flow.submitIdentity(false)
+  expect(flow.checkUncertain.value).toBe(true)
+  await flow.submitIdentity(false)
+  api.get.mockRejectedValueOnce(new ApiError('network'))
+  await flow.reload()
+  await flow.submitIdentity(false)
+  expect(api.write).toHaveBeenCalledTimes(1)
+  await flow.reload()
+  expect(flow.checkUncertain.value).toBe(false)
+  expect(api.write).toHaveBeenCalledTimes(1)
 })

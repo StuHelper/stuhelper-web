@@ -205,7 +205,7 @@ function changeToManual() {
       <button
         class="btn btn-primary"
         type="submit"
-        :disabled="flow.busy.value || cooldownSeconds > 0 || (flow.manual.value && !flow.materials.value.length)"
+        :disabled="flow.busy.value || flow.checkUncertain.value || cooldownSeconds > 0 || (flow.manual.value && !flow.materials.value.length)"
         :aria-busy="flow.busy.value || undefined"
       >
         {{ t(flow.transferRetry.value ? 'common.retry' : flow.emailMethod.value ? 'verification.createChallenge' : 'verification.submit') }}

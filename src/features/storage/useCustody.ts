@@ -5,7 +5,7 @@ import { queryKeys, staleTimes } from '@stuhelper/sdk/query-keys';
 import { ApiError } from '../../shared/api/errors';
 import { useScopedQuery } from '../../shared/composables/async';
 import { UNDEFINED_DATA, useQueryScope } from '../../shared/query';
-import { useCustodyClient } from '../../shared/session';
+import { custodyWriteTimeoutCeilingMs, useCustodyClient } from '../../shared/session';
 import { pollDelays } from './polling';
 
 function isDenied(error: unknown): error is CustodyError {
@@ -76,7 +76,7 @@ export function useCustody(admin = false, api: CustodyClient = useCustodyClient(
       const controller = new AbortController();
       writeController = controller;
       try {
-        return await withTimeout(controller.signal, 105_000, true, run);
+        return await withTimeout(controller.signal, custodyWriteTimeoutCeilingMs, true, run);
       } finally {
         if (writeController === controller) writeController = undefined;
       }

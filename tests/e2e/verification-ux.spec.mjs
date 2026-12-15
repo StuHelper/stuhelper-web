@@ -255,8 +255,12 @@ test('a check shows its wait, and repeated failures show a countdown that keeps 
   await page.getByLabel(v.document, { exact: true }).fill('TEST0001');
   const submit = page.getByRole('button', { name: v.submit, exact: true });
   await submit.click();
-  await expect(page.getByRole('status').filter({ hasText: v.checking })).toBeVisible();
+  await expect(page.locator('.gate-checking')).toBeVisible();
   await expect.poll(() => typeof release).toBe('function');
+  await expect(page.locator('.gate-checking')).toContainText(v.checkingResult);
+  await expect(submit).toBeDisabled();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.gate-bar span')).toHaveCSS('animation-name', 'none');
   release();
   const countdown = page.getByRole('status').filter({ hasText: v.cooldown.split('{time}')[0].trim() });
   await expect(countdown).toContainText(/01:0[0-5]/);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ImagePlus, X } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { errorCode } from '../../shared/api/errors'
 import { feature, useCapabilities } from '../../shared/capabilities'
@@ -20,7 +20,6 @@ import {
   squareChannels,
   uploadCommunityImage,
   useCommunityApi,
-  type BoyaCourse,
   type Channel,
   type ContentReceipt,
   type CreatePost,
@@ -30,15 +29,9 @@ import {
 
 const props = withDefaults(defineProps<{
   open: boolean
-  initialZone?: Zone
   initialChannel?: Channel
-  initialBoyaCourseId?: string
-  boyaCourses?: BoyaCourse[]
 }>(), {
-  initialZone: 'square',
   initialChannel: 'course',
-  initialBoyaCourseId: '',
-  boyaCourses: () => [],
 })
 
 const emit = defineEmits<{
@@ -62,19 +55,11 @@ interface UploadedImage {
 }
 
 const form = reactive({
-  zone: 'square' as Zone,
   channel: 'course' as Channel,
   title: '',
   body: '',
   tags: [] as string[],
   anonymous: false,
-  campus: '',
-  location: '',
-  eventTime: '',
-  deadlineAt: '',
-  rewardText: '',
-  contactHint: '',
-  boyaCourseId: '',
   linkedKind: '' as '' | LinkedTargetKind,
   linkedId: '',
 })
@@ -87,19 +72,13 @@ const fileInput = ref<HTMLInputElement>()
 let sessionSeq = 0
 let unmounted = false
 let uploadController: AbortController | null = null
-const pendingUploadSessions = new Map<string, UploadMediaSession>()
-
-function fileSessionKey(file: File) {
-  return `${file.name}\0${file.size}\0${file.lastModified}\0${file.type}`
-}
+const pendingUpload = shallowRef<{ file: File; session: UploadMediaSession }>()
 
 function abortUploads() {
   uploadController?.abort()
   uploadController = null
   uploading.value = false
 }
-
-const channelChoices = computed(() => squareChannels)
 
 function revokeAllPreviews() {
   images.value.forEach((item) => URL.revokeObjectURL(item.preview))
@@ -109,28 +88,20 @@ onBeforeUnmount(() => {
   unmounted = true
   sessionSeq += 1
   abortUploads()
-  pendingUploadSessions.clear()
+  pendingUpload.value = undefined
   revokeAllPreviews()
 })
 
 function resetForm() {
   sessionSeq += 1
   abortUploads()
-  pendingUploadSessions.clear()
-  form.zone = 'square'
+  pendingUpload.value = undefined
   const validInitial = (squareChannels as readonly string[]).includes(props.initialChannel)
   form.channel = validInitial ? props.initialChannel : 'course'
   form.title = ''
   form.body = ''
   form.tags = []
   form.anonymous = false
-  form.campus = ''
-  form.location = ''
-  form.eventTime = ''
-  form.deadlineAt = ''
-  form.rewardText = ''
-  form.contactHint = ''
-  form.boyaCourseId = props.initialBoyaCourseId
   form.linkedKind = ''
   form.linkedId = ''
   revokeAllPreviews()
@@ -146,7 +117,7 @@ watch(() => props.open, (isOpen) => {
   } else {
     sessionSeq += 1
     abortUploads()
-    pendingUploadSessions.clear()
+    pendingUpload.value = undefined
     revokeAllPreviews()
     images.value = []
   }
@@ -156,16 +127,20 @@ watch(campusId, (next, prev) => {
   if (next === prev) return
   sessionSeq += 1
   abortUploads()
-  pendingUploadSessions.clear()
+  pendingUpload.value = undefined
   revokeAllPreviews()
   images.value = []
   uploadError.value = ''
 })
 
-async function onSelectImages(event: Event) {
+function onSelectImages(event: Event) {
   const input = event.currentTarget as HTMLInputElement
   const files = Array.from(input.files ?? [])
   input.value = ''
+  void uploadImages(files)
+}
+
+async function uploadImages(files: File[]) {
   if (!files.length || !canUploadMedia.value) return
   uploadError.value = ''
   const remaining = Math.max(0, 9 - images.value.length)
@@ -186,18 +161,15 @@ async function onSelectImages(event: Event) {
         uploadError.value = t('community.composer.imageType')
         continue
       }
-      const key = fileSessionKey(file)
-      let session = pendingUploadSessions.get(key)
-      if (!session) {
-        session = new UploadMediaSession()
-        pendingUploadSessions.set(key, session)
+      if (pendingUpload.value?.file !== file) {
+        pendingUpload.value = { file, session: new UploadMediaSession() }
       }
       const versionId = await uploadCommunityImage(sdk.http, file, communityPostPurpose, {
-        ...session.keys,
+        ...pendingUpload.value.session.keys,
         signal: controller.signal,
       })
       if (unmounted || seq !== sessionSeq || controller.signal.aborted) return
-      pendingUploadSessions.delete(key)
+      pendingUpload.value = undefined
       images.value.push({ id: versionId, preview: URL.createObjectURL(file), name: file.name })
     }
   } catch (error) {
@@ -217,13 +189,6 @@ function removeImage(index: number) {
   if (removed) URL.revokeObjectURL(removed.preview)
 }
 
-function toIso(localValue: string) {
-  const trimmed = localValue.trim()
-  if (!trimmed) return undefined
-  const ms = Date.parse(trimmed)
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined
-}
-
 function buildPayload(): CreatePost | undefined {
   const title = form.title.trim()
   const body = form.body.trim()
@@ -233,7 +198,7 @@ function buildPayload(): CreatePost | undefined {
   }
   validationError.value = ''
   const payload: CreatePost = {
-    zone: form.zone,
+    zone: 'square',
     channel: form.channel,
     title,
     body,
@@ -241,20 +206,7 @@ function buildPayload(): CreatePost | undefined {
     anonymous: form.anonymous,
     ...(images.value.length ? { images: images.value.map((img) => img.id) } : {}),
   }
-  if (form.zone === 'mutual_aid') {
-    const boyaId = form.channel === 'boya' ? form.boyaCourseId.trim() : ''
-    payload.mutual_aid = {
-      status: 'open',
-      ...(form.campus.trim() ? { campus: form.campus.trim() } : {}),
-      ...(form.location.trim() ? { location: form.location.trim() } : {}),
-      ...(toIso(form.eventTime) ? { event_time: toIso(form.eventTime) } : {}),
-      ...(toIso(form.deadlineAt) ? { deadline_at: toIso(form.deadlineAt) } : {}),
-      ...(form.rewardText.trim() ? { reward_text: form.rewardText.trim() } : {}),
-      ...(form.contactHint.trim() ? { contact_hint: form.contactHint.trim() } : {}),
-      ...(boyaId ? { boya_course_id: boyaId } : {}),
-    }
-    if (boyaId) payload.linked_target = { kind: 'boya_course', id: boyaId }
-  } else if (form.linkedKind && form.linkedId.trim()) {
+  if (form.linkedKind && form.linkedId.trim()) {
     payload.linked_target = { kind: form.linkedKind, id: form.linkedId.trim() }
   }
   return payload
@@ -267,7 +219,7 @@ async function submit() {
   const receipt = await mutation.run('community-post-create', payload, (data, key) => communityApi.createPost(campusId.value, data, key))
   if (!receipt) return
   toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.composer.published'))
-  emit('created', receipt, form.zone, form.channel)
+  emit('created', receipt, 'square', form.channel)
   emit('close')
 }
 
@@ -275,7 +227,7 @@ async function retry() {
   const receipt = await mutation.retry() as ContentReceipt | undefined
   if (!receipt) return
   toast(t(receipt.state === 'pending_review' ? 'community.composer.submittedReview' : 'community.composer.published'))
-  emit('created', receipt, form.zone, form.channel)
+  emit('created', receipt, 'square', form.channel)
   emit('close')
 }
 </script>
@@ -296,7 +248,7 @@ async function retry() {
         <span>{{ t('community.composer.channel') }}</span>
         <div class="community-chip-wrap">
           <button
-            v-for="ch in channelChoices"
+            v-for="ch in squareChannels"
             :key="ch"
             type="button"
             class="d-chip"
@@ -332,96 +284,7 @@ async function retry() {
         />
       </label>
 
-      <div
-        v-if="form.zone === 'mutual_aid'"
-        class="card stack-sm community-aid-box"
-      >
-        <h3 class="community-subhead">
-          {{ t('community.composer.aidDetails') }}
-        </h3>
-        <label
-          v-if="form.channel === 'boya'"
-          class="field"
-        >
-          <span>{{ t('community.composer.boyaCourse') }}</span>
-          <AppSelect v-model="form.boyaCourseId">
-            <option value="">{{ t('community.composer.boyaCourseNone') }}</option>
-            <option
-              v-for="course in boyaCourses"
-              :key="course.id"
-              :value="course.id"
-            >
-              {{ course.course_name }}
-            </option>
-          </AppSelect>
-        </label>
-        <div class="community-two-col">
-          <label class="field">
-            <span>{{ t('community.aid.campus') }}</span>
-            <input
-              v-model="form.campus"
-              class="input"
-              type="text"
-              maxlength="64"
-              :placeholder="t('community.composer.campusPlaceholder')"
-            >
-          </label>
-          <label class="field">
-            <span>{{ t('community.aid.location') }}</span>
-            <input
-              v-model="form.location"
-              class="input"
-              type="text"
-              maxlength="120"
-              :placeholder="t('community.composer.locationPlaceholder')"
-            >
-          </label>
-        </div>
-        <div class="community-two-col">
-          <label class="field">
-            <span>{{ t('community.aid.eventTime') }}</span>
-            <input
-              v-model="form.eventTime"
-              class="input"
-              type="datetime-local"
-            >
-          </label>
-          <label class="field">
-            <span>{{ t('community.aid.deadline') }}</span>
-            <input
-              v-model="form.deadlineAt"
-              class="input"
-              type="datetime-local"
-            >
-          </label>
-        </div>
-        <label class="field">
-          <span>{{ t('community.aid.reward') }}</span>
-          <input
-            v-model="form.rewardText"
-            class="input"
-            type="text"
-            maxlength="120"
-            :placeholder="t('community.composer.rewardPlaceholder')"
-          >
-        </label>
-        <label class="field">
-          <span>{{ t('community.aid.contactHint') }}</span>
-          <input
-            v-model="form.contactHint"
-            class="input"
-            type="text"
-            maxlength="200"
-            :placeholder="t('community.composer.contactHintPlaceholder')"
-          >
-          <span class="subtle small">{{ t('community.composer.contactHintNote') }}</span>
-        </label>
-      </div>
-
-      <div
-        v-else
-        class="community-two-col"
-      >
+      <div class="community-two-col">
         <label class="field">
           <span>{{ t('community.composer.linkKind') }}</span>
           <AppSelect v-model="form.linkedKind">
@@ -485,6 +348,15 @@ async function retry() {
           role="alert"
         >
           {{ uploadError }}
+          <button
+            v-if="pendingUpload"
+            type="button"
+            class="btn btn-sm"
+            :disabled="uploading"
+            @click="uploadImages([pendingUpload.file])"
+          >
+            {{ t('common.retry') }}
+          </button>
         </p>
         <div
           v-if="images.length"
@@ -558,8 +430,6 @@ async function retry() {
 <style scoped>
 .community-chip-wrap { display: flex; flex-wrap: wrap; gap: .375rem; }
 .community-textarea { min-block-size: 7rem; resize: vertical; }
-.community-aid-box { padding: .875rem; background: var(--fill); box-shadow: none; }
-.community-subhead { font-size: .9375rem; font-weight: 620; }
 .community-two-col { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 560px) { .community-two-col { grid-template-columns: 1fr; } }
 .community-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

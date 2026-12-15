@@ -258,7 +258,7 @@ export class ResourcesApi extends MediaUploadApi {
 
   /** Authorized inline bytes for preview, subject to the exact same eligibility and access checks as download. */
   preview(id: string, size: number, signal?: AbortSignal, fileVersionID?: string) {
-    return this.http.blob(`/api/v1/resources/items/${segment(id)}/preview`, size + (4 << 20), { query: { file_version_id: fileVersionID }, signal })
+    return this.http.blob(`/api/v1/resources/items/${segment(id)}/preview`, Math.min(maxPreviewBytes, size + (4 << 20)), { query: { file_version_id: fileVersionID }, signal })
   }
 
   async downloadPart(pack: Package, part: number, limit: number, signal?: AbortSignal) {

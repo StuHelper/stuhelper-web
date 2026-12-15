@@ -69,9 +69,7 @@ const searchQuery = computed(() => filters.values.value.q.trim())
 const queryText = ref(filters.values.value.q)
 
 const composerOpen = ref(false)
-const composerZone = ref<Zone>('square')
 const composerChannel = ref<Channel>('course')
-const composerBoyaCourseId = ref('')
 const reacting = shallowRef(new Set<string>())
 
 const showBoyaDirectory = computed(() => zone.value === 'mutual_aid' && channel.value === 'boya')
@@ -155,10 +153,8 @@ function setBoyaCampus(next: string) {
   filters.replace({ boya_campus: next === boyaCampus.value ? undefined : next || undefined })
 }
 
-function openComposer(targetZone: Zone = 'square', targetChannel: Channel = 'course', boyaId = '') {
-  composerZone.value = targetZone
-  composerChannel.value = targetChannel || 'course'
-  composerBoyaCourseId.value = boyaId
+function openComposer() {
+  composerChannel.value = channel.value || 'course'
   composerOpen.value = true
 }
 
@@ -235,7 +231,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
           v-if="canWrite && zone === 'square'"
           type="button"
           class="btn btn-primary"
-          @click="openComposer('square', channel || 'course')"
+          @click="openComposer"
         >
           <PenSquare aria-hidden="true" />
           <span>{{ t('community.compose') }}</span>
@@ -509,10 +505,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
 
     <CommunityComposerDrawer
       :open="composerOpen"
-      :initial-zone="composerZone"
       :initial-channel="composerChannel"
-      :initial-boya-course-id="composerBoyaCourseId"
-      :boya-courses="boyaCourses.items.value"
       @close="composerOpen = false"
       @created="onPostCreated"
     />

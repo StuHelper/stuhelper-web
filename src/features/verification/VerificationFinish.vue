@@ -35,6 +35,11 @@ async function copyInbound(address: string) {
   <div
     class="stack step-body"
   >
+    <CheckGate
+      v-if="codeStep && flow.checking.value"
+      :checking="flow.checking.value"
+      :remaining="cooldownSeconds"
+    />
     <EmailCodeStep
       v-if="codeStep && flow.email.value"
       v-model:code="form.code"

@@ -1,3 +1,4 @@
+import { capabilitiesKey } from './shared/capabilities'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { VueQueryPlugin } from '@tanstack/vue-query'
@@ -63,6 +64,7 @@ export function createApplication(fetcher: typeof fetch = sessionFetch) {
     .provide(sessionKey, session)
     .provide(sdkKey, sdk)
     .provide(accessKey, access)
+    .provide(capabilitiesKey, access.capabilities)
     .provide(deniedKey, () => void access.refresh())
     .provide(batchersKey, batchers)
     .use(i18n)

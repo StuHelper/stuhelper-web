@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { capabilitiesKey } from '../../shared/capabilities'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type Component, type SetupContext } from 'vue'
 import { VueQueryPlugin } from '@tanstack/vue-query'
@@ -37,9 +38,11 @@ async function open(view: Component, path: string, fetcher: typeof fetch) {
   const router = createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:view}]})
   await router.push(path)
   const session = createSessionStore(fetcher)
+  const access = createAccessStore(fetcher, session)
   const root = document.createElement('div')
   const app = createApp(RouterView).use(router).use(i18n).use(VueQueryPlugin, { queryClient: createWebQueryClient() })
-    .provide(hostFetchKey,fetcher).provide(sdkKey,createWebSdk(fetcher)).provide(sessionKey,session).provide(accessKey,createAccessStore(fetcher,session))
+    .provide(hostFetchKey,fetcher).provide(sdkKey,createWebSdk(fetcher)).provide(sessionKey,session).provide(accessKey, access)
+    .provide(capabilitiesKey, access.capabilities)
   document.body.append(root)
   app.mount(root)
   cleanups.push(() => {app.unmount();root.remove()})

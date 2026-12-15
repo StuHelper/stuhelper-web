@@ -267,3 +267,13 @@ it('reads resource categories beyond ten cursor pages and rejects repeated curso
   const cycle = new ResourcesApi(new Http(async () => Response.json({ items: [], next_cursor: 'same' })))
   await expect(cycle.categories()).rejects.toMatchObject({ code: 'incompatible' })
 })
+
+it('caps protected preview reads at 25 MiB including transfer overhead', async () => {
+  const http = new Http(vi.fn())
+  const read = vi.spyOn(http, 'blob').mockResolvedValue(new Blob())
+  const api = new ResourcesApi(http)
+  await api.preview('res-1', 25 * 1024 * 1024, undefined, 'v2')
+  expect(read).toHaveBeenCalledWith('/api/v1/resources/items/res-1/preview', 25 * 1024 * 1024, {
+    query: { file_version_id: 'v2' }, signal: undefined,
+  })
+})

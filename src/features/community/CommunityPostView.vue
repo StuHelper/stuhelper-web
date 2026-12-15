@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useCommunityAction } from './communityAction'
 import { communityByline } from './byline'
 import AuthorLabel from '../../shared/ui/AuthorLabel.vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Bookmark, CalendarClock, ChevronRight, Flag, Heart, MapPin, Trash2 } from 'lucide-vue-next'
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useFormat } from '../../app/i18n'
@@ -30,6 +31,7 @@ import {
   type Comment,
   type LinkedTarget,
   type MutualAidStatus,
+  type Post,
 } from './api'
 
 const props = defineProps<{ id: string }>()
@@ -67,14 +69,23 @@ const comments = useScopedInfiniteQuery<Comment>(
 )
 
 const statusMutation = useMutation()
-const commentMutation = useMutation()
-const reportMutation = useMutation()
+const postTarget = () => ({ kind: 'post' as const, id: props.id })
+const commentMutation = useCommunityAction('comment', postTarget)
+const reactions = {
+  like: useCommunityAction('like', postTarget),
+  collect: useCommunityAction('collect', postTarget),
+}
 
 const commentBody = ref('')
 const commentAnon = ref(false)
 const reportTarget = ref<{ kind: 'post' | 'comment'; id: string }>()
 const reportForm = reactive({ category: 'other', reason: '' })
-const reactBusy = ref(false)
+const reportMutation = useCommunityAction('report', () => reportTarget.value)
+watch([() => props.id, () => queryScope.value.principalId, campusId], () => {
+  reportTarget.value = undefined
+  commentBody.value = ''
+  commentAnon.value = false
+})
 const deletingPost = ref(false)
 const deletingComments = shallowRef(new Set<string>())
 
@@ -87,22 +98,27 @@ function linkedTargetPath(target: LinkedTarget) {
 
 async function toggleReaction(kind: 'like' | 'collect') {
   const row = post.data.value
-  if (!row || reactBusy.value) return
-  reactBusy.value = true
+  const mutation = reactions[kind]
+  const school = campusId.value
+  if (!row || row.id !== props.id || row.school_id !== school || mutation.busy.value) return
+  const id = row.id
+  const scope = queryScope.value
   const nextActive = kind === 'like' ? !row.liked : !row.collected
-  try {
-    const receipt = kind === 'like'
-      ? await api.setLike(campusId.value, row.id, nextActive, crypto.randomUUID())
-      : await api.setCollect(campusId.value, row.id, nextActive, crypto.randomUUID())
-    post.data.value = kind === 'like'
-      ? { ...row, liked: receipt.active, like_count: receipt.count }
-      : { ...row, collected: receipt.active, collect_count: receipt.count }
-    void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(queryScope.value) })
-  } catch (error) {
-    toast(errorText(errorCode(error)))
-  } finally {
-    reactBusy.value = false
+  const receipt = await mutation.run(nextActive, (active, key) => kind === 'like'
+    ? api.setLike(school, id, active, key)
+    : api.setCollect(school, id, active, key))
+  if (id !== props.id || school !== campusId.value || scope.principalId !== queryScope.value.principalId || scope.schoolId !== queryScope.value.schoolId) return
+  if (!receipt) {
+    if (mutation.error.value) toast(errorText(mutation.error.value))
+    return
   }
+  queryClient.setQueryData<Post>(queryKeys.community.post(scope, id), current => {
+    if (current?.id !== id || current.school_id !== school) return
+    return kind === 'like'
+      ? { ...current, liked: receipt.active, like_count: receipt.count }
+      : { ...current, collected: receipt.active, collect_count: receipt.count }
+  })
+  void queryClient.invalidateQueries({ queryKey: queryKeys.community.posts(scope) })
 }
 
 async function handleAidStatusUpdated(receipt: unknown) {
@@ -156,8 +172,10 @@ async function handleCommentCreated(receipt: { state?: string } | undefined) {
 async function submitComment() {
   const text = commentBody.value.trim()
   if (!text || commentMutation.busy.value || commentMutation.uncertain.value) return
-  const receipt = await commentMutation.run('community-comment', { body: text, anonymous: commentAnon.value }, (data, key) =>
-    api.createComment(campusId.value, props.id, data, key),
+  const school = campusId.value
+  const id = props.id
+  const receipt = await commentMutation.run({ body: text, anonymous: commentAnon.value }, (data, key) =>
+    api.createComment(school, id, data, key),
   )
   await handleCommentCreated(receipt)
 }
@@ -190,8 +208,8 @@ async function removeComment(comment: Comment) {
 function openReport(kind: 'post' | 'comment', id: string) {
   reportForm.category = 'other'
   reportForm.reason = ''
-  reportMutation.dismiss()
   reportTarget.value = { kind, id }
+  reportMutation.dismiss()
 }
 
 function handleReportSubmitted(receipt: unknown) {
@@ -203,10 +221,11 @@ function handleReportSubmitted(receipt: unknown) {
 async function submitReport() {
   const target = reportTarget.value
   if (!target || !reportForm.reason.trim() || reportMutation.busy.value || reportMutation.uncertain.value) return
-  const receipt = await reportMutation.run('community-report', { target, ...reportForm, reason: reportForm.reason.trim() }, ({ target: snapTarget, ...data }, key) =>
+  const school = campusId.value
+  const receipt = await reportMutation.run({ target, ...reportForm, reason: reportForm.reason.trim() }, ({ target: snapTarget, ...data }, key) =>
     snapTarget.kind === 'post'
-      ? api.reportPost(campusId.value, snapTarget.id, data, key)
-      : api.reportComment(campusId.value, snapTarget.id, data, key),
+      ? api.reportPost(school, snapTarget.id, data, key)
+      : api.reportComment(school, snapTarget.id, data, key),
   )
   handleReportSubmitted(receipt)
 }
@@ -401,6 +420,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
             type="button"
             class="btn btn-sm"
             :aria-pressed="Boolean(post.data.value.liked)"
+            :disabled="reactions.like.busy.value"
             @click="toggleReaction('like')"
           >
             <Heart
@@ -414,6 +434,7 @@ const formatDateTime = (iso?: string) => (iso ? format.value.dateTime(iso, { mon
             type="button"
             class="btn btn-sm"
             :aria-pressed="Boolean(post.data.value.collected)"
+            :disabled="reactions.collect.busy.value"
             @click="toggleReaction('collect')"
           >
             <Bookmark

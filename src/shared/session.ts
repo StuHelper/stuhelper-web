@@ -316,8 +316,8 @@ export function useSdk(media = false): SdkClient {
   })
 }
 
-/** Dedicated storage custody client allowing 105s synchronous provider verification writes while reads keep their own 10s deadline. */
-export const custodyWriteTimeoutCeilingMs = 110_000
+/** Dedicated storage custody client allowing 85s synchronous provider verification writes while reads keep their own 10s deadline. */
+export const custodyWriteTimeoutCeilingMs = 85_000
 
 export function createWebCustodyClient(
   fetcher: typeof fetch,
